@@ -976,12 +976,16 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
             pu = calc.precio_archivo(cod)
         if ci_implicito:
             indirecto = _rn(pu * ci / 100, 2)
+            # Un precio sin descomposición puede declarar más decimales
+            # que el importe mostrado. El CI de ~K usa ese precio original.
+            base_bruta = (not calc.es_descompuesto(cod)
+                          and abs(pu - _rn(pu,2)) > 1e-8)
             # Si hay otros porcentajes, la base incluye también sus
             # importes: %ci actual no puede expresarlo sin alterarlos.
             # Conservar explícitamente el importe y notificarlo.
             dinamico = not any(it['unidad'].startswith('%') or it.get('congelado') for it in items)
             items.append({'codigo_bc3': 'CI~K', 'descripcion': 'Costes indirectos (~K)',
-                          'tipo': 'SC', 'unidad': '%ci' if dinamico else calc.unidad_dinero,
+                          'tipo': 'SC', 'unidad': ('%ci_bruto' if base_bruta else '%ci') if dinamico else calc.unidad_dinero,
                           'precio': 0.0 if dinamico else 1.0,
                           'cantidad': ci if dinamico else indirecto,
                           'cuadrilla': 0.0, 'congelado': not dinamico})
@@ -1025,11 +1029,28 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
                     avisos.append(f"{item} ({cod}): coeficientes numéricos de "
                                   "medición interpretados como factores; "
                                   "total contrastado con ~M y ~D.")
+            # Algunas exportaciones declaran DSP inferior a DS, pero
+            # conservan dimensiones de precisión DS. Probar ese único
+            # criterio alternativo si el total ~M confirma el total ~D.
+            if (dsp < dm and abs(_rn(suma, dm) - _rn(metrado, dm)) >= 0.5*10**(-dm)
+                    and m['total'] is not None
+                    and _rn(m['total'],dm) == _rn(metrado,dm)):
+                alternativa = filas_medicion(m['lineas'], decimales=dm)
+                suma_alt = sum(f.get('parcial') or 0 for f in alternativa)
+                if alternativa and _rn(suma_alt,dm) == _rn(metrado,dm):
+                    filas, suma = alternativa, suma_alt
             if filas and abs(_rn(suma, dm) - _rn(metrado, dm)) < 0.5 * 10**(-dm):
                 metrados[item] = filas
                 n_med_ok += 1
             else:
                 n_med_desc += 1
+                # Conservar el detalle original discrepante en el texto
+                # de la partida sin introducirlo en la planilla editable
+                # que sustituiría su medición contractual.
+                specs[item] += ("\n\nBC3: medición original pendiente de conciliación. "
+                                f"Total ~D: {metrado:g}; total ~M: {m['total']}; "
+                                f"suma calculada: {suma:g}.\n"
+                                + "\n".join(" | ".join(ln) for ln in m['lineas']))
 
     k = 0
     for j, (h, fa, re_) in enumerate(tops, 1):
