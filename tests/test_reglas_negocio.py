@@ -991,3 +991,20 @@ def test_los_reportes_usan_la_misma_regla_de_cuadrilla():
     assert EX.cuadrilla_reporte is d.cuadrilla_reporte
     assert PR._fmt_cuadrilla({'tipo': 'MAT', 'unidad': 'bol', 'cuadrilla': 0}) == ""
     assert PR._fmt_cuadrilla({'tipo': 'MO', 'unidad': 'hh', 'cuadrilla': 1}) == "1.0000"
+
+
+def test_coste_indirecto_dinamico_sobre_componentes_acu():
+    items = [
+        {'cantidad': 2, 'precio': 20, 'unidad': 'h', 'tipo': 'MO'},
+        {'cantidad': 3, 'precio': 20, 'unidad': 'm', 'tipo': 'MAT'},
+        {'cantidad': 6, 'precio': 0, 'unidad': '%ci', 'tipo': 'SC'},
+    ]
+    assert d.base_overhead('%ci') == 'CI'
+    assert d._pu_desde_items(items) == 106
+    items[1]['precio'] = 30
+    assert d._pu_desde_items(items) == 137.80
+    # No se altera el significado histórico de %cd ni %pu.
+    assert d.base_overhead('%cd') == d.base_overhead('%pu') == 'MO'
+    # CI no se incluye a sí mismo ni a otros porcentajes.
+    items += [{'cantidad': 5, 'precio': 0, 'unidad': '%mo', 'tipo': 'EQ'}]
+    assert d._pu_desde_items(items) == 139.80
