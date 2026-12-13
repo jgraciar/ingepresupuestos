@@ -10,7 +10,7 @@ Complemento experimental de IngePresupuestos. Seleccionar el tema en Reportes y 
 
 Los cuadros de materiales, mano de obra, maquinaria y herramientas, y subcontratas y servicios son informes auxiliares clasificados conforme a las naturalezas internas del programa; no se afirma que la normativa exija esos cuatro documentos separados. El ámbito de cada norma depende del proyecto y contrato.
 
-La relación de recursos incluye las cuatro naturalezas. El cuadro de materiales solo incluye MAT. Se conserva «Cantidad» en recursos y «Medición» en el presupuesto PDF. En certificaciones se utiliza «Importe» para evitar calificar como certificado el saldo pendiente. «Material» se usa para el rótulo del almacén, no para el informe general. Los rótulos por informe distinguen «Medición» (presupuesto), «Rendimiento» (descompuestos) y «Cantidad» (recursos) en Excel y PDF. La configuración requiere el núcleo de esta rama de desarrollo.
+La relación de recursos conserva las cuatro naturalezas internas; los informes españoles separan los costes indirectos y los otros conceptos porcentuales de las subcontratas y servicios. El cuadro de materiales solo incluye MAT. Se conserva «Cantidad» en recursos y «Medición» en el presupuesto PDF. En certificaciones se utiliza «Importe» para evitar calificar como certificado el saldo pendiente. «Material» se usa para el rótulo del almacén, no para el informe general. Los rótulos por informe distinguen «Medición» (presupuesto), «Rendimiento» (descompuestos) y «Cantidad» (recursos) en Excel y PDF. La configuración requiere el núcleo de esta rama de desarrollo.
 
 ## Cuadros de precios y justificación
 
@@ -39,6 +39,31 @@ La API 4 permite leer las certificaciones del proyecto autorizado. Se selecciona
 - Relación valorada a origen: medición acumulada, importes anterior, actual y acumulado, y saldo respecto al presupuesto.
 
 No son certificaciones administrativas completas: no incorporan de oficio gastos generales, beneficio industrial, IVA, revisión de precios, retenciones ni otros ajustes contractuales. El cierre interno no acredita aprobación, firma ni pago. Si existen períodos abiertos se advierte expresamente.
+
+## Validación con presupuestos españoles reales
+
+Se han contrastado los importes mediante importación BC3 nativa, sin corregir los precios finales mediante ajustes artificiales. Las pruebas económicas de referencia son:
+
+| Proyecto | Partidas | Capítulos | PEM (€) | Presupuesto sin IVA (€) |
+| --- | ---: | ---: | ---: | ---: |
+| Prolongación de la arteria Urdalur-Irurtzun, Sakana | 226 | 36 | 1.675.118,06 | 1.943.136,95 |
+| Urbanización SG-EL-05, Allo | 105 | 12 | 245.205,97 | 264.822,45 |
+| Reposición de viales Landaben–Arazuri-Orkoien | 420 | 101 | 5.959.081,44 | 6.912.534,47 |
+| Ansoáin, renovación de redes | 450 | 34 | 849.835,56 | 985.809,25 |
+| Ansoáin, urbanización | 151 | 26 | 892.368,94 | 1.035.147,97 |
+
+Las últimas auditorías económicas de grandes obras y Sakana están documentadas en las ejecuciones [49168638504](https://github.com/jgraciar/ingepresupuestos/actions/runs/49168638504) y [49168638470](https://github.com/jgraciar/ingepresupuestos/actions/runs/49168638470). Las fuentes y sus huellas digitales figuran en los artefactos de esas ejecuciones.
+
+- La precisión de medición debe coincidir con la declarada en el BC3. La auditoría configura los decimales en una base temporal; el importador avisa de las discrepancias con la configuración activa, sin cambiar automáticamente los demás proyectos.
+- Landaben: 413/413 mediciones detalladas, 417 partidas cotejadas en el PDF y tres de medición cero que solo aparecen en el BC3. El capítulo de seguridad y salud sin desglose se conserva como importe global.
+- Ansoáin: los 156 enlaces anidados se mantienen dinámicos y se conservan los 456 desgloses de mediciones. Las 64 partidas de medición cero no aparecen en los presupuestos impresos.
+- Allo: once precios declarados sin rendimientos utilizables se conservan como tales, no como una descomposición verificada. El pie conjunto de GG y BI procede del PDF; no consta IVA en la referencia utilizada.
+- Cuando el BC3 carece de datos del pie económico, deben introducirse conforme al documento firmado. No se deducen tasas del importe final.
+- Los informes son exportaciones de los datos disponibles. La coincidencia económica no implica que todos los datos de justificación existan en origen.
+
+Los auxiliares anidados se enlazan sin ciclos, con recálculo de precios y expansión de recursos. Se distinguen los porcentajes sobre el subtotal de una naturaleza, sobre todos los componentes directos, sobre su valor previo al redondeo y sobre las líneas anteriores. Cualquier máscara de porcentaje que el motor no pueda representar debe quedar advertida, no presentada como dinámica.
+
+La publicación permanece pendiente de la validación íntegra de la revisión definitiva, incluido el cierre correcto del proceso de pruebas de Qt.
 
 ## Alcance y desarrollos diferidos
 
