@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Cuadros de recursos por naturaleza, sin modificar el presupuesto."""
-from math import fsum, isfinite
-import hashlib
-import json
+from math import fsum
 
 from ingepresupuestos import api, piezas
 
@@ -17,10 +15,6 @@ CUADROS = (
 def registrar(app):
     app.accion("configurar-presupuesto", "Informes de España: criterios del presupuesto…", configurar_presupuesto)
     app.accion("seleccionar-certificacion", "Informes de España: seleccionar certificación…", seleccionar_certificacion)
-    app.accion("justificar-precios", "Informes de España: justificación de precios…", configurar_justificacion)
-    app.accion("unidades-incompletas", "Informes de España: unidades incompletas…", configurar_incompletas)
-    app.accion("economia-certificacion", "Informes de España: importes de certificación…", configurar_economia_certificacion)
-    app.accion("datos-liquidacion", "Informes de España: datos de liquidación…", configurar_liquidacion)
     for clave, tipo, titulo in CUADROS:
         def reporte(p, tipo=tipo, titulo=titulo):
             return cuadro(p, tipo, titulo)
@@ -30,14 +24,13 @@ def registrar(app):
         ("precios-descompuestos", "Cuadro de precios descompuestos", precios_descompuestos),
         ("precios-1", "Cuadro de precios n.º 1", cuadro_precios_1),
         ("precios-2", "Cuadro de precios n.º 2", cuadro_precios_2),
-        ("justificacion-precios", "Anejo de justificación de precios", justificacion_precios),
+        ("justificacion-precios", "Anejo de descomposición de precios", justificacion_precios),
         ("estado-mediciones", "Estado de mediciones", estado_mediciones),
         ("mediciones-presupuesto", "Mediciones y presupuesto", mediciones_presupuesto),
         ("presupuesto-capitulos", "Presupuesto por capítulos", presupuesto_capitulos),
         ("resumen-presupuesto", "Resumen del presupuesto", resumen_presupuesto),
-        ("certificacion-parcial", "Certificación parcial", certificacion_parcial),
-        ("certificacion-origen", "Certificación a origen", certificacion_origen),
-        ("liquidacion", "Propuesta de liquidación de obra", liquidacion_obra),
+        ("certificacion-parcial", "Relación valorada del período", certificacion_parcial),
+        ("certificacion-origen", "Relación valorada a origen", certificacion_origen),
     ):
         app.reporte(clave, titulo, fn, formatos=("pdf", "xlsx"))
 
@@ -256,7 +249,6 @@ def cuadro_precios_2(p):
                               grupos)]
         if not x.acu:
             bloques.append(api.Parrafo("Precio sin descomposición disponible."))
-        bloques.extend(_incompletas(p, x))
     return api.Documento("Cuadro de precios n.º 2", bloques)
 
 
@@ -264,10 +256,9 @@ def justificacion_precios(p):
     bloques = [_cabecera(p), api.Parrafo(
         "Referencias: artículos 130 y 131 del Real Decreto 1098/2001 y "
         "artículo 233 de la Ley 9/2017. Los precios se reproducen sin "
-        "modificar el presupuesto. La justificación de la procedencia de "
-        "precios y del porcentaje de costes indirectos debe completarla "
-        "el autor del proyecto.")]
-    bloques.extend(_justificacion_documentada(p))
+        "modificar el presupuesto. La procedencia de los precios y la justificación del coeficiente "
+        "de costes indirectos no forman parte de este informe; deben "
+        "documentarse por separado cuando proceda.")]
     for _, tipo, titulo in CUADROS:
         bloques.extend([api.Titulo(titulo, 2),
                         *cuadro(p, tipo, titulo).bloques[-1:]])
@@ -275,7 +266,7 @@ def justificacion_precios(p):
                 *_bloques_descompuestos(p, _auxiliares_usados(p)),
                 api.SaltoPagina(), api.Titulo("Precios descompuestos", 2),
                 *_bloques_descompuestos(p, p.hojas())]
-    return api.Documento("Anejo de justificación de precios", bloques)
+    return api.Documento("Anejo de descomposición de precios", bloques)
 
 
 # Mediciones y presupuesto: usar las cantidades y los parciales registrados.
@@ -603,285 +594,15 @@ def _resumen_certificacion(p, c):
 
 def certificacion_parcial(p):
     c = _certificacion_elegida(p)
-    return api.Documento(f"Certificación parcial n.º {c.periodo.numero}",
+    return api.Documento(f"Relación valorada del período n.º {c.periodo.numero}",
                          [*_cabecera_certificacion(p, c),
                           _tabla_certificacion(p, c, False),
-                          _resumen_certificacion(p, c), *_economia_certificacion(p, c, False)], horizontal=True)
+                          _resumen_certificacion(p, c)], horizontal=True)
 
 
 def certificacion_origen(p):
     c = _certificacion_elegida(p)
-    return api.Documento(f"Certificación a origen n.º {c.periodo.numero}",
+    return api.Documento(f"Relación valorada a origen n.º {c.periodo.numero}",
                          [*_cabecera_certificacion(p, c),
                           _tabla_certificacion(p, c, True),
-                          _resumen_certificacion(p, c), *_economia_certificacion(p, c, True)], horizontal=True)
-
-
-def configurar_liquidacion(ctx):
-    p = ctx.presupuesto
-    if not p.certificaciones:
-        raise api.ErrorComplemento("No hay períodos registrados en ejecución de obra.")
-    c = p.certificacion(max(x.numero for x in p.certificaciones))
-    a = ctx.ajustes
-    r = ctx.pedir_datos("Datos de la propuesta de liquidación", [
-        api.Dato("liq_referencia", "Referencia de la certificación final y expediente",
-                 "texto", piezas.texto(a, "liq_referencia")),
-        api.Dato("liq_recepcion", "Acta de recepción: fecha y referencia", "texto",
-                 piezas.texto(a, "liq_recepcion")),
-        api.Dato("liq_garantia", "Garantía: vencimiento, informe y situación", "parrafo",
-                 piezas.texto(a, "liq_garantia", maximo=5000)),
-        api.Dato("liq_final", "Total final reconocido, incluidos impuestos",
-                 valor=piezas.numero(a, "liq_final", 0, 0, 1e12)),
-        api.Dato("liq_abonos", "Abonos efectivamente realizados (misma base)",
-                 valor=piezas.numero(a, "liq_abonos", 0, 0, 1e12)),
-        api.Dato("liq_otros_creditos", "Otros créditos no incluidos en total final",
-                 valor=piezas.numero(a, "liq_otros_creditos", 0, 0, 1e12)),
-        api.Dato("liq_deducciones", "Deducciones no incluidas en total final ni abonos",
-                 valor=piezas.numero(a, "liq_deducciones", 0, 0, 1e12)),
-        api.Dato("liq_detalle", "Justificación de ajustes, retenciones y pagos",
-                 "parrafo", piezas.texto(a, "liq_detalle", maximo=5000)),
-        api.Dato("liq_confirmado", "Datos contrastados con documentación contractual y contable",
-                 "si_no", a.get("liq_confirmado") is True)],
-        texto="Introduce importes en la moneda del proyecto, todos con la misma "
-              "base fiscal. No confundas certificaciones emitidas con pagos. "
-              "No incluyas dos veces los mismos ajustes. La propuesta no aprueba "
-              "ni liquida administrativamente el contrato.")
-    if r is not None:
-        ctx.guardar_ajustes({**a, **r, "liq_huella": _huella_liquidacion(p, c)})
-
-
-def _huella_liquidacion(p, c):
-    return _huella(c.periodo.numero, c.importe_origen, c.importe_base,
-                   [(x.numero, x.desde, x.hasta, x.estado) for x in p.certificaciones],
-                   [(x.partida_id, x.medicion_origen, x.importe_origen) for x in c.lineas])
-
-
-def liquidacion_obra(p):
-    if not p.certificaciones:
-        raise api.ErrorComplemento("No hay períodos registrados en ejecución de obra.")
-    c = p.certificacion(max(x.numero for x in p.certificaciones))
-    a = p.ajustes
-    ref = piezas.texto(a, "liq_referencia")
-    claves = ("liq_final", "liq_abonos", "liq_otros_creditos", "liq_deducciones")
-    import math
-    valores_validos = all(type(a.get(k)) in (int, float)
-                          and math.isfinite(a[k]) and 0 <= a[k] <= 1e12 for k in claves)
-    completos = (a.get("liq_confirmado") is True and bool(ref) and valores_validos
-                 and all(x.estado == "cerrada" for x in p.certificaciones)
-                 and a.get("liq_huella") == _huella_liquidacion(p, c))
-    detalle = piezas.texto(a, "liq_detalle", maximo=5000)
-    if valores_validos and (a["liq_otros_creditos"] or a["liq_deducciones"]) and not detalle:
-        completos = False
-    bloques = [_cabecera(p), api.Parrafo("PROPUESTA — no constituye una liquidación "
-                 "aprobada. Referencia: artículo 243 de la Ley 9/2017 y artículos "
-                 "166 y 169 del Real Decreto 1098/2001, según su ámbito.", negrita=True),
-               api.Titulo("Resumen de ejecución registrado", 2),
-               _resumen_certificacion(p, c),
-               api.Campos([("Acta de recepción", piezas.texto(a, "liq_recepcion") or "Sin documentar"),
-                           ("Garantía e informe", piezas.texto(a, "liq_garantia", maximo=5000) or "Sin documentar")])]
-    if not completos:
-        bloques.append(api.Parrafo(
-            "Saldo de liquidación no calculado: cerrar los períodos internos, "
-            "aportar la referencia de la certificación final, los importes "
-            "reconocidos, pagos y ajustes, y confirmar la documentación en "
-            "«Informes de España: datos de liquidación». Si ha cambiado la ejecución, "
-            "volver a contrastar los importes. No se deduce el saldo "
-            "a pagar de la obra pendiente de ejecutar.", negrita=True))
-    else:
-        d = p.decimales
-        final, abonos, creditos, deducciones = (a[k] for k in claves)
-        saldo = api.redondear(fsum([final, creditos, -deducciones, -abonos]), d)
-        bloques += [api.Campos([("Referencia", ref)]),
-                    api.Titulo("Cuenta de liquidación propuesta", 2),
-                    api.Tabla([api.Columna("Concepto", 75),
-                               api.Columna("Importe", 25, "derecha", d)],
-                              [["Total final reconocido", final],
-                               ["Otros créditos", creditos],
-                               ["Deducciones", -deducciones],
-                               ["Abonos efectivamente realizados", -abonos],
-                               api.Fila(["Saldo propuesto (positivo a favor del contratista)",
-                                         saldo], "subtotal")])]
-        if detalle:
-            bloques.append(api.Parrafo(detalle))
-    return api.Documento("Propuesta de liquidación de obra", bloques)
-
-
-def configurar_justificacion(ctx):
-    a = ctx.ajustes
-    campos = [("jp_fecha", "Fecha de referencia"), ("jp_mo", "Mano de obra: convenio y costes"),
-              ("jp_mat", "Materiales: ofertas, bases y transporte a obra"),
-              ("jp_eq", "Maquinaria: utilización y amortización"),
-              ("jp_sc", "Subcontratas: procedencia y alcance"),
-              ("jp_ci_detalle", "Desglose y criterio de imputación de indirectos")]
-    r = ctx.pedir_datos("Justificación de precios",
-        [api.Dato(k, n, "parrafo", piezas.texto(a, k, maximo=5000)) for k, n in campos] +
-        [api.Dato("jp_cd", "Costes directos de referencia", valor=piezas.numero(a, "jp_cd", 0, 0, 1e12)),
-         api.Dato("jp_ci", "Costes indirectos de ejecución estimados", valor=piezas.numero(a, "jp_ci", 0, 0, 1e12)),
-         api.Dato("jp_confirmado", "Datos documentados por el autor del proyecto", "si_no", False)],
-        texto="Art. 130 RD 1098/2001: excluir IVA, gastos generales de estructura, "
-              "beneficio industrial e indirectos ya valorados por separado.")
-    if r is not None:
-        ctx.guardar_ajustes({**a, **r})
-
-
-def _numero_valido(v, minimo=0, maximo=1e12):
-    return type(v) in (int, float) and isfinite(v) and minimo <= v <= maximo
-
-
-def _justificacion_documentada(p):
-    a = getattr(p, 'ajustes', {})
-    bloques = [api.Titulo("Procedencia y fecha de los precios", 2)]
-    for k, n in (("jp_fecha", "Fecha de referencia"), ("jp_mo", "Mano de obra"),
-                 ("jp_mat", "Materiales"), ("jp_eq", "Maquinaria"), ("jp_sc", "Subcontratas")):
-        bloques += [api.Titulo(n, 3), api.Parrafo(piezas.texto(a, k, maximo=5000)
-                                               or "Sin documentación aportada.")]
-    bloques.append(api.Titulo("Justificación de los costes indirectos", 2))
-    cd, ci = a.get("jp_cd"), a.get("jp_ci")
-    detalle = piezas.texto(a, "jp_ci_detalle", maximo=5000)
-    if a.get("jp_confirmado") is True and _numero_valido(cd, .000001) and _numero_valido(ci) and detalle:
-        bloques += [api.Tabla([api.Columna("Concepto", 75),
-                              api.Columna("Importe", 25, "derecha", p.decimales)],
-                             [["Costes directos de referencia", cd], ["Costes indirectos estimados", ci]]),
-                    api.Parrafo(f"Coeficiente de costes indirectos: {piezas.pct(p, 100*ci/cd)}."),
-                    api.Parrafo(detalle),
-                    api.Parrafo("Comprobar su incorporación a los precios unitarios; no se aplica de nuevo.")]
-    else:
-        bloques.append(api.Parrafo("Costes indirectos pendientes de justificar; no se presume un porcentaje."))
-    return bloques
-
-
-def _huella(*datos):
-    return hashlib.sha256(json.dumps(datos, ensure_ascii=False, sort_keys=True,
-                                     separators=(",", ":")).encode("utf-8")).hexdigest()
-
-
-def _huella_partida(x):
-    return _huella(x.item, x.descripcion, x.unidad, x.precio_unitario,
-                   [(i.codigo, i.tipo, i.unidad, i.cantidad, i.precio, i.parcial)
-                    for i in x.acu_abierto])
-
-
-def configurar_incompletas(ctx):
-    hojas = ctx.presupuesto.hojas()
-    if not hojas:
-        raise api.ErrorComplemento("No hay partidas.")
-    opciones = [f"{x.id} — {x.item} — {x.descripcion[:80]}" for x in hojas]
-    r = ctx.pedir_datos("Unidad de obra incompleta", [
-        api.Dato("partida", "Partida", "opcion", opciones[0], opciones=opciones)])
-    if r is None:
-        return
-    x = hojas[opciones.index(r["partida"])]
-    a, pref = ctx.ajustes, f"cp2_{x.id}_"
-    r = ctx.pedir_datos("Valoración de unidad incompleta", [
-        api.Dato("referencia", "Referencia del pliego o criterio autorizado", "texto", piezas.texto(a, pref+"referencia")),
-        api.Dato("criterio", "Parte ejecutada y criterio de valoración", "parrafo", piezas.texto(a, pref+"criterio", maximo=5000)),
-        api.Dato("importe", "Importe unitario reconocido por la parte ejecutada",
-                 valor=piezas.numero(a, pref+"importe", 0, 0, max(0, x.precio_unitario)),
-                 maximo=max(0, x.precio_unitario)),
-        api.Dato("confirmado", "Valoración contrastada", "si_no", False)],
-        texto="No se deduce automáticamente del porcentaje de avance ni se altera el precio completo.")
-    if r is not None:
-        ctx.guardar_ajustes({**a, **{pref+k: v for k, v in r.items()}, pref+"huella": _huella_partida(x)})
-
-
-def _incompletas(p, x):
-    pref, a = f"cp2_{x.id}_", p.ajustes if hasattr(p, "ajustes") else {}
-    if pref+"huella" not in a:
-        return []
-    ref = piezas.texto(a, pref+"referencia")
-    criterio = piezas.texto(a, pref+"criterio", maximo=5000)
-    valor = a.get(pref+"importe")
-    if (a.get(pref+"confirmado") is not True or not ref or not criterio or
-            not _numero_valido(valor, 0, x.precio_unitario) or
-            a.get(pref+"huella") != _huella_partida(x)):
-        return [api.Parrafo("Valoración de unidad incompleta pendiente de revisar.", negrita=True)]
-    return [api.Titulo("Valoración de unidad incompleta", 3),
-            api.Campos([("Referencia", ref), ("Criterio", criterio)]),
-            api.Tabla([api.Columna("Concepto", 75),
-                       api.Columna("Importe unitario", 25, "derecha", p.decimales)],
-                      [["Parte ejecutada reconocida", valor]])]
-
-
-_ECO = (("gg", "Gastos generales (%)", 0, 100, 0),
-        ("bi", "Beneficio industrial (%)", 0, 100, 0),
-        ("coef", "Coeficiente de adjudicación", 0, 10, 1),
-        ("ajuste", "Otros ajustes antes de IVA", -1e12, 1e12, 0),
-        ("iva", "IVA (%)", 0, 100, 0),
-        ("deduccion", "Deducciones posteriores al IVA", 0, 1e12, 0))
-
-
-def _huella_cert(c):
-    return _huella(c.periodo.numero, c.periodo.desde, c.periodo.hasta, c.periodo.estado,
-                   c.importe_periodo, [(x.partida_id, x.medicion_periodo,
-                                        x.precio_unitario, x.importe_periodo)
-                                       for x in c.lineas])
-
-
-def configurar_economia_certificacion(ctx):
-    c = _certificacion_elegida(ctx.presupuesto)
-    a, pref = ctx.ajustes, f"cert_{c.periodo.numero}_"
-    campos = [api.Dato("ref", "Contrato, pliego y referencia del período", "texto", piezas.texto(a, pref+"ref"))]
-    campos += [api.Dato(k, n, valor=piezas.numero(a, pref+k, defecto, minimo, maximo),
-                        minimo=minimo, maximo=maximo, decimales=6 if k == "coef" else 2)
-               for k, n, minimo, maximo, defecto in _ECO]
-    campos += [api.Dato("detalle", "Justificación de ajustes, base fiscal y deducciones",
-                        "parrafo", piezas.texto(a, pref+"detalle", maximo=5000)),
-               api.Dato("confirmado", "Condiciones e importes contrastados para este período",
-                        "si_no", False)]
-    r = ctx.pedir_datos(f"Importes de certificación n.º {c.periodo.numero}", campos,
-        texto="Modelo general a precios de ejecución material: GG y BI sobre partidas, "
-              "coeficiente de adjudicación, ajustes antes de IVA, IVA y deducciones posteriores. "
-              "Si el contrato usa otra base fiscal, no confirmar este modelo.")
-    if r is not None:
-        ctx.guardar_ajustes({**a, **{pref+k: v for k, v in r.items()}, pref+"huella": _huella_cert(c)})
-
-
-def _economia_periodo(p, c):
-    a, pref, d = p.ajustes, f"cert_{c.periodo.numero}_", p.decimales
-    if (a.get(pref+"confirmado") is not True or not piezas.texto(a, pref+"ref") or
-        a.get(pref+"huella") != _huella_cert(c) or c.periodo.estado != "cerrada" or
-        not all(_numero_valido(a.get(pref+k), minimo, maximo) for k, _, minimo, maximo, _ in _ECO)):
-        return None
-    v = {k: a[pref+k] for k, *_ in _ECO}
-    if (v["ajuste"] or v["deduccion"]) and not piezas.texto(a, pref+"detalle"):
-        return None
-    red = lambda n: api.redondear(n, d)
-    pem = c.importe_periodo
-    gg, bi = red(pem*v["gg"]/100), red(pem*v["bi"]/100)
-    adjudicado = red((pem+gg+bi)*v["coef"])
-    base = red(adjudicado+v["ajuste"])
-    iva = red(base*v["iva"]/100)
-    bruto = red(base+iva)
-    return (pem, gg, bi, adjudicado, v["ajuste"], base, iva, bruto,
-            -v["deduccion"], red(bruto-v["deduccion"]))
-
-
-def _economia_certificacion(p, c, origen):
-    periodos = [x for x in p.certificaciones if x.numero <= c.periodo.numero] if origen else [c.periodo]
-    calculos = []
-    for periodo in periodos:
-        dato = c if periodo.numero == c.periodo.numero else p.certificacion(periodo.numero)
-        eco = _economia_periodo(p, dato)
-        if eco is None:
-            return [api.Parrafo("Desglose contractual no disponible para todos los períodos solicitados. "
-                               "No se aplican porcentajes actuales a períodos anteriores.", negrita=True)]
-        calculos.append(eco)
-    if not calculos:
-        return []
-    totales = [api.redondear(fsum(col), p.decimales) for col in zip(*calculos)]
-    nombres = ("Importe de partidas", "Gastos generales", "Beneficio industrial",
-               "Importe tras coeficiente de adjudicación", "Ajustes antes de IVA",
-               "Base imponible", "IVA", "Importe con IVA", "Deducciones", "Importe neto propuesto")
-    filas = [[n, v] for n, v in zip(nombres, totales)]
-    filas[-1] = api.Fila(filas[-1], "subtotal")
-    bloques = [api.Titulo("Desglose económico " + ("a origen" if origen else "del período"), 2),
-               api.Tabla([api.Columna("Concepto", 75),
-                          api.Columna("Importe", 25, "derecha", p.decimales)], filas)]
-    for periodo in periodos:
-        pref, a = f"cert_{periodo.numero}_", p.ajustes
-        bloques.append(api.Parrafo(f"Período {periodo.numero}: {piezas.texto(a, pref+'ref')}; "
-            f"GG {piezas.pct(p, a[pref+'gg'])}; BI {piezas.pct(p, a[pref+'bi'])}; "
-            f"coeficiente {p.moneda.numero(a[pref+'coef'], 6)}; IVA {piezas.pct(p, a[pref+'iva'])}. "
-            + piezas.texto(a, pref+"detalle", maximo=5000)))
-    bloques.append(api.Parrafo("Importe calculado según las condiciones aportadas. No acredita aprobación ni pago."))
-    return bloques
+                          _resumen_certificacion(p, c)], horizontal=True)
