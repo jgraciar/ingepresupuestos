@@ -567,6 +567,14 @@ def test_ci_precio_declarado_tres_decimales():
         conn.close()
 
 
+def test_dimensiones_redondeadas_antes_de_multiplicar():
+    lineas=[['','Pozo 1','4','3.1416','2',''],['','Pozo 2','9','3.1416','2','']]
+    assert sum(x['parcial'] for x in b.filas_medicion(lineas,decimales=3))==81.682
+    assert sum(x['parcial'] for x in b.filas_medicion(lineas,decimales=3,decimales_dimensiones=3))==81.692
+    # Los datos del origen no se modifican.
+    assert lineas[0][3]=='3.1416'
+
+
 if __name__ == "__main__":
     fallos = 0
     for name, fn in list(globals().items()):
