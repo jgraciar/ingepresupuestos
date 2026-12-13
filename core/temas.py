@@ -148,14 +148,24 @@ ROTULOS = (
     'LISTADO TOTAL DE INSUMOS', 'Hoja de Metrados', 'Hoja de Metrados de Acero',
     'Valorización N°', 'Control de materiales — Kárdex de obra',
 )
+#: Rótulos que pueden distinguirse por tipo de informe.
+ROTULOS_POR_INFORME = {
+    'presupuesto': ('Und', 'Cantidad', 'Precio', 'Parcial'),
+    'acus': ('Und', 'Cantidad', 'Precio', 'Parcial'),
+    'insumos': ('Und', 'Cantidad', 'Precio', 'Parcial'),
+}
+
 #: Idioma del corrector de Word (sección `idioma` del tema): «es-ES», «es-MX»…
 RE_IDIOMA = re.compile(r'[a-z]{2}-[A-Z]{2}')
 
 
-def rotulo(pid, texto: str) -> str:
-    """`texto` (uno de `ROTULOS`) como lo pide el tema del proyecto."""
+def rotulo(pid, texto: str, informe: str | None = None) -> str:
+    """Rótulo específico del informe, general del tema o de fábrica."""
     t = activo(pid)
-    return ((t.datos.get('rotulos') or {}).get(texto) or texto) if t else texto
+    if not t:
+        return texto
+    por_informe = (t.datos.get('rotulos_por_informe') or {}).get(informe, {})
+    return por_informe.get(texto) or (t.datos.get('rotulos') or {}).get(texto) or texto
 
 
 def idioma(pid) -> str | None:
