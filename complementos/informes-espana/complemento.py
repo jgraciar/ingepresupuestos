@@ -35,6 +35,34 @@ def registrar(app):
         app.reporte(clave, titulo, fn, formatos=("pdf", "xlsx"))
 
 
+def _naturaleza(r):
+    # El motor conserva cuatro familias de recursos. Los porcentajes de
+    # costes indirectos tienen identidad propia en el informe español.
+    import re
+    unidad = (r.unidad or "").strip().lower()
+    descripcion = (r.descripcion or "").strip()
+    if (unidad.startswith("%ci") or
+            re.match(r"^(?:costes?|costos?|c\.)\s+indirectos\b", descripcion, re.I)):
+        return "CI"
+    if r.tipo == "SC" and unidad == "%prev":
+        return "OTROS_PCT"
+    return r.tipo
+
+
+def _cuadro_porcentuales(p, tipo, titulo):
+    recursos = sorted((r for r in p.insumos if _naturaleza(r)==tipo),
+                      key=lambda r:(r.codigo or "",r.descripcion or ""))
+    if not recursos:
+        return []
+    filas = [[r.codigo,r.descripcion,r.parcial] for r in recursos]
+    filas.append(api.Fila(["","Total",api.redondear(fsum(r.parcial for r in recursos),p.decimales)],"subtotal"))
+    return [api.Titulo(titulo,2),
+            api.Parrafo("Importes acumulados de los análisis. Las bases y los porcentajes "
+                        "por unidad de obra figuran en sus precios descompuestos."),
+            api.Tabla([api.Columna("Código",18),api.Columna("Concepto",62),
+                       api.Columna("Importe",20,"derecha",p.decimales)],filas)]
+
+
 def cuadro(p, tipo, titulo):
     """Consolida exclusivamente la naturaleza solicitada.
 
@@ -42,7 +70,7 @@ def cuadro(p, tipo, titulo):
     por IngePresupuestos. No se recalculan a partir de valores mostrados.
     """
     recursos = sorted(
-        (r for r in p.insumos if r.tipo == tipo),
+        (r for r in p.insumos if _naturaleza(r) == tipo),
         key=lambda r: (r.codigo or "", r.descripcion or "", r.recurso_id),
     )
     d = p.decimales
@@ -75,6 +103,7 @@ def cuadro(p, tipo, titulo):
 NATURALEZAS = (
     ("MO", "Mano de obra"), ("MAT", "Materiales"),
     ("EQ", "Maquinaria y herramientas"), ("SC", "Subcontratas y servicios"),
+    ("OTROS_PCT", "Otros conceptos porcentuales"), ("CI", "Costes indirectos"),
 )
 
 
@@ -235,7 +264,7 @@ def cuadro_precios_2(p):
         grupos = []
         for tipo, nombre in NATURALEZAS:
             valor = api.redondear(fsum(i.parcial for i in x.acu_abierto
-                                       if i.tipo == tipo), p.decimales)
+                                       if _naturaleza(i) == tipo), p.decimales)
             if valor:
                 grupos.append([nombre, valor])
         resto = api.redondear(x.precio_unitario - fsum(f[1] for f in grupos),
@@ -262,6 +291,8 @@ def justificacion_precios(p):
     for _, tipo, titulo in CUADROS:
         bloques.extend([api.Titulo(titulo, 2),
                         *cuadro(p, tipo, titulo).bloques[-1:]])
+    bloques.extend(_cuadro_porcentuales(p,"OTROS_PCT","Otros conceptos porcentuales"))
+    bloques.extend(_cuadro_porcentuales(p,"CI","Costes indirectos"))
     auxiliares = _auxiliares_usados(p)
     if auxiliares:
         bloques += [api.SaltoPagina(), api.Titulo("Precios auxiliares", 2),
