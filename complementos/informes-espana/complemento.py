@@ -388,14 +388,16 @@ def _capitulos(p):
     return filas
 
 
-def _rotulo_pie(l):
+def _rotulo_pie(p, l):
     nombre = l.nombre or ""
     n = nombre.strip().lower()
+    sufijo = (f" — {piezas.pct(p, 100 * l.valor / p.costo_directo)} sobre partidas"
+              if p.costo_directo else "")
     if l.codigo == "GG" and n.startswith("gastos generales"):
-        return "Gastos generales (GG)"
+        return "Gastos generales (GG)" + sufijo
     if l.codigo == "UTIL" and (n.startswith("utilidad") or
                                 n.startswith("beneficio industrial")):
-        return "Beneficio industrial (BI)"
+        return "Beneficio industrial (BI)" + sufijo
     return l.etiqueta or nombre
 
 
@@ -423,7 +425,7 @@ def _bloques_resumen(p):
     sin_impuesto = [l for l in p.pie if l.tipo != "subtotal" and not l.es_impuesto]
     impuestos = [l for l in p.pie if l.tipo != "subtotal" and l.es_impuesto]
     for l in sin_impuesto:
-        filas.append([_rotulo_pie(l), l.valor])
+        filas.append([_rotulo_pie(p, l), l.valor])
     base = api.redondear(base + fsum(l.valor for l in sin_impuesto), d)
     filas.append(api.Fila(["Presupuesto antes de impuestos", base], "subtotal"))
     for l in impuestos:
@@ -432,9 +434,22 @@ def _bloques_resumen(p):
     descuadre = api.redondear(p.total - calculado, d)
     if descuadre:
         filas.append(["Diferencia respecto al total registrado", descuadre])
-    solo_iva = all("IVA" in (l.nombre or "").upper() and l.tipo == "pct_sub"
-                   for l in impuestos)
-    es_pbl = confirmado and licitacion and solo_iva and not descuadre and not diferencia
+    import re
+    solo_iva = bool(impuestos) and all(re.search(r"\bIVA\b", l.nombre or "", re.I)
+                                       and l.tipo == "pct_sub" for l in impuestos)
+    gg = [l for l in sin_impuesto if _rotulo_pie(p, l).startswith("Gastos generales (GG)")]
+    bi = [l for l in sin_impuesto if _rotulo_pie(p, l).startswith("Beneficio industrial (BI)")]
+    # El art. 131 establece 13–17 % y 6 % para su ámbito. No modificar
+    # porcentajes ni ocultar partidas extra cuando el proyecto no encaja.
+    cd = p.costo_directo
+    tasas_ok = (cd > 0 and len(gg) == len(bi) == 1
+                and api.redondear(cd * .13, d) <= gg[0].valor <= api.redondear(cd * .17, d)
+                and bi[0].valor == api.redondear(cd * .06, d)
+                and not any(l.valor for l in sin_impuesto if l not in gg + bi))
+    base_iva_ok = (solo_iva and len(impuestos) == 1 and
+                   impuestos[0].valor == api.redondear(base * impuestos[0].pct / 100, d))
+    es_pbl = (confirmado and licitacion and tasas_ok and base_iva_ok
+              and not descuadre and not diferencia)
     filas.append(api.Fila(["Presupuesto base de licitación (PBL)" if es_pbl else
                            "Total del presupuesto", p.total], "subtotal"))
     bloques += [api.Titulo("Resumen económico", 2),
@@ -452,6 +467,12 @@ def _bloques_resumen(p):
             "industrial aplicables, base del IVA y demás requisitos del contrato. "
             "No se modifican los importes para hacerlos coincidir con una tasa "
             "predeterminada."))
+    if licitacion and not (tasas_ok and base_iva_ok):
+        bloques.append(api.Parrafo(
+            "El desglose no coincide con el modelo general del artículo 131 "
+            "(GG del 13 al 17 %, BI del 6 % e IVA sobre el subtotal). "
+            "Comprobar el régimen aplicable; no se etiqueta automáticamente como PBL.",
+            negrita=True))
     if impuestos and not solo_iva:
         bloques.append(api.Parrafo(
             "El presupuesto contiene impuestos distintos del IVA ordinario "
