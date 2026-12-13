@@ -369,7 +369,21 @@ def test_sispre_factor_cero_y_porcentaje_explicito():
     _, tot = d.calcular_totales(pid)
     assert tot['cd'] == 212
     assert any('factor 0' in a for a in info['bc3_avisos'])
-    assert any('importe calculado' in a for a in info['bc3_avisos'])
+    assert not any('importe calculado' in a for a in info['bc3_avisos'])
+    conn = d.get_db()
+    try:
+        p = conn.execute("SELECT id FROM partidas WHERE proyecto_id=? AND es_titulo=0", (pid,)).fetchone()
+        items = _items_db(conn, p['id'])
+        ci = next(i for i in items if i['unidad'] == '%ci')
+        assert ci['cantidad'] == 6 and ci['precio'] == 100 and ci['parcial'] == 6
+        # Aumentar el precio del material en 10: 3 x 10, más 6% de CI.
+        conn.execute("UPDATE acu_items SET precio=30 WHERE id=?",
+                     (next(i['id'] for i in items if i['tipo']=='MAT'),))
+        assert d._recalcular_pu(conn, p['id']) == 137.80
+        items = _items_db(conn, p['id'])
+        assert next(i for i in items if i['unidad']=='%ci')['parcial'] == 7.80
+    finally:
+        conn.close()
     # No generalizar factor 0 a los demás exportadores.
     otro = b.leer_bc3(_archivo(datos.replace('SISPRE 11.00.06 WINDOWS', 'Otro programa')))
     assert b._Calculo(otro).precio_calculado('P01') == 63.60
