@@ -527,6 +527,12 @@ class Contexto:
         guardan con el proyecto y se pueden deshacer. (API 2)"""
         raise NotImplementedError
 
+    def guardar_ajustes_obra(self, ajustes: Mapping[str, Any], *,
+                            esperados: Mapping[str, Any]) -> None:
+        """Ajustes propios durante la ejecución, sin editar el presupuesto.
+        Rechaza cambios concurrentes respecto a esperados. (API 4 experimental)"""
+        raise NotImplementedError
+
     def pedir_archivo(self, extensiones: Sequence[str] = ()) -> str | None:
         """Ruta de un archivo que elige el usuario, o None."""
         raise NotImplementedError
