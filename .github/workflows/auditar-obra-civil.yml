@@ -6,6 +6,8 @@ on:
     paths:
       - '.github/workflows/auditar-obra-civil.yml'
       - 'tests/auditar_obra_civil.py'
+      - 'core/bc3_importer.py'
+      - 'tests/test_importador_bc3.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -51,7 +53,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 poppler-utils
           python -m pip install -r requirements.txt pytest pypdfium2
-      - name: Reconstrucción y contraste
+      - name: Regresión BC3
+        run: python tests/test_importador_bc3.py
+      - name: Importación nativa y contraste
         run: |
           python - <<'PY'
           from pypdf import PdfWriter
