@@ -1,6 +1,6 @@
 # Informes de España
 
-Complemento experimental de IngePresupuestos. Seleccionar el tema en Reportes y activar el complemento para obtener los nueve informes propios (PDF y XLSX). Es compatible con la ampliación de temas de la PR #78; no sustituye al complemento `pais-espana` ni modifica los precios, impuestos, cantidades o totales del proyecto.
+Complemento experimental de IngePresupuestos. Seleccionar el tema en Reportes y activar el complemento para obtener los trece informes propios (PDF y XLSX). Es compatible con la ampliación de temas de la PR #78; no sustituye al complemento `pais-espana` ni modifica los precios, impuestos, cantidades o totales del proyecto.
 
 ## Referencias normativas
 
@@ -21,6 +21,15 @@ La relación de recursos incluye las cuatro naturalezas. El cuadro de materiales
 - Anejo de justificación de precios: cuadros de recursos, auxiliares y descompuestos.
 
 Las diferencias no desglosadas se muestran explícitamente, sin identificarlas automáticamente como costes indirectos. No se reparten gastos generales, beneficio industrial ni IVA en los precios unitarios. Si faltan datos sobre el origen de los precios o el cálculo de costes indirectos, debe completarlos el autor del proyecto. Los documentos no acreditan por sí mismos el cumplimiento normativo.
+
+## Mediciones y presupuesto
+
+- Estado de mediciones: detalle de las cantidades sin importes económicos; incluye áreas y pesos lineales de armaduras cuando existen.
+- Mediciones y presupuesto: conserva las mediciones, precios e importes registrados; añade resumen por capítulos y resumen económico.
+- Presupuesto por capítulos: reproduce las partidas, títulos y subtotales del proyecto.
+- Resumen del presupuesto: capítulos y pie económico, sin sumar dos veces los títulos subordinados.
+
+La acción «Informes de España: criterios del presupuesto» permite confirmar si la suma de partidas incluye los costes indirectos de ejecución aplicables y si se trata de una licitación pública. El modelo general del artículo 131 distingue gastos generales (13–17 %, según el régimen aplicable), beneficio industrial (6 %) e IVA sobre el subtotal. Se comprueba el desglose registrado y se muestran advertencias si difiere; no se fijan ni se cambian automáticamente las tasas. Se reserva PBL para el modelo confirmado y coherente con estas comprobaciones básicas (artículo 100 de la Ley 9/2017). No sustituye a la revisión del proyecto, el pliego o el régimen fiscal aplicable.
 
 ## Licencia
 
