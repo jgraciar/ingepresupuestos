@@ -14,6 +14,8 @@ CUADROS = (
 
 def registrar(app):
     app.accion("configurar-presupuesto", "Informes de España: criterios del presupuesto…", configurar_presupuesto)
+    app.accion("seleccionar-certificacion", "Informes de España: seleccionar certificación…", seleccionar_certificacion)
+    app.accion("datos-liquidacion", "Informes de España: datos de liquidación…", configurar_liquidacion)
     for clave, tipo, titulo in CUADROS:
         def reporte(p, tipo=tipo, titulo=titulo):
             return cuadro(p, tipo, titulo)
@@ -28,6 +30,9 @@ def registrar(app):
         ("mediciones-presupuesto", "Mediciones y presupuesto", mediciones_presupuesto),
         ("presupuesto-capitulos", "Presupuesto por capítulos", presupuesto_capitulos),
         ("resumen-presupuesto", "Resumen del presupuesto", resumen_presupuesto),
+        ("certificacion-parcial", "Certificación parcial", certificacion_parcial),
+        ("certificacion-origen", "Certificación a origen", certificacion_origen),
+        ("liquidacion", "Propuesta de liquidación de obra", liquidacion_obra),
     ):
         app.reporte(clave, titulo, fn, formatos=("pdf", "xlsx"))
 
@@ -280,7 +285,7 @@ def configurar_presupuesto(ctx):
         texto="El informe reproduce los importes del proyecto. Estas opciones "
               "solo identifican los conceptos y no cambian precios ni porcentajes.")
     if respuesta is not None:
-        ctx.guardar_ajustes(respuesta)
+        ctx.guardar_ajustes({**ctx.ajustes, **respuesta})
 
 
 def _lineas_medicion(p, x):
@@ -487,3 +492,188 @@ def _bloques_resumen(p):
 def resumen_presupuesto(p):
     return api.Documento("Resumen del presupuesto",
                          [_cabecera(p), *_bloques_resumen(p)])
+
+
+# Certificaciones: el motor conserva los importes de cada período cerrado.
+# Cerrar un período en el programa no equivale a aprobación administrativa.
+
+def seleccionar_certificacion(ctx):
+    p = ctx.presupuesto
+    if not p.certificaciones:
+        raise api.ErrorComplemento("No hay períodos registrados en ejecución de obra.")
+    opciones = [f"{c.numero} — {c.desde or 'sin fecha'} / {c.hasta or 'sin fecha'}"
+                f" ({c.estado})" for c in p.certificaciones]
+    elegido = ctx.ajustes.get("certificacion_numero")
+    indice = next((i for i, c in enumerate(p.certificaciones)
+                   if c.numero == elegido), len(opciones) - 1)
+    r = ctx.pedir_datos("Seleccionar certificación", [
+        api.Dato("periodo", "Período", "opcion", opciones[indice],
+                 opciones=opciones)])
+    if r is not None:
+        numero = p.certificaciones[opciones.index(r["periodo"])].numero
+        ctx.guardar_ajustes({**ctx.ajustes, "certificacion_numero": numero})
+
+
+def _certificacion_elegida(p):
+    if not p.certificaciones:
+        raise api.ErrorComplemento("No hay períodos registrados en ejecución de obra.")
+    n = p.ajustes.get("certificacion_numero")
+    if n is None:
+        n = max(c.numero for c in p.certificaciones)
+    return p.certificacion(n)
+
+
+def _cabecera_certificacion(p, c):
+    anterior_abierto = any(x.numero < c.periodo.numero and x.estado != "cerrada"
+                          for x in p.certificaciones)
+    bloques = [_cabecera(p), api.Campos([
+        ("Certificación n.º", str(c.periodo.numero)),
+        ("Desde", c.periodo.desde or "Sin fecha"),
+        ("Hasta", c.periodo.hasta or "Sin fecha"),
+        ("Estado interno", c.periodo.estado)]),
+        api.Parrafo("Relación valorada de la obra registrada. Importes a precios "
+                    "de las partidas, sin gastos generales, beneficio industrial, "
+                    "IVA ni otros ajustes contractuales añadidos por este informe.")]
+    if c.periodo.estado != "cerrada" or anterior_abierto:
+        bloques.append(api.Parrafo(
+            "BORRADOR: existen períodos abiertos con precios o mediciones "
+            "susceptibles de modificación.", negrita=True))
+    bloques.append(api.Parrafo(
+        "El estado cerrado del programa no acredita aprobación, firma ni pago."))
+    return bloques
+
+
+def _tabla_certificacion(p, c, origen):
+    dm, d = p.decimales_metrado, p.decimales
+    columnas = [api.Columna("Código", 9), api.Columna("Descripción", 27 if origen else 36),
+                api.Columna("Ud.", 5, "centro")]
+    if origen:
+        columnas += [
+            api.Columna("Medición a origen", 10, "derecha", dm),
+            api.Columna("Importe anterior", 12, "derecha", d),
+            api.Columna("Importe del período", 12, "derecha", d),
+            api.Columna("Importe a origen", 13, "derecha", d),
+            api.Columna("Saldo de obra", 12, "derecha", d)]
+    else:
+        columnas += [
+            api.Columna("Medición del período", 15, "derecha", dm),
+            api.Columna("Precio unitario del período", 17, "derecha", d),
+            api.Columna("Importe del período", 18, "derecha", d)]
+    filas = []
+    anterior = None
+    varios = len({x.sub_presupuesto for x in c.lineas}) > 1
+    for x in c.lineas:
+        if varios and x.sub_presupuesto != anterior:
+            filas.append(api.Fila(["", "Subpresupuesto: " + (x.sub_presupuesto or "Principal")],
+                                  "titulo"))
+        anterior = x.sub_presupuesto
+        base = [x.codigo, x.descripcion, x.unidad]
+        if origen:
+            filas.append(base + [x.medicion_origen, x.importe_anterior,
+                                 x.importe_periodo, x.importe_origen, x.importe_saldo])
+        else:
+            filas.append(base + [x.medicion_periodo, x.precio_unitario, x.importe_periodo])
+    if origen:
+        tot = ["", "Total", None, None, c.importe_anterior, c.importe_periodo,
+               c.importe_origen, c.importe_saldo]
+    else:
+        tot = ["", "Total", None, None, None, c.importe_periodo]
+    filas.append(api.Fila(tot, "subtotal"))
+    return api.Tabla(columnas, filas)
+
+
+def _resumen_certificacion(p, c):
+    filas = [["Presupuesto de referencia (partidas)", c.importe_base],
+             ["Importe anterior", c.importe_anterior],
+             ["Importe del período", c.importe_periodo],
+             api.Fila(["Importe a origen", c.importe_origen], "subtotal"),
+             ["Saldo respecto al presupuesto de referencia", c.importe_saldo]]
+    return api.Tabla([api.Columna("Concepto", 75),
+                      api.Columna("Importe", 25, "derecha", p.decimales)], filas)
+
+
+def certificacion_parcial(p):
+    c = _certificacion_elegida(p)
+    return api.Documento(f"Certificación parcial n.º {c.periodo.numero}",
+                         [*_cabecera_certificacion(p, c),
+                          _tabla_certificacion(p, c, False),
+                          _resumen_certificacion(p, c)], horizontal=True)
+
+
+def certificacion_origen(p):
+    c = _certificacion_elegida(p)
+    return api.Documento(f"Certificación a origen n.º {c.periodo.numero}",
+                         [*_cabecera_certificacion(p, c),
+                          _tabla_certificacion(p, c, True),
+                          _resumen_certificacion(p, c)], horizontal=True)
+
+
+def configurar_liquidacion(ctx):
+    a = ctx.ajustes
+    r = ctx.pedir_datos("Datos de la propuesta de liquidación", [
+        api.Dato("liq_referencia", "Referencia de la certificación final y expediente",
+                 "texto", piezas.texto(a, "liq_referencia")),
+        api.Dato("liq_final", "Total final reconocido, incluidos impuestos",
+                 valor=piezas.numero(a, "liq_final", 0, 0, 1e12)),
+        api.Dato("liq_abonos", "Abonos efectivamente realizados (misma base)",
+                 valor=piezas.numero(a, "liq_abonos", 0, 0, 1e12)),
+        api.Dato("liq_otros_creditos", "Otros créditos no incluidos en total final",
+                 valor=piezas.numero(a, "liq_otros_creditos", 0, 0, 1e12)),
+        api.Dato("liq_deducciones", "Deducciones no incluidas en total final ni abonos",
+                 valor=piezas.numero(a, "liq_deducciones", 0, 0, 1e12)),
+        api.Dato("liq_detalle", "Justificación de ajustes, retenciones y pagos",
+                 "parrafo", piezas.texto(a, "liq_detalle", maximo=5000)),
+        api.Dato("liq_confirmado", "Datos contrastados con documentación contractual y contable",
+                 "si_no", a.get("liq_confirmado") is True)],
+        texto="Introduce importes en la moneda del proyecto, todos con la misma "
+              "base fiscal. No confundas certificaciones emitidas con pagos. "
+              "No incluyas dos veces los mismos ajustes. La propuesta no aprueba "
+              "ni liquida administrativamente el contrato.")
+    if r is not None:
+        ctx.guardar_ajustes({**a, **r})
+
+
+def liquidacion_obra(p):
+    if not p.certificaciones:
+        raise api.ErrorComplemento("No hay períodos registrados en ejecución de obra.")
+    c = p.certificacion(max(x.numero for x in p.certificaciones))
+    a = p.ajustes
+    ref = piezas.texto(a, "liq_referencia")
+    claves = ("liq_final", "liq_abonos", "liq_otros_creditos", "liq_deducciones")
+    import math
+    valores_validos = all(type(a.get(k)) in (int, float)
+                          and math.isfinite(a[k]) and 0 <= a[k] <= 1e12 for k in claves)
+    completos = (a.get("liq_confirmado") is True and bool(ref) and valores_validos
+                 and all(x.estado == "cerrada" for x in p.certificaciones))
+    detalle = piezas.texto(a, "liq_detalle", maximo=5000)
+    if valores_validos and (a["liq_otros_creditos"] or a["liq_deducciones"]) and not detalle:
+        completos = False
+    bloques = [_cabecera(p), api.Parrafo("PROPUESTA — no constituye una liquidación "
+                 "aprobada. Referencia: artículo 243 de la Ley 9/2017 y artículos "
+                 "166 y 169 del Real Decreto 1098/2001, según su ámbito.", negrita=True),
+               api.Titulo("Resumen de ejecución registrado", 2),
+               _resumen_certificacion(p, c)]
+    if not completos:
+        bloques.append(api.Parrafo(
+            "Saldo de liquidación no calculado: cerrar los períodos internos, "
+            "aportar la referencia de la certificación final, los importes "
+            "reconocidos, pagos y ajustes, y confirmar la documentación en "
+            "«Informes de España: datos de liquidación». No se deduce el saldo "
+            "a pagar de la obra pendiente de ejecutar.", negrita=True))
+    else:
+        d = p.decimales
+        final, abonos, creditos, deducciones = (a[k] for k in claves)
+        saldo = api.redondear(fsum([final, creditos, -deducciones, -abonos]), d)
+        bloques += [api.Campos([("Referencia", ref)]),
+                    api.Titulo("Cuenta de liquidación propuesta", 2),
+                    api.Tabla([api.Columna("Concepto", 75),
+                               api.Columna("Importe", 25, "derecha", d)],
+                              [["Total final reconocido", final],
+                               ["Otros créditos", creditos],
+                               ["Deducciones", -deducciones],
+                               ["Abonos efectivamente realizados", -abonos],
+                               api.Fila(["Saldo propuesto (positivo a favor del contratista)",
+                                         saldo], "subtotal")])]
+        if detalle:
+            bloques.append(api.Parrafo(detalle))
+    return api.Documento("Propuesta de liquidación de obra", bloques)
