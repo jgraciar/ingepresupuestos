@@ -17,22 +17,30 @@ jobs:
       QT_QPA_PLATFORM: offscreen
     steps:
       - uses: actions/checkout@v5
-      - name: Descargar documentación oficial (expediente 3873/2024)
+      - name: Descargar documentación oficial (Sakana, expediente 2504300759048567C9DB)
         run: |
           mkdir -p auditoria-obra
-          BASE='https://contrataciondelestado.es/wps/wcm/connect/PLACE_es/Site/area/docAccCmpnt'
-          PARAM='&cmpntname=GetDocumentsById&source=library&srv=cmpnt'
-          curl --fail --location --retry 2 --max-time 120 --user-agent 'Mozilla/5.0' "$BASE?DocumentIdParam=966fb7c7-a8f5-40c6-a257-b2146c61982d$PARAM" -o auditoria-obra/original.bc3
-          curl --fail --location --retry 2 --max-time 120 --user-agent 'Mozilla/5.0' "$BASE?DocumentIdParam=d4af97c1-6bf1-4ad5-8041-79dae4b170c1$PARAM" -o auditoria-obra/original.pdf
+          BASE='https://hacienda.navarra.es/SICPPortal/mtoGeneraDocumentoAclaracion.aspx?ADA=2504300759048567C9DB'
+          curl --fail --location --retry 2 --max-time 120 "$BASE&ADL=0&ADLDOC=1" -o auditoria-obra/original.zip
+          for n in 1 2 3 4 5 6 7; do
+            curl --fail --location --retry 2 --max-time 120 "$BASE&ADL=1&ADLDOC=$n" -o "auditoria-obra/original-$n.pdf"
+          done
           python - <<'PY'
           from pathlib import Path
           from hashlib import sha256
-          b = Path('auditoria-obra/original.bc3').read_bytes()
-          p = Path('auditoria-obra/original.pdf').read_bytes()
-          assert (b'~C|' in b and b'~D|' in b) or b.startswith(b'PK'), "El servidor no ha entregado un BC3"
-          assert p.startswith(b'%PDF-'), "El servidor no ha entregado el PDF original"
-          for name, data in [('BC3', b), ('PDF', p)]:
-              print(name, len(data), sha256(data).hexdigest())
+          from zipfile import ZipFile
+          base = Path('auditoria-obra')
+          with ZipFile(base / 'original.zip') as z:
+              members = [n for n in z.namelist() if n.lower().endswith('.bc3')]
+              assert len(members) == 1, members
+              b = z.read(members[0])
+              assert b'~C|' in b and b'~D|' in b
+              (base / 'original.bc3').write_bytes(b)
+          for f in base.glob('original*'):
+              data = f.read_bytes()
+              if f.suffix == '.pdf':
+                  assert data.startswith(b'%PDF-'), f"El servidor no ha entregado PDF: {f}"
+              print(f.name, len(data), sha256(data).hexdigest())
           PY
       - uses: actions/setup-python@v6
         with:
@@ -45,8 +53,16 @@ jobs:
           python -m pip install -r requirements.txt pytest pypdfium2
       - name: Reconstrucción y contraste
         run: |
+          python - <<'PY'
+          from pypdf import PdfWriter
+          w = PdfWriter()
+          for n in (1, 2, 3, 4, 6, 5, 7):
+              w.append(f'auditoria-obra/original-{n}.pdf')
+          w.write('auditoria-obra/original.pdf')
+          w.close()
+          PY
           pdftotext -layout auditoria-obra/original.pdf auditoria-obra/original-layout.txt
-          python tests/auditar_obra_civil.py auditoria-obra/original.bc3 auditoria-obra/original.pdf auditoria-obra/resultados
+          python tests/auditar_obra_civil.py auditoria-obra/original.bc3 auditoria-obra/original.pdf auditoria-obra/resultados 1943136.96 2351195.72
       - name: Conservar evidencias (sin publicación)
         if: always()
         uses: actions/upload-artifact@v4
