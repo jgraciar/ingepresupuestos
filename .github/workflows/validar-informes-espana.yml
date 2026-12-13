@@ -76,6 +76,11 @@ jobs:
         run: |
           python -m pytest tests/test_core.py -q --junitxml=resultado-core.xml
           python -m pytest tests/test_reglas_negocio.py -q --junitxml=resultado-negocio.xml
+      - name: Auxiliares recursivos, interfaz y operaciones del presupuesto
+        if: always()
+        run: |
+          python -m pytest tests/test_subpartidas.py -q --junitxml=resultado-auxiliares.xml
+          python -m pytest tests/test_subpartidas_ui.py -q --junitxml=resultado-auxiliares-ui.xml
       - name: Guardar resultados y ejemplos para revisión
         if: always()
         uses: actions/upload-artifact@v4
