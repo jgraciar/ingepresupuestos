@@ -78,46 +78,122 @@ def source_tree(data):
     return leaves, chapters, skipped
 
 def original_pdf(pdf_path, out, data, leaves, chapters, neto, bruto):
-    import pdfplumber
-    pages = []
-    with pdfplumber.open(pdf_path) as f:
-        for i, p in enumerate(f.pages, 1):
-            t = p.extract_text(layout=True) or ""
-            pages.append((i, t))
-    alltext = "\n".join(t for _, t in pages)
-    out.joinpath("referencia-pdf-resumen.txt").write_text(
-        "\n\n".join(f"PÁGINA {i}\n{t}" for i, t in pages[-4:]), encoding="utf-8")
-    # El PDF sirve de control independiente del fichero editable. Buscar
-    # apariciones en una misma línea de código, medición, PU e importe;
-    # no se declara discrepancia si la maquetación impide extraerlos.
-    n = r"[-+]?\d{1,3}(?:\.\d{3})*,\d{2,3}|[-+]?\d+,\d{2,3}"
+    import subprocess
+    # El PDF de presupuesto enumera las partidas por capítulo y CP, no por código BC3.
+    detalle = pdf_path.parent / "documento-5.pdf"
+    resumen = pdf_path.parent / "documento-7.pdf"
+    # La descarga conserva los nombres de cada documento; aceptar ambos nombres.
+    if not detalle.exists():
+        detalle = pdf_path.parent / "5.pdf"
+    if not resumen.exists():
+        resumen = pdf_path.parent / "7.pdf"
+    def extraer(p):
+        return subprocess.check_output(["pdftotext", "-layout", str(p), "-"], text=True)
+    t = extraer(detalle if detalle.exists() else pdf_path)
+    pattern = r"^\s*(\d+)\s+(\d+)\s+([-\d.]+,\d{2})\s+(\S+)\s+.*?\s+([-\d.]+,\d{2})\s+([-\d.]+,\d{2})\s*$"
+    pp = re.findall(pattern, t, re.M)
+    assert len(pp) == len(leaves), (len(pp), len(leaves))
+    dec = lambda x: D(x.replace(".", "").replace(",", "."))
     result = []
-    for item, (code, con, q) in leaves.items():
-        precio = r2(con["precio"])
-        importe = r2(r2(q) * precio)
-        found = []
-        for i, t in pages:
-            if "PRESUPUESTO" not in t.upper():
-                continue
-            for line in t.splitlines():
-                if not re.match(r"^\s*" + re.escape(code) + r"(?:\s|$)", line):
-                    continue
-                nums = re.findall(n, line)
-                if len(nums) >= 3:
-                    values = [D(x.replace(".", "").replace(",", ".")) for x in nums[-3:]]
-                    if values == [r2(q), precio, importe]:
-                        found.append(i)
-        result.append(dict(item=item, codigo_bc3=code, cantidad_bc3=str(q),
-                           precio_bc3=str(precio), importe_bc3=str(importe),
-                           paginas_pdf_coincidencia=";".join(map(str, found)),
-                           estado_pdf="coincide" if found else "requiere revisión de extracción"))
+    for (item, (code, con, q)), row in zip(leaves.items(), pp):
+        esperado = [r2(q), r2(con["precio"]), r2(r2(q)*r2(con["precio"]))]
+        obtenido = [dec(row[i]) for i in (2,4,5)]
+        result.append(dict(item=item, codigo_bc3=code, numero_cp=row[1],
+                           cantidad_pdf=obtenido[0], precio_pdf=obtenido[1], importe_pdf=obtenido[2],
+                           coincide=esperado==obtenido))
     write_csv(out / "contraste-pdf.csv", result)
-    pdf_check = {"paginas": len(pages),
-                 "partidas_en_misma_linea_verificadas": sum(x["estado_pdf"]=="coincide" for x in result),
-                 "partidas_por_revisar_en_pdf": sum(x["estado_pdf"]!="coincide" for x in result),
-                 "total_oficial_sin_iva_en_pdf": es(neto) in alltext,
-                 "total_oficial_con_iva_en_pdf": es(bruto) in alltext}
-    return pdf_check
+    t2 = extraer(resumen if resumen.exists() else pdf_path)
+    out.joinpath("referencia-pdf-resumen.txt").write_text(t2, encoding="utf-8")
+    return {"partidas_en_misma_linea_verificadas":sum(x["coincide"] for x in result),
+            "partidas_por_revisar_en_pdf":sum(not x["coincide"] for x in result),
+            "total_oficial_sin_iva_en_pdf":es(neto) in t2,
+            "total_oficial_con_iva_en_pdf":es(bruto) in t2}
+
+
+def reconstruir_sakana(pid, data, leaves, out):
+    """Reconstrucción específica de la fuente auditada, no cambio del importador.
+    El PDF confirma que factor 0 significa 1 en los ACU SISPRE de este proyecto.
+    El CI de 6% se calcula sobre las líneas que lo referencian explícitamente.
+    No se inserta ninguna diferencia de ajuste.
+    """
+    from core import subpartidas
+    c, de, caps = (data[k] for k in ("conceptos", "descomp", "capitulos"))
+    from functools import lru_cache
+
+    @lru_cache(None)
+    def lineas(code):
+        if not de.get(code):
+            return [(code, D(1), D(c[code]["precio"]), r2(c[code]["precio"]), False)]
+        ls = []
+        prev = []
+        for h, fa, ren, ps in de[code]:
+            q = (D(fa) or D(1)) * D(ren)
+            if h == "CI":
+                base = sum((x[3] for x, pcts in zip(prev, [x[3] for x in de[code]]) if h in pcts), D(0))
+                # El 6% se toma del rendimiento del registro ~D, no del importe ~C.
+                imp = r2(base*q)
+                ls.append((h, q, base, imp, True))
+            else:
+                pu = sum((x[3] for x in lineas(h)), D(0)) if de.get(h) and h not in caps else D(c[h]["precio"])
+                ls.append((h, q, pu, r2(q*pu), False))
+            prev.append(ls[-1])
+        return ls
+
+    aux = set()
+    def descend(code):
+        for h, *_ in de.get(code, []):
+            if h not in caps and de.get(h) and h not in aux:
+                aux.add(h)
+                descend(h)
+    for code, _, _ in leaves.values():
+        descend(code)
+    conn = d.get_db()
+    d.set_decimales_cant_acu(4)
+    parts = {p["item"]:p["id"] for p in conn.execute(
+        "SELECT id,item FROM partidas WHERE proyecto_id=? AND es_titulo=0 AND es_subanalisis=0", (pid,))}
+    assert set(parts)==set(leaves)
+    conn.execute("DELETE FROM acu_items WHERE partida_id IN (SELECT id FROM partidas WHERE proyecto_id=?)", (pid,))
+    aux_ids = {}
+    for h in sorted(aux):
+        aux_ids[h] = subpartidas.crear(conn, pid, c[h]["resumen"]+" ["+h+"]", c[h]["unidad"])
+    recs = {}
+    nested = []
+    records = []
+    def recurso(h, pct=False):
+        if h not in recs:
+            tipo = {1:"MO", 2:"EQ", 3:"MAT"}.get(c[h]["tipo"], "SC")
+            unidad = "€" if pct else c[h]["unidad"]
+            recs[h] = conn.execute("INSERT INTO recursos (codigo,descripcion,tipo,unidad,precio) VALUES (?,?,?,?,?)",
+                ("SAK-"+h, c[h]["resumen"], tipo, unidad, float(c[h]["precio"]))).lastrowid
+        return recs[h]
+    def cargar(code, part, sub=False):
+        for orden,(h,q,pu,imp,pct) in enumerate(lineas(code),1):
+            if h in aux_ids and not sub:
+                subpartidas.enlazar(conn, part, aux_ids[h], float(q), orden)
+            else:
+                if h in aux_ids:
+                    nested.append({"auxiliar":code,"hijo":h,"cantidad":q,"precio_recalculado":pu})
+                # El motor no permite % general ni auxiliares anidados. Se guarda el
+                # CI calculado como importe y el auxiliar anidado como recurso al PU
+                # recalculado; sus análisis completos se conservan aparte.
+                qty, precio = (D(1), imp) if pct else (q,pu)
+                conn.execute("INSERT INTO acu_items (partida_id,recurso_id,cuadrilla,cantidad,precio,orden) VALUES (?,?,0,?,?,?)",
+                    (part,recurso(h,pct),float(qty),float(precio),orden))
+            records.append(dict(codigo=code,recurso=h,rendimiento=q,precio_o_base=pu,importe=imp,porcentaje=pct))
+        calc = r2(d._recalcular_pu(conn, part))
+        esperado = r2(c[code]["precio"])
+        assert calc==esperado,(code,calc,esperado)
+    for h in sorted(aux):
+        cargar(h,aux_ids[h],True)
+    for item,(code,_,_) in leaves.items():
+        cargar(code,parts[item])
+    conn.commit()
+    conn.close()
+    write_csv(out/"reconstruccion-lineas.csv",records)
+    write_csv(out/"limitaciones-auxiliares-anidados.csv",nested)
+    return {"auxiliares_reconstruidos":len(aux),"enlaces_anidados_con_precio_calculado":len(nested),
+            "ci_calculado_no_dinamico":True}
+
 
 def main():
     source, pdf, out = map(Path, sys.argv[1:4])
@@ -153,6 +229,7 @@ def main():
     meta["contraste_pdf"] = pdfcheck
 
     pid, resumen, info = b.guardar_presupuesto_bc3(str(source))
+    meta["reconstruccion"] = reconstruir_sakana(pid, data, leaves, out)
     meta["importacion_nativa"] = resumen
     meta["avisos_importador"] = info.get("bc3_avisos", [])
     meta["mediciones_desglosadas_importadas"] = info.get("bc3_metrados_desglosados")
@@ -161,9 +238,9 @@ def main():
     meta["diferencia_pem"] = r2(inicial["cd"]) - expected_pem
     conn = d.get_db()
     partes = {x["item"]: dict(x) for x in conn.execute(
-        "SELECT * FROM partidas WHERE proyecto_id=? AND es_titulo=0", (pid,))}
+        "SELECT * FROM partidas WHERE proyecto_id=? AND es_titulo=0 AND es_subanalisis=0", (pid,))}
     calculado = {i["partida"]["item"]: r2(i["total"]) for i in items
-                 if not i["partida"]["es_titulo"]}
+                 if not i["partida"]["es_titulo"] and not i["partida"].get("es_subanalisis",0)}
     rows, acu_rows = [], []
     source_aux = set()
     def aux(cod, visited):
