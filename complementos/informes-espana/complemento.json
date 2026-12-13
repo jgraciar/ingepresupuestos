@@ -1,0 +1,105 @@
+{
+  "esquema": 1,
+  "id": "informes-espana",
+  "nombre": "Informes de España",
+  "version": "0.1.0",
+  "autor": "Jesús Gracia",
+  "licencia": "GPL-3.0-or-later",
+  "descripcion": "Terminología de informes y cuadros independientes de recursos por naturaleza para proyectos de obra en España. No modifica datos ni cálculos del presupuesto.",
+  "api_version": 2,
+  "codigo": "complemento.py",
+  "categorias": [
+    "temas",
+    "reportes",
+    "paises"
+  ],
+  "temas": [
+    {
+      "clave": "espana",
+      "nombre": "Informes de España",
+      "idioma": "es-ES",
+      "rotulos": {
+        "Und": "Ud.",
+        "Cantidad": "Cantidad",
+        "Precio": "Precio unitario",
+        "Parcial": "Importe",
+        "Metrado": "Medición",
+        "Valorizado": "Importe",
+        "Insumo": "Material",
+        "Ingresado": "Recibido",
+        "Descripción Insumo": "Descripción del recurso",
+        "Análisis de Costos Unitarios": "Cuadro de precios descompuestos",
+        "ANÁLISIS DE COSTOS UNITARIOS": "CUADRO DE PRECIOS DESCOMPUESTOS",
+        "Relación de Insumos": "Relación de recursos",
+        "LISTADO TOTAL DE INSUMOS": "RELACIÓN TOTAL DE RECURSOS",
+        "Hoja de Metrados": "Mediciones",
+        "Hoja de Metrados de Acero": "Mediciones de armaduras",
+        "Valorización N°": "Certificación n.º",
+        "Control de materiales — Kárdex de obra": "Control de materiales — Registro de existencias"
+      },
+      "nombres": {
+        "presupuesto": "Presupuesto",
+        "insumos": "Relación de recursos",
+        "insumos_sub": "Relación de recursos por subpresupuesto",
+        "acus": "Cuadro de precios descompuestos",
+        "metrados": "Estado de mediciones",
+        "especificaciones": "Especificaciones técnicas",
+        "gastos_generales": "Desglose del resumen del presupuesto",
+        "resumen": "Resumen ejecutivo"
+      },
+      "columnas": {
+        "presupuesto": [
+          {
+            "campo": "descripcion",
+            "titulo": "Descripción"
+          },
+          {
+            "campo": "unidad",
+            "titulo": "Ud."
+          },
+          {
+            "campo": "cantidad",
+            "titulo": "Medición"
+          },
+          {
+            "campo": "desglose"
+          },
+          {
+            "campo": "precio",
+            "titulo": "Precio unitario"
+          },
+          {
+            "campo": "parcial",
+            "titulo": "Importe"
+          }
+        ],
+        "insumos": [
+          {
+            "campo": "codigo",
+            "titulo": "Código"
+          },
+          {
+            "campo": "descripcion",
+            "titulo": "Descripción"
+          },
+          {
+            "campo": "unidad",
+            "titulo": "Ud."
+          },
+          {
+            "campo": "cantidad",
+            "titulo": "Cantidad"
+          },
+          {
+            "campo": "precio",
+            "titulo": "Precio unitario"
+          },
+          {
+            "campo": "parcial",
+            "titulo": "Importe"
+          }
+        ]
+      }
+    }
+  ]
+}
