@@ -1008,3 +1008,17 @@ def test_coste_indirecto_dinamico_sobre_componentes_acu():
     # CI no se incluye a sí mismo ni a otros porcentajes.
     items += [{'cantidad': 5, 'precio': 0, 'unidad': '%mo', 'tipo': 'EQ'}]
     assert d._pu_desde_items(items) == 139.80
+
+
+def test_porcentajes_encadenados_orden_y_componentes_posteriores():
+    # 100 + 10% de 100 + 50 + 6% de 160 = 169,60.
+    items = [
+        {'id':1,'cantidad':1,'precio':100,'unidad':'kg','tipo':'MAT'},
+        {'id':2,'cantidad':10,'precio':0,'unidad':'%prev','tipo':'SC'},
+        {'id':3,'cantidad':1,'precio':50,'unidad':'h','tipo':'MO'},
+        {'id':4,'cantidad':6,'precio':0,'unidad':'%ci_prev','tipo':'SC'},
+    ]
+    assert d._pu_desde_items(items)==169.60
+    assert d._pu_desde_items(list(reversed(items)))==169.60
+    items[0]['precio']=200
+    assert d._pu_desde_items(items)==286.20
