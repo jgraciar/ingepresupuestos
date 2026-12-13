@@ -1,0 +1,127 @@
+name: Auditoría grandes obras España
+on:
+  push:
+    branches:
+      - informes-espana-ampliados
+    paths:
+      - '.github/workflows/auditar-obras-grandes.yml'
+      - 'tests/auditar_obras_grandes.py'
+      - 'core/bc3_importer.py'
+      - 'core/database.py'
+      - 'core/subpartidas.py'
+      - 'complementos/informes-espana/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  auditar:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - proyecto: landaben
+            expediente: '2503310900192BA02875'
+            documentos: '4'
+            bc3: '5'
+            anuncio: '6912534.47'
+          - proyecto: ansoain
+            expediente: '2609240946157EB975E5'
+            documentos: '2 3'
+            bc3: '4'
+            anuncio: '2020957.22'
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PROYECTO: ${{ matrix.proyecto }}
+      EXPEDIENTE: ${{ matrix.expediente }}
+      DOCUMENTOS: ${{ matrix.documentos }}
+      BC3: ${{ matrix.bc3 }}
+      ANUNCIO: ${{ matrix.anuncio }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Descargar documentación oficial
+        run: |
+          mkdir -p auditoria/fuentes auditoria/resultados
+          BASE="https://hacienda.navarra.es/sicpportal/mtoGeneraDocumento.aspx?DOA=$EXPEDIENTE"
+          for n in $DOCUMENTOS; do
+            curl --fail --location --retry 2 --max-time 180 "$BASE&DOL=$n" -o "auditoria/fuentes/documento-$n.pdf"
+          done
+          curl --fail --location --retry 2 --max-time 120 "$BASE&DOL=$BC3" -o auditoria/fuentes/presupuesto.original
+          python3 - <<'PY'
+          from pathlib import Path
+          from hashlib import sha256
+          from zipfile import ZipFile, is_zipfile
+          p=Path('auditoria/fuentes')
+          original=p/'presupuesto.original'
+          if is_zipfile(original):
+              with ZipFile(original) as z:
+                  ns=[n for n in z.namelist() if n.lower().endswith('.bc3') and not n.endswith('/')]
+                  assert ns, 'ZIP sin BC3'
+                  for i,n in enumerate(ns,1):
+                      b=z.read(n)
+                      assert b'~C|' in b and b'~D|' in b,n
+                      (p/f'presupuesto-{i:02d}.bc3').write_bytes(b)
+                      print('BC3 original:',n,b.splitlines()[0][:200])
+          else:
+              b=original.read_bytes()
+              assert b'~C|' in b and b'~D|' in b,'No se ha recibido un BC3'
+              (p/'presupuesto-01.bc3').write_bytes(b)
+              print('BC3 original:',b.splitlines()[0][:200])
+          for f in p.iterdir():
+              if f.suffix=='.pdf':
+                  assert f.read_bytes().startswith(b'%PDF-'),f
+              print(f.name,f.stat().st_size,sha256(f.read_bytes()).hexdigest())
+          PY
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 poppler-utils
+          python -m pip install -r requirements.txt pytest pypdfium2
+      - name: Examinar PDF y auditar cada presupuesto
+        run: |
+          for f in auditoria/fuentes/*.pdf; do
+            pdftotext -layout "$f" "${f%.pdf}.txt"
+            pdfinfo "$f" | grep Pages
+            echo "Referencias económicas o enlaces: $f"
+            grep -Ei 'presupuesto (base|de ejecuci[oó]n|de licitaci[oó]n)|https?://' "${f%.pdf}.txt" | tail -35 || true
+          done
+          cat auditoria/fuentes/documento-*.txt > auditoria/fuentes/referencia.txt
+          estado=0
+          for f in auditoria/fuentes/*.bc3; do
+            name=$(basename "$f" .bc3)
+            python tests/auditar_obras_grandes.py "$f" auditoria/fuentes/referencia.txt "auditoria/resultados/$name" || estado=1
+          done
+          python - <<'PY'
+          from pathlib import Path
+          import os,json
+          from decimal import Decimal
+          p=Path('auditoria/resultados')
+          fs=list(p.glob('*/resumen.json'))
+          assert fs,'Sin resultados de auditoría'
+          rs=[json.loads(f.read_text()) for f in fs]
+          n=len(list(Path('auditoria/fuentes').glob('*.bc3')))
+          tot=sum((Decimal(r['sin_iva_programa']) for r in rs if 'sin_iva_programa' in r),Decimal(0))
+          ref=Decimal(os.environ['ANUNCIO'])
+          ok=len(rs)==n and all('errores_economicos_bc3' in r and not r['errores_economicos_bc3'] for r in rs)
+          doc=all(r.get('contraste_pdf_completo',False) for r in rs)
+          datos={'expediente':os.environ['EXPEDIENTE'],'proyectos':n,'resultados':len(rs),'neto_importado':str(tot),'neto_anuncio':str(ref),'diferencia':str(tot-ref),'coincidencia_bc3':ok,'cotejo_pdf_completo':doc,'descomposiciones_utilizables':all(r.get('descomposicion_integral_verificable',False) for r in rs)}
+          (p/'resumen-expediente.json').write_text(json.dumps(datos,indent=2,ensure_ascii=False))
+          print('RESULTADO EXPEDIENTE',json.dumps(datos,ensure_ascii=False))
+          assert ok and tot==ref,'Importación o total del anuncio discrepante'
+          PY
+          exit "$estado"
+      - name: Conservar evidencias
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: auditoria-${{ matrix.proyecto }}
+          path: |
+            auditoria/resultados/
+            auditoria/fuentes/*.bc3
+            auditoria/fuentes/*.txt
+          retention-days: 7
