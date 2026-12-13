@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Cuadros de recursos por naturaleza, sin modificar el presupuesto."""
 from math import fsum
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from ingepresupuestos import api, piezas
 
@@ -15,6 +16,7 @@ CUADROS = (
 def registrar(app):
     app.accion("configurar-presupuesto", "Informes de España: criterios del presupuesto…", configurar_presupuesto)
     app.accion("seleccionar-certificacion", "Informes de España: seleccionar certificación…", seleccionar_certificacion)
+    app.accion("configurar-certificacion", "Informes de España: condiciones de certificación…", configurar_certificacion)
     for clave, tipo, titulo in CUADROS:
         def reporte(p, tipo=tipo, titulo=titulo):
             return cuadro(p, tipo, titulo)
@@ -31,6 +33,8 @@ def registrar(app):
         ("resumen-presupuesto", "Resumen del presupuesto", resumen_presupuesto),
         ("certificacion-parcial", "Relación valorada del período", certificacion_parcial),
         ("certificacion-origen", "Relación valorada a origen", certificacion_origen),
+        ("certificacion-mediciones", "Control de mediciones certificadas", control_mediciones),
+        ("certificacion-economica", "Simulación económica de certificación", certificacion_economica),
     ):
         app.reporte(clave, titulo, fn, formatos=("pdf", "xlsx"))
 
@@ -652,3 +656,141 @@ def certificacion_origen(p):
                          [*_cabecera_certificacion(p, c),
                           _tabla_certificacion(p, c, True),
                           _resumen_certificacion(p, c)], horizontal=True)
+
+
+# Informes de ejecución adicionales. El complemento solo usa la API pública.
+def control_mediciones(p):
+    c = _certificacion_elegida(p)
+    dm = p.decimales_metrado
+    columnas = [api.Columna("Código", 9), api.Columna("Descripción", 30),
+                api.Columna("Ud.", 5, "centro")]
+    columnas += [api.Columna(t, 11 if i < 4 else 12, "derecha", dm)
+                 for i, t in enumerate(("Prevista", "Anterior", "Período",
+                                        "A origen", "Pendiente"))]
+    filas = []
+    anterior = None
+    varios = len({x.sub_presupuesto for x in c.lineas}) > 1
+    for x in c.lineas:
+        if varios and x.sub_presupuesto != anterior:
+            filas.append(api.Fila(["", "Subpresupuesto: " + (x.sub_presupuesto or "Principal")], "titulo"))
+        anterior = x.sub_presupuesto
+        filas.append([x.codigo, x.descripcion, x.unidad, x.medicion_base,
+                      x.medicion_anterior, x.medicion_periodo, x.medicion_origen,
+                      x.medicion_saldo])
+    return api.Documento(f"Control de mediciones certificadas n.º {c.periodo.numero}",
+                         [*_cabecera_certificacion(p, c),
+                          api.Parrafo("No se suman cantidades de unidades de medida distintas. "
+                                      "El saldo negativo indica exceso respecto a la medición vigente."),
+                          api.Tabla(columnas, filas)], horizontal=True)
+
+
+_CERT_TASAS = (("cert_gg", "Gastos generales (%)", 100, 2),
+               ("cert_bi", "Beneficio industrial (%)", 100, 2),
+               ("cert_coef", "Coeficiente de adjudicación", 10, 8),
+               ("cert_iva", "IVA (%)", 100, 2))
+_CERT_CONFIRM = "cert_precios_proyecto"
+
+
+def _decimal_cert(x):
+    if isinstance(x, bool):
+        raise api.ErrorComplemento("Condición económica no válida.")
+    try:
+        v = Decimal(str(x))
+    except (InvalidOperation, ValueError):
+        raise api.ErrorComplemento("Condición económica no válida.") from None
+    if not v.is_finite():
+        raise api.ErrorComplemento("Condición económica no finita.")
+    return v
+
+
+def _condiciones_cert(ajustes):
+    if ajustes.get(_CERT_CONFIRM) is not True:
+        raise api.ErrorComplemento("Configure las condiciones y confirme precios de proyecto sin baja.")
+    valores = []
+    for clave, titulo, maximo, decimales in _CERT_TASAS:
+        v = _decimal_cert(ajustes.get(clave))
+        if not 0 <= v <= maximo or (clave == "cert_coef" and v == 0):
+            raise api.ErrorComplemento(titulo + ": valor fuera de rango.")
+        valores.append(v)
+    return tuple(valores)
+
+
+def configurar_certificacion(ctx):
+    p = ctx.presupuesto
+    if p.moneda.nombre not in ("Euro", "Euros") or p.decimales != 2:
+        raise api.ErrorComplemento("La simulación requiere un proyecto en euros con dos decimales monetarios.")
+    a = ctx.ajustes
+    campos = [api.Dato(k, t, "numero", a.get(k, 1 if k == "cert_coef" else 0),
+                       minimo=0, maximo=m, decimales=d)
+              for k, t, m, d in _CERT_TASAS]
+    campos.append(api.Dato(_CERT_CONFIRM,
+                          "Confirmo los precios de proyecto sin coeficiente y las condiciones indicadas",
+                          "si_no", False))
+    r = ctx.pedir_datos("Condiciones para simulación económica", campos,
+                       texto="Indique los valores del contrato. No se deducen del presupuesto. "
+                             "No constituye emisión, aprobación ni pago de certificaciones.")
+    if r is not None:
+        _condiciones_cert(r)
+        ctx.guardar_ajustes({**a, **r})
+
+
+def _red_cert(x):
+    return x.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def _importes_cert(importe, condiciones):
+    gg_pct, bi_pct, coef, iva_pct = condiciones
+    pem = _red_cert(_decimal_cert(importe))
+    gg = _red_cert(pem * gg_pct / 100)
+    bi = _red_cert(pem * bi_pct / 100)
+    antes = pem + gg + bi
+    base = _red_cert(antes * coef)
+    iva = _red_cert(base * iva_pct / 100)
+    return (pem, gg, bi, antes, base - antes, base, iva, base + iva)
+
+
+def _sumar_cert(importes):
+    return tuple(sum((x[i] for x in importes), Decimal(0)) for i in range(8))
+
+
+def certificacion_economica(p):
+    if p.moneda.nombre not in ("Euro", "Euros") or p.decimales != 2:
+        raise api.ErrorComplemento("La simulación requiere euros y dos decimales monetarios.")
+    condiciones = _condiciones_cert(p.ajustes)
+    c = _certificacion_elegida(p)
+    periodos = sorted((x for x in p.certificaciones if x.numero <= c.periodo.numero),
+                      key=lambda x: x.numero)
+    importes = []
+    for periodo in periodos:
+        dato = c if periodo.numero == c.periodo.numero else p.certificacion(periodo.numero)
+        if dato.periodo.numero != periodo.numero:
+            raise api.ErrorComplemento("No coincide el período consultado.")
+        importes.append(_importes_cert(dato.importe_periodo, condiciones))
+    anterior = _sumar_cert(importes[:-1])
+    actual = importes[-1]
+    origen = _sumar_cert(importes)
+    if (anterior[0] != _red_cert(_decimal_cert(c.importe_anterior))
+            or origen[0] != _red_cert(_decimal_cert(c.importe_origen))):
+        raise api.ErrorComplemento("Los importes históricos no concilian con la relación valorada; revise los períodos.")
+    gg, bi, coef, iva = condiciones
+    nombres = ("Ejecución a precios de proyecto", f"Gastos generales ({gg} %)",
+               f"Beneficio industrial ({bi} %)", "Importe antes de adjudicación",
+               f"Ajuste por coeficiente ({coef})", "Base antes de IVA",
+               f"IVA ({iva} %)", "Total simulado con IVA")
+    filas = []
+    for i, nombre in enumerate(nombres):
+        valores = [nombre, float(anterior[i]), float(actual[i]), float(origen[i])]
+        filas.append(api.Fila(valores, "subtotal" if i in (3, 5, 7) else "normal"))
+    return api.Documento(f"Simulación económica de certificación n.º {c.periodo.numero}",
+                         [*_cabecera_certificacion(p, c),
+                          api.Parrafo("SIMULACIÓN. No es una certificación administrativa. "
+                                      "Se aplican las mismas condiciones a todos los períodos; "
+                                      "el acumulado suma los importes redondeados de cada período.",
+                                      negrita=True),
+                          api.Tabla([api.Columna("Concepto", 46),
+                                     api.Columna("Anterior", 18, "derecha", 2),
+                                     api.Columna("Período", 18, "derecha", 2),
+                                     api.Columna("A origen", 18, "derecha", 2)], filas),
+                          api.Parrafo("No incluye revisión de precios, acopios, anticipos, amortizaciones, "
+                                      "retenciones, penalizaciones ni otros ajustes contractuales. "
+                                      "Los importes anteriores no acreditan pagos.")], horizontal=True)
