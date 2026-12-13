@@ -43,7 +43,7 @@ def test_cuatro_cuadros_sin_mezclar_naturalezas(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == 'reporte']
-    assert len(registros) == 15
+    assert len(registros) == 17
     p = presupuesto()
     esperados = [(["M1", "M2"], 8.0), (["O1"], 40.0),
                  (["E1"], 30.0), (["S1"], 5.0)]
@@ -262,15 +262,16 @@ def test_catalogo_activo_no_simula_gestion_contractual(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == "reporte"]
-    assert len(registros) == 15
+    assert len(registros) == 17
     assert {r.clave for r in registros} == {
         "materiales", "mano-obra", "maquinaria", "subcontratas",
         "precios-auxiliares", "precios-descompuestos", "precios-1",
         "precios-2", "justificacion-precios", "estado-mediciones",
         "mediciones-presupuesto", "presupuesto-capitulos", "resumen-presupuesto",
-        "certificacion-parcial", "certificacion-origen"}
+        "certificacion-parcial", "certificacion-origen",
+        "certificacion-mediciones", "certificacion-economica"}
     assert {r.clave for r in app._registros if r.clase == "accion"} == {
-        "configurar-presupuesto", "seleccionar-certificacion"}
+        "configurar-presupuesto", "seleccionar-certificacion", "configurar-certificacion"}
     assert not hasattr(modulo, "liquidacion_obra")
     assert all(r.extra["formatos"] == ("pdf", "xlsx") for r in registros)
 
@@ -302,3 +303,54 @@ def test_importes_declarados_no_son_subcontratas(modulo):
     bloques=modulo._cuadro_porcentuales(p,"SIN_DESGLOSE","Importes sin desglose","Nota")
     assert bloques[-1].filas[-1].celdas[-1]==55098.93
     assert ("SIN_DESGLOSE", "Importes declarados sin desglose disponible") in modulo.NATURALEZAS
+
+
+def test_control_mediciones_certificadas(modulo):
+    p = _obra_certificada()
+    doc = modulo.control_mediciones(p)
+    t = next(b for b in doc.bloques if isinstance(b, api.Tabla))
+    assert t.filas[0][-5:] == [10, 4, 3, 7, 3]
+    assert len(t.filas) == 1
+
+
+def _condiciones_prueba():
+    return dict(cert_gg=13, cert_bi=6, cert_coef=0.9, cert_iva=21,
+                cert_precios_proyecto=True)
+
+
+def test_simulacion_economica_acumulada(modulo):
+    p = _obra_certificada()
+    c1, c2 = p.certificaciones
+    segundo = p.certificacion(2)
+    primero = api.Certificacion(c1, (), 100, 0, 32, 32, 68)
+    p.certificacion = lambda n: primero if n == 1 else segundo
+    p.ajustes = _condiciones_prueba()
+    doc = modulo.certificacion_economica(p)
+    t = next(b for b in doc.bloques if isinstance(b, api.Tabla))
+    assert t.filas[0].celdas[1:] == [32, 30, 62]
+    assert t.filas[-1].celdas[1:] == [41.47, 38.88, 80.35]
+    assert any("SIMULACIÓN" in b.texto for b in doc.bloques if isinstance(b, api.Parrafo))
+
+
+@pytest.mark.parametrize("clave,valor", [
+    ("cert_precios_proyecto", False), ("cert_coef", 0), ("cert_iva", "NaN"),
+    ("cert_gg", -1), ("cert_bi", 101), ("cert_gg", True)])
+def test_simulacion_rechaza_condiciones_invalidas(modulo, clave, valor):
+    p = _obra_certificada()
+    p.ajustes = {**_condiciones_prueba(), clave: valor}
+    with pytest.raises(api.ErrorComplemento):
+        modulo.certificacion_economica(p)
+
+
+def test_simulacion_rechaza_historico_inconsistente(modulo):
+    p = _obra_certificada()
+    p.ajustes = _condiciones_prueba()
+    with pytest.raises(api.ErrorComplemento):
+        modulo.certificacion_economica(p)
+
+
+def test_simulacion_redondeo_y_rectificacion(modulo):
+    from decimal import Decimal as D
+    c = modulo._condiciones_cert(_condiciones_prueba())
+    assert modulo._importes_cert(100, c)[-1] == D("129.59")
+    assert modulo._importes_cert(-100, c)[-1] == D("-129.59")
