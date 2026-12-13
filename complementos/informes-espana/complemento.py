@@ -668,8 +668,7 @@ def certificacion_origen(p):
 
 
 # Informes de ejecución adicionales. El complemento solo usa la API pública.
-def control_mediciones(p):
-    c = _certificacion_elegida(p)
+def _tabla_control_mediciones(p, c):
     dm = p.decimales_metrado
     columnas = [api.Columna("Código", 9), api.Columna("Descripción", 30),
                 api.Columna("Ud.", 5, "centro")]
@@ -686,11 +685,16 @@ def control_mediciones(p):
         filas.append([x.codigo, x.descripcion, x.unidad, x.medicion_base,
                       x.medicion_anterior, x.medicion_periodo, x.medicion_origen,
                       x.medicion_saldo])
+    return api.Tabla(columnas, filas)
+
+
+def control_mediciones(p):
+    c = _certificacion_elegida(p)
     return api.Documento(f"Control de mediciones certificadas n.º {c.periodo.numero}",
                          [*_cabecera_certificacion(p, c),
                           api.Parrafo("No se suman cantidades de unidades de medida distintas. "
                                       "El saldo negativo indica exceso respecto a la medición vigente."),
-                          api.Tabla(columnas, filas)], horizontal=True)
+                          _tabla_control_mediciones(p, c)], horizontal=True)
 
 
 _CERT_TASAS = (("cert_gg", "Gastos generales (%)", 100, 2),
@@ -1069,6 +1073,8 @@ def certificacion_archivada(p):
         _tabla_certificacion(a, c, False),
         api.Titulo("Relación valorada a origen", 2),
         _tabla_certificacion(a, c, True),
+        api.Titulo("Control de mediciones históricas por partida", 2),
+        _tabla_control_mediciones(a, c),
         api.Titulo("Resumen de importes históricos a precios de las partidas", 2),
         _resumen_certificacion(a, c),
         api.Titulo("Resumen económico del período", 2)]
