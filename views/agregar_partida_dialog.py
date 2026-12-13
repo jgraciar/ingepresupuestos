@@ -785,8 +785,8 @@ class AgregarPartidaDialog(QDialog):
                 normales.append(d)
         for d in pct:
             # Misma regla que el ACU real: una sola definición en core.database.
-            from core.database import base_overhead
-            base = tot.get(base_overhead(d['unidad']), 0)
+            from core.database import importe_base_overhead
+            base = importe_base_overhead(d['unidad'], tot)
             d['parcial'] = _rn((d['cantidad'] or 0) / 100 * base, 2)
 
         # Render agrupado por tipo
