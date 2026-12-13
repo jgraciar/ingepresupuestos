@@ -1109,7 +1109,7 @@ def test_api_certificaciones_lee_precios_cerrados_y_limita_proyecto(admin):
 
 
 def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
-    """Proyecto eléctrico aislado: carga real del complemento y 38 archivos."""
+    """Proyecto eléctrico aislado: carga real del complemento y 40 archivos."""
     from core import valorizacion as v
     from core import temas, paises
     from openpyxl import load_workbook
@@ -1149,7 +1149,7 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
         assert p.total == 86.39
         assert any(l.es_impuesto and 'IVA' in l.nombre for l in p.pie)
         assert p.certificacion(1).importe_periodo == 24
-        assert len(c.de('reporte')) == 19
+        assert len(c.de('reporte')) == 20
         from dataclasses import replace
         p = replace(p, ajustes=dict(cert_gg=13, cert_bi=6, cert_coef=0.9,
                                     cert_iva=21, cert_precios_proyecto=True,
@@ -1172,6 +1172,21 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
         with pytest.raises(api.ErrorComplemento):
             ctx.archivar_certificacion(archivada.certificacion, archivada.resumen,
                                        ajustes=p.ajustes, esperados=p.ajustes)
+        movimientos = {
+            "registrar-modificacion-contrato": dict(base=100, fecha="2026-02-05", referencia="MOD-1",
+                motivo="Modificado de prueba", confirmado=True),
+            "registrar-rectificacion-certificacion": dict(certificacion="1", base=-2, iva=-0.42,
+                fecha="2026-02-06", referencia="RECT-1", motivo="Rectificación de prueba", confirmado=True),
+            "revertir-movimiento-certificacion": dict(original="2", fecha="2026-02-07",
+                referencia="REV-1", motivo="Reversión de prueba", confirmado=True)}
+        for clave, datos in movimientos.items():
+            ctx._ui.pedir_datos = lambda *args, datos=datos: datos
+            accion = next(r for r in c.de("accion") if r.clave == clave)
+            accion.funcion(ctx)
+        p = ctx.presupuesto
+        assert p.archivo_certificacion(1) == archivada
+        assert len([k for k in p.ajustes if k.startswith("cert_movimiento_")]) == 3
+        assert p.total == 86.39
         carpeta = tmp_path / 'informes-espana'
         carpeta.mkdir()
         for r in c.de('reporte'):
@@ -1194,7 +1209,7 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
                     wb = load_workbook(ruta)
                     assert any(c.value is not None for fila in wb.active.iter_rows() for c in fila)
                     wb.close()
-        assert len(list(carpeta.iterdir())) == 38
+        assert len(list(carpeta.iterdir())) == 40
         assert contexto.presupuesto(pid, admin, c.id).total == p.total
         from core import exporter
         from core.ingepresupuestos_db_importer import importar_proyecto_db_directo
@@ -1207,6 +1222,8 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
             assert not contexto.presupuesto(nuevo, admin, "otro").certificaciones_archivadas
             informe = next(r for r in c.de("reporte") if r.clave == "certificacion-archivada")
             assert informe.funcion(q) == informe.funcion(p)
+            seguimiento = next(r for r in c.de("reporte") if r.clave == "seguimiento-contrato")
+            assert seguimiento.funcion(q) == seguimiento.funcion(p)
             conn = d.get_db()
             conn.execute("UPDATE partidas SET descripcion='Modificada', precio_unitario=100 "
                          "WHERE proyecto_id=?", (nuevo,))
