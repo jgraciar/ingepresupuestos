@@ -46,8 +46,9 @@ Decisiones (ver también CLAUDE.md, «Importador BC3»):
   exprese y se CONGELA: una línea con unidad = divisa («€»), precio 1 y
   cantidad = importe. Reproduce el precio del fichero al céntimo, pero no
   se recalcula si luego cambian los insumos.
-- **Auxiliares anidados:** la app no tiene sub-análisis (CLAUDE.md,
-  «Trabajo futuro»), así que se aplanan como en PowerCost y Delphin.
+- **Auxiliares:** se guardan sus análisis propios. Se enlazan los usos SC
+  compatibles con el modelo de un nivel; los usos de otras naturalezas y
+  los anidados mantienen su precio calculado y se notifican.
 - **Mano de obra:** cantidad DIRECTA (cuadrilla 0) y rendimiento de la
   partida vacío (0 = «no aplica»): el BC3 no tiene cuadrillas ni
   producción diaria, y con cuadrilla 0 la app no re-deriva la cantidad
@@ -278,6 +279,7 @@ def leer_bc3(ruta: str) -> dict:
                 'precio': _num(precios[0]) if precios and precios[0] else 0.0,
                 'fecha': fechas[0] if fechas else '',
                 'tipo': tipo,
+                'tipo_original': tipo_txt,
             }
             if cod_crudo.endswith('##'):
                 bc3['raiz'] = cod
@@ -409,9 +411,33 @@ class _Calculo:
         self.caps = bc3['capitulos']
         self._precio: dict[str, float] = {}
         self._pila: set[str] = set()
+        # Algunos exportadores identifican porcentajes por su tipo y lista
+        # explícita, sin utilizar % o & en el código (SISPRE: CI).
+        self._porcentajes_explicitos = {
+            p for lineas in self.d.values() for _, _, _, refs in lineas
+            for p in refs
+        }
+        self._sispre = bool(re.match(r"^SISPRE(?:\s|$)",
+                                      bc3.get('programa', ''), re.I))
+        self.factores_cero_normalizados = set()
         div = bc3['divisa'] or 'EUR'
         self.unidad_dinero = _SIMBOLO_DIVISA.get(div, div)
 
+    def porcentaje(self, cod: str) -> bool:
+        con = self.c.get(cod, {})
+        return (es_porcentaje(cod) or
+                (cod in self._porcentajes_explicitos
+                 and con.get('tipo_original') == '%'
+                 and (con.get('unidad') or '').strip() == '%'))
+
+    def cantidad_linea(self, padre: str, hijo: str, fac: float, ren: float) -> float:
+        # Convención observada en descompuestos SISPRE, contrastada con
+        # los precios y mediciones oficiales del expediente de Sakana.
+        # NO afecta al árbol de capítulos ni a otros exportadores.
+        if self._sispre and padre not in self.caps and fac == 0:
+            self.factores_cero_normalizados.add((padre, hijo))
+            fac = 1.0
+        return fac * ren
     def es_descompuesto(self, cod: str) -> bool:
         return cod not in self.caps and bool(self.d.get(cod))
 
@@ -435,8 +461,8 @@ class _Calculo:
         explicitos = any(p for *_, p in lineas)
         out: list[tuple[str, float, float, bool]] = []
         for hijo, fac, ren, _p in lineas:
-            cant = fac * ren
-            if es_porcentaje(hijo):
+            cant = self.cantidad_linea(cod, hijo, fac, ren)
+            if self.porcentaje(hijo):
                 base = sum(out[i][2] for i in self._cubiertas(
                     hijo, lineas, out, explicitos))
                 out.append((hijo, cant, _rn(base * cant, 2), True))
@@ -869,6 +895,38 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
         if dif <= 0.0205 and dif * abs(p['metrado']) <= 1.0:
             p['precio_unitario'] = cu_app
 
+    # Conservar también los análisis auxiliares originales como datos del
+    # proyecto. El motor actual solo permite un nivel de sub-partidas;
+    # los enlaces que no pueda representar se documentan al guardar.
+    auxiliares = {}
+    def recoger_aux(cod, pila):
+        if cod in pila:
+            return
+        for h, *_ in d.get(cod, []):
+            if calc.es_descompuesto(h) and h not in auxiliares:
+                auxiliares[h] = {
+                    'codigo_bc3': h, 'descripcion': c[h]['resumen'],
+                    'unidad': _unidad_insumo(c[h].get('unidad')),
+                    'precio_unitario': calc.precio_calculado(h),
+                    'especificaciones': _texto_specs(bc3, h),
+                    'items': calc.items_acu(h),
+                }
+                recoger_aux(h, pila | {cod})
+    for p in partidas:
+        if not p['es_titulo']:
+            recoger_aux(p['codigo_bc3'], set())
+    for a in auxiliares.values():
+        for it in a['items']:
+            recursos_uniq.setdefault(_clave_recurso(it), it)
+    if calc.factores_cero_normalizados:
+        avisos.append(f"SISPRE: {len(calc.factores_cero_normalizados)} líneas de "
+                      "descompuestos con factor 0 interpretado como 1.")
+    congelados = sum(bool(it.get('congelado')) for a in
+                    [*acus.values(), *auxiliares.values()] for it in a['items'])
+    if congelados:
+        avisos.append(f"{congelados} líneas de porcentaje conservadas por su "
+                      "importe calculado; no se actualizan automáticamente.")
+
     raiz_c = c.get(raiz, {}) if raiz else {}
     k_ = bc3['k']
     info = {
@@ -887,9 +945,11 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
         'bc3_avisos': avisos,
         'bc3_precio_raiz': float(raiz_c.get('precio') or 0) if raiz else None,
         'bc3_metrados_desglosados': n_med_ok,
+        'bc3_auxiliares': auxiliares,
     }
     recursos = list(recursos_uniq.values())
-    _asignar_codigos(recursos, [it for a in acus.values() for it in a['items']])
+    _asignar_codigos(recursos, [it for a in [*acus.values(), *auxiliares.values()]
+                                for it in a['items']])
     return info, partidas, acus, recursos, (metrados or None)
 
 
@@ -934,6 +994,81 @@ def _asignar_codigos(recursos: list[dict], items: list[dict]) -> None:
         it['codigo'] = asignado[k]
 
 
+def _guardar_auxiliares_bc3(conn, pid, info, acus):
+    """Guarda análisis propios y enlaza los representables por el modelo.
+
+    No transforma un auxiliar MAT/MO/EQ en SC si altera la naturaleza
+    original. Un auxiliar anidado conserva su PU recalculado como recurso
+    dentro del auxiliar padre; ambos análisis quedan en el proyecto.
+    """
+    from core import importer, subpartidas
+    from core.database import _recalcular_pu
+    auxiliares = info.get('bc3_auxiliares', {})
+    if not auxiliares:
+        return
+    ids, scope = {}, {}
+    for cod, a in sorted(auxiliares.items()):
+        nombre = a['descripcion']
+        if subpartidas._buscar(conn, pid, nombre, a['unidad']):
+            nombre += f" [{cod}]"
+        sid = subpartidas.crear(conn, pid, nombre, a['unidad'])
+        ids[cod] = sid
+        conn.execute("UPDATE partidas SET especificaciones=? WHERE id=?",
+                     (a['especificaciones'], sid))
+        for orden, it in enumerate(a['items'], 1):
+            rid = importer._resolve_recurso(
+                conn, importer._pad_codigo(it['codigo']), it['descripcion'],
+                it['tipo'], it['unidad'], it['precio'], scope_map=scope)
+            conn.execute("INSERT INTO acu_items (partida_id,recurso_id,cuadrilla,"
+                         "cantidad,precio,orden) VALUES (?,?,?,?,?,?)",
+                         (sid, rid, it['cuadrilla'], it['cantidad'],
+                          it['precio'], orden))
+        pu = _recalcular_pu(conn, sid)
+        if abs(pu - a['precio_unitario']) > .005:
+            info['bc3_avisos'].append(f"Auxiliar {cod}: PU del motor {pu:.2f} "
+                                       f"frente al calculado BC3 {a['precio_unitario']:.2f}.")
+    nested = sum(it['codigo_bc3'] in ids for a in auxiliares.values()
+                 for it in a['items'])
+    no_enlazados = 0
+    for item, acu in acus.items():
+        p = conn.execute("SELECT id FROM partidas WHERE proyecto_id=? AND item=? "
+                         "AND es_subanalisis=0", (pid, item)).fetchone()
+        if not p:
+            continue
+        filas = conn.execute("SELECT id,cantidad FROM acu_items WHERE partida_id=? "
+                             "ORDER BY id", (p['id'],)).fetchall()
+        if len(filas) != len(acu['items']):
+            info['bc3_avisos'].append(f"No se enlazaron auxiliares de {item}: "
+                                       "no coincide el número de líneas.")
+            continue
+        enlazado = False
+        for fila, it in zip(filas, acu['items']):
+            sid = ids.get(it['codigo_bc3'])
+            if sid is None:
+                continue
+            pu = conn.execute("SELECT precio_unitario FROM partidas WHERE id=?",
+                              (sid,)).fetchone()[0]
+            if it['tipo'] != 'SC' or abs(pu - it['precio']) > .005:
+                no_enlazados += 1
+                continue
+            subpartidas.validar_enlace(conn, p['id'], sid)
+            conn.execute("UPDATE acu_items SET recurso_id=?,sub_partida_id=?,precio=? "
+                         "WHERE id=?", (subpartidas.recurso_subpartida(conn), sid,
+                                       pu, fila['id']))
+            enlazado = True
+        if enlazado:
+            _recalcular_pu(conn, p['id'])
+    if nested:
+        info['bc3_avisos'].append(f"{nested} enlaces entre auxiliares conservados "
+                                  "como recursos con precio calculado: el motor "
+                                  "solo admite un nivel de enlace dinámico.")
+    if no_enlazados:
+        info['bc3_avisos'].append(f"{no_enlazados} usos de auxiliares conservados "
+                                  "como recursos para respetar su naturaleza o PU.")
+    info['bc3_auxiliares_guardados'] = len(ids)
+    info['bc3_auxiliares_anidados'] = nested
+
+
 def guardar_presupuesto_bc3(ruta: str) -> tuple[int, str, dict]:
     """Importa un presupuesto BC3 como proyecto. Devuelve
     ``(pid, resumen, info)``.
@@ -966,6 +1101,7 @@ def guardar_presupuesto_bc3(ruta: str) -> tuple[int, str, dict]:
         conn.executemany(
             "UPDATE recursos SET indice_inei='' WHERE id>? AND codigo=?",
             [(max_rec, cod) for cod in codigos])
+        _guardar_auxiliares_bc3(conn, pid, info, acus)
         conn.commit()
     finally:
         conn.close()
@@ -974,6 +1110,8 @@ def guardar_presupuesto_bc3(ruta: str) -> tuple[int, str, dict]:
               f"{len(recursos)} insumos"]
     if metrados:
         partes.append(f"{len(metrados)} partidas con mediciones")
+    if info.get('bc3_auxiliares_guardados'):
+        partes.append(f"{info['bc3_auxiliares_guardados']} auxiliares")
     resumen = "  ·  ".join(partes)
     if info['bc3_avisos']:
         resumen += "\n\n" + "\n".join(info['bc3_avisos'][:8])
