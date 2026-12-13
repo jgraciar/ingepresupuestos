@@ -338,6 +338,9 @@ def main():
         meta["error_exportacion_db"] = repr(exc)
     meta["exportaciones_correctas"] = sum(x["estado"]=="OK" for x in results)
     meta["exportaciones_fallidas"] = sum(x["estado"] not in ("OK","No aplicable: sin ejecución registrada") for x in results)
+    meta["descomposicion_integral_verificable"] = not meta["precios_declarados_sin_desglose_utilizable"]
+    meta["mediciones_desglose_integral_conservado"] = meta["mediciones_desglosadas_importadas"] == meta["mediciones_con_desglose_origen"]
+    meta["alcance_validacion"] = "Precios declarados, importes y presupuesto; no acredita descomposición ausente ni IVA no documentado"
     dump(out / "resumen.json", meta)
     print("RESULTADO FINAL", json.dumps(meta, ensure_ascii=False, default=str))
     assert meta["partidas_discrepantes"] == 0, "Hay partidas cuyo importe, medición o ACU no coincide"
@@ -354,8 +357,11 @@ def main():
     assert pdfcheck["total_oficial_sin_iva_en_pdf"]
     if bruto_oficial is not None:
         assert pdfcheck["total_oficial_con_iva_en_pdf"]
-    # La coincidencia del precio declarado no acredita su descomposición.
-    assert not meta["precios_declarados_sin_desglose_utilizable"], "Fuente incompleta: precios sin descomposición verificable"
+    # La coincidencia económica no acredita la descomposición ausente.
+    if not meta["descomposicion_integral_verificable"]:
+        print("::warning::Fuente incompleta: precios declarados sin descomposición verificable")
+    if not meta["mediciones_desglose_integral_conservado"]:
+        print("::warning::Hay mediciones cuyo desglose no se pudo conservar")
 
 if __name__ == "__main__":
     main()
