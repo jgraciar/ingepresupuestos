@@ -3892,6 +3892,12 @@ def exportar_proyecto_db(proyecto_id: int, dest_path: str) -> str:
                         conn_dst.execute(f"INSERT INTO {tabla} VALUES ({ph})", tup)
                 except sqlite3.OperationalError:
                     pass
+            # Instantáneas de certificación: sin dependencias de partidas vivas.
+            for row in conn_src.execute(
+                    "SELECT * FROM complementos_certificaciones WHERE proyecto_id=?",
+                    (proyecto_id,)):
+                tup, ph = _insert(row)
+                conn_dst.execute(f"INSERT INTO complementos_certificaciones VALUES ({ph})", tup)
             # Categorías con FSR y cuadrillas (#76): mismas ids, y sus
             # recursos aunque ningún ACU los use todavía.
             for tabla in ("fsr_parametros", "mo_categorias", "cuadrillas"):
