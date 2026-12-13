@@ -99,6 +99,17 @@
             "titulo": "Importe"
           }
         ]
+      },
+      "rotulos_por_informe": {
+        "presupuesto": {
+          "Cantidad": "Medición"
+        },
+        "acus": {
+          "Cantidad": "Rendimiento"
+        },
+        "insumos": {
+          "Cantidad": "Cantidad"
+        }
       }
     }
   ]
