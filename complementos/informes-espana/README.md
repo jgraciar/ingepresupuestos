@@ -1,6 +1,6 @@
 # Informes de España
 
-Complemento experimental de IngePresupuestos. Seleccionar el tema en Reportes y activar el complemento para obtener los diecinueve informes propios (PDF y XLSX). Requiere la API 6 y las ampliaciones de temas de esta rama de desarrollo; no sustituye al complemento `pais-espana` ni modifica los precios, impuestos, cantidades o totales del proyecto.
+Complemento experimental de IngePresupuestos. Seleccionar el tema en Reportes y activar el complemento para obtener los veinte informes propios (PDF y XLSX). Requiere la API 6 y las ampliaciones de temas de esta rama de desarrollo; no sustituye al complemento `pais-espana` ni modifica los precios, impuestos, cantidades o totales del proyecto.
 
 ## Referencias normativas
 
@@ -99,3 +99,12 @@ El registro reside en los ajustes del proyecto (límite global del complemento: 
 Cada nuevo registro archiva, en una tabla independiente, las mediciones y precios de las partidas, importes de referencia, anterior, del período, a origen y saldo, junto con el resumen económico y una huella SHA-256. Se comprueba dentro de la transacción que todos los períodos consultados siguen cerrados y no han cambiado. El informe «Certificación archivada: detalle y resumen» se genera exclusivamente desde el archivo, también después de exportar/importar el proyecto DB. La nueva acción selecciona el período archivado. Los registros anteriores a 0.8.0 no contienen detalle completo y no se reconstruyen automáticamente.
 
 La instantánea conserva las cantidades por partida, no las planillas diarias desglosadas. El archivo no se puede sobrescribir mediante la API, pero puede eliminarse al borrar el proyecto o deshacer su registro. No constituye una firma electrónica, certificación administrativa aprobada ni liquidación. El resumen sigue sujeto al límite de ajustes de 60 KB; las instantáneas tienen un límite independiente de 32 MB por período. La exportación DB conserva estos archivos, no garantiza la conservación del historial vivo de Control de obra.
+
+
+### Ampliación 0.9.0 — modificaciones y rectificaciones económicas
+
+El contrato inicial queda bloqueado en las acciones del complemento cuando existen certificaciones o movimientos registrados. Se admiten modificaciones documentadas del importe contractual sin IVA, aumentos o reducciones, y rectificaciones de certificaciones económicas por diferencias de base e IVA expresamente introducidas. Se exige fecha, referencia única, motivo y confirmación de existencia de documento justificativo; una reversión genera otro movimiento de signo contrario, enlazado con el original, sin borrarlo.
+
+El informe «Seguimiento económico del contrato y rectificaciones» separa importe de adjudicación inicial, modificaciones, importe contractual actualizado, bases e IVA de certificaciones originales, rectificaciones y diferencia contractual. No duplica importes ni transforma modificaciones del contrato en obra ejecutada. Los informes archivados no se recalculan. Los movimientos se conservan al exportar/importar el proyecto DB y usan el permiso de ejecución y control de concurrencia de la API 5, sin cambiar el requisito general de API 6.
+
+Limitaciones: es un registro auxiliar económico, reversible mediante el sistema de deshacer y sujeto al límite de 60 KB de ajustes. No rectifica mediciones ni precios de unidades, no automatiza expedientes ni acredita aprobación jurídica, no cambia el presupuesto vigente, no registra pagos ni equivale a una liquidación. La fecha es la del documento y los movimientos se muestran por orden de registro; no se reconstruyen saldos a fechas anteriores.
