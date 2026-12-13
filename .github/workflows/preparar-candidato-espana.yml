@@ -1,0 +1,65 @@
+name: Preparar candidato Informes de España
+on:
+  push:
+    branches:
+      - informes-espana-ampliados
+    paths:
+      - '.github/workflows/preparar-candidato-espana.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  empaquetar:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Crear paquetes de revisión de la revisión exacta
+        run: |
+          mkdir -p distribucion
+          git archive --format=zip --prefix=ingepresupuestos-candidato/ HEAD > distribucion/ingepresupuestos-candidato-fuentes.zip
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile, ZIP_DEFLATED
+          import json, os
+          raiz=Path("complementos/informes-espana")
+          destino=Path("distribucion")
+          manifest=json.loads((raiz/"complemento.json").read_text(encoding="utf-8"))
+          with ZipFile(destino/"informes-espana-candidato.zip","w",ZIP_DEFLATED) as z:
+              for p in sorted(raiz.rglob("*")):
+                  if p.is_file() and "__pycache__" not in p.parts:
+                      z.write(p,p.relative_to(raiz).as_posix())
+          for p in destino.glob("*.zip"):
+              with ZipFile(p) as z:
+                  assert z.testzip() is None,p
+                  if p.name.startswith("informes-"):
+                      assert "complemento.json" in z.namelist()
+                      assert manifest["codigo"] in z.namelist()
+                  else:
+                      assert any(n.endswith("/LICENSE") for n in z.namelist()), "Falta licencia del código"
+          meta={
+              "repositorio":"jgraciar/ingepresupuestos",
+              "rama":"informes-espana-ampliados",
+              "revision":os.environ["GITHUB_SHA"],
+              "version_complemento":manifest["version"],
+              "api_requerida":manifest["api_version"],
+              "estado":"Candidato de revisión. No publicado.",
+              "compatibilidad":"Usar exclusivamente con el núcleo de la misma revisión. No instalar en una versión oficial sin verificar compatibilidad."
+          }
+          (destino/"revision.json").write_text(json.dumps(meta,indent=2,ensure_ascii=False)+"\n",encoding="utf-8")
+          (destino/"LEEME.txt").write_text(
+              "CANDIDATO DE REVISIÓN, NO PUBLICADO\n\n"
+              "Conserve una copia de seguridad de sus proyectos.\n"
+              "El ZIP de fuentes contiene el código de la revisión indicada en revision.json.\n"
+              "El ZIP del complemento requiere API 4 y el núcleo de esta misma revisión.\n"
+              "No instalar sobre una versión oficial ni distribuir como versión validada "
+              "sin comprobar las ejecuciones de pruebas de esa revisión.\n"
+              "Licencia GPL-3.0-or-later; véase LICENSE en el código fuente.\n",encoding="utf-8")
+          PY
+          (cd distribucion && sha256sum *.zip revision.json LEEME.txt > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
+      - name: Conservar candidato para revisión privada antes de publicar
+        uses: actions/upload-artifact@v4
+        with:
+          name: candidato-informes-espana
+          path: distribucion/
+          retention-days: 7
