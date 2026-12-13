@@ -43,7 +43,7 @@ def test_cuatro_cuadros_sin_mezclar_naturalezas(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == 'reporte']
-    assert len(registros) == 16
+    assert len(registros) == 15
     p = presupuesto()
     esperados = [(["M1", "M2"], 8.0), (["O1"], 40.0),
                  (["E1"], 30.0), (["S1"], 5.0)]
@@ -98,7 +98,7 @@ def test_precios_auxiliares_anidados_y_descompuestos(modulo):
     tabla = modulo.cuadro_precios_2(p).bloques[-1]
     assert tabla.filas[:-1] == [["Mano de obra", 3.0], ["Materiales", 2.0]]
     assert tabla.filas[-1].celdas[-1] == 5
-    assert modulo.justificacion_precios(p).titulo == "Anejo de justificación de precios"
+    assert modulo.justificacion_precios(p).titulo == "Anejo de descomposición de precios"
 
 
 @pytest.mark.parametrize("valor, texto", [
@@ -242,27 +242,6 @@ def test_no_hay_certificaciones(modulo):
     p.certificaciones = ()
     with pytest.raises(api.ErrorComplemento):
         modulo.certificacion_parcial(p)
-    with pytest.raises(api.ErrorComplemento):
-        modulo.liquidacion_obra(p)
-
-
-def test_liquidacion_no_confunde_saldo_de_obra_con_pagos(modulo):
-    p = _obra_certificada()
-    doc = modulo.liquidacion_obra(p)
-    assert len([b for b in doc.bloques if isinstance(b, api.Tabla)]) == 1
-    assert any("Saldo de liquidación no calculado" in b.texto
-               for b in doc.bloques if isinstance(b, api.Parrafo))
-    p.ajustes = {"liq_confirmado": True, "liq_referencia": "CF-01",
-                 "liq_final": 120, "liq_abonos": 80,
-                 "liq_otros_creditos": 5, "liq_deducciones": 3,
-                 "liq_detalle": "Créditos y deducciones contrastados",
-                 "liq_huella": modulo._huella_liquidacion(p, p.certificacion(2))}
-    doc = modulo.liquidacion_obra(p)
-    tabla = [b for b in doc.bloques if isinstance(b, api.Tabla)][-1]
-    assert tabla.filas[-1].celdas[-1] == 42
-    p.ajustes["liq_abonos"] = "80"
-    assert len([b for b in modulo.liquidacion_obra(p).bloques
-                if isinstance(b, api.Tabla)]) == 1
 
 
 def test_api_certificacion_restringida_al_proyecto():
@@ -279,50 +258,18 @@ def test_api_certificacion_restringida_al_proyecto():
         with pytest.raises(api.ErrorComplemento):
             q.certificacion(n)
 
-
-def test_justificacion_indirectos_documentados(modulo):
-    p = _obra_presupuesto()
-    p.ajustes = {"jp_confirmado": True, "jp_cd": 1000, "jp_ci": 40,
-                 "jp_ci_detalle": "Instalaciones provisionales"}
-    bloques = modulo._justificacion_documentada(p)
-    assert any("4 %" in b.texto for b in bloques if isinstance(b, api.Parrafo))
-    p.ajustes["jp_cd"] = 0
-    assert any("pendientes de justificar" in b.texto
-               for b in modulo._justificacion_documentada(p) if isinstance(b, api.Parrafo))
-
-
-def test_unidad_incompleta_valor_documentado_y_huella(modulo):
-    from dataclasses import replace
-    p = _obra_presupuesto()
-    x = p.hojas()[0]
-    pref = f"cp2_{x.id}_"
-    p.ajustes = {pref+"referencia": "PPTP 3.1", pref+"criterio": "Parte ejecutada",
-                 pref+"importe": 4, pref+"confirmado": True,
-                 pref+"huella": modulo._huella_partida(x)}
-    assert modulo._incompletas(p, x)[-1].filas == [["Parte ejecutada reconocida", 4]]
-    assert isinstance(modulo._incompletas(p, replace(x, precio_unitario=11))[0], api.Parrafo)
-
-
-def _datos_economia(modulo, p, c, iva=21):
-    pref = f"cert_{c.periodo.numero}_"
-    p.ajustes.update({pref+k: v for k, v in
-        {"confirmado": True, "ref": "Contrato", "huella": modulo._huella_cert(c),
-         "gg": 13, "bi": 6, "coef": .9, "ajuste": 0, "iva": iva,
-         "deduccion": 0}.items()})
-
-
-def test_certificacion_economia_por_periodo_no_retroactiva(modulo):
-    from dataclasses import replace
-    p = _obra_certificada()
-    c2 = p.certificacion(2)
-    c1 = replace(c2, periodo=p.certificaciones[0], importe_periodo=32,
-                 lineas=(replace(c2.lineas[0], medicion_periodo=4,
-                                  precio_unitario=8, importe_periodo=32),))
-    p.certificacion = lambda n: {1: c1, 2: c2}[n]
-    _datos_economia(modulo, p, c2)
-    assert modulo._economia_periodo(p, c2)[-1] == 38.88
-    assert isinstance(modulo._economia_certificacion(p, c2, True)[0], api.Parrafo)
-    _datos_economia(modulo, p, c1, iva=10)
-    tabla = modulo._economia_certificacion(p, c2, True)[1]
-    assert tabla.filas[-1].celdas[-1] == 76.58
-    assert modulo._economia_periodo(p, replace(c2, importe_periodo=31)) is None
+def test_catalogo_activo_no_simula_gestion_contractual(modulo):
+    app = api.Aplicacion("informes-espana")
+    modulo.registrar(app)
+    registros = [r for r in app._registros if r.clase == "reporte"]
+    assert len(registros) == 15
+    assert {r.clave for r in registros} == {
+        "materiales", "mano-obra", "maquinaria", "subcontratas",
+        "precios-auxiliares", "precios-descompuestos", "precios-1",
+        "precios-2", "justificacion-precios", "estado-mediciones",
+        "mediciones-presupuesto", "presupuesto-capitulos", "resumen-presupuesto",
+        "certificacion-parcial", "certificacion-origen"}
+    assert {r.clave for r in app._registros if r.clase == "accion"} == {
+        "configurar-presupuesto", "seleccionar-certificacion"}
+    assert not hasattr(modulo, "liquidacion_obra")
+    assert all(r.extra["formatos"] == ("pdf", "xlsx") for r in registros)
