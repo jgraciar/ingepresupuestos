@@ -471,6 +471,71 @@ def test_medicion_coeficiente_numerico_exportacion_antigua():
     assert '01.01.01' not in med
 
 
+
+def test_capitulo_global_sin_descomposicion_y_precision():
+    datos = (
+        "~V||FIEBDC-3/2016|Prueba||ANSI|\r\n"
+        "~K|\\2\\3\\4\\2\\2\\2\\2\\EUR\\|0|3\\2\\\\3\\4\\\\2\\2\\2\\2\\2\\3\\2\\2\\EUR\\|\r\n"
+        "~C|R##||Obra|110.01||0|\r\n"
+        "~D|R##|CAP\\1\\1\\SS\\1\\1\\|\r\n"
+        "~C|CAP#||Capítulo|10.01||0|\r\n"
+        "~D|CAP#|P\\1\\1.001\\|\r\n"
+        "~C|P|m|Partida|10||0|\r\n"
+        "~C|SS#||Seguridad y salud|100||0|\r\n"
+    )
+    _db_limpia()
+    ruta = _archivo(datos)
+    bc3 = b.leer_bc3(ruta)
+    assert bc3['decimales_medicion']==3
+    ant = d.get_decimales_metrado()
+    d.set_decimales_metrado(3)
+    try:
+        pid, _, info = b.guardar_presupuesto_bc3(ruta)
+        assert info['bc3_decimales_medicion']==3
+        assert d.calcular_totales(pid)[1]['cd']==110.01
+        conn = d.get_db()
+        try:
+            p = conn.execute("SELECT item, precio_unitario FROM partidas WHERE proyecto_id=? AND es_titulo=0 ORDER BY item", (pid,)).fetchall()
+            assert [(r['item'],r['precio_unitario']) for r in p]==[('01.01',10),('02.01',100)]
+        finally:
+            conn.close()
+    finally:
+        d.set_decimales_metrado(ant)
+
+
+def test_rendimiento_vacio_exportacion_con_ceros_omitidos():
+    datos = BC3.replace('PruebaSoft 1.0','menfis 10.1.32').replace(
+        'FIEBDC-3/2020','FIEBDC-3/2016').replace('MO1\\1\\0.5\\','MO1\\\\\\')
+    bc3 = b.leer_bc3(_archivo(datos))
+    assert bc3['rendimientos_vacios_exportador'] >= 1
+    assert next(re for h,fa,re,ps in bc3['descomp']['P01'] if h=='MO1')==0
+    otro = b.leer_bc3(_archivo(datos.replace('menfis 10.1.32','Otro')))
+    assert next(re for h,fa,re,ps in otro['descomp']['P01'] if h=='MO1')==1
+
+
+def test_ci_cabecera_solo_si_cuadran_todos_los_capitulos():
+    datos = (
+        "~V||FIEBDC-3/2016|Prueba||ANSI|\r\n"
+        "~K|\\2\\2\\3\\2\\2\\2\\2\\EUR\\|6\\10\\6\\0\\21|\r\n"
+        "~C|R##||Obra|212||0|\r\n"
+        "~D|R##|CAP\\1\\1\\|\r\n"
+        "~C|CAP#||Capítulo|212||0|\r\n"
+        "~D|CAP#|P\\1\\2\\|\r\n"
+        "~C|P|m|Partida|100||0|\r\n"
+        "~D|P|MAT\\1\\2\\|\r\n"
+        "~C|MAT|kg|Material|50||3|\r\n"
+    )
+    _db_limpia()
+    pid, _, info = b.guardar_presupuesto_bc3(_archivo(datos))
+    assert info['bc3_ci_implicito']==6
+    assert d.calcular_totales(pid)[1]['cd']==212
+    # Si el importe ya cuadra sin aplicar CI, no se duplica.
+    _db_limpia()
+    pid, _, info = b.guardar_presupuesto_bc3(_archivo(datos.replace('|212||','|200||')))
+    assert info['bc3_ci_implicito']==0
+    assert d.calcular_totales(pid)[1]['cd']==200
+
+
 if __name__ == "__main__":
     fallos = 0
     for name, fn in list(globals().items()):
