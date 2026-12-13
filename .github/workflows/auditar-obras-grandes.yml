@@ -47,6 +47,11 @@ jobs:
           for n in $DOCUMENTOS; do
             curl --fail --location --retry 2 --max-time 180 "$BASE&DOL=$n" -o "auditoria/fuentes/documento-$n.pdf"
           done
+          if [ "$PROYECTO" = landaben ]; then
+            # El documento 4 del expediente es solo un enlace a la obra.
+            # Descargar el presupuesto firmado publicado por Obras Públicas.
+            curl --fail --location --retry 2 --max-time 180 'https://obraspublicas.navarra.es/documents/8789247/45072411/DOC%2B4_PRESUPUESTO%2Brev2B.pdf/77d96475-9f05-ce91-3b01-7a75898b0eb6?t=1741951417725' -o auditoria/fuentes/documento-4.pdf
+          fi
           curl --fail --location --retry 2 --max-time 120 "$BASE&DOL=$BC3" -o auditoria/fuentes/presupuesto.original
           python3 - <<'PY'
           from pathlib import Path
@@ -94,7 +99,14 @@ jobs:
           estado=0
           for f in auditoria/fuentes/*.bc3; do
             name=$(basename "$f" .bc3)
-            python tests/auditar_obras_grandes.py "$f" auditoria/fuentes/referencia.txt "auditoria/resultados/$name" || estado=1
+            ref=auditoria/fuentes/referencia.txt
+            if [ "$PROYECTO" = ansoain ]; then
+              case "$name" in
+                presupuesto-01) ref=auditoria/fuentes/documento-2.txt ;;
+                presupuesto-02) ref=auditoria/fuentes/documento-3.txt ;;
+              esac
+            fi
+            python tests/auditar_obras_grandes.py "$f" "$ref" "auditoria/resultados/$name" || estado=1
           done
           python - <<'PY'
           from pathlib import Path
