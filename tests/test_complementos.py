@@ -1109,7 +1109,7 @@ def test_api_certificaciones_lee_precios_cerrados_y_limita_proyecto(admin):
 
 
 def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
-    """Proyecto eléctrico aislado: carga real del complemento y 36 archivos."""
+    """Proyecto eléctrico aislado: carga real del complemento y 38 archivos."""
     from core import valorizacion as v
     from core import temas, paises
     from openpyxl import load_workbook
@@ -1149,7 +1149,7 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
         assert p.total == 86.39
         assert any(l.es_impuesto and 'IVA' in l.nombre for l in p.pie)
         assert p.certificacion(1).importe_periodo == 24
-        assert len(c.de('reporte')) == 18
+        assert len(c.de('reporte')) == 19
         from dataclasses import replace
         p = replace(p, ajustes=dict(cert_gg=13, cert_bi=6, cert_coef=0.9,
                                     cert_iva=21, cert_precios_proyecto=True,
@@ -1166,6 +1166,12 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
         accion.funcion(ctx)
         p = ctx.presupuesto
         assert "cert_registro_1" in p.ajustes
+        assert p.certificaciones_archivadas == (1,)
+        archivada = p.archivo_certificacion(1)
+        assert archivada.certificacion == p.certificacion(1)
+        with pytest.raises(api.ErrorComplemento):
+            ctx.archivar_certificacion(archivada.certificacion, archivada.resumen,
+                                       ajustes=p.ajustes, esperados=p.ajustes)
         carpeta = tmp_path / 'informes-espana'
         carpeta.mkdir()
         for r in c.de('reporte'):
@@ -1188,8 +1194,36 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
                     wb = load_workbook(ruta)
                     assert any(c.value is not None for fila in wb.active.iter_rows() for c in fila)
                     wb.close()
-        assert len(list(carpeta.iterdir())) == 36
+        assert len(list(carpeta.iterdir())) == 38
         assert contexto.presupuesto(pid, admin, c.id).total == p.total
+        from core import exporter
+        from core.ingepresupuestos_db_importer import importar_proyecto_db_directo
+        ruta_db = tmp_path / "obra-certificada.db"
+        exporter.exportar_proyecto_db(pid, str(ruta_db))
+        nuevo = importar_proyecto_db_directo(str(ruta_db), pid)
+        try:
+            q = contexto.presupuesto(nuevo, admin, c.id)
+            assert q.archivo_certificacion(1) == archivada
+            assert not contexto.presupuesto(nuevo, admin, "otro").certificaciones_archivadas
+            informe = next(r for r in c.de("reporte") if r.clave == "certificacion-archivada")
+            assert informe.funcion(q) == informe.funcion(p)
+            conn = d.get_db()
+            conn.execute("UPDATE partidas SET descripcion='Modificada', precio_unitario=100 "
+                         "WHERE proyecto_id=?", (nuevo,))
+            conn.commit()
+            conn.close()
+            assert contexto.presupuesto(nuevo, admin, c.id).archivo_certificacion(1) == archivada
+            conn = d.get_db()
+            conn.execute("UPDATE complementos_certificaciones SET contenido='{}' WHERE proyecto_id=?", (nuevo,))
+            conn.commit()
+            conn.close()
+            with pytest.raises(api.ErrorComplemento, match="dañada"):
+                contexto.presupuesto(nuevo, admin, c.id).archivo_certificacion(1)
+        finally:
+            conn = d.get_db()
+            conn.execute("DELETE FROM proyectos WHERE id=?", (nuevo,))
+            conn.commit()
+            conn.close()
         # Exportar ejemplos de inspección visual solo si CI ha solicitado conservarlos.
         destino = os.environ.get('INFORMES_ESPANA_ARTIFACTOS')
         if destino:
