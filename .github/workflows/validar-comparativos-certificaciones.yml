@@ -105,7 +105,9 @@ jobs:
           sha256sum -c SHA256SUMS.txt
           version="$(python -c 'import json; print(json.load(open("revision.json"))["version"])')"
           revision="$(python -c 'import json; print(json.load(open("revision.json"))["revision"])')"
+          api="$(python -c 'import json; print(json.load(open("revision.json"))["api_version"])')"
           test "$revision" = "$GITHUB_SHA"
+          [[ "$api" =~ ^[0-9]+$ ]]
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           tag="informes-espana-v${version}-experimental"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
@@ -116,4 +118,4 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --prerelease --latest=false \
             --title "Informes de España ${version} — certificaciones (experimental)" \
-            --notes "Complemento experimental de España para IngePresupuestos (API 4 y núcleo compatible con esta revisión). Incluye control de mediciones y simulación económica. No emite ni aprueba certificaciones administrativas. No es una versión oficial del programa ni del catálogo."
+            --notes "Complemento experimental de España para IngePresupuestos (API ${api} y núcleo compatible con esta revisión). Incluye informes de ejecución y certificación experimental. No emite ni aprueba certificaciones administrativas. No es una versión oficial del programa ni del catálogo."
