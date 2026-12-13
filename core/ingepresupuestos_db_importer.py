@@ -441,6 +441,17 @@ def _do_import(conn: sqlite3.Connection, pid_origen: int) -> int:
             except sqlite3.IntegrityError:
                 pass
 
+    # Archivos históricos independientes de los ids de partidas remapeados.
+    if _tabla_existe(conn, 'src', 'complementos_certificaciones'):
+        for r in conn.execute(
+                "SELECT complemento, numero, contenido, huella "
+                "FROM src.complementos_certificaciones WHERE proyecto_id=?",
+                (pid_origen,)).fetchall():
+            conn.execute(
+                "INSERT INTO complementos_certificaciones "
+                "(proyecto_id, complemento, numero, contenido, huella) VALUES (?,?,?,?,?)",
+                (pid_dst, *r))
+
     # ── 8. ENRIQUECER BIBLIOTECA CU ───────────────────────────────────
     # Para cada partida-hoja con ACU que NO esté ya en biblioteca, agregar
     # con sus items.
