@@ -1532,7 +1532,14 @@ def _html_acus(pid: int, proy: dict, items: list) -> str:
     dec = get_decimales_ppto()
     conn = get_db()
 
-    parts = ['<h2>Análisis de Costos Unitarios</h2>']
+    from core import temas
+    nombres = (get_formato().get('_tema') or {}).get('nombres') or {}
+    titulo = nombres.get('acus') or 'Análisis de Costos Unitarios'
+    parts = [f'<h2>{escape(titulo)}</h2>']
+    r_und = escape(temas.rotulo(pid, 'Und', 'acus'))
+    r_cantidad = escape(temas.rotulo(pid, 'Cantidad', 'acus'))
+    r_precio = escape(temas.rotulo(pid, 'Precio', 'acus'))
+    r_parcial = escape(temas.rotulo(pid, 'Parcial', 'acus'))
     solo_monto = herramientas_solo_monto()
 
     # Los análisis de las sub-partidas usadas van al final (issue #23).
@@ -1667,11 +1674,11 @@ def _html_acus(pid: int, proy: dict, items: list) -> str:
             '<thead><tr>'
             '<th width="7%">Tipo</th>'
             '<th width="38%">Recurso</th>'
-            '<th width="7%" align="center">Und</th>'
+            f'<th width="7%" align="center">{r_und}</th>'
             '<th width="10%" align="right">Cuadrilla</th>'
-            '<th width="12%" align="right">Cantidad</th>'
-            '<th width="12%" align="right">Precio</th>'
-            '<th width="14%" align="right">Parcial</th>'
+            f'<th width="12%" align="right">{r_cantidad}</th>'
+            f'<th width="12%" align="right">{r_precio}</th>'
+            f'<th width="14%" align="right">{r_parcial}</th>'
             '</tr></thead>'
             f'<tbody>{"".join(rows)}{"".join(sub_rows)}</tbody>'
             '</table>'
@@ -1700,7 +1707,15 @@ def _html_metrados(pid: int, proy: dict, items: list, solo_acero: bool = False) 
     Hoja de Metrados): solo las partidas con detalle de acero."""
     o, od, _os = _brand_colors()
     conn = get_db()
-    parts = ['<h2>Planilla de Acero</h2>' if solo_acero else '<h2>Hoja de Metrados</h2>']
+    from core import temas
+    nombres = (get_formato().get('_tema') or {}).get('nombres') or {}
+    if solo_acero:
+        titulo = temas.rotulo(pid, 'Hoja de Metrados de Acero')
+        if titulo == 'Hoja de Metrados de Acero':
+            titulo = 'Planilla de Acero'
+    else:
+        titulo = nombres.get('metrados') or 'Hoja de Metrados'
+    parts = [f'<h2>{escape(titulo)}</h2>']
 
     # Con varios sub-presupuestos, cada bloque abre con su nombre para no
     # leer decenas de planillas seguidas sin saber a cuál pertenecen.
@@ -3733,7 +3748,9 @@ def _html_insumos(pid: int, proy: dict, por_sub: bool = False,
             finally:
                 _conn.close()
             _o2, _od2, _os2 = _brand_colors()
-            _out = ['<h2>Relación de Insumos por Sub-presupuesto</h2>']
+            nombres = (get_formato().get('_tema') or {}).get('nombres') or {}
+            titulo = nombres.get('insumos_sub') or 'Relación de Insumos por Sub-presupuesto'
+            _out = [f'<h2>{escape(titulo)}</h2>']
             for _i, (_nom, _ins) in enumerate(_bloques):
                 if _i:
                     _out.append('<p style="margin-top:30pt">&nbsp;</p>')
@@ -3751,7 +3768,9 @@ def _html_insumos(pid: int, proy: dict, por_sub: bool = False,
     else:
         insumos = get_insumos_proyecto(conn, pid)
     conn.close()
-    return ('<h2>Relación de Insumos</h2>\n'
+    nombres = (get_formato().get('_tema') or {}).get('nombres') or {}
+    titulo = nombres.get('insumos') or 'Relación de Insumos'
+    return (f'<h2>{escape(titulo)}</h2>\n'
             + _html_insumos_bloque(pid, proy, insumos))
 
 
