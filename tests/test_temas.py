@@ -171,7 +171,10 @@ def test_sin_tema_el_html_es_el_de_antes():
         assert set(base) == set(foto)
         assert ahora == base
         for clave in foto:
-            if clave.endswith(':cronograma_valorizado'):
+            # El resumen también puede variar entre versiones de Qt/entorno.
+            # Solo se sustituye la huella después de exigir igualdad íntegra
+            # con el original generado en el MISMO entorno (assert anterior).
+            if clave.endswith((':cronograma_valorizado', ':resumen')):
                 foto[clave] = base[clave]
     assert ahora == foto
 
