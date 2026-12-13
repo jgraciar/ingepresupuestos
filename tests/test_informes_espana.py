@@ -273,3 +273,18 @@ def test_catalogo_activo_no_simula_gestion_contractual(modulo):
         "configurar-presupuesto", "seleccionar-certificacion"}
     assert not hasattr(modulo, "liquidacion_obra")
     assert all(r.extra["formatos"] == ("pdf", "xlsx") for r in registros)
+
+
+def test_costes_indirectos_fuera_de_subcontratas(modulo):
+    p=presupuesto()
+    p.insumos += (
+        api.InsumoTotal(6,"CI","Costes indirectos","SC","%ci",100,6,6),
+        api.InsumoTotal(7,"CI2","C. indirectos","SC","%ci_prev",200,6,12),
+        api.InsumoTotal(8,"MA","Medios auxiliares","SC","%prev",100,2,2),
+    )
+    doc=modulo.cuadro(p,"SC","Cuadro de subcontratas y servicios")
+    assert [f[0] for f in doc.bloques[1].filas[:-1]]==["S1"]
+    assert doc.bloques[1].filas[-1].celdas[-1]==5
+    bloques=modulo._cuadro_porcentuales(p,"CI","Costes indirectos")
+    assert bloques[-1].filas[-1].celdas[-1]==18
+    assert modulo._cuadro_porcentuales(p,"OTROS_PCT","Otros conceptos porcentuales")[-1].filas[-1].celdas[-1]==2
