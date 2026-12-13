@@ -22,6 +22,7 @@ def registrar(app):
     app.accion("configurar-certificacion", "Informes de España: condiciones de certificación…", configurar_certificacion)
     app.accion("configurar-contrato", "Informes de España: datos del contrato…", configurar_contrato)
     app.accion("registrar-certificacion", "Informes de España: registrar resumen económico…", registrar_certificacion)
+    app.accion("seleccionar-archivo-certificacion", "Informes de España: seleccionar certificación archivada…", seleccionar_archivo_certificacion)
     for clave, tipo, titulo in CUADROS:
         def reporte(p, tipo=tipo, titulo=titulo):
             return cuadro(p, tipo, titulo)
@@ -41,6 +42,7 @@ def registrar(app):
         ("certificacion-mediciones", "Control de mediciones certificadas", control_mediciones),
         ("certificacion-economica", "Simulación económica de certificación", certificacion_economica),
         ("registro-certificaciones", "Registro histórico de certificaciones", registro_certificaciones),
+        ("certificacion-archivada", "Certificación archivada: detalle y resumen", certificacion_archivada),
     ):
         app.reporte(clave, titulo, fn, formatos=("pdf", "xlsx"))
 
@@ -959,8 +961,16 @@ def registrar_certificacion(ctx):
     q = ctx.presupuesto
     if dict(q.ajustes) != anteriores or _crear_registro_cert(q) != r:
         raise api.ErrorComplemento("Los datos han cambiado. Vuelva a abrir la acción.")
-    ctx.guardar_ajustes_obra({**anteriores, _REGISTRO + str(r["numero"]): _json_cert(r)},
-                            esperados=anteriores)
+    previo = tuple(q.certificacion(n) for n in range(1, r["numero"]))
+    actual = q.certificacion(r["numero"])
+    for d, (hist, _, _) in zip(previo, _registros_cert(anteriores)):
+        if _huella_cert(d) != hist["huella"] or d.periodo.estado != "cerrada":
+            raise api.ErrorComplemento("Ha cambiado un período registrado.")
+    if _huella_cert(actual) != r["huella"] or actual.periodo.estado != "cerrada":
+        raise api.ErrorComplemento("Ha cambiado el período seleccionado.")
+    ctx.archivar_certificacion(actual, _json_cert(r),
+                              ajustes={**anteriores, _REGISTRO + str(r["numero"]): _json_cert(r)},
+                              esperados=anteriores, anteriores=previo)
     ctx.avisar("Resumen económico registrado. No constituye certificación administrativa.")
 
 
@@ -968,7 +978,7 @@ def registro_certificaciones(p):
     registros = _registros_cert(p.ajustes)
     bloques = [_cabecera(p), api.Parrafo(
         "REGISTRO ECONÓMICO INTERNO. No acredita emisión, aprobación, firma, pago ni recepción. "
-        "Conserva resúmenes, no las mediciones completas. Puede restaurarse desde copias del proyecto.", negrita=True)]
+        "Los períodos registrados desde la versión 0.8.0 tienen instantánea independiente. Los anteriores solo conservan el resumen. Puede restaurarse desde copias del proyecto.", negrita=True)]
     if not registros:
         bloques.append(api.Parrafo("No existen resúmenes económicos registrados."))
         return api.Documento("Registro histórico de certificaciones", bloques)
@@ -1004,3 +1014,70 @@ def registro_certificaciones(p):
     bloques.append(api.Parrafo("No incorpora modificaciones contractuales, revisión de precios, acopios, "
                               "anticipos, retenciones, deducciones ni pagos. La diferencia no es una liquidación."))
     return api.Documento("Registro histórico de certificaciones", bloques, horizontal=True)
+
+
+def seleccionar_archivo_certificacion(ctx):
+    p = ctx.presupuesto
+    numeros = p.certificaciones_archivadas
+    if not numeros:
+        raise api.ErrorComplemento("No hay certificaciones archivadas.")
+    opciones = [str(n) for n in numeros]
+    actual = str(p.ajustes.get("cert_archivo_numero", numeros[-1]))
+    a = dict(p.ajustes)
+    r = ctx.pedir_datos("Seleccionar archivo histórico", [
+        api.Dato("numero", "Certificación", "opcion",
+                 actual if actual in opciones else opciones[-1], opciones=opciones)])
+    if r is not None:
+        _guardar_cert_ajustes(ctx, p, a, {**a, "cert_archivo_numero": int(r["numero"])})
+
+
+def certificacion_archivada(p):
+    numeros = p.certificaciones_archivadas
+    if not numeros:
+        return api.Documento("Certificación archivada: detalle y resumen", [
+            api.Parrafo("No existen instantáneas completas. Los registros anteriores a 0.8.0 solo contienen resúmenes.")])
+    n = p.ajustes.get("cert_archivo_numero", max(numeros))
+    a = p.archivo_certificacion(n)
+    c = a.certificacion
+    registros = _registros_cert({_REGISTRO + str(n): a.resumen}) if n == 1 else None
+    # Validar un resumen aislado sin exigir que sea el primer período.
+    if n != 1:
+        try:
+            r = json.loads(a.resumen)
+            if r["numero"] != n:
+                raise ValueError()
+            contrato = _contrato_cert(r["contrato"])
+            condiciones = _condiciones_cert(r["condiciones"])
+            montos = tuple(_decimal_cert(x) for x in r["importes"])
+            if len(montos) != 8 or montos != _importes_cert(montos[0], condiciones):
+                raise ValueError()
+        except (ValueError, KeyError, TypeError, AttributeError, api.ErrorComplemento):
+            raise api.ErrorComplemento("Resumen histórico no válido.") from None
+    else:
+        r, contrato, montos = registros[0]
+    if (r["desde"] != c.periodo.desde or r["hasta"] != c.periodo.hasta
+            or r["huella"] != _huella_cert(c) or montos[0] != _red_cert(_decimal_cert(c.importe_periodo))):
+        raise api.ErrorComplemento("El resumen no coincide con la instantánea archivada.")
+    gg, bi, coef, iva = _condiciones_cert(r["condiciones"])
+    bloques = [
+        api.Campos([("Proyecto al archivar", a.proyecto), ("Certificación n.º", str(n)),
+                    ("Desde", c.periodo.desde), ("Hasta", c.periodo.hasta),
+                    ("Archivo UTC", a.creada_utc), *[(t, contrato[k]) for k, t in _CONTRATO_TEXTOS]]),
+        api.Parrafo("INSTANTÁNEA HISTÓRICA INTERNA. No acredita firma, aprobación ni pago.", negrita=True),
+        api.Parrafo("SHA-256 del archivo: " + a.huella),
+        api.Titulo("Relación valorada del período", 2),
+        _tabla_certificacion(a, c, False),
+        api.Titulo("Relación valorada a origen", 2),
+        _tabla_certificacion(a, c, True),
+        api.Titulo("Resumen de importes históricos a precios de las partidas", 2),
+        _resumen_certificacion(a, c),
+        api.Titulo("Resumen económico del período", 2)]
+    nombres = ("Ejecución a precios de proyecto", f"Gastos generales ({gg} %)",
+               f"Beneficio industrial ({bi} %)", "Antes de adjudicación",
+               f"Ajuste por coeficiente ({coef})", "Base antes de IVA", f"IVA ({iva} %)", "Total con IVA")
+    bloques.append(api.Tabla([api.Columna("Concepto", 75), api.Columna("Importe (€)", 25, "derecha", 2)],
+                             [api.Fila([t, float(v)], "subtotal" if i in (3, 5, 7) else "normal")
+                              for i, (t, v) in enumerate(zip(nombres, montos))]))
+    bloques.append(api.Parrafo("El saldo de obra se refiere al presupuesto existente al archivar, "
+                              "no a una liquidación del contrato. No se incluyen ajustes contractuales adicionales."))
+    return api.Documento(f"Certificación archivada n.º {n}: detalle y resumen", bloques, horizontal=True)
