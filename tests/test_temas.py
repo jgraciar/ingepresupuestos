@@ -161,6 +161,18 @@ def test_sin_tema_el_html_es_el_de_antes():
     assert _hash(pr._base_css()) == foto.pop('css')
     ahora = {k: _hash(pr._build_html_for(k.split(':')[1], PIDS[int(k[0])])[1])
              for k in foto}
+    # La paginación automática del cronograma valorizado depende también
+    # de las métricas de fuente de Qt. En CI se genera una referencia desde
+    # la revisión original, con las mismas fuentes y dependencias, sin
+    # actualizar la foto histórica a partir del código que se comprueba.
+    referencia = os.environ.get('INGE_REFERENCIA_HTML')
+    if referencia:
+        base = json.loads(Path(referencia).read_text(encoding='utf-8'))
+        assert set(base) == set(foto)
+        assert ahora == base
+        for clave in foto:
+            if clave.endswith(':cronograma_valorizado'):
+                foto[clave] = base[clave]
     assert ahora == foto
 
 
