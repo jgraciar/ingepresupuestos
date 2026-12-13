@@ -20,7 +20,7 @@ La relación de recursos conserva las cuatro naturalezas internas; los informes 
 - Cuadro de precios n.º 2: desglose por naturaleza, con auxiliares abiertos. Es una base documental; los criterios de valoración de obras incompletas dependen del pliego.
 - Anejo de descomposición de precios: cuadros de recursos, auxiliares y descompuestos. No pretende sustituir la justificación documental completa de precios.
 
-Las diferencias no desglosadas se muestran explícitamente, sin identificarlas automáticamente como costes indirectos. No se reparten gastos generales, beneficio industrial ni IVA en los precios unitarios. Si faltan datos sobre el origen de los precios o el cálculo de costes indirectos, debe completarlos el autor del proyecto. Los documentos no acreditan por sí mismos el cumplimiento normativo.
+Las diferencias no desglosadas se muestran explícitamente, sin identificarlas automáticamente como costes indirectos. Los importes globales y los precios declarados sin descomposición utilizable se separan de las subcontratas en el cuadro de precios n.º 2 y el anejo. Su naturaleza no se deduce del recurso técnico de salvaguarda creado por el importador. No se reparten gastos generales, beneficio industrial ni IVA en los precios unitarios. Si faltan datos sobre el origen de los precios o el cálculo de costes indirectos, debe completarlos el autor del proyecto. Los documentos no acreditan por sí mismos el cumplimiento normativo.
 
 ## Mediciones y presupuesto
 
