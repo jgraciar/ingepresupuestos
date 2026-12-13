@@ -404,6 +404,17 @@ def init_db():
             modalidad TEXT DEFAULT 'Contrata',
             creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
+        -- Archivo de documentos de ejecución propios de cada complemento.
+        -- No referencia partidas vivas: el contenido histórico no cambia con ellas.
+        CREATE TABLE IF NOT EXISTS complementos_certificaciones (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            proyecto_id INTEGER NOT NULL REFERENCES proyectos(id) ON DELETE CASCADE,
+            complemento TEXT NOT NULL,
+            numero INTEGER NOT NULL CHECK(numero > 0),
+            contenido TEXT NOT NULL,
+            huella TEXT NOT NULL,
+            UNIQUE(proyecto_id, complemento, numero)
+        );
         CREATE TABLE IF NOT EXISTS partidas (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             proyecto_id INTEGER NOT NULL REFERENCES proyectos(id) ON DELETE CASCADE,
