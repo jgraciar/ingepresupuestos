@@ -14,6 +14,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   auditar:
     runs-on: ubuntu-22.04
@@ -41,7 +42,41 @@ jobs:
       ANUNCIO: ${{ matrix.anuncio }}
     steps:
       - uses: actions/checkout@v5
+      - name: Recuperar fuentes oficiales ya verificadas
+        id: fuentes
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 49165711150
+          name: auditoria-${{ matrix.proyecto }}
+          path: auditoria-referencia
+      - name: Preparar copia de referencia con huella verificada
+        if: steps.fuentes.outcome == 'success'
+        run: |
+          mkdir -p auditoria/fuentes auditoria/resultados
+          cp auditoria-referencia/fuentes/*.bc3 auditoria-referencia/fuentes/documento-*.txt auditoria/fuentes/
+          python - <<'PY'
+          from pathlib import Path
+          from hashlib import sha256
+          import os
+          ref = {
+              'landaben': {
+                  'presupuesto-01.bc3':'0aec68c19cef142e49fa000c9ebd07f2a62bf3b7139f7447938cb8bfa227a4e7',
+                  'documento-4.txt':'e5180214042602a6eb737bdfe35deaa215c84791a7fc777825e51f5a71f6eabd'},
+              'ansoain': {
+                  'presupuesto-01.bc3':'867a554082db526472b2565f49c85865e0d073181788b1d32f0942180fe08290',
+                  'presupuesto-02.bc3':'b65b45fc3ddc75befc70531f33ef43578d7cddc012902e041367c25994029acc',
+                  'documento-2.txt':'3320dcec31f08afb6ba2bda2bc31a8daf4a9081eb89ed6903aaf984062fa0772',
+                  'documento-3.txt':'efce7b62be09b34629640dc00d49ec04021fa862b020f085a36cf1088af1d2e8'}
+          }[os.environ['PROYECTO']]
+          for name,digest in ref.items():
+              p=Path('auditoria/fuentes')/name
+              assert sha256(p.read_bytes()).hexdigest()==digest, name
+          print("Fuentes de la auditoría anterior verificadas por SHA-256.")
+          PY
       - name: Descargar documentación oficial
+        if: steps.fuentes.outcome != 'success'
         run: |
           mkdir -p auditoria/fuentes auditoria/resultados
           BASE="https://hacienda.navarra.es/sicpportal/mtoGeneraDocumento.aspx?DOA=$EXPEDIENTE"
@@ -93,6 +128,7 @@ jobs:
       - name: Examinar PDF y auditar cada presupuesto
         run: |
           for f in auditoria/fuentes/*.pdf; do
+            [ -f "$f" ] || continue
             pdftotext -layout "$f" "${f%.pdf}.txt"
             pdfinfo "$f" | grep Pages
             echo "Referencias económicas o enlaces: $f"
