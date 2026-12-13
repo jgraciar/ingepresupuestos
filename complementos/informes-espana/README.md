@@ -1,6 +1,6 @@
 # Informes de España
 
-Complemento experimental de IngePresupuestos. Seleccionar el tema en Reportes y activar el complemento para obtener los dieciséis informes propios (PDF y XLSX). Es compatible con la ampliación de temas de la PR #78; no sustituye al complemento `pais-espana` ni modifica los precios, impuestos, cantidades o totales del proyecto.
+Complemento experimental de IngePresupuestos. Seleccionar el tema en Reportes y activar el complemento para obtener los quince informes propios (PDF y XLSX). Requiere la API 4 y las ampliaciones de temas de esta rama de desarrollo; no sustituye al complemento `pais-espana` ni modifica los precios, impuestos, cantidades o totales del proyecto.
 
 ## Referencias normativas
 
@@ -18,7 +18,7 @@ La relación de recursos incluye las cuatro naturalezas. El cuadro de materiales
 - Cuadro de precios descompuestos: rendimientos, precios e importes registrados.
 - Cuadro de precios n.º 1: descripción y precio unitario en cifra y letra.
 - Cuadro de precios n.º 2: desglose por naturaleza, con auxiliares abiertos. Es una base documental; los criterios de valoración de obras incompletas dependen del pliego.
-- Anejo de justificación de precios: cuadros de recursos, auxiliares y descompuestos.
+- Anejo de descomposición de precios: cuadros de recursos, auxiliares y descompuestos. No pretende sustituir la justificación documental completa de precios.
 
 Las diferencias no desglosadas se muestran explícitamente, sin identificarlas automáticamente como costes indirectos. No se reparten gastos generales, beneficio industrial ni IVA en los precios unitarios. Si faltan datos sobre el origen de los precios o el cálculo de costes indirectos, debe completarlos el autor del proyecto. Los documentos no acreditan por sí mismos el cumplimiento normativo.
 
@@ -33,23 +33,18 @@ La acción «Informes de España: criterios del presupuesto» permite confirmar 
 
 ## Ejecución de obra
 
-La API 4 permite leer las certificaciones del proyecto autorizado. Se selecciona un período desde «Informes de España: seleccionar certificación»; si no se elige uno, se usa el último. Los documentos reproducen los importes del núcleo (incluidos los precios unitarios congelados al cierre) y no recalculan períodos anteriores con precios actuales.
+La API 4 permite leer las certificaciones del proyecto autorizado. Se selecciona un período desde «Informes de España: seleccionar certificación»; si no se elige uno, se usa el último. Los documentos reproducen los importes del núcleo (incluidos los precios unitarios congelados al cierre).
 
-- Certificación parcial: medición, precio e importe del período.
-- Certificación a origen: medición acumulada, importes anterior, actual y acumulado, y saldo respecto al presupuesto.
-- Propuesta de liquidación de obra: relación de ejecución y cuenta de liquidación basada en datos contractuales y contables aportados y contrastados por el usuario.
+- Relación valorada del período: medición, precio e importe del período.
+- Relación valorada a origen: medición acumulada, importes anterior, actual y acumulado, y saldo respecto al presupuesto.
 
-Los dos primeros informes son relaciones valoradas a precios de las partidas. Los gastos generales, beneficio industrial, IVA, revisión de precios, abonos a cuenta, retenciones y otros ajustes que correspondan deben incorporarse conforme al contrato; no se presuponen a partir de la configuración actual del presupuesto. La certificación cerrada en el programa no acredita aprobación, firma ni pago. Si existen períodos abiertos se advierte expresamente.
+No son certificaciones administrativas completas: no incorporan de oficio gastos generales, beneficio industrial, IVA, revisión de precios, retenciones ni otros ajustes contractuales. El cierre interno no acredita aprobación, firma ni pago. Si existen períodos abiertos se advierte expresamente.
 
-La liquidación no se calcula restando obra ejecutada de obra presupuestada. Solo se muestra saldo de liquidación cuando todos los períodos están cerrados y se han confirmado la referencia documental, el total final reconocido, los abonos realizados y otros créditos y deducciones en la misma base fiscal. Sigue siendo una propuesta, no una resolución de aprobación. Referencias: artículos 240 y 243 de la Ley 9/2017 y artículos 147 a 150, 166 y 169 del Real Decreto 1098/2001, según su ámbito.
+## Alcance y desarrollos diferidos
 
-## Documentación contractual adicional
+El catálogo activo se limita a informes derivados de datos registrados y cálculos disponibles en el programa. No se ofrecen la liquidación de obra ni formularios que simulen un registro contractual o contable inexistente. Se difieren las valoraciones de unidades incompletas, la justificación documental de costes indirectos, las certificaciones económicas completas, la liquidación, los comparativos de ofertas y versiones, y los demás informes que requieran nuevas funciones de gestión.
 
-Las acciones «Justificación de precios», «Unidades incompletas» e «Importes de certificación» permiten incorporar documentación real del proyecto. No se inventan fuentes de precios ni porcentajes de costes indirectos: se registra su procedencia y el coeficiente calculado a partir de los costes de referencia, de acuerdo con el artículo 130 del RD 1098/2001. El cuadro n.º 2 permite documentar una valoración por partida de la parte ejecutada conforme al pliego, sin cambiar el precio completo.
-
-El desglose económico de certificaciones sigue el modelo general del artículo 148 del RD 1098/2001: porcentajes de estructura, coeficiente de adjudicación, ajustes antes de IVA, IVA y deducciones posteriores. Los porcentajes y ajustes se introducen y confirman por período cerrado, no se heredan del presupuesto vigente. La certificación a origen suma los importes de los períodos documentados, únicamente cuando todos los períodos correspondientes tienen datos válidos. No es un modelo oficial del anexo XI ni acredita la aprobación o el pago. Los regímenes con bases fiscales distintas necesitan tratamiento específico.
-
-Las huellas de partidas y certificaciones invalidan valoraciones documentadas cuando cambian los datos de referencia. La propuesta de liquidación conserva referencias de recepción y garantía y exige volver a contrastar los importes si cambia la ejecución. El saldo es una propuesta contable, no una resolución de liquidación.
+La implementación requiere pruebas de ejecución y revisión visual antes de su publicación en el catálogo oficial. Esta rama no modifica la PR #78.
 
 ## Licencia
 
