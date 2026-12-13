@@ -515,3 +515,52 @@ def test_cada_rotulo_del_codigo_esta_en_la_lista():
                 assert isinstance(n.args[1], ast.Constant), f
                 usados.add(n.args[1].value)
     assert usados and usados <= set(temas.ROTULOS), usados - set(temas.ROTULOS)
+
+
+def test_rotulos_por_informe(tmp_path):
+    from core import exporter
+    poner_tema(tmp_path, rotulos={'Cantidad': 'Cantidad general'},
+               rotulos_por_informe={
+                   'presupuesto': {'Cantidad': 'Medición'},
+                   'acus': {'Cantidad': 'Rendimiento'},
+                   'insumos': {'Cantidad': 'Cantidad'}})
+    assert temas.rotulo(PID, 'Cantidad') == 'Cantidad general'
+    assert temas.rotulo(PID, 'Cantidad', 'presupuesto') == 'Medición'
+    assert temas.rotulo(PID, 'Cantidad', 'acus') == 'Rendimiento'
+    assert temas.rotulo(PID, 'Cantidad', 'insumos') == 'Cantidad'
+    assert temas.rotulo(PID, 'Und', 'acus') == 'Und'
+    assert 'Medición' in _textos_excel(exporter.exportar_presupuesto(PID))
+    assert 'Rendimiento' in _textos_excel(exporter.exportar_acus(PID))
+    assert 'Cantidad' in _textos_excel(exporter.exportar_insumos(PID))
+    assert '>Rendimiento</th>' in pr._build_html_for('acus', PID)[1]
+
+
+@pytest.mark.parametrize('rotulos', [
+    {'no-existe': {'Cantidad': 'Medición'}},
+    {'acus': {'No existe': 'Medición'}},
+    {'acus': {'Cantidad': ''}},
+    {'acus': {'Cantidad': 'x' * 61}},
+])
+def test_rotulos_por_informe_rechaza_invalidos(rotulos):
+    with pytest.raises(esquema.ErrorEsquema):
+        esquema.validar(tema(rotulos_por_informe=rotulos))
+
+
+def test_rotulos_por_informe_no_cambian_numeros_ni_formulas(tmp_path):
+    from core import exporter
+    import openpyxl
+
+    def numeros(buf):
+        wb = openpyxl.load_workbook(buf)
+        return [(ws.title, c.coordinate, c.data_type, c.value)
+                for ws in wb.worksheets for fila in ws.iter_rows() for c in fila
+                if c.data_type in ('n', 'f') and c.value is not None]
+
+    exportaciones = (exporter.exportar_presupuesto, exporter.exportar_acus,
+                     exporter.exportar_insumos, exporter.exportar_reporte_completo)
+    antes = [numeros(fn(PID)) for fn in exportaciones]
+    poner_tema(tmp_path, rotulos_por_informe={
+        'presupuesto': {'Cantidad': 'Medición'},
+        'acus': {'Cantidad': 'Rendimiento'},
+        'insumos': {'Cantidad': 'Cantidad'}})
+    assert antes == [numeros(fn(PID)) for fn in exportaciones]
