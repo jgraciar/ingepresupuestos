@@ -10,7 +10,7 @@ Complemento experimental de IngePresupuestos. Seleccionar el tema en Reportes y 
 
 Los cuadros de materiales, mano de obra, maquinaria y herramientas, y subcontratas y servicios son informes auxiliares clasificados conforme a las naturalezas internas del programa; no se afirma que la normativa exija esos cuatro documentos separados. El ámbito de cada norma depende del proyecto y contrato.
 
-La relación de recursos incluye las cuatro naturalezas. El cuadro de materiales solo incluye MAT. Se conserva «Cantidad» en recursos y «Medición» en el presupuesto PDF. En certificaciones se utiliza «Importe» para evitar calificar como certificado el saldo pendiente. «Material» se usa para el rótulo del almacén, no para el informe general. La configuración de rótulos dependientes del tipo de informe en Excel/Word requiere la ampliación del núcleo.
+La relación de recursos incluye las cuatro naturalezas. El cuadro de materiales solo incluye MAT. Se conserva «Cantidad» en recursos y «Medición» en el presupuesto PDF. En certificaciones se utiliza «Importe» para evitar calificar como certificado el saldo pendiente. «Material» se usa para el rótulo del almacén, no para el informe general. Los rótulos por informe distinguen «Medición» (presupuesto), «Rendimiento» (descompuestos) y «Cantidad» (recursos) en Excel y PDF. La configuración requiere el núcleo de esta rama de desarrollo.
 
 ## Licencia
 
