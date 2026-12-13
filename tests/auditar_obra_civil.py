@@ -301,7 +301,30 @@ def main():
                 suma_importes_originales=sum((x["importe_original"] for x in rows), D(0)),
                 auxiliares_originales=len(source_aux),
                 auxiliares_importados=conn.execute("SELECT COUNT(*) FROM partidas WHERE proyecto_id=? AND es_subanalisis=1", (pid,)).fetchone()[0],
-                lineas_acu_guardadas=len(acu_rows))
+                lineas_acu_guardadas=len(acu_rows),
+                indirectos_dinamicos=conn.execute("SELECT COUNT(*) FROM acu_items ai JOIN recursos r ON r.id=ai.recurso_id JOIN partidas p ON p.id=ai.partida_id WHERE p.proyecto_id=? AND LOWER(r.unidad)='%ci'", (pid,)).fetchone()[0])
+    # Verificar una modificación real en el núcleo, dentro de SAVEPOINT.
+    # Se restaura antes de exportar o cotejar el presupuesto original.
+    fila_ci = conn.execute("SELECT p.id FROM partidas p JOIN acu_items ai ON ai.partida_id=p.id JOIN recursos r ON r.id=ai.recurso_id WHERE p.proyecto_id=? AND p.es_subanalisis=0 AND r.unidad='%ci' LIMIT 1", (pid,)).fetchone()
+    assert fila_ci, "No se conservan CI dinámicos"
+    conn.execute("SAVEPOINT prueba_ci")
+    try:
+        pidp = fila_ci[0]
+        antes, _ = d.get_acu_items(conn, pidp)
+        directa = next(i for i in antes if not i["unidad"].startswith("%") and not i["sub_partida_id"] and i["cantidad"] > 0 and i["precio"] > 0)
+        ci_antes = next(i for i in antes if i["unidad"]=="%ci")
+        conn.execute("UPDATE acu_items SET precio=precio+100 WHERE id=?", (directa["id"],))
+        pu_nuevo = d._recalcular_pu(conn, pidp)
+        despues, _ = d.get_acu_items(conn, pidp)
+        ci_nuevo = next(i for i in despues if i["unidad"]=="%ci")
+        base = sum((D(i["parcial"]) for i in despues if not i["unidad"].startswith("%")), D(0))
+        assert D(ci_nuevo["parcial"]) == r2(base * D(ci_nuevo["cantidad"])/100)
+        assert ci_nuevo["parcial"] > ci_antes["parcial"]
+        assert D(pu_nuevo) == r2(sum(D(i["parcial"]) for i in despues))
+        meta["prueba_recalculo_ci"] = {"partida_id":pidp,"ci_antes":ci_antes["parcial"],"ci_despues":ci_nuevo["parcial"],"pu_nuevo":pu_nuevo}
+    finally:
+        conn.execute("ROLLBACK TO prueba_ci")
+        conn.execute("RELEASE prueba_ci")
     # Activar únicamente los porcentajes reales del BC3 que el importador
     # deja inactivos. Se conserva el modelo de cálculo del programa.
     k = data["k"]
