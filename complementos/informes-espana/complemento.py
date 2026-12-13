@@ -41,6 +41,11 @@ def _naturaleza(r):
     import re
     unidad = (r.unidad or "").strip().lower()
     descripcion = (r.descripcion or "").strip()
+    # Líneas de salvaguarda creadas por el importador BC3: representan
+    # precios declarados, no compras, servicios ni subcontratas acreditadas.
+    if (descripcion.casefold().startswith("precio declarado sin desglose utilizable:")
+            or descripcion.casefold().endswith(" — importe global sin desglose")):
+        return "SIN_DESGLOSE"
     if (unidad.startswith("%ci") or
             re.match(r"^(?:costes?|costos?|c\.)\s+indirectos\b", descripcion, re.I)):
         return "CI"
@@ -49,7 +54,7 @@ def _naturaleza(r):
     return r.tipo
 
 
-def _cuadro_porcentuales(p, tipo, titulo):
+def _cuadro_porcentuales(p, tipo, titulo, nota=None):
     recursos = sorted((r for r in p.insumos if _naturaleza(r)==tipo),
                       key=lambda r:(r.codigo or "",r.descripcion or ""))
     if not recursos:
@@ -57,8 +62,8 @@ def _cuadro_porcentuales(p, tipo, titulo):
     filas = [[r.codigo,r.descripcion,r.parcial] for r in recursos]
     filas.append(api.Fila(["","Total",api.redondear(fsum(r.parcial for r in recursos),p.decimales)],"subtotal"))
     return [api.Titulo(titulo,2),
-            api.Parrafo("Importes acumulados de los análisis. Las bases y los porcentajes "
-                        "por unidad de obra figuran en sus precios descompuestos."),
+            api.Parrafo(nota or ("Importes acumulados de los análisis. Las bases y los porcentajes "
+                        "por unidad de obra figuran en sus precios descompuestos.")),
             api.Tabla([api.Columna("Código",18),api.Columna("Concepto",62),
                        api.Columna("Importe",20,"derecha",p.decimales)],filas)]
 
@@ -104,6 +109,7 @@ NATURALEZAS = (
     ("MO", "Mano de obra"), ("MAT", "Materiales"),
     ("EQ", "Maquinaria y herramientas"), ("SC", "Subcontratas y servicios"),
     ("OTROS_PCT", "Otros conceptos porcentuales"), ("CI", "Costes indirectos"),
+    ("SIN_DESGLOSE", "Importes declarados sin desglose disponible"),
 )
 
 
@@ -144,6 +150,9 @@ def _descomposicion(p, x):
     bloques = [api.Titulo(_identificacion(x), 2)]
     if not x.acu:
         bloques.append(api.Parrafo("Precio sin descomposición disponible."))
+    elif any(_naturaleza(i) == "SIN_DESGLOSE" for i in x.acu):
+        bloques.append(api.Parrafo("Se conserva un importe declarado sin descomposición "
+                                  "utilizable. No acredita su composición ni su naturaleza."))
     elif diferencia:
         bloques.append(api.Parrafo(
             "Existe una diferencia entre los componentes y el precio registrado; "
@@ -293,6 +302,10 @@ def justificacion_precios(p):
                         *cuadro(p, tipo, titulo).bloques[-1:]])
     bloques.extend(_cuadro_porcentuales(p,"OTROS_PCT","Otros conceptos porcentuales"))
     bloques.extend(_cuadro_porcentuales(p,"CI","Costes indirectos"))
+    bloques.extend(_cuadro_porcentuales(p,"SIN_DESGLOSE",
+        "Importes declarados sin desglose disponible",
+        "Precios declarados conservados por el importador. No se asignan a una "
+        "naturaleza de recurso sin justificación documental."))
     auxiliares = _auxiliares_usados(p)
     if auxiliares:
         bloques += [api.SaltoPagina(), api.Titulo("Precios auxiliares", 2),
