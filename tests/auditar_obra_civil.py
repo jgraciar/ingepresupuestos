@@ -77,7 +77,7 @@ def source_tree(data):
     walk(root, "", Decimal(1), set())
     return leaves, chapters, skipped
 
-def original_pdf(pdf_path, out, data, leaves, chapters):
+def original_pdf(pdf_path, out, data, leaves, chapters, neto, bruto):
     import pdfplumber
     pages = []
     with pdfplumber.open(pdf_path) as f:
@@ -115,12 +115,14 @@ def original_pdf(pdf_path, out, data, leaves, chapters):
     pdf_check = {"paginas": len(pages),
                  "partidas_en_misma_linea_verificadas": sum(x["estado_pdf"]=="coincide" for x in result),
                  "partidas_por_revisar_en_pdf": sum(x["estado_pdf"]!="coincide" for x in result),
-                 "total_oficial_sin_iva_en_pdf": "1.101.431,02" in alltext,
-                 "total_oficial_con_iva_en_pdf": "1.332.731,53" in alltext}
+                 "total_oficial_sin_iva_en_pdf": es(neto) in alltext,
+                 "total_oficial_con_iva_en_pdf": es(bruto) in alltext}
     return pdf_check
 
 def main():
     source, pdf, out = map(Path, sys.argv[1:4])
+    neto_oficial = D(sys.argv[4])
+    bruto_oficial = D(sys.argv[5])
     out.mkdir(parents=True, exist_ok=True)
     app = QApplication.instance() or QApplication([])
     # Copia temporal de la BD, no escribir en el proyecto activo.
@@ -144,10 +146,10 @@ def main():
                 partidas=len(leaves), mediciones_registros=len(data["mediciones"]),
                 descompuestos_en_origen=sum(bool(data["descomp"].get(c)) for c, _, _ in leaves.values()),
                 porcentajes=data["k"], capitulos_informativos_excluidos=skipped,
-                pem_original=expected_pem, pbl_oficial_sin_iva=Decimal("1101431.02"),
-                pbl_oficial_con_iva=Decimal("1332731.53"))
+                pem_original=expected_pem, pbl_oficial_sin_iva=neto_oficial,
+                pbl_oficial_con_iva=bruto_oficial)
     dump(out / "resumen.json", meta)
-    pdfcheck = original_pdf(pdf, out, data, leaves, chapters)
+    pdfcheck = original_pdf(pdf, out, data, leaves, chapters, neto_oficial, bruto_oficial)
     meta["contraste_pdf"] = pdfcheck
 
     pid, resumen, info = b.guardar_presupuesto_bc3(str(source))
