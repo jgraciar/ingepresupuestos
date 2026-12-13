@@ -1,0 +1,47 @@
+name: Validar aportación BC3 independiente
+on:
+  push:
+    branches:
+      - informes-espana-ampliados
+    paths:
+      - '.github/workflows/validar-aportaciones-independientes.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validar-bc3:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 77ec81691d57bfc907be5cee48e19b5861d0b6cf
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
+          python -m pip install -r requirements.txt pytest pypdfium2
+      - name: Regresión BC3
+        run: python tests/test_importador_bc3.py
+      - name: Reglas de cálculo y núcleo
+        run: |
+          python -m pytest tests/test_reglas_negocio.py -q --junitxml=negocio.xml
+          python -m pytest tests/test_core.py -q --junitxml=core.xml
+      - name: Auxiliares e interfaz
+        run: |
+          python -m pytest tests/test_subpartidas.py -q --junitxml=auxiliares.xml
+          python -m pytest tests/test_subpartidas_ui.py -q --junitxml=auxiliares-ui.xml
+      - name: Regresión de exportaciones y temas originales
+        run: python -m pytest tests/test_temas.py -q --junitxml=temas.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: validacion-bc3-independiente
+          path: '*.xml'
+          retention-days: 7
