@@ -2,10 +2,10 @@
   "esquema": 1,
   "id": "informes-espana",
   "nombre": "Informes de España",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "autor": "Jesús Gracia",
   "licencia": "GPL-3.0-or-later",
-  "descripcion": "Informes españoles de recursos, precios, mediciones, presupuesto y relaciones valoradas, basados en datos del proyecto. No modifica sus cálculos.",
+  "descripcion": "Informes españoles de recursos, precios, mediciones, presupuesto y ejecución de obra. Incluye simulación económica de certificaciones; no emite ni aprueba certificaciones administrativas.",
   "api_version": 4,
   "codigo": "complemento.py",
   "categorias": [
