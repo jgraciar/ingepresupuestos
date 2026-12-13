@@ -1106,3 +1106,73 @@ def test_api_certificaciones_lee_precios_cerrados_y_limita_proyecto(admin):
         conn.execute("DELETE FROM proyectos WHERE id=?", (pid,))
         conn.commit()
         conn.close()
+
+
+def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
+    """Proyecto eléctrico aislado: carga real del complemento y 30 archivos."""
+    from core import valorizacion as v
+    from core import temas
+    from openpyxl import load_workbook
+    import pdfplumber
+    conn = d.get_db()
+    pid = conn.execute("INSERT INTO proyectos (nombre, estado, moneda, gf_pct, "
+                       "utilidad_pct, igv_pct) VALUES "
+                       "('Instalación eléctrica de prueba', 'ejecutado', 'Euros', 13, 6, 21)").lastrowid
+    cap = conn.execute("INSERT INTO partidas (proyecto_id, item, descripcion, nivel, es_titulo) "
+                       "VALUES (?, '01', 'Instalaciones', 1, 1)", (pid,)).lastrowid
+    partida = conn.execute("INSERT INTO partidas (proyecto_id, item, descripcion, unidad, metrado, "
+                           "nivel, es_titulo) VALUES (?, '01.01', 'Canalización', 'm', 10, 2, 0)",
+                           (pid,)).lastrowid
+    recursos = []
+    for codigo, descripcion, unidad, tipo, precio, cantidad in (
+        ('ES-T-M', 'Tubo', 'm', 'MAT', 2, 1),
+        ('ES-T-O', 'Oficial', 'h', 'MO', 20, .1),
+        ('ES-T-E', 'Equipo', 'h', 'EQ', 10, .1),
+        ('ES-T-S', 'Servicio', 'ud', 'SC', 5, .2),
+    ):
+        rid = conn.execute("INSERT INTO recursos (codigo, descripcion, unidad, tipo, precio) "
+                           "VALUES (?,?,?,?,?)", (codigo, descripcion, unidad, tipo, precio)).lastrowid
+        recursos.append(rid)
+        conn.execute("INSERT INTO acu_items (partida_id, recurso_id, cantidad, precio) "
+                     "VALUES (?,?,?,?)", (partida, rid, cantidad, precio))
+    d._recalcular_pu(conn, partida)
+    conn.commit()
+    conn.close()
+    try:
+        v1 = v.crear_valorizacion(pid, '2026-01-01', '2026-01-31')
+        assert v.set_metrado_ejecutado(v1, partida, 4)
+        v.cerrar_valorizacion(v1)
+        c = _cargar('informes-espana')
+        p = contexto.presupuesto(pid, admin, c.id)
+        assert p.costo_directo == 60
+        assert p.certificacion(1).importe_periodo == 24
+        assert len(c.de('reporte')) == 15
+        carpeta = tmp_path / 'informes-espana'
+        carpeta.mkdir()
+        for r in c.de('reporte'):
+            doc = r.funcion(p)
+            reportes.comprobar(doc)
+            for ext in ('pdf', 'xlsx'):
+                ruta = carpeta / (r.clave + '.' + ext)
+                reportes.generar(r, p, ruta)
+                assert ruta.stat().st_size > 0
+                if ext == 'pdf':
+                    with pdfplumber.open(ruta) as pdf:
+                        assert pdf.pages
+                        assert any((page.extract_text() or '').strip() for page in pdf.pages)
+                else:
+                    wb = load_workbook(ruta)
+                    assert any(c.value is not None for fila in wb.active.iter_rows() for c in fila)
+                    wb.close()
+        assert len(list(carpeta.iterdir())) == 30
+        assert contexto.presupuesto(pid, admin, c.id).total == p.total
+        # Exportar ejemplos de inspección visual solo si CI ha solicitado conservarlos.
+        destino = os.environ.get('INFORMES_ESPANA_ARTIFACTOS')
+        if destino:
+            shutil.copytree(carpeta, Path(destino), dirs_exist_ok=True)
+    finally:
+        conn = d.get_db()
+        conn.execute("DELETE FROM proyectos WHERE id=?", (pid,))
+        conn.execute("DELETE FROM recursos WHERE id IN (?,?,?,?)", recursos)
+        conn.commit()
+        conn.close()
