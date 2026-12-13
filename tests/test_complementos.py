@@ -1109,7 +1109,7 @@ def test_api_certificaciones_lee_precios_cerrados_y_limita_proyecto(admin):
 
 
 def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
-    """Proyecto eléctrico aislado: carga real del complemento y 34 archivos."""
+    """Proyecto eléctrico aislado: carga real del complemento y 36 archivos."""
     from core import valorizacion as v
     from core import temas, paises
     from openpyxl import load_workbook
@@ -1149,10 +1149,23 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
         assert p.total == 86.39
         assert any(l.es_impuesto and 'IVA' in l.nombre for l in p.pie)
         assert p.certificacion(1).importe_periodo == 24
-        assert len(c.de('reporte')) == 17
+        assert len(c.de('reporte')) == 18
         from dataclasses import replace
         p = replace(p, ajustes=dict(cert_gg=13, cert_bi=6, cert_coef=0.9,
-                                    cert_iva=21, cert_precios_proyecto=True))
+                                    cert_iva=21, cert_precios_proyecto=True,
+                                    cert_expediente="E-1", cert_contrato="C-1",
+                                    cert_promotor="Promotor", cert_adjudicatario="Contratista",
+                                    cert_adjudicacion_sin_iva="64.26"))
+        from core.mcp_deshacer import Pila
+        class UiCert:
+            def preguntar(self, texto): return True
+            def avisar(self, texto): pass
+        ctx = contexto.ContextoReal(c, pid, admin, UiCert(), Pila(tmp_path / "pila-cert"))
+        ctx.guardar_ajustes_obra(dict(p.ajustes), esperados={})
+        accion = next(r for r in c.de("accion") if r.clave == "registrar-certificacion")
+        accion.funcion(ctx)
+        p = ctx.presupuesto
+        assert "cert_registro_1" in p.ajustes
         carpeta = tmp_path / 'informes-espana'
         carpeta.mkdir()
         for r in c.de('reporte'):
@@ -1175,7 +1188,7 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
                     wb = load_workbook(ruta)
                     assert any(c.value is not None for fila in wb.active.iter_rows() for c in fila)
                     wb.close()
-        assert len(list(carpeta.iterdir())) == 34
+        assert len(list(carpeta.iterdir())) == 36
         assert contexto.presupuesto(pid, admin, c.id).total == p.total
         # Exportar ejemplos de inspección visual solo si CI ha solicitado conservarlos.
         destino = os.environ.get('INFORMES_ESPANA_ARTIFACTOS')
