@@ -536,6 +536,37 @@ def test_ci_cabecera_solo_si_cuadran_todos_los_capitulos():
     assert d.calcular_totales(pid)[1]['cd']==200
 
 
+
+def test_ci_precio_declarado_tres_decimales():
+    # Caso de regresión: 77,915 + 6 % de 77,915, no de 77,92.
+    datos = (
+        "~V||FIEBDC-3/2004|Prueba||ANSI|\r\n"
+        "~K|\\2\\2\\3\\2\\2\\2\\2\\EUR\\|6\\10\\6\\0\\21|\r\n"
+        "~C|R##||Obra|1073.67||0|\r\n"
+        "~D|R##|CAP\\1\\1\\|\r\n"
+        "~C|CAP#||Capítulo|1073.67||0|\r\n"
+        "~D|CAP#|P\\1\\13\\|\r\n"
+        "~C|P|ud|Partida sin descomposición|77.915||0|\r\n"
+    )
+    _db_limpia()
+    pid, _, info = b.guardar_presupuesto_bc3(_archivo(datos))
+    assert info['bc3_ci_implicito'] == 6
+    assert d.calcular_totales(pid)[1]['cd'] == 1073.67
+    conn = d.get_db()
+    try:
+        p = conn.execute("SELECT id,precio_unitario FROM partidas WHERE proyecto_id=? AND es_titulo=0", (pid,)).fetchone()
+        items = _items_db(conn,p['id'])
+        ci = next(i for i in items if i['unidad']=='%ci_bruto')
+        assert ci['parcial']==4.67
+        assert p['precio_unitario']==d._pu_desde_items(items)==82.59
+        # El coste indirecto sigue siendo dinámico tras modificar el precio.
+        conn.execute("UPDATE acu_items SET precio=100.015 WHERE id=?",
+                     (next(i['id'] for i in items if not i['unidad'].startswith('%')),))
+        assert d._recalcular_pu(conn,p['id'])==106.02
+    finally:
+        conn.close()
+
+
 if __name__ == "__main__":
     fallos = 0
     for name, fn in list(globals().items()):
