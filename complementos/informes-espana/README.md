@@ -1,6 +1,6 @@
 # Informes de España
 
-Complemento experimental de IngePresupuestos. Seleccionar el tema en Reportes y activar el complemento para obtener los trece informes propios (PDF y XLSX). Es compatible con la ampliación de temas de la PR #78; no sustituye al complemento `pais-espana` ni modifica los precios, impuestos, cantidades o totales del proyecto.
+Complemento experimental de IngePresupuestos. Seleccionar el tema en Reportes y activar el complemento para obtener los dieciséis informes propios (PDF y XLSX). Es compatible con la ampliación de temas de la PR #78; no sustituye al complemento `pais-espana` ni modifica los precios, impuestos, cantidades o totales del proyecto.
 
 ## Referencias normativas
 
@@ -30,6 +30,18 @@ Las diferencias no desglosadas se muestran explícitamente, sin identificarlas a
 - Resumen del presupuesto: capítulos y pie económico, sin sumar dos veces los títulos subordinados.
 
 La acción «Informes de España: criterios del presupuesto» permite confirmar si la suma de partidas incluye los costes indirectos de ejecución aplicables y si se trata de una licitación pública. El modelo general del artículo 131 distingue gastos generales (13–17 %, según el régimen aplicable), beneficio industrial (6 %) e IVA sobre el subtotal. Se comprueba el desglose registrado y se muestran advertencias si difiere; no se fijan ni se cambian automáticamente las tasas. Se reserva PBL para el modelo confirmado y coherente con estas comprobaciones básicas (artículo 100 de la Ley 9/2017). No sustituye a la revisión del proyecto, el pliego o el régimen fiscal aplicable.
+
+## Ejecución de obra
+
+La API 4 permite leer las certificaciones del proyecto autorizado. Se selecciona un período desde «Informes de España: seleccionar certificación»; si no se elige uno, se usa el último. Los documentos reproducen los importes del núcleo (incluidos los precios unitarios congelados al cierre) y no recalculan períodos anteriores con precios actuales.
+
+- Certificación parcial: medición, precio e importe del período.
+- Certificación a origen: medición acumulada, importes anterior, actual y acumulado, y saldo respecto al presupuesto.
+- Propuesta de liquidación de obra: relación de ejecución y cuenta de liquidación basada en datos contractuales y contables aportados y contrastados por el usuario.
+
+Los dos primeros informes son relaciones valoradas a precios de las partidas. Los gastos generales, beneficio industrial, IVA, revisión de precios, abonos a cuenta, retenciones y otros ajustes que correspondan deben incorporarse conforme al contrato; no se presuponen a partir de la configuración actual del presupuesto. La certificación cerrada en el programa no acredita aprobación, firma ni pago. Si existen períodos abiertos se advierte expresamente.
+
+La liquidación no se calcula restando obra ejecutada de obra presupuestada. Solo se muestra saldo de liquidación cuando todos los períodos están cerrados y se han confirmado la referencia documental, el total final reconocido, los abonos realizados y otros créditos y deducciones en la misma base fiscal. Sigue siendo una propuesta, no una resolución de aprobación. Referencias: artículos 240 y 243 de la Ley 9/2017 y artículos 147 a 150, 166 y 169 del Real Decreto 1098/2001, según su ámbito.
 
 ## Licencia
 
