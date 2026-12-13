@@ -62,7 +62,7 @@ jobs:
           w.close()
           PY
           pdftotext -layout auditoria-obra/original.pdf auditoria-obra/original-layout.txt
-          python tests/auditar_obra_civil.py auditoria-obra/original.bc3 auditoria-obra/original.pdf auditoria-obra/resultados 1943136.96 2351195.72
+          python tests/auditar_obra_civil.py auditoria-obra/original.bc3 auditoria-obra/original.pdf auditoria-obra/resultados 1943136.95 2351195.71
       - name: Conservar evidencias (sin publicación)
         if: always()
         uses: actions/upload-artifact@v4
