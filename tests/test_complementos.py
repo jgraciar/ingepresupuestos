@@ -1111,9 +1111,10 @@ def test_api_certificaciones_lee_precios_cerrados_y_limita_proyecto(admin):
 def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
     """Proyecto eléctrico aislado: carga real del complemento y 30 archivos."""
     from core import valorizacion as v
-    from core import temas
+    from core import temas, paises
     from openpyxl import load_workbook
     import pdfplumber
+    paises.aplicar_pais('ES')
     conn = d.get_db()
     pid = conn.execute("INSERT INTO proyectos (nombre, estado, moneda, gf_pct, "
                        "utilidad_pct, igv_pct) VALUES "
@@ -1145,6 +1146,8 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
         c = _cargar('informes-espana')
         p = contexto.presupuesto(pid, admin, c.id)
         assert p.costo_directo == 60
+        assert p.total == 86.39
+        assert any(l.es_impuesto and 'IVA' in l.nombre for l in p.pie)
         assert p.certificacion(1).importe_periodo == 24
         assert len(c.de('reporte')) == 15
         carpeta = tmp_path / 'informes-espana'
@@ -1160,6 +1163,11 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
                     with pdfplumber.open(ruta) as pdf:
                         assert pdf.pages
                         assert any((page.extract_text() or '').strip() for page in pdf.pages)
+                        if r.clave == 'justificacion-precios':
+                            assert len(pdf.pages) == 2  # Sin hoja exclusiva de auxiliares vacíos.
+                        if r.clave == 'resumen-presupuesto':
+                            texto = '\n'.join(page.extract_text() or '' for page in pdf.pages)
+                            assert 'IVA' in texto and 'IGV' not in texto
                 else:
                     wb = load_workbook(ruta)
                     assert any(c.value is not None for fila in wb.active.iter_rows() for c in fila)
