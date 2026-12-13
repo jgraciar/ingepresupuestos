@@ -1,6 +1,6 @@
 # Informes de España
 
-Complemento experimental de IngePresupuestos. Seleccionar el tema en Reportes y activar el complemento para obtener los diecisiete informes propios (PDF y XLSX). Requiere la API 4 y las ampliaciones de temas de esta rama de desarrollo; no sustituye al complemento `pais-espana` ni modifica los precios, impuestos, cantidades o totales del proyecto.
+Complemento experimental de IngePresupuestos. Seleccionar el tema en Reportes y activar el complemento para obtener los dieciocho informes propios (PDF y XLSX). Requiere la API 5 y las ampliaciones de temas de esta rama de desarrollo; no sustituye al complemento `pais-espana` ni modifica los precios, impuestos, cantidades o totales del proyecto.
 
 ## Referencias normativas
 
@@ -46,7 +46,7 @@ No son certificaciones administrativas completas: no incorporan de oficio gastos
 - Simulación económica de certificación: ejecución a precios de proyecto, GG, BI, coeficiente, base antes de IVA, IVA y total, en columnas anterior, período y a origen. Seleccionar el período y configurar las condiciones mediante la nueva acción «Informes de España: condiciones de certificación…». No se deducen tasas del presupuesto; la confirmación es explícita. Los ajustes se conservan por proyecto.
 - Se redondea a céntimos en cada período; el acumulado suma los resultados históricos, y se comprueba la conciliación con la relación valorada. Solo en euros con dos decimales. Se mantienen los importes del núcleo y se advierte de períodos abiertos.
 
-Esta ampliación es un candidato experimental, no un registro contractual inmutable ni una certificación administrativa. No incluye ajustes adicionales, firma, aprobación, pago ni liquidación. No instalar en versiones oficiales que no dispongan de API 4 y de los cambios de temas requeridos.
+Esta ampliación es un candidato experimental, no un registro contractual inmutable ni una certificación administrativa. No incluye ajustes adicionales, firma, aprobación, pago ni liquidación. No instalar en versiones oficiales que no dispongan de API 5 y de los cambios de temas requeridos.
 
 ## Validación con presupuestos españoles reales
 
@@ -82,3 +82,14 @@ La implementación requiere pruebas de ejecución y revisión visual antes de su
 ## Licencia
 
 GPL-3.0-or-later. No contiene bases de precios ni datos de terceros.
+
+
+### Ampliación 0.7.0 — registro económico interno
+
+La API 5 permite conservar ajustes en ejecución sin desbloquear el presupuesto, con control de permisos y concurrencia. Selección de período y condiciones económicas usan esta operación en obras en ejecución.
+
+- Datos del contrato: expediente, contrato, promotor, contratista e importe de adjudicación sin IVA, introducidos expresamente.
+- Registro de un resumen económico por período cerrado, por orden correlativo, con condiciones, importes históricos a céntimos y huella SHA-256 del detalle ejecutado.
+- Registro histórico exportable en PDF y XLSX, acumulados históricos y diferencia respecto al importe de adjudicación sin IVA. Advierte cambios o desaparición de los datos de ejecución originales. Las condiciones de futuros períodos no recalculan los registros anteriores.
+
+El registro reside en los ajustes del proyecto (límite global del complemento: 60 KB), no es un libro inmutable, no conserva las mediciones completas ni implica aprobación o pago. Es reversible mediante el sistema de copias/deshacer; no dispone todavía de rectificación formal ni registro de modificaciones contractuales. La huella comprueba cambios de los datos actuales respecto a la referencia, no es una firma. No es una certificación administrativa ni una liquidación.
