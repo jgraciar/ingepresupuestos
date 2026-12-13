@@ -2,10 +2,10 @@
   "esquema": 1,
   "id": "informes-espana",
   "nombre": "Informes de España",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "autor": "Jesús Gracia",
   "licencia": "GPL-3.0-or-later",
-  "descripcion": "Terminología española, cuadros por naturaleza, cuadros de precios y anejo de justificación de precios. No modifica datos ni cálculos del presupuesto.",
+  "descripcion": "Terminología española, cuadros por naturaleza y precios, anejo de justificación, estado de mediciones y resumen económico. No modifica datos ni cálculos del presupuesto.",
   "api_version": 2,
   "codigo": "complemento.py",
   "categorias": [
