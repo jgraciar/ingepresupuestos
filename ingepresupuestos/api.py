@@ -30,7 +30,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from types import MappingProxyType
 from typing import Any, Callable, Mapping, Sequence
 
-API_VERSION = 5
+API_VERSION = 6
 
 
 class ErrorComplemento(Exception):
@@ -201,6 +201,18 @@ class Certificacion:
 
 
 @dataclass(frozen=True)
+class CertificacionArchivada:
+    """Instantánea independiente de las partidas vigentes (API 6)."""
+    certificacion: Certificacion
+    proyecto: str
+    decimales: int
+    decimales_metrado: int
+    creada_utc: str
+    resumen: str
+    huella: str
+
+
+@dataclass(frozen=True)
 class Presupuesto:
     id: int
     nombre: str
@@ -233,6 +245,18 @@ class Presupuesto:
     certificaciones: tuple[PeriodoCertificacion, ...] = ()
     _leer_certificacion: Callable[[int], Certificacion] | None = field(
         default=None, repr=False, compare=False)
+
+    certificaciones_archivadas: tuple[int, ...] = ()
+    _leer_archivo_certificacion: Callable[[int], CertificacionArchivada] | None = field(
+        default=None, repr=False, compare=False)
+
+    def archivo_certificacion(self, numero: int) -> CertificacionArchivada:
+        """Instantánea registrada por este complemento (API 6)."""
+        if type(numero) is not int or numero not in self.certificaciones_archivadas:
+            raise ErrorComplemento("Certificación archivada no encontrada.")
+        if self._leer_archivo_certificacion is None:
+            raise ErrorComplemento("Archivo de certificaciones no disponible.")
+        return self._leer_archivo_certificacion(numero)
 
     def certificacion(self, numero: int) -> Certificacion:
         """Detalle de un período del proyecto, sin modificarlo (API 4)."""
@@ -533,13 +557,22 @@ class Contexto:
         Rechaza cambios concurrentes respecto a esperados. (API 5)"""
         raise NotImplementedError
 
+    def archivar_certificacion(self, esperada: Certificacion, resumen: str, *,
+                              ajustes: Mapping[str, Any], esperados: Mapping[str, Any],
+                              anteriores: Sequence[Certificacion] = ()) -> None:
+        """Conserva una instantánea cerrada y ajustes en una transacción (API 6).
+        Compara las relaciones esperadas; no permite sobrescribir un archivo.
+        Como las demás operaciones del complemento, se puede deshacer.
+        """
+        raise NotImplementedError
+
     def pedir_archivo(self, extensiones: Sequence[str] = ()) -> str | None:
         """Ruta de un archivo que elige el usuario, o None."""
         raise NotImplementedError
 
 
 __all__ = [
-    'API_VERSION', 'Aplicacion', 'Aviso', 'Campos', 'Columna', 'Contexto',
+    'API_VERSION', 'Aplicacion', 'Aviso', 'CertificacionArchivada', 'Campos', 'Columna', 'Contexto',
     'Dato', 'Documento', 'Editor', 'ErrorComplemento', 'Fila', 'FilaMetrado', 'Insumo', 'InsumoTotal',
     'LineaMetrado', 'LineaPie', 'Metrado', 'Moneda', 'Parrafo', 'Partida', 'PartidaNueva', 'Presupuesto',
     'SaltoPagina', 'Tabla', 'Titulo', 'Totales', 'acero_kg_m',
