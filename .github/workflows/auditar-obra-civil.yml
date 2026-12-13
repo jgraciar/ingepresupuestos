@@ -1,0 +1,59 @@
+name: Auditoría obra civil española
+on:
+  push:
+    branches:
+      - informes-espana-ampliados
+    paths:
+      - '.github/workflows/auditar-obra-civil.yml'
+      - 'tests/auditar_obra_civil.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  auditar:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v5
+      - name: Descargar documentación oficial (expediente 3873/2024)
+        run: |
+          mkdir -p auditoria-obra
+          BASE='https://contrataciondelestado.es/wps/wcm/connect/PLACE_es/Site/area/docAccCmpnt'
+          PARAM='&cmpntname=GetDocumentsById&source=library&srv=cmpnt'
+          curl --fail --location --retry 2 --max-time 120 --user-agent 'Mozilla/5.0' "$BASE?DocumentIdParam=966fb7c7-a8f5-40c6-a257-b2146c61982d$PARAM" -o auditoria-obra/original.bc3
+          curl --fail --location --retry 2 --max-time 120 --user-agent 'Mozilla/5.0' "$BASE?DocumentIdParam=d4af97c1-6bf1-4ad5-8041-79dae4b170c1$PARAM" -o auditoria-obra/original.pdf
+          python - <<'PY'
+          from pathlib import Path
+          from hashlib import sha256
+          b = Path('auditoria-obra/original.bc3').read_bytes()
+          p = Path('auditoria-obra/original.pdf').read_bytes()
+          assert (b'~C|' in b and b'~D|' in b) or b.startswith(b'PK'), "El servidor no ha entregado un BC3"
+          assert p.startswith(b'%PDF-'), "El servidor no ha entregado el PDF original"
+          for name, data in [('BC3', b), ('PDF', p)]:
+              print(name, len(data), sha256(data).hexdigest())
+          PY
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 poppler-utils
+          python -m pip install -r requirements.txt pytest pypdfium2
+      - name: Reconstrucción y contraste
+        run: |
+          pdftotext -layout auditoria-obra/original.pdf auditoria-obra/original-layout.txt
+          python tests/auditar_obra_civil.py auditoria-obra/original.bc3 auditoria-obra/original.pdf auditoria-obra/resultados
+      - name: Conservar evidencias (sin publicación)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: auditoria-obra-civil
+          path: |
+            auditoria-obra/resultados/
+            auditoria-obra/original-layout.txt
+          if-no-files-found: warn
+          retention-days: 7
