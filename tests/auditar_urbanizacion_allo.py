@@ -86,23 +86,25 @@ def original_pdf(pdf_path, out, data, leaves, chapters, neto, bruto):
              for n, line in enumerate(page.splitlines())]
     n = r"(?<![\d.,])[-+]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2,6}(?![\d.,])"
     dec = lambda x: D(x.replace(".", "").replace(",", "."))
+    # Cada código encabeza un bloque; su medición/precio/importe puede
+    # estar muchas líneas después (descripción, mediciones, página nueva).
+    # Las líneas de resultado se asignan solo al bloque del código activo.
+    codigos = {code for code, _, _ in leaves.values()}
+    candidatos = {}
+    activo = None
+    for p, i, line in lines:
+        m = re.match(r"^\s*(\S+)\s+", line)
+        if m and m[1] in codigos:
+            activo = m[1]
+        if activo:
+            nums = re.findall(n, line)
+            if len(nums) >= 3:
+                candidatos.setdefault(activo, []).append((p,i,list(map(dec, nums[-3:]))))
     result, usados = [], set()
     for item, (code, con, q) in leaves.items():
         esperado = [r2(q), r2(con["precio"]), r2(r2(q)*r2(con["precio"]))]
-        candidatos = []
-        for p, i, line in lines:
-            if (p, i) in usados:
-                continue
-            nums = re.findall(n, line)
-            if len(nums) < 3 or list(map(dec, nums[-3:])) != esperado:
-                continue
-            # Exigir código de partida cerca de la línea numérica: no basta
-            # con encontrar una terna igual en otro concepto del documento.
-            contexto = "\n".join(pages[p-1].splitlines()[max(0,i-12):i+1])
-            if not re.search(r"(?<![\w.-])"+re.escape(code)+r"(?![\w.-])", contexto):
-                continue
-            candidatos.append((p,i))
-        elegido = candidatos[0] if candidatos else None
+        elegido = next(((p,i) for p,i,val in candidatos.get(code, [])
+                        if val == esperado and (p,i) not in usados), None)
         if elegido:
             usados.add(elegido)
         result.append(dict(item=item,codigo_bc3=code,cantidad_bc3=esperado[0],
@@ -116,13 +118,13 @@ def original_pdf(pdf_path, out, data, leaves, chapters, neto, bruto):
             "partidas_en_misma_linea_verificadas":sum(x["coincide"] for x in result),
             "partidas_por_revisar_en_pdf":sum(not x["coincide"] for x in result),
             "total_oficial_sin_iva_en_pdf":es(neto) in t,
-            "total_oficial_con_iva_en_pdf":es(bruto) in t}
+            "total_oficial_con_iva_en_pdf":es(bruto) in t if bruto is not None else None}
 
 
 def main():
     source, pdf, out = map(Path, sys.argv[1:4])
     neto_oficial = D(sys.argv[4])
-    bruto_oficial = D(sys.argv[5])
+    bruto_oficial = D(sys.argv[5]) if sys.argv[5] != "no-documentado" else None
     out.mkdir(parents=True, exist_ok=True)
     app = QApplication.instance() or QApplication([])
     # Copia temporal de la BD, no escribir en el proyecto activo.
@@ -156,6 +158,7 @@ def main():
     # Validación del importador nativo: no se modifican los ACU ni los PU.
     meta["modo"] = "importación nativa, sin reconstrucción externa"
     meta["importacion_nativa"] = resumen
+    meta["precios_declarados_sin_desglose_utilizable"] = info.get("bc3_precios_sin_desglose_utilizable", [])
     meta["auxiliares_guardados_importador"] = info.get("bc3_auxiliares_guardados", 0)
     meta["auxiliares_anidados_importador"] = info.get("bc3_auxiliares_anidados", 0)
     meta["avisos_importador"] = info.get("bc3_avisos", [])
@@ -204,6 +207,7 @@ def main():
                          pu_programa=pu_db, importe_original=imp_ref, importe_programa=imp_db,
                          diferencia=(imp_db-imp_ref if p else None),
                          descompuesto_origen=bool(data["descomp"].get(code)),
+                         precio_declarado_sin_desglose=item in meta["precios_declarados_sin_desglose_utilizable"],
                          coincide=bool(p and q_db==q_ref and pu_acu==pu_db==pu_ref and imp_db==imp_ref)))
     write_csv(out / "partidas.csv", rows)
     write_csv(out / "descompuestos.csv", acu_rows)
@@ -265,11 +269,19 @@ def main():
             conn.execute("RELEASE prueba_ci")
     else:
         meta['prueba_recalculo_ci'] = 'No aplicable: no hay líneas %ci dinámicas importadas'
-    # Activar únicamente los porcentajes reales del BC3 que el importador
-    # deja inactivos. Se conserva el modelo de cálculo del programa.
-    k = data["k"]
-    conn.execute("UPDATE pie_rubros SET activo=1 WHERE proyecto_id=? AND codigo IN ('GG','UTIL','SUB','IGV')", (pid,))
-    conn.execute("UPDATE pie_rubros SET nombre='IVA' WHERE proyecto_id=? AND codigo='IGV'", (pid,))
+    # Allo: el BC3 no incluye pie. El PDF firmado declara un 8% CONJUNTO
+    # GG+BI, sin desglose y sin IVA. No inferimos tasas independientes.
+    import subprocess
+    pdf_texto = subprocess.check_output(["pdftotext","-layout",str(pdf),"-"], text=True)
+    m = re.search(r"(\d+,\d+)%\s+GG\s*\+\s*BI", pdf_texto)
+    assert m, "No se encuentra el porcentaje conjunto en el documento oficial"
+    pct_ggbi = D(m.group(1).replace(",","."))
+    assert not any(data["k"][k] for k in ("gg","bi","iva")), "Revisar pie presente en BC3"
+    conn.execute("UPDATE pie_rubros SET activo=0 WHERE proyecto_id=?", (pid,))
+    conn.execute("UPDATE pie_rubros SET activo=1,codigo='GG_BI',nombre='Gastos generales y beneficio industrial',tipo='pct_cd',pct=? WHERE proyecto_id=? AND codigo='GG'", (float(pct_ggbi),pid))
+    conn.execute("UPDATE pie_rubros SET activo=1 WHERE proyecto_id=? AND codigo='SUB'", (pid,))
+    meta["pie_fuente"] = "Resumen firmado PDF, GG+BI conjunto; no consta IVA"
+    meta["gg_bi_pct_conjunto"] = pct_ggbi
     conn.commit()
     conn.close()
     _, tot = d.calcular_totales(pid)
@@ -282,7 +294,7 @@ def main():
                                if x["tipo"]!="subtotal" and not pie.es_impuesto(x)), D(0))
     meta["sin_iva_programa"] = neto
     meta["diferencia_sin_iva"] = neto-meta["pbl_oficial_sin_iva"]
-    meta["diferencia_con_iva"] = r2(total)-meta["pbl_oficial_con_iva"]
+    meta["diferencia_con_iva"] = r2(total)-bruto_oficial if bruto_oficial is not None else None
     dump(out / "resumen.json", meta)
     print(json.dumps(meta, indent=2, ensure_ascii=False, default=str), flush=True)
 
@@ -332,12 +344,18 @@ def main():
     assert not meta["partidas_extra"], "Hay partidas no presentes en el presupuesto"
     assert meta["capitulos_discrepantes"] == 0, "Hay capítulos con diferencias"
     assert meta["diferencia_pem"] == 0, "PEM no coincide"
-    assert meta["diferencia_sin_iva"] == meta["diferencia_con_iva"] == 0, "No coincide el presupuesto oficial"
+    assert meta["diferencia_sin_iva"] == 0, "No coincide el presupuesto oficial sin IVA"
+    if bruto_oficial is not None:
+        assert meta["diferencia_con_iva"] == 0
     assert meta["exportaciones_correctas"] == 26 and not meta["exportaciones_fallidas"]
     assert meta["auxiliares_originales"] == meta["auxiliares_importados"], "No se preservan todos los auxiliares como análisis propios"
     assert not meta["auxiliares_discrepantes"], "Diferencias de PU en auxiliares"
     assert not pdfcheck["partidas_por_revisar_en_pdf"], "Falta cotejo independiente de partidas en PDF"
-    assert pdfcheck["total_oficial_sin_iva_en_pdf"] and pdfcheck["total_oficial_con_iva_en_pdf"]
+    assert pdfcheck["total_oficial_sin_iva_en_pdf"]
+    if bruto_oficial is not None:
+        assert pdfcheck["total_oficial_con_iva_en_pdf"]
+    # La coincidencia del precio declarado no acredita su descomposición.
+    assert not meta["precios_declarados_sin_desglose_utilizable"], "Fuente incompleta: precios sin descomposición verificable"
 
 if __name__ == "__main__":
     main()
