@@ -1,0 +1,56 @@
+name: Validar informes de España
+on:
+  push:
+    branches:
+      - informes-espana-ampliados
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    env:
+      QT_QPA_PLATFORM: offscreen
+      INFORMES_ESPANA_ARTIFACTOS: ${{ github.workspace }}/informes-validacion
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Dependencias Qt
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
+      - name: Dependencias Python
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pytest pypdfium2
+      - name: Compilación sintáctica
+        run: python -m compileall -q core ingepresupuestos complementos/informes-espana
+      - name: Pruebas del catálogo
+        run: python -m pytest tests/test_informes_espana.py -q --junitxml=resultado-informes.xml
+      - name: Pruebas de temas y exportaciones originales
+        if: always()
+        run: python -m pytest tests/test_temas.py -q --junitxml=resultado-temas.xml
+      - name: Integración, permisos y exportación PDF y XLSX
+        if: always()
+        run: python -m pytest tests/test_complementos.py -q --junitxml=resultado-complementos.xml
+      - name: Regresión de certificaciones
+        if: always()
+        run: python -m pytest tests/test_valorizacion.py -q --junitxml=resultado-certificaciones.xml
+      - name: Regresión del núcleo
+        if: always()
+        run: |
+          python -m pytest tests/test_core.py -q --junitxml=resultado-core.xml
+          python -m pytest tests/test_reglas_negocio.py -q --junitxml=resultado-negocio.xml
+      - name: Guardar resultados y ejemplos para revisión
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: validacion-informes-espana
+          path: |
+            resultado-*.xml
+            informes-validacion/
+          retention-days: 7
