@@ -977,13 +977,13 @@ def exportar_presupuesto(proyecto_id, sub=None):
     hdrs_fisicos = [
         (1, 'Ítem',         'left'),
         (2, 'Descripción',  'left'),    # merge con col 3
-        (4, rotulo(proyecto_id, 'Und'),          'center'),
-        (5, rotulo(proyecto_id, 'Cantidad'),     'right'),
+        (4, rotulo(proyecto_id, 'Und', 'presupuesto'),          'center'),
+        (5, rotulo(proyecto_id, 'Cantidad', 'presupuesto'),     'right'),
     ] + [
         (6 + k, dict(DESGLOSE_PU)[t], 'right') for k, t in enumerate(cols_pu)
     ] + [
-        (C_PU, rotulo(proyecto_id, 'Precio'),    'right'),
-        (C_PAR, rotulo(proyecto_id, 'Parcial'),  'right'),
+        (C_PU, rotulo(proyecto_id, 'Precio', 'presupuesto'),    'right'),
+        (C_PAR, rotulo(proyecto_id, 'Parcial', 'presupuesto'),  'right'),
     ]
     # PRE-aplicar fill a TODAS las cols (incluye col 3 que será MergedCell).
     for col_ in range(1, N + 1):
@@ -1353,9 +1353,10 @@ def exportar_acus(proyecto_id, sub=None):
     solo_monto = _herramientas_solo_monto()
     en_subs = False
     # Una vez, no por partida: el tema se consulta en la BD.
-    _r_und = rotulo(proyecto_id, 'Und')
-    _r_precio = rotulo(proyecto_id, 'Precio')
-    _r_parcial = rotulo(proyecto_id, 'Parcial')
+    _r_cantidad = rotulo(proyecto_id, 'Cantidad', 'acus')
+    _r_und = rotulo(proyecto_id, 'Und', 'acus')
+    _r_precio = rotulo(proyecto_id, 'Precio', 'acus')
+    _r_parcial = rotulo(proyecto_id, 'Parcial', 'acus')
     for partida in [*partidas, *usadas_en(conn, [p['id'] for p in partidas])]:
         if partida['es_subanalisis'] and not en_subs:
             en_subs = True
@@ -1433,7 +1434,7 @@ def exportar_acus(proyecto_id, sub=None):
             (2, 'Recurso',   'left'),    # merge con col 3
             (4, _r_und,      'center'),
             (5, 'Cuadrilla', 'right'),
-            (6, 'Cantidad',  'right'),
+            (6, _r_cantidad, 'right'),
             (7, _r_precio,   'right'),
             (8, _r_parcial,  'right'),
         ]
@@ -1742,10 +1743,10 @@ def exportar_insumos(proyecto_id, por_sub: bool = False, sub=None):
         hdrs_fisicos = [
             (1, 'Código',      'left'),
             (2, 'Descripción', 'left'),    # merge con col 3
-            (4, rotulo(proyecto_id, 'Und'),         'center'),
-            (5, 'Cantidad',    'right'),
-            (6, rotulo(proyecto_id, 'Precio'),      'right'),
-            (7, rotulo(proyecto_id, 'Parcial'),     'right'),
+            (4, rotulo(proyecto_id, 'Und', 'insumos'),         'center'),
+            (5, rotulo(proyecto_id, 'Cantidad', 'insumos'), 'right'),
+            (6, rotulo(proyecto_id, 'Precio', 'insumos'),      'right'),
+            (7, rotulo(proyecto_id, 'Parcial', 'insumos'),     'right'),
         ] + ([(8, 'Proveedor', 'left')] if con_prov else [])
         # PRE-aplicar fill a TODAS las cols (incluye col 3 que será MergedCell).
         for col_ in range(1, N + 1):
@@ -2857,7 +2858,7 @@ def exportar_reporte_completo(proyecto_id):
     from core.subpartidas import usadas_en
     solo_monto_h = _herramientas_solo_monto()
     # La cabecera de cada ACU, una vez: el tema se consulta en la BD.
-    hdrs_a = ['Código', rotulo(proyecto_id, 'Descripción Insumo'), '', 'Unidad', 'Cuadrilla', 'Cantidad', rotulo(proyecto_id, 'Precio'), '', rotulo(proyecto_id, 'Parcial'), '']
+    hdrs_a = ['Código', rotulo(proyecto_id, 'Descripción Insumo'), '', 'Unidad', 'Cuadrilla', rotulo(proyecto_id, 'Cantidad', 'acus'), rotulo(proyecto_id, 'Precio', 'acus'), '', rotulo(proyecto_id, 'Parcial', 'acus'), '']
     for partida in [*partidas_hoja,
                     *usadas_en(conn, [p['id'] for p in partidas_hoja])]:
         items_acu = conn.execute(
@@ -2967,7 +2968,7 @@ def exportar_reporte_completo(proyecto_id):
         (proyecto_id,)
     ).fetchall()
 
-    hdrs_i = ['IU  Código', 'Descripción', '', 'Unidad', 'Cantidad', rotulo(proyecto_id, 'Precio'), rotulo(proyecto_id, 'Parcial'), '']
+    hdrs_i = ['IU  Código', 'Descripción', '', 'Unidad', rotulo(proyecto_id, 'Cantidad', 'insumos'), rotulo(proyecto_id, 'Precio', 'insumos'), rotulo(proyecto_id, 'Parcial', 'insumos'), '']
     for c, h in enumerate(hdrs_i, 1):
         cell = ws_i.cell(ri, c, h)
         cell.font      = Font(name='Inter',bold=True, italic=True, size=11)
