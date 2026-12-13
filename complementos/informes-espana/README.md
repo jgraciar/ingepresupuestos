@@ -1,6 +1,6 @@
 # Informes de España
 
-Complemento experimental de IngePresupuestos. Seleccionar el tema en Reportes y activar el complemento para obtener los dieciocho informes propios (PDF y XLSX). Requiere la API 5 y las ampliaciones de temas de esta rama de desarrollo; no sustituye al complemento `pais-espana` ni modifica los precios, impuestos, cantidades o totales del proyecto.
+Complemento experimental de IngePresupuestos. Seleccionar el tema en Reportes y activar el complemento para obtener los diecinueve informes propios (PDF y XLSX). Requiere la API 6 y las ampliaciones de temas de esta rama de desarrollo; no sustituye al complemento `pais-espana` ni modifica los precios, impuestos, cantidades o totales del proyecto.
 
 ## Referencias normativas
 
@@ -93,3 +93,9 @@ La API 5 permite conservar ajustes en ejecución sin desbloquear el presupuesto,
 - Registro histórico exportable en PDF y XLSX, acumulados históricos y diferencia respecto al importe de adjudicación sin IVA. Advierte cambios o desaparición de los datos de ejecución originales. Las condiciones de futuros períodos no recalculan los registros anteriores.
 
 El registro reside en los ajustes del proyecto (límite global del complemento: 60 KB), no es un libro inmutable, no conserva las mediciones completas ni implica aprobación o pago. Es reversible mediante el sistema de copias/deshacer; no dispone todavía de rectificación formal ni registro de modificaciones contractuales. La huella comprueba cambios de los datos actuales respecto a la referencia, no es una firma. No es una certificación administrativa ni una liquidación.
+
+### Ampliación 0.8.0 — instantáneas completas
+
+Cada nuevo registro archiva, en una tabla independiente, las mediciones y precios de las partidas, importes de referencia, anterior, del período, a origen y saldo, junto con el resumen económico y una huella SHA-256. Se comprueba dentro de la transacción que todos los períodos consultados siguen cerrados y no han cambiado. El informe «Certificación archivada: detalle y resumen» se genera exclusivamente desde el archivo, también después de exportar/importar el proyecto DB. La nueva acción selecciona el período archivado. Los registros anteriores a 0.8.0 no contienen detalle completo y no se reconstruyen automáticamente.
+
+La instantánea conserva las cantidades por partida, no las planillas diarias desglosadas. El archivo no se puede sobrescribir mediante la API, pero puede eliminarse al borrar el proyecto o deshacer su registro. No constituye una firma electrónica, certificación administrativa aprobada ni liquidación. El resumen sigue sujeto al límite de ajustes de 60 KB; las instantáneas tienen un límite independiente de 32 MB por período. La exportación DB conserva estos archivos, no garantiza la conservación del historial vivo de Control de obra.
