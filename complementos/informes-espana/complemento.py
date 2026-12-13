@@ -262,9 +262,11 @@ def justificacion_precios(p):
     for _, tipo, titulo in CUADROS:
         bloques.extend([api.Titulo(titulo, 2),
                         *cuadro(p, tipo, titulo).bloques[-1:]])
-    bloques += [api.SaltoPagina(), api.Titulo("Precios auxiliares", 2),
-                *_bloques_descompuestos(p, _auxiliares_usados(p)),
-                api.SaltoPagina(), api.Titulo("Precios descompuestos", 2),
+    auxiliares = _auxiliares_usados(p)
+    if auxiliares:
+        bloques += [api.SaltoPagina(), api.Titulo("Precios auxiliares", 2),
+                    *_bloques_descompuestos(p, auxiliares)]
+    bloques += [api.SaltoPagina(), api.Titulo("Precios descompuestos", 2),
                 *_bloques_descompuestos(p, p.hojas())]
     return api.Documento("Anejo de descomposición de precios", bloques)
 
