@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Cuadros de recursos por naturaleza, sin modificar el presupuesto."""
+import hashlib
+import json
+from datetime import date
 from math import fsum
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
@@ -17,6 +20,8 @@ def registrar(app):
     app.accion("configurar-presupuesto", "Informes de España: criterios del presupuesto…", configurar_presupuesto)
     app.accion("seleccionar-certificacion", "Informes de España: seleccionar certificación…", seleccionar_certificacion)
     app.accion("configurar-certificacion", "Informes de España: condiciones de certificación…", configurar_certificacion)
+    app.accion("configurar-contrato", "Informes de España: datos del contrato…", configurar_contrato)
+    app.accion("registrar-certificacion", "Informes de España: registrar resumen económico…", registrar_certificacion)
     for clave, tipo, titulo in CUADROS:
         def reporte(p, tipo=tipo, titulo=titulo):
             return cuadro(p, tipo, titulo)
@@ -35,6 +40,7 @@ def registrar(app):
         ("certificacion-origen", "Relación valorada a origen", certificacion_origen),
         ("certificacion-mediciones", "Control de mediciones certificadas", control_mediciones),
         ("certificacion-economica", "Simulación económica de certificación", certificacion_economica),
+        ("registro-certificaciones", "Registro histórico de certificaciones", registro_certificaciones),
     ):
         app.reporte(clave, titulo, fn, formatos=("pdf", "xlsx"))
 
@@ -559,7 +565,8 @@ def seleccionar_certificacion(ctx):
                  opciones=opciones)])
     if r is not None:
         numero = p.certificaciones[opciones.index(r["periodo"])].numero
-        ctx.guardar_ajustes({**ctx.ajustes, "certificacion_numero": numero})
+        a = dict(ctx.ajustes)
+        _guardar_cert_ajustes(ctx, p, a, {**a, "certificacion_numero": numero})
 
 
 def _certificacion_elegida(p):
@@ -731,7 +738,7 @@ def configurar_certificacion(ctx):
                              "No constituye emisión, aprobación ni pago de certificaciones.")
     if r is not None:
         _condiciones_cert(r)
-        ctx.guardar_ajustes({**a, **r})
+        _guardar_cert_ajustes(ctx, p, a, {**a, **r})
 
 
 def _red_cert(x):
@@ -794,3 +801,206 @@ def certificacion_economica(p):
                           api.Parrafo("No incluye revisión de precios, acopios, anticipos, amortizaciones, "
                                       "retenciones, penalizaciones ni otros ajustes contractuales. "
                                       "Los importes anteriores no acreditan pagos.")], horizontal=True)
+
+
+# Registro auxiliar: persiste resúmenes económicos independientes del
+# presupuesto vigente. No es un libro contable ni una firma electrónica.
+_CONTRATO_TEXTOS = (("cert_expediente", "Expediente / referencia"),
+                    ("cert_contrato", "Identificación del contrato"),
+                    ("cert_promotor", "Promotor / órgano de contratación"),
+                    ("cert_adjudicatario", "Contratista / adjudicatario"))
+_CONTRATO_IMPORTE = "cert_adjudicacion_sin_iva"
+_REGISTRO = "cert_registro_"
+
+
+def _guardar_cert_ajustes(ctx, p, anteriores, nuevos):
+    if p.estado == "ejecutado":
+        ctx.guardar_ajustes_obra(nuevos, esperados=anteriores)
+    else:
+        ctx.guardar_ajustes(nuevos)
+
+
+def _contrato_cert(a):
+    datos = {}
+    for clave, titulo in _CONTRATO_TEXTOS:
+        v = a.get(clave)
+        if not isinstance(v, str) or not v.strip() or len(v.strip()) > 300:
+            raise api.ErrorComplemento(titulo + ": indique un texto de hasta 300 caracteres.")
+        datos[clave] = v.strip()
+    importe = _decimal_cert(a.get(_CONTRATO_IMPORTE))
+    if not 0 < importe <= Decimal("1000000000000") or importe != _red_cert(importe):
+        raise api.ErrorComplemento("Indique el importe de adjudicación sin IVA, positivo y a céntimos.")
+    datos[_CONTRATO_IMPORTE] = str(_red_cert(importe))
+    return datos
+
+
+def configurar_contrato(ctx):
+    p = ctx.presupuesto
+    a = dict(ctx.ajustes)
+    if p.moneda.nombre not in ("Euro", "Euros") or p.decimales != 2:
+        raise api.ErrorComplemento("El registro requiere euros y dos decimales monetarios.")
+    if any(k.startswith(_REGISTRO) for k in a):
+        raise api.ErrorComplemento("Ya hay resúmenes registrados. No se admite modificar el contrato histórico en esta versión.")
+    campos = [api.Dato(k, t, "texto", a.get(k, "")) for k, t in _CONTRATO_TEXTOS]
+    campos.append(api.Dato(_CONTRATO_IMPORTE, "Adjudicación sin IVA (€)", "numero",
+                           float(_decimal_cert(a.get(_CONTRATO_IMPORTE, 0))),
+                           maximo=1e12, decimales=2))
+    r = ctx.pedir_datos("Datos del contrato", campos,
+                       texto="Introduzca las condiciones documentadas. No se toma el total del presupuesto como adjudicación.")
+    if r is not None:
+        _guardar_cert_ajustes(ctx, p, a, {**a, **_contrato_cert(r)})
+
+
+def _json_cert(x):
+    return json.dumps(x, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+
+def _fecha_cert(s):
+    if not isinstance(s, str):
+        raise api.ErrorComplemento("Fecha del período no válida.")
+    try:
+        f = date.fromisoformat(s)
+    except ValueError:
+        raise api.ErrorComplemento("Fecha del período no válida.") from None
+    if f.isoformat() != s:
+        raise api.ErrorComplemento("Fecha del período no válida.")
+    return f
+
+
+def _huella_cert(c):
+    # No depende de identificadores SQLite: los proyectos pueden exportarse.
+    # Solo se incluyen datos de la ejecución del período, no el saldo vigente.
+    filas = sorted(_json_cert([
+        x.sub_presupuesto, x.codigo, x.descripcion, x.unidad,
+        str(_decimal_cert(x.medicion_periodo).normalize()),
+        str(_decimal_cert(x.precio_unitario).normalize()),
+        str(_decimal_cert(x.importe_periodo).normalize())
+    ]) for x in c.lineas if x.medicion_periodo or x.importe_periodo)
+    return hashlib.sha256(_json_cert([c.periodo.numero, c.periodo.desde, c.periodo.hasta,
+                                    str(_red_cert(_decimal_cert(c.importe_periodo))),
+                                    filas]).encode("utf-8")).hexdigest()
+
+
+def _registros_cert(a):
+    registros = []
+    for clave, valor in a.items():
+        if not clave.startswith(_REGISTRO):
+            continue
+        try:
+            r = json.loads(valor)
+            if not isinstance(r, dict) or r.get("version") != 1 or type(r.get("numero")) is not int:
+                raise ValueError()
+            if r["numero"] < 1 or clave != _REGISTRO + str(r["numero"]):
+                raise ValueError()
+            if _fecha_cert(r["desde"]) > _fecha_cert(r["hasta"]):
+                raise ValueError()
+            if not isinstance(r["huella"], str) or len(r["huella"]) != 64:
+                raise ValueError()
+            int(r["huella"], 16)
+            contrato = _contrato_cert(r["contrato"])
+            condiciones = _condiciones_cert(r["condiciones"])
+            montos = tuple(_decimal_cert(x) for x in r["importes"])
+            if len(montos) != 8 or montos != _importes_cert(montos[0], condiciones):
+                raise ValueError()
+            registros.append((r, contrato, montos))
+        except (ValueError, KeyError, TypeError, InvalidOperation, api.ErrorComplemento):
+            raise api.ErrorComplemento("Registro económico ilegible o inconsistente: " + clave) from None
+    registros.sort(key=lambda t: t[0]["numero"])
+    for i, (r, contrato, _) in enumerate(registros):
+        if r["numero"] != i + 1:
+            raise api.ErrorComplemento("El registro contiene períodos no correlativos.")
+        if i and (contrato != registros[i-1][1] or r["desde"] <= registros[i-1][0]["hasta"]):
+            raise api.ErrorComplemento("El registro contiene contratos distintos o fechas solapadas.")
+    return registros
+
+
+def _crear_registro_cert(p):
+    if p.estado != "ejecutado" or p.moneda.nombre not in ("Euro", "Euros") or p.decimales != 2:
+        raise api.ErrorComplemento("El registro requiere una obra en ejecución, en euros y a céntimos.")
+    contrato = _contrato_cert(p.ajustes)
+    condiciones = _condiciones_cert(p.ajustes)
+    registros = _registros_cert(p.ajustes)
+    c = _certificacion_elegida(p)
+    numero = c.periodo.numero
+    if numero != len(registros) + 1:
+        raise api.ErrorComplemento("Registre una sola vez cada período, empezando por el primero y en orden.")
+    if c.periodo.estado != "cerrada":
+        raise api.ErrorComplemento("Cierre el período en Control de obra antes de registrar su resumen.")
+    if _fecha_cert(c.periodo.desde) > _fecha_cert(c.periodo.hasta):
+        raise api.ErrorComplemento("Las fechas del período no son válidas.")
+    if registros and (contrato != registros[-1][1] or c.periodo.desde <= registros[-1][0]["hasta"]):
+        raise api.ErrorComplemento("Ha cambiado el contrato o las fechas no son correlativas.")
+    for anterior, _, _ in registros:
+        d = p.certificacion(anterior["numero"])
+        if d.periodo.estado != "cerrada" or _huella_cert(d) != anterior["huella"]:
+            raise api.ErrorComplemento("Ha cambiado un período registrado. Revise las diferencias antes de continuar.")
+    montos = _importes_cert(c.importe_periodo, condiciones)
+    anterior = _sumar_cert([m for _, _, m in registros])
+    if anterior[0] != _red_cert(_decimal_cert(c.importe_anterior)):
+        raise api.ErrorComplemento("La ejecución anterior no concilia con el registro.")
+    if anterior[0] + montos[0] != _red_cert(_decimal_cert(c.importe_origen)):
+        raise api.ErrorComplemento("La ejecución acumulada no concilia con el registro.")
+    return {"version": 1, "numero": numero, "desde": c.periodo.desde, "hasta": c.periodo.hasta,
+            "contrato": contrato,
+            "condiciones": {**{k: str(v) for (k, _, _, _), v in zip(_CERT_TASAS, condiciones)},
+                            _CERT_CONFIRM: True},
+            "importes": [str(v) for v in montos], "huella": _huella_cert(c)}
+
+
+def registrar_certificacion(ctx):
+    p = ctx.presupuesto
+    anteriores = dict(p.ajustes)
+    r = _crear_registro_cert(p)
+    if not ctx.preguntar(f"Registrar el resumen económico interno del período {r['numero']} "
+                         f"por {r['importes'][-1]} € con IVA. No acredita firma, aprobación ni pago. "
+                         "Esta versión no admite rectificaciones del registro. ¿Continuar?"):
+        return
+    # Volver a consultar después de la confirmación; rechazar cambios de datos.
+    q = ctx.presupuesto
+    if dict(q.ajustes) != anteriores or _crear_registro_cert(q) != r:
+        raise api.ErrorComplemento("Los datos han cambiado. Vuelva a abrir la acción.")
+    ctx.guardar_ajustes_obra({**anteriores, _REGISTRO + str(r["numero"]): _json_cert(r)},
+                            esperados=anteriores)
+    ctx.avisar("Resumen económico registrado. No constituye certificación administrativa.")
+
+
+def registro_certificaciones(p):
+    registros = _registros_cert(p.ajustes)
+    bloques = [_cabecera(p), api.Parrafo(
+        "REGISTRO ECONÓMICO INTERNO. No acredita emisión, aprobación, firma, pago ni recepción. "
+        "Conserva resúmenes, no las mediciones completas. Puede restaurarse desde copias del proyecto.", negrita=True)]
+    if not registros:
+        bloques.append(api.Parrafo("No existen resúmenes económicos registrados."))
+        return api.Documento("Registro histórico de certificaciones", bloques)
+    contrato = registros[0][1]
+    bloques.append(api.Campos([(t, contrato[k]) for k, t in _CONTRATO_TEXTOS]))
+    filas = []
+    acumulado = Decimal(0)
+    avisos = []
+    for r, _, montos in registros:
+        acumulado += montos[7]
+        filas.append([r["numero"], r["desde"], r["hasta"], float(montos[0]), float(montos[5]),
+                      float(montos[6]), float(montos[7]), float(acumulado)])
+        try:
+            actual = p.certificacion(r["numero"])
+            coincide = actual.periodo.estado == "cerrada" and _huella_cert(actual) == r["huella"]
+        except api.ErrorComplemento:
+            coincide = False
+        if not coincide:
+            avisos.append(f"Período {r['numero']}: los datos actuales no coinciden con la huella registrada.")
+    total = _sumar_cert([m for _, _, m in registros])
+    filas.append(api.Fila(["", "Total", "", float(total[0]), float(total[5]), float(total[6]),
+                          float(total[7]), float(total[7])], "subtotal"))
+    columnas = [api.Columna("N.º", 5, "derecha", 0), api.Columna("Desde", 12), api.Columna("Hasta", 12)]
+    columnas += [api.Columna(t, 14 if i < 4 else 15, "derecha", 2) for i, t in enumerate(
+        ("Ejecución", "Base sin IVA", "IVA", "Total período", "Total a origen"))]
+    bloques.append(api.Tabla(columnas, filas))
+    adjudicacion = _decimal_cert(contrato[_CONTRATO_IMPORTE])
+    bloques.append(api.Tabla([api.Columna("Concepto", 75), api.Columna("Importe (€)", 25, "derecha", 2)],
+                             [["Adjudicación sin IVA", float(adjudicacion)],
+                              ["Base sin IVA acumulada", float(total[5])],
+                              ["Diferencia respecto a adjudicación sin IVA", float(adjudicacion - total[5])]]))
+    bloques.extend(api.Parrafo(a, negrita=True) for a in avisos)
+    bloques.append(api.Parrafo("No incorpora modificaciones contractuales, revisión de precios, acopios, "
+                              "anticipos, retenciones, deducciones ni pagos. La diferencia no es una liquidación."))
+    return api.Documento("Registro histórico de certificaciones", bloques, horizontal=True)
