@@ -2,7 +2,7 @@
   "esquema": 1,
   "id": "informes-espana",
   "nombre": "Informes de España",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "autor": "Jesús Gracia",
   "licencia": "GPL-3.0-or-later",
   "descripcion": "Informes españoles de recursos, precios, mediciones, presupuesto y ejecución de obra. No modifica los cálculos del presupuesto.",
