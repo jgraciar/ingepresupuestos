@@ -8,7 +8,7 @@ permissions:
 jobs:
   validar:
     runs-on: ubuntu-22.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       QT_QPA_PLATFORM: offscreen
     steps:
@@ -24,6 +24,13 @@ jobs:
           python -m pip install -r requirements.txt pytest pypdfium2
       - name: Comparativos y certificaciones económicas
         run: python -m pytest tests/test_comparativos_certificaciones.py -q --junitxml=comparativos.xml
+      - name: Catálogo español y cálculo de informes
+        run: python -m pytest tests/test_informes_espana.py -q --junitxml=informes-espana.xml
+      - name: Integración y exportación PDF y XLSX
+        if: always()
+        env:
+          INFORMES_ESPANA_ARTIFACTOS: ${{ github.workspace }}/informes-validacion
+        run: python -m pytest tests/test_complementos.py -q --junitxml=complementos.xml
       - name: Regresión valorizaciones
         if: always()
         run: |
@@ -38,5 +45,39 @@ jobs:
         if: always()
         with:
           name: validacion-comparativos-certificaciones
-          path: '*.xml'
+          path: |
+            *.xml
+            informes-validacion/
           retention-days: 7
+      - name: Empaquetar complemento experimental si las pruebas pasan
+        run: |
+          mkdir -p distribucion
+          python - <<'PY'
+          from pathlib import Path
+          import json, os
+          from zipfile import ZipFile, ZIP_DEFLATED
+          raiz = Path("complementos/informes-espana")
+          m = json.loads((raiz / "complemento.json").read_text(encoding="utf-8"))
+          destino = Path("distribucion")
+          paquete = destino / ("informes-espana-" + m["version"] + "-experimental.zip")
+          with ZipFile(paquete, "w", ZIP_DEFLATED) as z:
+              for p in sorted(raiz.rglob("*")):
+                  if p.is_file() and "__pycache__" not in p.parts:
+                      z.write(p, p.relative_to(raiz).as_posix())
+          with ZipFile(paquete) as z:
+              assert z.testzip() is None
+              assert {"complemento.json", m["codigo"]} <= set(z.namelist())
+          (destino / "revision.json").write_text(json.dumps({
+              "revision": os.environ["GITHUB_SHA"],
+              "version": m["version"],
+              "api_version": m["api_version"],
+              "estado": "Experimental; requiere núcleo compatible. No es una certificación administrativa."
+          }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          PY
+          (cd distribucion && sha256sum *.zip revision.json > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
+      - name: Distribuir candidato experimental
+        uses: actions/upload-artifact@v4
+        with:
+          name: informes-espana-certificaciones-experimental
+          path: distribucion/
+          retention-days: 30
