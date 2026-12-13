@@ -1077,9 +1077,7 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
         if dif <= 0.0205 and dif * abs(p['metrado']) <= 1.0:
             p['precio_unitario'] = cu_app
 
-    # Conservar también los análisis auxiliares originales como datos del
-    # proyecto. El motor actual solo permite un nivel de sub-partidas;
-    # los enlaces que no pueda representar se documentan al guardar.
+    # Conservar los análisis auxiliares y sus referencias transitivas.
     auxiliares = {}
     def recoger_aux(cod, pila):
         if cod in pila:
@@ -1184,18 +1182,16 @@ def _asignar_codigos(recursos: list[dict], items: list[dict]) -> None:
 
 
 def _guardar_auxiliares_bc3(conn, pid, info, acus):
-    """Guarda análisis propios y enlaza los representables por el modelo.
-
-    No transforma un auxiliar MAT/MO/EQ en SC si altera la naturaleza
-    original. Un auxiliar anidado conserva su PU recalculado como recurso
-    dentro del auxiliar padre; ambos análisis quedan en el proyecto.
+    """Crea los análisis y enlaza las referencias por código BC3.
+    Mantiene la naturaleza del recurso original en las líneas enlazadas.
+    Un enlace incompatible o cíclico queda como precio declarado y se avisa.
     """
     from core import importer, subpartidas
     from core.database import _recalcular_pu
     auxiliares = info.get('bc3_auxiliares', {})
     if not auxiliares:
         return
-    ids, scope = {}, {}
+    ids, scope, pendientes = {}, {}, []
     for cod, a in sorted(auxiliares.items()):
         nombre = a['descripcion']
         if subpartidas._buscar(conn, pid, nombre, a['unidad']):
@@ -1208,17 +1204,16 @@ def _guardar_auxiliares_bc3(conn, pid, info, acus):
             rid = importer._resolve_recurso(
                 conn, importer._pad_codigo(it['codigo']), it['descripcion'],
                 it['tipo'], it['unidad'], it['precio'], scope_map=scope)
-            conn.execute("INSERT INTO acu_items (partida_id,recurso_id,cuadrilla,"
+            lid = conn.execute("INSERT INTO acu_items (partida_id,recurso_id,cuadrilla,"
                          "cantidad,precio,orden) VALUES (?,?,?,?,?,?)",
                          (sid, rid, it['cuadrilla'], it['cantidad'],
-                          it['precio'], orden))
+                          it['precio'], orden)).lastrowid
+            if it['codigo_bc3'] in auxiliares:
+                pendientes.append((sid, lid, it, True))
         pu = _recalcular_pu(conn, sid)
         if abs(pu - a['precio_unitario']) > .005:
             info['bc3_avisos'].append(f"Auxiliar {cod}: PU del motor {pu:.2f} "
                                        f"frente al calculado BC3 {a['precio_unitario']:.2f}.")
-    nested = sum(it['codigo_bc3'] in ids for a in auxiliares.values()
-                 for it in a['items'])
-    no_enlazados = 0
     for item, acu in acus.items():
         p = conn.execute("SELECT id FROM partidas WHERE proyecto_id=? AND item=? "
                          "AND es_subanalisis=0", (pid, item)).fetchone()
@@ -1230,32 +1225,38 @@ def _guardar_auxiliares_bc3(conn, pid, info, acus):
             info['bc3_avisos'].append(f"No se enlazaron auxiliares de {item}: "
                                        "no coincide el número de líneas.")
             continue
-        enlazado = False
         for fila, it in zip(filas, acu['items']):
-            sid = ids.get(it['codigo_bc3'])
-            if sid is None:
-                continue
-            pu = conn.execute("SELECT precio_unitario FROM partidas WHERE id=?",
-                              (sid,)).fetchone()[0]
-            if it['tipo'] != 'SC' or abs(pu - it['precio']) > .005:
-                no_enlazados += 1
-                continue
-            subpartidas.validar_enlace(conn, p['id'], sid)
-            conn.execute("UPDATE acu_items SET recurso_id=?,sub_partida_id=?,precio=? "
-                         "WHERE id=?", (subpartidas.recurso_subpartida(conn), sid,
-                                       pu, fila['id']))
-            enlazado = True
-        if enlazado:
-            _recalcular_pu(conn, p['id'])
-    if nested:
-        info['bc3_avisos'].append(f"{nested} enlaces entre auxiliares conservados "
-                                  "como recursos con precio calculado: el motor "
-                                  "solo admite un nivel de enlace dinámico.")
+            if it['codigo_bc3'] in ids:
+                pendientes.append((p['id'], fila['id'], it, False))
+    enlazados = anidados = no_enlazados = 0
+    for padre, lid, it, anidado in pendientes:
+        sid = ids[it['codigo_bc3']]
+        pu = conn.execute("SELECT precio_unitario FROM partidas WHERE id=?",
+                          (sid,)).fetchone()[0]
+        if abs(pu - it['precio']) > .005:
+            no_enlazados += 1
+            continue
+        try:
+            subpartidas.validar_enlace(conn, padre, sid)
+        except ValueError as exc:
+            info['bc3_avisos'].append(f"Auxiliar {it['codigo_bc3']}: {exc}")
+            no_enlazados += 1
+            continue
+        # No sustituir recurso_id: sus categorías MO/MAT/EQ/SC son
+        # necesarias para las bases de porcentajes del análisis padre.
+        conn.execute("UPDATE acu_items SET sub_partida_id=?,precio=? WHERE id=?",
+                     (sid, pu, lid))
+        _recalcular_pu(conn, padre)
+        enlazados += 1
+        anidados += int(anidado)
     if no_enlazados:
         info['bc3_avisos'].append(f"{no_enlazados} usos de auxiliares conservados "
-                                  "como recursos para respetar su naturaleza o PU.")
+                                  "como recursos por ciclo o PU incompatible.")
     info['bc3_auxiliares_guardados'] = len(ids)
-    info['bc3_auxiliares_anidados'] = nested
+    info['bc3_auxiliares_anidados'] = sum(int(a) for _,_,_,a in pendientes)
+    info['bc3_auxiliares_anidados_enlazados'] = anidados
+    info['bc3_auxiliares_enlaces_dinamicos'] = enlazados
+    info['bc3_auxiliares_enlaces_no_resueltos'] = no_enlazados
 
 
 def guardar_presupuesto_bc3(ruta: str) -> tuple[int, str, dict]:
