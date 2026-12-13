@@ -229,8 +229,11 @@ def main():
     meta["contraste_pdf"] = pdfcheck
 
     pid, resumen, info = b.guardar_presupuesto_bc3(str(source))
-    meta["reconstruccion"] = reconstruir_sakana(pid, data, leaves, out)
+    # Validación del importador nativo: no se modifican los ACU ni los PU.
+    meta["modo"] = "importación nativa, sin reconstrucción externa"
     meta["importacion_nativa"] = resumen
+    meta["auxiliares_guardados_importador"] = info.get("bc3_auxiliares_guardados", 0)
+    meta["auxiliares_anidados_importador"] = info.get("bc3_auxiliares_anidados", 0)
     meta["avisos_importador"] = info.get("bc3_avisos", [])
     meta["mediciones_desglosadas_importadas"] = info.get("bc3_metrados_desglosados")
     items, inicial = d.calcular_totales(pid)
@@ -370,6 +373,7 @@ def main():
     assert meta["exportaciones_correctas"] == 26 and not meta["exportaciones_fallidas"]
     assert meta["auxiliares_originales"] == meta["auxiliares_importados"], "No se preservan todos los auxiliares como análisis propios"
     assert not pdfcheck["partidas_por_revisar_en_pdf"], "Falta cotejo independiente de partidas en PDF"
+    assert pdfcheck["total_oficial_sin_iva_en_pdf"] and pdfcheck["total_oficial_con_iva_en_pdf"]
 
 if __name__ == "__main__":
     main()
