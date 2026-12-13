@@ -52,7 +52,7 @@ def _serializar_partida(conn, part_id: int, camino=frozenset()) -> dict:
                   COALESCE(ai.precio, r.precio, 0) AS precio,
                   r.codigo, r.descripcion, r.tipo, r.unidad, r.indice_inei
            FROM acu_items ai JOIN recursos r ON r.id = ai.recurso_id
-           WHERE ai.partida_id = ?""",
+           WHERE ai.partida_id = ? ORDER BY ai.id""",
         (part_id,)
     ).fetchall()
     out['acu_items'] = [dict(r) for r in acu]
