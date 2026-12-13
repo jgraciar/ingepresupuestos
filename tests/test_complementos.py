@@ -1187,3 +1187,29 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
         conn.execute("DELETE FROM recursos WHERE id IN (?,?,?,?)", recursos)
         conn.commit()
         conn.close()
+
+
+def test_ajustes_obra_no_desbloquean_presupuesto(pid, admin, tmp_path):
+    from models.usuario import Usuario
+    ctx = _ctx(pid, admin, tmp_path)
+    with pytest.raises(api.ErrorComplemento):
+        ctx.guardar_ajustes_obra({"contrato": "A"}, esperados={})
+    conn = d.get_db()
+    conn.execute("UPDATE proyectos SET estado='ejecutado' WHERE id=?", (pid,))
+    conn.commit()
+    conn.close()
+    antes = ctx.presupuesto
+    with pytest.raises(api.ErrorComplemento):
+        ctx.guardar_ajustes({"contrato": "A"})
+    ctx.guardar_ajustes_obra({"contrato": "A"}, esperados={})
+    assert dict(ctx.ajustes) == {"contrato": "A"}
+    assert ctx.presupuesto.total == antes.total
+    assert ctx.operaciones.pila.resumen()["herramienta"] == "complemento-obra:de-prueba"
+    with pytest.raises(api.ErrorComplemento, match="cambiado"):
+        ctx.guardar_ajustes_obra({"contrato": "B"}, esperados={})
+    inv = _ctx(pid, Usuario(id=admin.id, rol="invitado"), tmp_path)
+    with pytest.raises(api.ErrorComplemento):
+        inv.guardar_ajustes_obra({"contrato": "B"}, esperados=ctx.ajustes)
+    assert dict(ctx.ajustes) == {"contrato": "A"}
+    with pytest.raises(api.ErrorComplemento):
+        ctx.editar.agregar([api.PartidaNueva("No autorizada", "m")])
