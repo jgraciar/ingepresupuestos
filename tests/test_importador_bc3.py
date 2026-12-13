@@ -10,7 +10,7 @@ Usa una COPIA temporal de presupuestos_seed.db (nunca la BD activa) y un BC3
 PEQUEÑO escrito aquí mismo, en cp1252 y con registros partidos en varias
 líneas, que cubre: capítulos anidados bajo una raíz ##, una partida con
 MO/MAT/EQ, un auxiliar anidado (se aplana), un porcentaje sobre todo lo
-anterior (se congela) y otro que es exactamente el subtotal de MO (se mapea a
+anterior (se recalcula) y otro que es exactamente el subtotal de MO (se mapea a
 %mo), mediciones con dimensiones, expresión y subtotal, texto ~T con tildes
 y ñ, y un capítulo con rendimiento 0 (fuera del total, no se importa).
 
@@ -210,9 +210,9 @@ def test_presupuesto_a_proyecto_reconcilia():
         assert len(a) == 1 and a[0]['precio_unitario'] == 60
         assert d._pu_desde_items(_items_db(conn, a[0]['id'])) == 60
 
-        # Porcentaje sobre todo lo anterior: congelado en dinero
+        # Porcentaje sobre todo lo anterior: dinámico
         ma = it1['Medios auxiliares']
-        assert ma['unidad'] == '€' and ma['precio'] == 1 and ma['parcial'] == 0.36
+        assert ma['unidad'] == '%prev' and ma['precio'] == 18.10 and ma['parcial'] == 0.36
 
         it2 = {i['descripcion']: i for i in _items_db(conn, p02['id'])}
         # Porcentaje cuya base es toda la MO: unidad %mo, recalculable
