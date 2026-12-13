@@ -13,6 +13,9 @@ from __future__ import annotations
 
 import json
 import math
+import hashlib
+from dataclasses import asdict
+from datetime import datetime, timezone
 from types import MappingProxyType
 
 from core.mcp_operaciones import ErrorMCP, Operaciones
@@ -157,6 +160,9 @@ def presupuesto(pid: int, usuario, complemento: str | None = None) -> api.Presup
         periodos = tuple(_periodo_certificacion(v) for v in conn.execute(
             'SELECT numero, periodo_desde, periodo_hasta, estado FROM valorizaciones '
             'WHERE proyecto_id=? ORDER BY numero', (pid,)))
+        archivadas = tuple(r[0] for r in conn.execute(
+            "SELECT numero FROM complementos_certificaciones WHERE proyecto_id=? "
+            "AND complemento=? ORDER BY numero", (pid, complemento or "")))
     finally:
         conn.close()
     return api.Presupuesto(
@@ -182,7 +188,9 @@ def presupuesto(pid: int, usuario, complemento: str | None = None) -> api.Presup
         nombre_total=(proy.get('total_nombre') or '').strip(),
         administrador=(proy.get('administrador') or '').strip(),
         certificaciones=periodos,
-        _leer_certificacion=lambda numero: _certificacion(pid, usuario, numero))
+        _leer_certificacion=lambda numero: _certificacion(pid, usuario, numero),
+        certificaciones_archivadas=archivadas,
+        _leer_archivo_certificacion=lambda numero: _archivo_certificacion(pid, usuario, complemento, numero))
 
 
 def _periodo_certificacion(v):
@@ -193,33 +201,76 @@ def _periodo_certificacion(v):
 def _certificacion(pid, usuario, numero):
     """Solo datos de un proyecto autorizado; preservar los PU cerrados."""
     from core.database import get_db
-    from core.valorizacion import get_valorizacion_detalle
     conn = get_db()
     try:
+        conn.execute("BEGIN")
         try:
             proy = Operaciones(usuario)._proyecto(conn, pid)
         except ErrorMCP as e:
             raise api.ErrorComplemento(str(e)) from None
-        v = conn.execute('SELECT * FROM valorizaciones WHERE proyecto_id=? AND numero=?',
-                         (pid, numero)).fetchone()
-        if v is None:
-            raise api.ErrorComplemento("Certificación no encontrada en este proyecto.")
-        subs = {None: proy.get('sub_presupuesto') or ''}
-        subs.update((r['id'], r['nombre']) for r in conn.execute(
-            'SELECT id, nombre FROM sub_presupuestos WHERE proyecto_id=?', (pid,)))
-        filas, resumen = get_valorizacion_detalle(v['id'], incluir_reajuste=False)
-        if not resumen:
-            raise api.ErrorComplemento("Certificación no disponible.")
-        lineas = tuple(api.LineaCertificacion(
-            f['id'], f['item'] or '', f['descripcion'] or '', f['unidad'] or '',
-            subs.get(f['sub_presupuesto_id'], ''), f['precio_unitario'],
-            f['base_metr'], f['base_val'], f['ant_metr'], f['ant_val'],
-            f['act_metr'], f['act_val'], f['acu_metr'], f['acu_val'],
-            f['sal_metr'], f['sal_val']) for f in filas if not f['es_titulo'])
-        return api.Certificacion(_periodo_certificacion(resumen), lineas,
-                                 resumen['base_val'], resumen['ant_val'],
-                                 resumen['act_val'], resumen['acu_val'],
-                                 resumen['sal_val'])
+        return _certificacion_conn(conn, pid, proy, numero)
+    finally:
+        conn.close()
+
+
+def _certificacion_conn(conn, pid, proy, numero):
+    from core.valorizacion import get_valorizacion_detalle
+    v = conn.execute('SELECT * FROM valorizaciones WHERE proyecto_id=? AND numero=?',
+                     (pid, numero)).fetchone()
+    if v is None:
+        raise api.ErrorComplemento("Certificación no encontrada en este proyecto.")
+    subs = {None: proy.get('sub_presupuesto') or ''}
+    subs.update((r['id'], r['nombre']) for r in conn.execute(
+        'SELECT id, nombre FROM sub_presupuestos WHERE proyecto_id=?', (pid,)))
+    filas, resumen = get_valorizacion_detalle(v['id'], incluir_reajuste=False, conn=conn)
+    if not resumen:
+        raise api.ErrorComplemento("Certificación no disponible.")
+    lineas = tuple(api.LineaCertificacion(
+        f['id'], f['item'] or '', f['descripcion'] or '', f['unidad'] or '',
+        subs.get(f['sub_presupuesto_id'], ''), f['precio_unitario'],
+        f['base_metr'], f['base_val'], f['ant_metr'], f['ant_val'],
+        f['act_metr'], f['act_val'], f['acu_metr'], f['acu_val'],
+        f['sal_metr'], f['sal_val']) for f in filas if not f['es_titulo'])
+    return api.Certificacion(_periodo_certificacion(resumen), lineas,
+                             resumen['base_val'], resumen['ant_val'],
+                             resumen['act_val'], resumen['acu_val'],
+                             resumen['sal_val'])
+
+
+MAX_ARCHIVO_CERT = 32_000_000
+
+
+def _archivo_certificacion(pid, usuario, complemento, numero):
+    from core.database import get_db
+    conn = get_db()
+    try:
+        try:
+            Operaciones(usuario)._proyecto(conn, pid)
+        except ErrorMCP as e:
+            raise api.ErrorComplemento(str(e)) from None
+        r = conn.execute(
+            "SELECT contenido, huella FROM complementos_certificaciones "
+            "WHERE proyecto_id=? AND complemento=? AND numero=?",
+            (pid, complemento or "", numero)).fetchone()
+        if r is None:
+            raise api.ErrorComplemento("Certificación archivada no encontrada.")
+        contenido, huella = r
+        try:
+            if len(contenido.encode("utf-8")) > MAX_ARCHIVO_CERT or hashlib.sha256(
+                    contenido.encode("utf-8")).hexdigest() != huella:
+                raise ValueError()
+            d = json.loads(contenido)
+            if d.pop("version") != 1:
+                raise ValueError()
+            c = d.pop("certificacion")
+            periodo = api.PeriodoCertificacion(**c.pop("periodo"))
+            if periodo.numero != numero or periodo.estado != "cerrada":
+                raise ValueError()
+            lineas = tuple(api.LineaCertificacion(**l) for l in c.pop("lineas"))
+            cert = api.Certificacion(periodo, lineas, **c)
+            return api.CertificacionArchivada(certificacion=cert, huella=huella, **d)
+        except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+            raise api.ErrorComplemento("La instantánea archivada está dañada o no es compatible.") from None
     finally:
         conn.close()
 
@@ -547,6 +598,51 @@ class ContextoReal(api.Contexto):
             if dict(ajustes_de(proy, self.complemento)) != anteriores:
                 raise ErrorMCP("Los ajustes han cambiado. Vuelva a abrir la acción.")
             _escribir_ajustes(conn, self._pid, self.complemento, nuevos)
+        try:
+            self.operaciones._escribir('', self._pid, 'obra', cambio)
+        except ErrorMCP as e:
+            raise api.ErrorComplemento(str(e)) from None
+
+    def archivar_certificacion(self, esperada, resumen, *, ajustes, esperados, anteriores=()):
+        from core.database import get_decimales_ppto, get_decimales_metrado
+        nuevos, previos = _ajustes_ok(ajustes), _ajustes_ok(esperados)
+        if not isinstance(esperada, api.Certificacion) or not isinstance(resumen, str) or len(resumen) > 60_000:
+            raise api.ErrorComplemento("Instantánea o resumen no válido.")
+        numero = esperada.periodo.numero
+        anteriores = tuple(anteriores)
+        if (type(numero) is not int or numero < 1
+                or len(anteriores) != numero - 1
+                or any(not isinstance(x, api.Certificacion) for x in anteriores)
+                or [x.periodo.numero for x in anteriores] != list(range(1, numero))):
+            raise api.ErrorComplemento("Se requieren todos los períodos anteriores en orden.")
+
+        def cambio(conn, proy):
+            if dict(ajustes_de(proy, self.complemento)) != previos:
+                raise ErrorMCP("Los ajustes han cambiado. Vuelva a abrir la acción.")
+            for esperado in (*anteriores, esperada):
+                actual = _certificacion_conn(conn, self._pid, proy, esperado.periodo.numero)
+                if actual.periodo.estado != "cerrada" or actual != esperado:
+                    raise ErrorMCP("Han cambiado las mediciones o precios de un período.")
+            if conn.execute(
+                    "SELECT 1 FROM complementos_certificaciones WHERE proyecto_id=? "
+                    "AND complemento=? AND numero=?", (self._pid, self.complemento, numero)).fetchone():
+                raise ErrorMCP("La certificación ya está archivada; no se puede sobrescribir.")
+            documento = dict(version=1, certificacion=asdict(esperada),
+                             proyecto=proy.get("nombre") or "",
+                             decimales=get_decimales_ppto(), decimales_metrado=get_decimales_metrado(),
+                             creada_utc=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                             resumen=resumen)
+            contenido = json.dumps(documento, ensure_ascii=False, sort_keys=True,
+                                   separators=(",", ":"), allow_nan=False)
+            datos = contenido.encode("utf-8")
+            if len(datos) > MAX_ARCHIVO_CERT:
+                raise ErrorMCP("La instantánea supera el límite de 32 MB.")
+            conn.execute(
+                "INSERT INTO complementos_certificaciones "
+                "(proyecto_id, complemento, numero, contenido, huella) VALUES (?,?,?,?,?)",
+                (self._pid, self.complemento, numero, contenido, hashlib.sha256(datos).hexdigest()))
+            _escribir_ajustes(conn, self._pid, self.complemento, nuevos)
+
         try:
             self.operaciones._escribir('', self._pid, 'obra', cambio)
         except ErrorMCP as e:
