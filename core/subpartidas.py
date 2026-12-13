@@ -115,9 +115,6 @@ def _crear_con_items(conn, proyecto_id, descripcion, unidad, rendimiento, items,
                      solo_estructura=False) -> int:
     from core.database import _recalcular_pu, copiar_items_acu
     items = [dict(i) for i in items]
-    if any(i.get('sub_partida_id') for i in items):
-        raise ValueError(tr("Ese análisis ya usa una sub-partida, y una sub-partida "
-                            "no puede contener otra."))
     if (unidad or '').strip().startswith('%'):
         raise ValueError(tr("La unidad de una sub-partida no puede ser un porcentaje."))
     sid = crear(conn, proyecto_id,
@@ -193,7 +190,8 @@ def enlazar(conn, part_id, sub_id, cantidad=1.0, orden=None, *, recurso_id=None)
 
 def _firma(items) -> list:
     from core.database import _desp_item
-    return sorted((i['recurso_id'], round(i['cantidad'] or 0, 6),
+    return sorted((i['recurso_id'], dict(i).get('sub_partida_id') or 0,
+                   round(i['cantidad'] or 0, 6),
                    round(_desp_item(i), 6)) for i in items)
 
 
@@ -202,37 +200,43 @@ def _gemela(conn, proyecto_id, descripcion, unidad, items):
     (los precios los pone el proyecto). None si no hay."""
     firma = _firma(items)
     for sid in _buscar(conn, proyecto_id, descripcion, unidad):
-        if _firma(conn.execute("SELECT recurso_id, cantidad, desperdicio FROM acu_items"
+        if _firma(conn.execute("SELECT recurso_id, cantidad, desperdicio, sub_partida_id FROM acu_items"
                                " WHERE partida_id=?", (sid,)).fetchall()) == firma:
             return sid
     return None
 
 
-def traer(conn, sub_id, proyecto_id, solo_estructura=False):
+def traer(conn, sub_id, proyecto_id, solo_estructura=False, _camino=frozenset()):
     """Id de la sub-partida DENTRO de `proyecto_id`: la misma si ya es suya,
     su gemela si la hay, o una copia. None si el origen no existe."""
+    if sub_id in _camino:
+        raise ValueError(tr("El análisis de origen contiene un ciclo entre sub-partidas."))
     s = conn.execute("SELECT * FROM partidas WHERE id=?", (sub_id,)).fetchone()
-    if not s:
+    if not s or not s['es_subanalisis']:
         return None
     if s['proyecto_id'] == proyecto_id:
         return sub_id
-    items = conn.execute("SELECT * FROM acu_items WHERE partida_id=?",
-                         (sub_id,)).fetchall()
+    items = [dict(i) for i in conn.execute("SELECT * FROM acu_items WHERE partida_id=?",
+                         (sub_id,)).fetchall()]
+    for i in items:
+        if i.get('sub_partida_id'):
+            hijo = traer(conn, i['sub_partida_id'], proyecto_id, solo_estructura,
+                         _camino | {sub_id})
+            if hijo is None:
+                raise ValueError(tr("Falta una sub-partida del análisis de origen."))
+            i['sub_partida_id'] = hijo
     return (_gemela(conn, proyecto_id, s['descripcion'], s['unidad'], items)
             or _crear_con_items(conn, proyecto_id, s['descripcion'], s['unidad'],
                                 s['rendimiento'], items, solo_estructura))
 
 
 def enlazar_copia(conn, part_id, sub_id, cantidad, proyecto_id,
-                  solo_estructura=False, orden=None) -> bool:
-    """Para copiar ACU entre partidas o proyectos. False si no puede entrar
-    (p. ej. pegar una sub-partida dentro de otra)."""
-    if es_subpartida(conn, part_id):
-        return False
+                  solo_estructura=False, orden=None, recurso_id=None) -> bool:
+    """Copia un enlace, incluyendo su árbol de auxiliares cuando sea necesario."""
     sid = traer(conn, sub_id, proyecto_id, solo_estructura)
     if sid is None:
         return False
-    enlazar(conn, part_id, sid, cantidad, orden)
+    enlazar(conn, part_id, sid, cantidad, orden, recurso_id=recurso_id)
     return True
 
 
