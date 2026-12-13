@@ -441,6 +441,17 @@ class _Calculo:
     def es_descompuesto(self, cod: str) -> bool:
         return cod not in self.caps and bool(self.d.get(cod))
 
+    def descomposicion_sin_rendimientos(self, cod: str) -> bool:
+        """Precio declarado con un desglose exclusivamente de rendimientos 0.
+
+        Un precio no nulo no puede justificarse con esos datos. Se conserva
+        como precio sin descomposición utilizable, nunca se inventan los
+        rendimientos. No afecta a un análisis con alguna línea efectiva.
+        """
+        lineas = self.d.get(cod) or []
+        return (self.es_descompuesto(cod) and self.precio_archivo(cod) != 0
+                and all(ren == 0 for _, _, ren, _ in lineas))
+
     def precio_archivo(self, cod: str) -> float:
         return float(self.c.get(cod, {}).get('precio') or 0)
 
@@ -481,6 +492,8 @@ class _Calculo:
         return [i for i, x in enumerate(previas) if x[0].startswith(mask)]
 
     def precio_calculado(self, cod: str) -> float:
+        if self.descomposicion_sin_rendimientos(cod):
+            return self.precio_archivo(cod)
         if cod in self._precio:
             return self._precio[cod]
         if cod in self._pila:                       # ciclo: cortar
@@ -505,6 +518,13 @@ class _Calculo:
         (`codigo` BC3, `descripcion`, `tipo`, `unidad`, `precio`,
         `cantidad`, `cuadrilla`). El `codigo` es el BC3: quien guarda le
         asigna el de la app."""
+        if self.descomposicion_sin_rendimientos(cod):
+            con = self.c[cod]
+            return [{'codigo_bc3': cod, 'descripcion':
+                     f"Precio declarado sin desglose utilizable: {con['resumen']}",
+                     'tipo': 'SC', 'unidad': _unidad_insumo(con.get('unidad')),
+                     'precio': self.precio_archivo(cod), 'cantidad': 1.0,
+                     'cuadrilla': 0.0, 'precio_declarado': True}]
         lineas = self.d.get(cod) or []
         imps = self.importes(cod)
         tipos = [None if e else self.tipo_de(h) for h, _c, _i, e in imps]
@@ -868,6 +888,15 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
         })
         acus[item] = {'rendimiento': 0.0, 'items': items}
         specs[item] = _texto_specs(bc3, cod)
+        if calc.descomposicion_sin_rendimientos(cod):
+            specs[item] += ("\n\nBC3: precio declarado sin descomposición utilizable. "
+                            "Todos los rendimientos originales son cero. "
+                            "La línea de precio declarado debe sustituirse si se "
+                            "dispone de la composición real.\nComponentes originales:\n"
+                            + "\n".join(f"{h}: factor {fa:g}; rendimiento {ren:g}"
+                                        for h, fa, ren, _ in d[cod]))
+            avisos.append(f"{item} ({cod}): precio declarado conservado; "
+                          "todos los rendimientos del desglose son cero.")
         for it in items:
             recursos_uniq.setdefault(_clave_recurso(it), it)
         m = medicion(padre, cod, ruta_pos)
@@ -956,6 +985,10 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
         'bc3_precio_raiz': float(raiz_c.get('precio') or 0) if raiz else None,
         'bc3_metrados_desglosados': n_med_ok,
         'bc3_auxiliares': auxiliares,
+        'bc3_precios_sin_desglose_utilizable': [
+            p['item'] for p in partidas if not p['es_titulo']
+            and calc.descomposicion_sin_rendimientos(p['codigo_bc3'])],
+
     }
     recursos = list(recursos_uniq.values())
     _asignar_codigos(recursos, [it for a in [*acus.values(), *auxiliares.values()]
