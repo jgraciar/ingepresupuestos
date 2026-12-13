@@ -131,3 +131,45 @@ jobs:
           name: validacion-rotulos-independiente
           path: '*.xml'
           retention-days: 7
+  validar-tema-catalogo:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: c884b1ed20e0c1ec02a2f38cd9b563eb90e96824
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Validar el tema sin API nueva ni dependencias
+        run: |
+          python - <<'PY'
+          from core.complementos import paquete
+          from pathlib import Path
+          from zipfile import ZipFile, ZIP_DEFLATED
+          from hashlib import sha256
+          import json
+          p=Path('complementos/tema-espana')
+          tema=paquete.leer_carpeta(p)
+          assert not tema.con_codigo
+          out=Path('distribucion')
+          out.mkdir()
+          dest=out/'tema-espana-1.0.0.zip'
+          with ZipFile(dest,'w',ZIP_DEFLATED) as z:
+              for f in sorted(p.rglob('*')):
+                  if f.is_file():
+                      z.write(f,f.relative_to(p).as_posix())
+              z.write('LICENSE','LICENSE')
+          tema_zip=paquete.leer_zip(dest)
+          assert not tema_zip.con_codigo and tema_zip.id=='tema-espana'
+          datos={'id':tema_zip.id,'version':tema_zip.manifiesto['version'],
+                 'sha256':sha256(dest.read_bytes()).hexdigest(),
+                 'codigo':False,'revision_fuente':'c884b1ed20e0c1ec02a2f38cd9b563eb90e96824'}
+          (out/'verificacion.json').write_text(json.dumps(datos,indent=2))
+          print(datos)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tema-espana-catalogo
+          path: distribucion/
+          retention-days: 7
