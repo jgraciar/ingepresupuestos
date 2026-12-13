@@ -52,10 +52,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 poppler-utils
           python -m pip install -r requirements.txt pytest pypdfium2
+      - name: Regresión BC3
+        run: python tests/test_importador_bc3.py
       - name: Extraer referencia PDF y ejecutar auditoría
         run: |
           pdftotext -layout auditoria-allo/original.pdf auditoria-allo/original-layout.txt
-          python tests/auditar_urbanizacion_allo.py auditoria-allo/original.bc3 auditoria-allo/original.pdf auditoria-allo/resultados 264822.45 320435.16
+          python tests/auditar_urbanizacion_allo.py auditoria-allo/original.bc3 auditoria-allo/original.pdf auditoria-allo/resultados 264822.45 no-documentado
       - name: Conservar evidencias
         if: always()
         uses: actions/upload-artifact@v4
