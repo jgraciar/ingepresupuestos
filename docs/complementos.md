@@ -194,6 +194,7 @@ Todo es opcional menos `clave` y `nombre`; lo que no digas sale como de fábrica
 | `columnas` | `presupuesto` e `insumos`: qué columnas, en qué orden, con qué `titulo` y `ancho` (pt) |
 | `firmas` | hasta cuatro `{"nombre", "cargo"}` al final del presupuesto |
 | `rotulos` | textos de **Excel y Word** con otro nombre: `{"Hoja de Metrados": "Mediciones", "Und": "Ud."}`. Solo los de `temas.ROTULOS`; cambian la presentación, nunca los datos |
+| `rotulos_por_informe` | cabeceras `Und`, `Cantidad`, `Precio`, `Parcial` específicas de `presupuesto`, `acus` o `insumos`: se aplican al Excel y al PDF de ACU (para el PDF de presupuesto e insumos usar `columnas`). Ejemplo: `{"acus": {"Cantidad": "Rendimiento"}}`. Prioridad: específico, general, original. |
 | `idioma` | el del corrector ortográfico de Word: `"es-ES"`, `"es-MX"`… (por defecto `es-PE`) |
 
 Columnas de `presupuesto`: `descripcion` (con el ítem; va primero), `unidad`,

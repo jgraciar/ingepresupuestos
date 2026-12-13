@@ -381,7 +381,8 @@ def _tema(v: _V, x, d):
     guardar y a exportar."""
     from core import temas
     secciones = ('colores', 'tipografia', 'margenes', 'encabezado', 'pie', 'logo',
-                 'bordes', 'nombres', 'columnas', 'firmas', 'rotulos', 'idioma')
+                 'bordes', 'nombres', 'columnas', 'firmas', 'rotulos', 'idioma',
+                 'rotulos_por_informe')
     x = v.obj(x, d, dict.fromkeys(('clave', 'nombre', *secciones)),
               ('clave', 'nombre'))
     clave = x.get('clave', 'x')
@@ -444,6 +445,17 @@ def _tema(v: _V, x, d):
     if 'rotulos' in x:
         sub('rotulos', dict.fromkeys(temas.ROTULOS,
                                      lambda v, t, dd: v.texto(t, dd, 60)))
+    if 'rotulos_por_informe' in x:
+        dr = f"{d}.rotulos_por_informe"
+        informes = v.obj(x['rotulos_por_informe'], dr,
+                         dict.fromkeys(temas.ROTULOS_POR_INFORME))
+        out['rotulos_por_informe'] = {}
+        for informe, rotulos in informes.items():
+            di = f"{dr}.{informe}"
+            campos = v.obj(rotulos, di,
+                           dict.fromkeys(temas.ROTULOS_POR_INFORME[informe]))
+            out['rotulos_por_informe'][informe] = {
+                k: v.texto(t, f"{di}.{k}", 60) for k, t in campos.items()}
     if 'idioma' in x:
         i = v.texto(x['idioma'], f"{d}.idioma", 5)
         if not temas.RE_IDIOMA.fullmatch(i or ''):
