@@ -22,3 +22,7 @@ Pendiente antes de habilitar certificaciones económicas definitivas:
 - Informes económicos, certificación final y liquidación solo después de disponer de sus datos de gestión.
 
 La simulación no registra certificaciones, facturas, aprobación, pago ni datos ficticios.
+
+## Complemento Informes de España 0.6.0
+
+Añade control de mediciones y simulación económica exportables en PDF/XLSX por API 4. Las condiciones se guardan por proyecto con confirmación explícita. El acumulado se calcula período por período y se verifica contra los importes registrados. Sigue pendiente el registro contractual definitivo y la publicación en el catálogo oficial.
