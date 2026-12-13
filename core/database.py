@@ -1515,20 +1515,24 @@ def base_overhead(unidad) -> str:
     u = (unidad or '').lower()
     if u.strip() == '%ci':
         return 'CI'
+    if u.strip() == '%ci_bruto':
+        return 'CI_BRUTO'
     for marca, base in _BASES_OVERHEAD:
         if marca in u:
             return base
     return 'MO'
 
 
-def importe_base_overhead(unidad, subtotales, base_directa=None) -> float:
+def importe_base_overhead(unidad, subtotales, base_directa=None, base_bruta=None) -> float:
     """%ci se aplica a los componentes no porcentuales del propio ACU.
 
     No modifica la semántica histórica de %cd ni %pu. El subtotal directo
     se captura antes de incorporar porcentajes, evitando autoinclusión.
     """
     base = base_overhead(unidad)
-    if base == 'CI':
+    if base == 'CI_BRUTO' and base_bruta is not None:
+        return base_bruta
+    if base in ('CI','CI_BRUTO'):
         return sum(subtotales.values()) if base_directa is None else base_directa
     return subtotales.get(base, 0.0)
 
@@ -1549,18 +1553,20 @@ def _pu_desde_items(items) -> float:
     desperdicio."""
     totales_tipo = {'MO': 0.0, 'MAT': 0.0, 'EQ': 0.0, 'SC': 0.0}
     pct_pending = []
+    base_bruta = 0.0
     for it in items:
         if (it['unidad'] or '').startswith('%'):
             pct_pending.append(it)
         else:
-            parcial = _rn(cantidad_efectiva(it['cantidad'], _desp_item(it), _tipo_item(it))
-                          * (it['precio'] or 0), _DECIMALES_PPTO)
+            bruto = cantidad_efectiva(it['cantidad'], _desp_item(it), _tipo_item(it)) * (it['precio'] or 0)
+            base_bruta += bruto
+            parcial = _rn(bruto, _DECIMALES_PPTO)
             tipo = it['tipo'] if it['tipo'] in totales_tipo else 'MAT'
             totales_tipo[tipo] += parcial
     cu = sum(totales_tipo.values())
     base_directa = cu
     for it in pct_pending:
-        base = importe_base_overhead(it['unidad'], totales_tipo, base_directa)
+        base = importe_base_overhead(it['unidad'], totales_tipo, base_directa, base_bruta)
         cu += _rn((it['cantidad'] or 0) / 100 * base, _DECIMALES_PPTO)
     return _rn(cu, _DECIMALES_PPTO)
 
@@ -1745,6 +1751,7 @@ def get_acu_items(conn, part_id: int) -> list[dict]:
     result = [dict(i) for i in items]
     totales_tipo = {'MO': 0.0, 'MAT': 0.0, 'EQ': 0.0, 'SC': 0.0}
     pct_pending = []
+    base_bruta = 0.0
 
     for it in result:
         # `cantidad_neta` = la tecleada (la que se edita); `cantidad` = la
@@ -1758,16 +1765,18 @@ def get_acu_items(conn, part_id: int) -> list[dict]:
             it['cantidad_neta'] = cantidad_acu(it['cantidad'], it['tipo'])
             it['cantidad'] = cantidad_efectiva(it['cantidad'], it['desperdicio'],
                                                it['tipo'])
-            parcial = _rn(it['cantidad'] * (it['precio'] or 0), _DECIMALES_PPTO)
+            bruto = it['cantidad'] * (it['precio'] or 0)
+            base_bruta += bruto
+            parcial = _rn(bruto, _DECIMALES_PPTO)
             it['parcial'] = parcial
             tipo = it['tipo'] if it['tipo'] in totales_tipo else 'MAT'
             totales_tipo[tipo] += parcial
 
     base_directa = sum(totales_tipo.values())
     # Mantener CI fuera de las bases de los demás porcentajes.
-    pct_pending.sort(key=lambda it: base_overhead(it['unidad']) == 'CI')
+    pct_pending.sort(key=lambda it: base_overhead(it['unidad']) in ('CI','CI_BRUTO'))
     for it in pct_pending:
-        base = importe_base_overhead(it['unidad'], totales_tipo, base_directa)
+        base = importe_base_overhead(it['unidad'], totales_tipo, base_directa, base_bruta)
         it['parcial'] = _rn((it['cantidad'] or 0) / 100 * base, _DECIMALES_PPTO)
         it['precio'] = _rn(base, _DECIMALES_PPTO)
         tipo = it['tipo'] if it['tipo'] in totales_tipo else 'EQ'
