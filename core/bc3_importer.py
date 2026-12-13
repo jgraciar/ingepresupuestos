@@ -578,19 +578,21 @@ class _Calculo:
                 todos_t = {i for i in range(len(imps)) if tipos[i] == t}
                 if todos_t == idx_cub:
                     unidad_app = {'MO': '%mo', 'MAT': '%mt', 'EQ': '%eq'}[t]
-            # CI explícito al final del ACU, exactamente sobre todas sus
-            # líneas no porcentuales. No generalizar a máscaras parciales
-            # ni a porcentajes encadenados: esos casos siguen avisándose.
-            if (not unidad_app and con.get('tipo_original') == '%'
-                    and (con.get('unidad') or '').strip() == '%'
-                    and explicitos and k == len(imps) - 1 and k > 0
-                    and idx_cub == set(range(k))
-                    and all(t is not None for t in tipos[:k])):
-                unidad_app = '%ci'
+            # Una máscara que cubre todas las líneas anteriores puede
+            # mantenerse dinámica incluso con otros porcentajes o líneas
+            # ordinarias posteriores. No ampliar una máscara parcial.
+            es_ci = (hijo.upper() in ('CI','%CI') or
+                     bool(re.match(r"^(?:costes?|costos?|c\.)\s+indirectos\b",desc,re.I)))
+            if not unidad_app and k>0 and idx_cub == set(range(k)):
+                normales = {i for i,t in enumerate(tipos) if t is not None}
+                if es_ci and idx_cub == normales:
+                    unidad_app = '%ci'
+                else:
+                    unidad_app = '%ci_prev' if es_ci else '%prev'
             if unidad_app:
                 items.append({
                     'codigo_bc3': hijo, 'descripcion': desc,
-                    'tipo': 'SC' if unidad_app == '%ci' else 'EQ',
+                    'tipo': 'SC' if unidad_app in ('%ci','%ci_prev','%prev') else 'EQ',
                     'unidad': unidad_app, 'precio': 0.0,
                     'cantidad': cant * 100, 'cuadrilla': 0.0,
                 })
@@ -980,15 +982,13 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
             # que el importe mostrado. El CI de ~K usa ese precio original.
             base_bruta = (not calc.es_descompuesto(cod)
                           and abs(pu - _rn(pu,2)) > 1e-8)
-            # Si hay otros porcentajes, la base incluye también sus
-            # importes: %ci actual no puede expresarlo sin alterarlos.
-            # Conservar explícitamente el importe y notificarlo.
-            dinamico = not any(it['unidad'].startswith('%') or it.get('congelado') for it in items)
+            # CI de cabecera se aplica después de todos los componentes,
+            # incluidos otros porcentajes que sean parte del precio base.
+            otros = any(it['unidad'].startswith('%') or it.get('congelado') for it in items)
+            unidad_ci = '%ci_prev' if otros else ('%ci_bruto' if base_bruta else '%ci')
             items.append({'codigo_bc3': 'CI~K', 'descripcion': 'Costes indirectos (~K)',
-                          'tipo': 'SC', 'unidad': ('%ci_bruto' if base_bruta else '%ci') if dinamico else calc.unidad_dinero,
-                          'precio': 0.0 if dinamico else 1.0,
-                          'cantidad': ci if dinamico else indirecto,
-                          'cuadrilla': 0.0, 'congelado': not dinamico})
+                          'tipo': 'SC', 'unidad': unidad_ci,
+                          'precio': 0.0, 'cantidad': ci, 'cuadrilla': 0.0})
             pu = _rn(pu + indirecto, 2)
         partidas.append({
             'item': item, 'descripcion': con['resumen'],
@@ -1215,6 +1215,7 @@ def _guardar_auxiliares_bc3(conn, pid, info, acus):
             info['bc3_avisos'].append(f"Auxiliar {cod}: PU del motor {pu:.2f} "
                                        f"frente al calculado BC3 {a['precio_unitario']:.2f}.")
     for item, acu in acus.items():
+        # sub-partidas: incluidas (lectura explícita de datos importados).
         p = conn.execute("SELECT id FROM partidas WHERE proyecto_id=? AND item=? "
                          "AND es_subanalisis=0", (pid, item)).fetchone()
         if not p:
