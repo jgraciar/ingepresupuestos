@@ -317,7 +317,7 @@ Listas de textos que se suman a las del programa; y los
 
 Solo `from ingepresupuestos import api`. Lo demás (`core`, `views`, la base de
 datos) cambia sin aviso, y `--validar-complemento` lo señala. `api.API_VERSION`
-es 3: sube al **añadir** algo. Lo hecho para la 1 sigue valiendo sin cambios; si
+es 5: sube al **añadir** algo. Lo hecho para la 1 sigue valiendo sin cambios; si
 usas algo marcado como **API 2**, declara `"api_version": 2` (y 3 para lo de la
 **API 3**, o léelo con `getattr(p, "administrador", "")` para seguir en la 2).
 
@@ -457,3 +457,5 @@ Cualquier otro se muestra con la línea del complemento donde ocurrió.
 - El vocabulario no llega a los reportes.
 - Los cambios de país, vocabulario o unidades se ven al volver a abrir cada
   ventana.
+
+- **API 5**: `Contexto.guardar_ajustes_obra(ajustes, esperados=...)` permite guardar ajustes propios en proyectos en ejecución, con los permisos de obra, sin permitir la edición del presupuesto. Comprueba en la transacción que los ajustes no hayan cambiado. Declara `"api_version": 5` si usas esta operación.
