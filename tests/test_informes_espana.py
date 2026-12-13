@@ -288,3 +288,17 @@ def test_costes_indirectos_fuera_de_subcontratas(modulo):
     bloques=modulo._cuadro_porcentuales(p,"CI","Costes indirectos")
     assert bloques[-1].filas[-1].celdas[-1]==18
     assert modulo._cuadro_porcentuales(p,"OTROS_PCT","Otros conceptos porcentuales")[-1].filas[-1].celdas[-1]==2
+
+
+def test_importes_declarados_no_son_subcontratas(modulo):
+    p=presupuesto()
+    p.insumos += (
+        api.InsumoTotal(6,"SS","SEGURIDAD Y SALUD — importe global sin desglose","SC","ud",54898.93,1,54898.93),
+        api.InsumoTotal(7,"P","Precio declarado sin desglose utilizable: Partida","SC","ud",100,2,200),
+    )
+    doc=modulo.cuadro(p,"SC","Cuadro de subcontratas y servicios")
+    assert [f[0] for f in doc.bloques[1].filas[:-1]]==["S1"]
+    assert doc.bloques[1].filas[-1].celdas[-1]==5
+    bloques=modulo._cuadro_porcentuales(p,"SIN_DESGLOSE","Importes sin desglose","Nota")
+    assert bloques[-1].filas[-1].celdas[-1]==55098.93
+    assert ("SIN_DESGLOSE", "Importes declarados sin desglose disponible") in modulo.NATURALEZAS
