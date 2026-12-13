@@ -74,6 +74,32 @@ def limpio(tmp_path, monkeypatch):
     gestor.invalidar()
 
 
+@pytest.fixture(autouse=True)
+def cerrar_widgets_temas():
+    """Los diálogos y el visor PDF deben destruirse con QApplication viva.
+
+    Cerrarlos de forma explícita (incluido closeEvent), y procesar las
+    eliminaciones diferidas antes de que pytest/Python destruyan Qt.
+    No se interceptan excepciones ni se modifica el código de salida.
+    """
+    import gc
+    from PySide6.QtCore import QCoreApplication, QEvent
+    from shiboken6 import isValid
+    anteriores = {id(w) for w in _app.topLevelWidgets()}
+    yield
+    nuevos = [w for w in _app.topLevelWidgets() if id(w) not in anteriores]
+    for w in nuevos:
+        if isValid(w):
+            w.close()
+    for w in nuevos:
+        if isValid(w):
+            w.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    _app.processEvents()
+    nuevos.clear()
+    gc.collect()
+
+
 def carpeta(tmp_path, m, archivos=None, nombre='fuente'):
     c = tmp_path / nombre
     c.mkdir(exist_ok=True)
@@ -460,6 +486,9 @@ def test_centro_de_reportes_tiene_el_boton_y_avisa(tmp_path):
     assert not v._lbl_tema.isHidden() and 'no-esta/t' in v._lbl_tema.text()
     v._llenar_menu_tema()
     assert v._btn_tema.menu().actions()
+    # El documento debe sobrevivir a las referencias internas del visor.
+    assert v._pdf_doc.parent() is v._pdf_view
+    assert v._pdf_view.document() is v._pdf_doc
 
 
 @pytest.mark.parametrize('nombre', ['tema-sobrio', 'tema-propuesta'])
