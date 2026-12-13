@@ -539,7 +539,9 @@ def _cabecera_certificacion(p, c):
             "BORRADOR: existen períodos abiertos con precios o mediciones "
             "susceptibles de modificación.", negrita=True))
     bloques.append(api.Parrafo(
-        "El estado cerrado del programa no acredita aprobación, firma ni pago."))
+        "El presupuesto de referencia es el vigente en el programa, no una copia "
+        "inmutable del contrato inicial. El estado cerrado no acredita aprobación, "
+        "firma ni pago."))
     return bloques
 
 
