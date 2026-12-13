@@ -732,7 +732,7 @@ def evaluar_expresion(expr: str, variables: dict) -> float:
     return v
 
 
-def filas_medicion(lineas: list[list[str]]) -> list[dict]:
+def filas_medicion(lineas: list[list[str]], *, factor_numerico=False) -> list[dict]:
     """Líneas de un ~M → filas de `metrados_detalle`.
 
     - Línea normal: comentario + N (unidades) / L / A / H; parcial = producto
@@ -764,6 +764,14 @@ def filas_medicion(lineas: list[list[str]]) -> list[dict]:
             vars_ = dict(zip('abcd', [x or 0 for x in dims]))
             try:
                 val = evaluar_expresion(expr, vars_)
+                # Compatibilidad con mediciones de exportadores antiguos
+                # que escriben el coeficiente como expresión numérica sola.
+                # Solo se solicita desde el importador si la lectura
+                # normal no concuerda con la medición total declarada.
+                if (factor_numerico and re.fullmatch(
+                        r"[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)", expr.strip())
+                        and any(x is not None for x in dims)):
+                    val *= math.prod(x for x in dims if x is not None)
             except (ValueError, ZeroDivisionError, OverflowError):
                 val = 0.0
             vals = ' '.join(f"{k}={_fmt(v)}" for k, v in zip('abcd', dims)
@@ -903,6 +911,22 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
         if m and m['lineas']:
             filas = filas_medicion(m['lineas'])
             suma = sum(f.get('parcial') or 0 for f in filas)
+            # Una exportación antigua puede guardar un coeficiente de
+            # medición como número en el campo expresión. Solo aceptar
+            # esa interpretación alternativa cuando concuerda con el
+            # total tanto del ~M como del árbol ~D, sin cambiar el total.
+            if (abs(_rn(suma, 2) - _rn(metrado, 2)) > 0.005
+                    and bc3['version'].startswith('FIEBDC-3/2002')
+                    and re.match(r'^Presto\s+8\.', bc3.get('programa', ''), re.I)
+                    and m['total'] is not None
+                    and abs(_rn(m['total'], 2) - _rn(metrado, 2)) <= 0.005):
+                alternativa = filas_medicion(m['lineas'], factor_numerico=True)
+                suma_alt = sum(f.get('parcial') or 0 for f in alternativa)
+                if alternativa and abs(_rn(suma_alt, 2) - _rn(metrado, 2)) <= 0.005:
+                    filas, suma = alternativa, suma_alt
+                    avisos.append(f"{item} ({cod}): coeficientes numéricos de "
+                                  "medición interpretados como factores; "
+                                  "total contrastado con ~M y ~D.")
             if filas and abs(_rn(suma, 2) - _rn(metrado, 2)) <= 0.005:
                 metrados[item] = filas
                 n_med_ok += 1
