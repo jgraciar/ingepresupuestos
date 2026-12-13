@@ -413,6 +413,42 @@ def test_auxiliar_sc_enlazado_y_recalculo():
         conn.close()
 
 
+
+def test_precio_declarado_con_todos_los_rendimientos_cero():
+    """Un presupuesto puede conservar el PU sin disponer de su justificación."""
+    datos = BC3.replace('MO1\\1\\0.5\\', 'MO1\\1\\0\\').replace(
+        'MAT1\\1\\40\\', 'MAT1\\1\\0\\').replace(
+        'AUX1\\1\\0.03\\', 'AUX1\\1\\0\\').replace(
+        'EQ1\\1\\0.1\\', 'EQ1\\1\\0\\').replace(
+        '%MA\\1\\0.02\\', '%MA\\1\\0\\')
+    _db_limpia()
+    ruta = _archivo(datos)
+    bc3 = b.leer_bc3(ruta)
+    calc = b._Calculo(bc3)
+    assert calc.descomposicion_sin_rendimientos('P01')
+    assert not calc.descomposicion_sin_rendimientos('P02')
+    assert calc.precio_calculado('P01') == 18.46
+    assert calc.items_acu('P01')[0]['precio_declarado']
+    pid, _, info = b.guardar_presupuesto_bc3(ruta)
+    _, tot = d.calcular_totales(pid)
+    assert tot['cd'] == 336.05
+    assert info['bc3_precios_sin_desglose_utilizable'] == ['01.01.01']
+    conn = d.get_db()
+    try:
+        p = conn.execute("SELECT id, especificaciones FROM partidas WHERE proyecto_id=? AND item='01.01.01'", (pid,)).fetchone()
+        assert 'MO1: factor 1; rendimiento 0' in p['especificaciones']
+        items = _items_db(conn, p['id'])
+        assert len(items) == 1
+        assert 'sin desglose utilizable' in items[0]['descripcion']
+        assert d._pu_desde_items(items) == 18.46
+    finally:
+        conn.close()
+    # Un análisis legítimamente nulo no recibe un precio artificial.
+    bc3['conceptos']['P01']['precio'] = 0
+    assert not b._Calculo(bc3).descomposicion_sin_rendimientos('P01')
+    assert b._Calculo(bc3).precio_calculado('P01') == 0
+
+
 if __name__ == "__main__":
     fallos = 0
     for name, fn in list(globals().items()):
