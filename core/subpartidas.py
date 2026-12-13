@@ -136,7 +136,7 @@ def crear_desde_partida(conn, proyecto_id, part_id) -> int:
         "       ai.desperdicio,"
         "       COALESCE(ai.precio, r.precio) AS precio FROM acu_items ai"
         " JOIN recursos r ON r.id = ai.recurso_id WHERE ai.partida_id=?"
-        " ORDER BY ai.orden IS NULL, ai.orden, ai.id", (part_id,)).fetchall()
+        " ORDER BY ai.id", (part_id,)).fetchall()
     return _crear_con_items(conn, proyecto_id, p['descripcion'], p['unidad'],
                             p['rendimiento'], items)
 
@@ -216,7 +216,7 @@ def traer(conn, sub_id, proyecto_id, solo_estructura=False, _camino=frozenset())
         return None
     if s['proyecto_id'] == proyecto_id:
         return sub_id
-    items = [dict(i) for i in conn.execute("SELECT * FROM acu_items WHERE partida_id=?",
+    items = [dict(i) for i in conn.execute("SELECT * FROM acu_items WHERE partida_id=? ORDER BY id",
                          (sub_id,)).fetchall()]
     for i in items:
         if i.get('sub_partida_id'):
