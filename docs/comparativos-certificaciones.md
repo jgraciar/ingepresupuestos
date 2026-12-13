@@ -26,3 +26,7 @@ La simulación no registra certificaciones, facturas, aprobación, pago ni datos
 ## Complemento Informes de España 0.6.0
 
 Añade control de mediciones y simulación económica exportables en PDF/XLSX por API 4. Las condiciones se guardan por proyecto con confirmación explícita. El acumulado se calcula período por período y se verifica contra los importes registrados. Sigue pendiente el registro contractual definitivo y la publicación en el catálogo oficial.
+
+## Ampliación 0.7.0
+
+API 5 para ajustes propios durante ejecución (permiso obra y comprobación de concurrencia). Añade contrato y registro histórico de resúmenes económicos por período cerrado, sin recalcular el pasado con condiciones nuevas. El registro auxiliar no es una base contable inmutable y no sustituye la instantánea completa de mediciones ni la rectificación formal.
