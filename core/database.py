@@ -355,16 +355,26 @@ _VISTAS_SUBPARTIDAS = (
      "SELECT * FROM partidas WHERE COALESCE(es_subanalisis, 0) = 0"),
     # `cantidad` es la EFECTIVA, con el desperdicio del insumo (issue #59).
     ('acu_hojas',
-     "SELECT id, partida_id, recurso_id, cuadrilla,"
-     "       " + SQL_CANT_EFECTIVA.format(a='') + " AS cantidad, precio, orden,"
-     "       1.0 AS factor, partida_id AS origen_id, 0 AS linea_sub"
-     "  FROM acu_items WHERE sub_partida_id IS NULL"
-     " UNION ALL "
-     "SELECT h.id, ai.partida_id, h.recurso_id, h.cuadrilla,"
-     "       " + SQL_CANT_EFECTIVA.format(a='h.') + " * ai.cantidad, h.precio, h.orden,"
-     "       ai.cantidad, ai.sub_partida_id, ai.id"
-     "  FROM acu_items ai JOIN acu_items h ON h.partida_id = ai.sub_partida_id"
-     " WHERE ai.sub_partida_id IS NOT NULL"),
+     """WITH RECURSIVE expansion(id, partida_id, recurso_id, cuadrilla,
+                              cantidad, precio, orden, factor, origen_id,
+                              linea_sub, sub_partida_id, camino) AS (
+         SELECT ai.id, ai.partida_id, ai.recurso_id, ai.cuadrilla,
+                ai.cantidad * (1 + COALESCE(ai.desperdicio,0)/100.0),
+                ai.precio, ai.orden, 1.0, ai.partida_id, 0,
+                ai.sub_partida_id, ',' || ai.partida_id || ','
+         FROM acu_items ai
+         UNION ALL
+         SELECT h.id, e.partida_id, h.recurso_id, h.cuadrilla,
+                h.cantidad * (1 + COALESCE(h.desperdicio,0)/100.0) * e.cantidad,
+                h.precio, h.orden, e.cantidad, h.partida_id,
+                CASE WHEN e.linea_sub=0 THEN e.id ELSE e.linea_sub END,
+                h.sub_partida_id, e.camino || h.partida_id || ','
+         FROM expansion e JOIN acu_items h ON h.partida_id=e.sub_partida_id
+         WHERE INSTR(e.camino, ',' || h.partida_id || ',')=0
+       )
+       SELECT id, partida_id, recurso_id, cuadrilla, cantidad, precio,
+              orden, factor, origen_id, linea_sub
+       FROM expansion WHERE sub_partida_id IS NULL"""),
 )
 
 
@@ -1633,15 +1643,23 @@ def partidas_pu_inconsistente(conn, pid: int) -> list[dict]:
         grupos.setdefault(x['partida_id'], []).append(x)
         meta[x['partida_id']] = x
     out = []
-    cu_sub: dict[int, float] = {}   # costo real de cada sub-partida
-    for part_id, items in grupos.items():
-        if any(x['sub_partida_id'] for x in items):
-            # El precio de la línea es derivado: manda el costo del hijo.
-            items = [dict(x, precio=cu_sub.get(x['sub_partida_id'], x['precio']))
-                     for x in items]
-        cu = _pu_desde_items(items)
-        if meta[part_id]['es_subanalisis']:
-            cu_sub[part_id] = cu
+    cu_sub: dict[int, float] = {}
+    def calcular(part_id, camino=frozenset()):
+        if part_id in cu_sub:
+            return cu_sub[part_id]
+        items = grupos[part_id]
+        nuevos = []
+        for x in items:
+            sid = x['sub_partida_id']
+            if sid in grupos and sid not in camino and sid != part_id:
+                nuevos.append(dict(x, precio=calcular(sid, camino | {part_id})))
+            else:
+                nuevos.append(x)
+        cu = _pu_desde_items(nuevos)
+        cu_sub[part_id] = cu
+        return cu
+    for part_id in grupos:
+        cu = calcular(part_id)
         guardado = meta[part_id]['precio_unitario'] or 0
         # Tolerancia 0.02: PowerCost/Delphin/S10 suman parciales sin redondear
         # cada uno — ±1-2 céntimos de PU es criterio de redondeo entre
@@ -1785,7 +1803,7 @@ def get_acu_items(conn, part_id: int) -> list[dict]:
     return result, totales_tipo
 
 
-def get_acu_hojas(conn, part_id: int, _cache: dict | None = None) -> list[dict]:
+def get_acu_hojas(conn, part_id: int, _cache: dict | None = None, _camino=frozenset()) -> list[dict]:
     """El ACU con las sub-partidas abiertas en sus insumos (issue #23): lo que
     de verdad se compra y se contrata. Sin sub-partidas es exactamente
     `get_acu_items`.
@@ -1801,11 +1819,11 @@ def get_acu_hojas(conn, part_id: int, _cache: dict | None = None) -> list[dict]:
     out = []
     for it in items:
         sid = it['sub_partida_id']
-        if not sid or sid == part_id:
+        if not sid or sid == part_id or sid in _camino:
             out.append(it)
             continue
         if sid not in _cache:
-            _cache[sid] = get_acu_items(conn, sid)[0]
+            _cache[sid] = get_acu_hojas(conn, sid, _cache, _camino | {part_id})
         hojas = _cache[sid]
         suma = sum(h['parcial'] or 0 for h in hojas)
         if suma <= 0:
