@@ -317,7 +317,7 @@ Listas de textos que se suman a las del programa; y los
 
 Solo `from ingepresupuestos import api`. Lo demás (`core`, `views`, la base de
 datos) cambia sin aviso, y `--validar-complemento` lo señala. `api.API_VERSION`
-es 5: sube al **añadir** algo. Lo hecho para la 1 sigue valiendo sin cambios; si
+es 6: sube al **añadir** algo. Lo hecho para la 1 sigue valiendo sin cambios; si
 usas algo marcado como **API 2**, declara `"api_version": 2` (y 3 para lo de la
 **API 3**, o léelo con `getattr(p, "administrador", "")` para seguir en la 2).
 
@@ -459,3 +459,5 @@ Cualquier otro se muestra con la línea del complemento donde ocurrió.
   ventana.
 
 - **API 5**: `Contexto.guardar_ajustes_obra(ajustes, esperados=...)` permite guardar ajustes propios en proyectos en ejecución, con los permisos de obra, sin permitir la edición del presupuesto. Comprueba en la transacción que los ajustes no hayan cambiado. Declara `"api_version": 5` si usas esta operación.
+
+- **API 6**: `Contexto.archivar_certificacion` comprueba las relaciones valoradas cerradas en una transacción de obra y conserva una instantánea con resumen y SHA-256, junto con los ajustes del complemento. `Presupuesto.certificaciones_archivadas` y `archivo_certificacion(numero)` permiten consultar el archivo propio. No se sobrescribe mediante la API; es reversible con el sistema de deshacer. Límite de 32 MB por instantánea. La exportación/importación DB conserva las instantáneas, pero no incorpora por ello el historial vivo de Control de obra.
