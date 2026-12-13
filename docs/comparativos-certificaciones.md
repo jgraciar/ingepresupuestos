@@ -1,0 +1,24 @@
+# Comparativos y certificaciones económicas — desarrollo experimental
+
+Rama independiente de las PR 78, 85 y 86; no publicar los informes adicionales hasta validar la gestión y los documentos.
+
+## Comparación
+
+Primera entrega: comparar dos proyectos existentes de la misma moneda, con permisos del núcleo. Se leen únicamente partidas reales, no auxiliares ni capítulos acumulados. Identidad provisional: subpresupuesto (principal separado), código y unidad. Los códigos ambiguos se rechazan; si cambia la descripción se exige revisión y no se atribuye el importe al efecto precio/medición. El puente de diferencias valora la cantidad nueva con el precio anterior y obtiene el residuo del efecto precio. Se comprueba que las diferencias suman exactamente la variación del coste directo. El total con pie se muestra aparte, sin atribuir variaciones del pie a partidas.
+
+Pendiente: correspondencia manual y trazable, instantáneas y versiones congeladas, comparativas de más de dos ofertas, homogeneización de alcances, diferencias por capítulo y recursos, exportación PDF/XLSX.
+
+## Certificaciones
+
+El núcleo ya registra cantidades ejecutadas por período, solapamiento de fechas y PU congelados en el cierre. La API 4 propuesta expone relaciones valoradas. Primera entrega: simulación económica en euros que exige confirmar precios de proyecto sin baja, GG, BI, coeficiente e IVA. El redondeo se realiza por línea y por período. No supone pagos anteriores; el acumulado es la suma de simulaciones por período.
+
+Referencias del modelo: RD 1098/2001 arts. 147–149 y Ley 9/2017 arts. 240 y 243. La certificación es un abono a cuenta y no acredita recepción. Se requiere el pliego/contrato, no se imponen porcentajes de forma automática.
+
+Pendiente antes de habilitar certificaciones económicas definitivas:
+- Datos contractuales persistentes, adjudicatario, expediente, contrato, importes de adjudicación, alcance, modalidad y coeficiente verificable.
+- Instantáneas económicas y de mediciones al cierre; trazabilidad y rectificaciones; copia/exportación de BD y migraciones.
+- Revisión de precios según contrato; acopios, anticipos, amortizaciones, retenciones, deducciones y tributos con bases explícitas.
+- Estados de emisión, aprobación y pago diferenciados; saldo contractual y certificados de cierre.
+- Informes económicos, certificación final y liquidación solo después de disponer de sus datos de gestión.
+
+La simulación no registra certificaciones, facturas, aprobación, pago ni datos ficticios.

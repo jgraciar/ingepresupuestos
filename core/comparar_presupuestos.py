@@ -1,0 +1,162 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Comparación de presupuestos existentes, sin escribir en la base de datos.
+
+Emparejamiento conservador por subpresupuesto, código y unidad. Si cambia
+la descripción, se muestra la diferencia, pero se exige revisar la identidad
+de la unidad de obra. No se emparejan códigos mediante heurísticas.
+"""
+from dataclasses import dataclass
+from decimal import Decimal
+from core.database import get_db, calcular_totales, get_decimales_ppto, parcial_wysiwyg
+from core.mcp_operaciones import Operaciones, ErrorMCP
+
+
+class ComparacionInvalida(ValueError):
+    pass
+
+
+def _d(x):
+    return Decimal(str(x or 0))
+
+
+def _norm(s):
+    return " ".join((s or "").split()).casefold()
+
+
+@dataclass(frozen=True)
+class PartidaComparada:
+    sub: str
+    codigo: str
+    unidad: str
+    descripcion: str
+    medicion: Decimal
+    precio: Decimal
+    importe: Decimal
+    principal: bool = True
+
+    @property
+    def clave(self):
+        return self.principal, _norm(self.sub), _norm(self.codigo), _norm(self.unidad)
+
+
+@dataclass(frozen=True)
+class Diferencia:
+    base: PartidaComparada | None
+    nueva: PartidaComparada | None
+    estado: str
+    importe: Decimal
+    efecto_medicion: Decimal | None
+    efecto_precio: Decimal | None
+
+
+@dataclass(frozen=True)
+class Comparacion:
+    nombre_base: str
+    nombre_nuevo: str
+    moneda: str
+    decimales: int
+    filas: tuple[Diferencia, ...]
+    pem_base: Decimal
+    pem_nuevo: Decimal
+    total_base: Decimal
+    total_nuevo: Decimal
+
+    @property
+    def diferencia(self):
+        return self.pem_nuevo - self.pem_base
+
+    @property
+    def diferencia_total(self):
+        return self.total_nuevo - self.total_base
+
+
+def _indexar(partidas):
+    out = {}
+    for p in partidas:
+        if not p.codigo.strip():
+            raise ComparacionInvalida("Existe una partida sin código; identifíquela antes de comparar.")
+        if p.clave in out:
+            raise ComparacionInvalida(f"Código ambiguo en el subpresupuesto: {p.sub} / {p.codigo} / {p.unidad}")
+        out[p.clave] = p
+    return out
+
+
+def comparar_partidas(base, nueva, decimales):
+    a, b = _indexar(base), _indexar(nueva)
+    filas = []
+    for k in sorted(a.keys() | b.keys()):
+        x, y = a.get(k), b.get(k)
+        if x is None:
+            filas.append(Diferencia(None, y, "Alta", y.importe, None, None))
+        elif y is None:
+            filas.append(Diferencia(x, None, "Baja", -x.importe, None, None))
+        else:
+            delta = y.importe - x.importe
+            if _norm(x.descripcion) != _norm(y.descripcion):
+                filas.append(Diferencia(x, y, "Revisar descripción", delta, None, None))
+                continue
+            # Puente: cantidad nueva a precio base; residuo monetario exacto.
+            intermedio = _d(parcial_wysiwyg(float(y.medicion), float(x.precio), decimales))
+            em = intermedio - x.importe
+            ep = y.importe - intermedio
+            estado = "Sin cambios" if (x.medicion, x.precio, x.importe) == (y.medicion, y.precio, y.importe) else "Modificada"
+            filas.append(Diferencia(x, y, estado, delta, em, ep))
+    return tuple(filas)
+
+
+def proyectos_visibles(usuario, excluir=None):
+    if usuario is None:
+        raise ComparacionInvalida("No hay sesión de usuario.")
+    conn = get_db()
+    try:
+        cond, args = Operaciones(usuario)._visible_sql()
+        return [dict(r) for r in conn.execute(
+            f"SELECT id,nombre,moneda FROM proyectos WHERE {cond} ORDER BY nombre,id", args)
+            if r["id"] != excluir]
+    finally:
+        conn.close()
+
+
+def _leer(conn, pid, usuario):
+    try:
+        p = Operaciones(usuario)._proyecto(conn, pid)
+    except ErrorMCP as e:
+        raise ComparacionInvalida(str(e)) from None
+    items, t = calcular_totales(pid, conn)
+    nombres = {r["id"]: r["nombre"] or "" for r in conn.execute(
+        "SELECT id,nombre FROM sub_presupuestos WHERE proyecto_id=?", (pid,))}
+    hojas = []
+    for i in items:
+        f = i["partida"]
+        if f["es_titulo"]:
+            continue
+        sid = f["sub_presupuesto_id"]
+        hojas.append(PartidaComparada(nombres.get(sid, ""), f["item"] or "",
+            f["unidad"] or "", f["descripcion"] or "", _d(f["metrado"]),
+            _d(f["precio_unitario"]), _d(i["total"]), sid is None))
+    from core.pie import pie_efectivo
+    _, total = pie_efectivo(conn, pid, t["cd"])
+    pem = _d(t["cd"])
+    if sum((f.importe for f in hojas), Decimal(0)) != pem:
+        raise ComparacionInvalida("La suma de partidas no coincide con el coste directo del núcleo.")
+    return p, hojas, pem, _d(total)
+
+
+def comparar_proyectos(pid_base, pid_nuevo, usuario):
+    if usuario is None or pid_base == pid_nuevo:
+        raise ComparacionInvalida("Seleccione dos proyectos distintos en una sesión válida.")
+    conn = get_db()
+    try:
+        conn.execute("BEGIN")
+        a, pa, pema, ta = _leer(conn, pid_base, usuario)
+        b, pb, pemb, tb = _leer(conn, pid_nuevo, usuario)
+        moneda = a.get("moneda") or "Soles"
+        if moneda != (b.get("moneda") or "Soles"):
+            raise ComparacionInvalida("Los presupuestos tienen monedas diferentes; no se aplica cambio implícito.")
+        dec = get_decimales_ppto()
+        filas = comparar_partidas(pa, pb, dec)
+        if sum((f.importe for f in filas), Decimal(0)) != pemb - pema:
+            raise ComparacionInvalida("Las diferencias no reconcilian el presupuesto.")
+        return Comparacion(a["nombre"], b["nombre"], moneda, dec, filas, pema, pemb, ta, tb)
+    finally:
+        conn.close()
