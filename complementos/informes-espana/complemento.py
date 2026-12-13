@@ -618,10 +618,18 @@ def certificacion_origen(p):
 
 
 def configurar_liquidacion(ctx):
+    p = ctx.presupuesto
+    if not p.certificaciones:
+        raise api.ErrorComplemento("No hay períodos registrados en ejecución de obra.")
+    c = p.certificacion(max(x.numero for x in p.certificaciones))
     a = ctx.ajustes
     r = ctx.pedir_datos("Datos de la propuesta de liquidación", [
         api.Dato("liq_referencia", "Referencia de la certificación final y expediente",
                  "texto", piezas.texto(a, "liq_referencia")),
+        api.Dato("liq_recepcion", "Acta de recepción: fecha y referencia", "texto",
+                 piezas.texto(a, "liq_recepcion")),
+        api.Dato("liq_garantia", "Garantía: vencimiento, informe y situación", "parrafo",
+                 piezas.texto(a, "liq_garantia", maximo=5000)),
         api.Dato("liq_final", "Total final reconocido, incluidos impuestos",
                  valor=piezas.numero(a, "liq_final", 0, 0, 1e12)),
         api.Dato("liq_abonos", "Abonos efectivamente realizados (misma base)",
@@ -639,7 +647,13 @@ def configurar_liquidacion(ctx):
               "No incluyas dos veces los mismos ajustes. La propuesta no aprueba "
               "ni liquida administrativamente el contrato.")
     if r is not None:
-        ctx.guardar_ajustes({**a, **r})
+        ctx.guardar_ajustes({**a, **r, "liq_huella": _huella_liquidacion(p, c)})
+
+
+def _huella_liquidacion(p, c):
+    return _huella(c.periodo.numero, c.importe_origen, c.importe_base,
+                   [(x.numero, x.desde, x.hasta, x.estado) for x in p.certificaciones],
+                   [(x.partida_id, x.medicion_origen, x.importe_origen) for x in c.lineas])
 
 
 def liquidacion_obra(p):
@@ -653,7 +667,8 @@ def liquidacion_obra(p):
     valores_validos = all(type(a.get(k)) in (int, float)
                           and math.isfinite(a[k]) and 0 <= a[k] <= 1e12 for k in claves)
     completos = (a.get("liq_confirmado") is True and bool(ref) and valores_validos
-                 and all(x.estado == "cerrada" for x in p.certificaciones))
+                 and all(x.estado == "cerrada" for x in p.certificaciones)
+                 and a.get("liq_huella") == _huella_liquidacion(p, c))
     detalle = piezas.texto(a, "liq_detalle", maximo=5000)
     if valores_validos and (a["liq_otros_creditos"] or a["liq_deducciones"]) and not detalle:
         completos = False
@@ -661,13 +676,16 @@ def liquidacion_obra(p):
                  "aprobada. Referencia: artículo 243 de la Ley 9/2017 y artículos "
                  "166 y 169 del Real Decreto 1098/2001, según su ámbito.", negrita=True),
                api.Titulo("Resumen de ejecución registrado", 2),
-               _resumen_certificacion(p, c)]
+               _resumen_certificacion(p, c),
+               api.Campos([("Acta de recepción", piezas.texto(a, "liq_recepcion") or "Sin documentar"),
+                           ("Garantía e informe", piezas.texto(a, "liq_garantia", maximo=5000) or "Sin documentar")])]
     if not completos:
         bloques.append(api.Parrafo(
             "Saldo de liquidación no calculado: cerrar los períodos internos, "
             "aportar la referencia de la certificación final, los importes "
             "reconocidos, pagos y ajustes, y confirmar la documentación en "
-            "«Informes de España: datos de liquidación». No se deduce el saldo "
+            "«Informes de España: datos de liquidación». Si ha cambiado la ejecución, "
+            "volver a contrastar los importes. No se deduce el saldo "
             "a pagar de la obra pendiente de ejecutar.", negrita=True))
     else:
         d = p.decimales
