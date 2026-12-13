@@ -2079,7 +2079,8 @@ def copiar_items_acu(conn, partida_id: int, items, *, proyecto_id: int,
             from core.subpartidas import enlazar_copia
             if enlazar_copia(conn, partida_id, it['sub_partida_id'],
                              it.get('cantidad') or 0, proyecto_id,
-                             solo_estructura=solo_estructura):
+                             solo_estructura=solo_estructura, recurso_id=rid,
+                             orden=it.get('orden')):
                 n += 1
             continue
         precio = precio_recurso_en_proyecto(conn, proyecto_id, rid)
