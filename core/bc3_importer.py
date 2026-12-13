@@ -532,9 +532,19 @@ class _Calculo:
                 todos_t = {i for i in range(len(imps)) if tipos[i] == t}
                 if todos_t == idx_cub:
                     unidad_app = {'MO': '%mo', 'MAT': '%mt', 'EQ': '%eq'}[t]
+            # CI explícito al final del ACU, exactamente sobre todas sus
+            # líneas no porcentuales. No generalizar a máscaras parciales
+            # ni a porcentajes encadenados: esos casos siguen avisándose.
+            if (not unidad_app and con.get('tipo_original') == '%'
+                    and (con.get('unidad') or '').strip() == '%'
+                    and explicitos and k == len(imps) - 1 and k > 0
+                    and idx_cub == set(range(k))
+                    and all(t is not None for t in tipos[:k])):
+                unidad_app = '%ci'
             if unidad_app:
                 items.append({
-                    'codigo_bc3': hijo, 'descripcion': desc, 'tipo': 'EQ',
+                    'codigo_bc3': hijo, 'descripcion': desc,
+                    'tipo': 'SC' if unidad_app == '%ci' else 'EQ',
                     'unidad': unidad_app, 'precio': 0.0,
                     'cantidad': cant * 100, 'cuadrilla': 0.0,
                 })
