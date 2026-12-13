@@ -178,7 +178,7 @@ def test_presupuesto_a_proyecto_reconcilia():
     conn = d.get_db()
     try:
         filas = {r['item']: r for r in conn.execute(
-            "SELECT * FROM partidas WHERE proyecto_id=? ORDER BY item", (pid,))}
+            "SELECT * FROM partidas WHERE proyecto_id=? AND es_subanalisis=0 ORDER BY item", (pid,))}
         # Capítulos anidados → títulos; el capítulo con rendimiento 0 no entra
         assert filas['01']['es_titulo'] == 1 and filas['01']['nivel'] == 1
         assert filas['01.01']['es_titulo'] == 1 and filas['01.01']['nivel'] == 2
@@ -204,6 +204,12 @@ def test_presupuesto_a_proyecto_reconcilia():
         aux = it1['Mortero de cemento M-5']
         assert aux['tipo'] == 'MAT' and aux['precio'] == 60 and aux['cantidad'] == 0.03
         assert 'Peón ordinario' not in it1                 # no se duplica
+        # La descomposición del auxiliar se conserva por separado.
+        a = conn.execute("SELECT id,precio_unitario FROM partidas WHERE proyecto_id=? "
+                         "AND es_subanalisis=1", (pid,)).fetchall()
+        assert len(a) == 1 and a[0]['precio_unitario'] == 60
+        assert d._pu_desde_items(_items_db(conn, a[0]['id'])) == 60
+
         # Porcentaje sobre todo lo anterior: congelado en dinero
         ma = it1['Medios auxiliares']
         assert ma['unidad'] == '€' and ma['precio'] == 1 and ma['parcial'] == 0.36
@@ -321,7 +327,7 @@ def test_cenzano_reconcilia():
     n = 0
     try:
         for p in conn.execute("SELECT id, item, especificaciones FROM partidas "
-                              "WHERE proyecto_id=? AND es_titulo=0", (pid,)):
+                              "WHERE proyecto_id=? AND es_titulo=0 AND es_subanalisis=0", (pid,)):
             n += 1
             cod = p['especificaciones'].splitlines()[0].replace('Código BC3: ', '')
             pu_app = d._pu_desde_items(_items_db(conn, p['id']))
@@ -334,6 +340,63 @@ def test_cenzano_reconcilia():
     _, tot = d.calcular_totales(pid)
     assert abs(tot['total'] - info['bc3_precio_raiz']) < 0.005, (tot, info['bc3_precio_raiz'])
     assert info['bc3_metrados_desglosados'] >= 150
+
+
+
+def test_sispre_factor_cero_y_porcentaje_explicito():
+    # Factor 0 en los descompuestos SISPRE, porcentaje CI sin % en código.
+    # El precio de referencia 106 no se usa como recurso de ajuste.
+    datos = (
+        "~V||FIEBDC-3/2020\\|SISPRE 11.00.06 WINDOWS|\\|ANSI|OBRA|2|1|01052025|\r\n"
+        "~C|OBRA##||Obra|212||OB|\r\n"
+        "~D|OBRA##|CAP#\\1\\1\\|\r\n"
+        "~C|CAP#||Capítulo|212||0|\r\n"
+        "~D|CAP#|P01\\1\\2\\|\r\n"
+        "~C|P01|m|Canalización|106||EU|\r\n"
+        "~D|P01|MO\\0\\2\\MAT\\1\\3\\CI\\1\\0.06\\|MO\\0\\2\\CI;\\MAT\\1\\3\\CI;\\CI\\1\\0.06\\\\|\r\n"
+        "~C|MO|h|Oficial|20||1|\r\n"
+        "~C|MAT|m|Material|20||3|\r\n"
+        "~C|CI|%|Costes indirectos|6||%|\r\n"
+        "~M|CAP\\P01|1\\1\\|2|\\Tramo\\2\\\\\\\\|\r\n"
+    )
+    _db_limpia()
+    ruta = _archivo(datos)
+    bc3 = b.leer_bc3(ruta)
+    calc = b._Calculo(bc3)
+    assert calc.porcentaje('CI')
+    assert calc.precio_calculado('P01') == 106
+    pid, _, info = b.guardar_presupuesto_bc3(ruta)
+    _, tot = d.calcular_totales(pid)
+    assert tot['cd'] == 212
+    assert any('factor 0' in a for a in info['bc3_avisos'])
+    assert any('importe calculado' in a for a in info['bc3_avisos'])
+    # No generalizar factor 0 a los demás exportadores.
+    otro = b.leer_bc3(_archivo(datos.replace('SISPRE 11.00.06 WINDOWS', 'Otro programa')))
+    assert b._Calculo(otro).precio_calculado('P01') == 63.60
+    # Un concepto medido en % no es necesariamente un porcentaje de ACU.
+    otro['conceptos']['CI']['tipo_original'] = '3'
+    assert not b._Calculo(otro).porcentaje('CI')
+
+
+def test_auxiliar_sc_enlazado_y_recalculo():
+    _db_limpia()
+    ruta = _archivo(BC3.replace('Mortero de cemento M-5|60|011026|3|',
+                                'Mortero de cemento M-5|60|011026|0|'))
+    pid, _, info = b.guardar_presupuesto_bc3(ruta)
+    conn = d.get_db()
+    try:
+        assert info['bc3_auxiliares_guardados'] == 1
+        aux = conn.execute("SELECT id,precio_unitario FROM partidas WHERE proyecto_id=? "
+                           "AND es_subanalisis=1", (pid,)).fetchone()
+        assert aux['precio_unitario'] == 60
+        padre = conn.execute("SELECT id FROM partidas WHERE proyecto_id=? "
+                             "AND item='01.01.01'", (pid,)).fetchone()
+        uso = conn.execute("SELECT precio,cantidad,sub_partida_id FROM acu_items "
+                           "WHERE partida_id=? AND sub_partida_id=?", (padre['id'], aux['id'])).fetchone()
+        assert uso and uso['precio'] == 60 and uso['cantidad'] == .03
+        assert d._pu_desde_items(_items_db(conn, padre['id'])) == 18.46
+    finally:
+        conn.close()
 
 
 if __name__ == "__main__":
