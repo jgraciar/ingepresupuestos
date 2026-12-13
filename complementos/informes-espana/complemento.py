@@ -23,6 +23,9 @@ def registrar(app):
     app.accion("configurar-contrato", "Informes de España: datos del contrato…", configurar_contrato)
     app.accion("registrar-certificacion", "Informes de España: registrar resumen económico…", registrar_certificacion)
     app.accion("seleccionar-archivo-certificacion", "Informes de España: seleccionar certificación archivada…", seleccionar_archivo_certificacion)
+    app.accion("registrar-modificacion-contrato", "Informes de España: registrar modificación contractual…", registrar_modificacion_contrato)
+    app.accion("registrar-rectificacion-certificacion", "Informes de España: registrar rectificación económica…", registrar_rectificacion_certificacion)
+    app.accion("revertir-movimiento-certificacion", "Informes de España: registrar reversión de movimiento…", revertir_movimiento_certificacion)
     for clave, tipo, titulo in CUADROS:
         def reporte(p, tipo=tipo, titulo=titulo):
             return cuadro(p, tipo, titulo)
@@ -43,6 +46,7 @@ def registrar(app):
         ("certificacion-economica", "Simulación económica de certificación", certificacion_economica),
         ("registro-certificaciones", "Registro histórico de certificaciones", registro_certificaciones),
         ("certificacion-archivada", "Certificación archivada: detalle y resumen", certificacion_archivada),
+        ("seguimiento-contrato", "Seguimiento económico del contrato y rectificaciones", seguimiento_contrato),
     ):
         app.reporte(clave, titulo, fn, formatos=("pdf", "xlsx"))
 
@@ -845,8 +849,8 @@ def configurar_contrato(ctx):
     a = dict(ctx.ajustes)
     if p.moneda.nombre not in ("Euro", "Euros") or p.decimales != 2:
         raise api.ErrorComplemento("El registro requiere euros y dos decimales monetarios.")
-    if any(k.startswith(_REGISTRO) for k in a):
-        raise api.ErrorComplemento("Ya hay resúmenes registrados. No se admite modificar el contrato histórico en esta versión.")
+    if any(k.startswith((_REGISTRO, _MOVIMIENTO)) for k in a):
+        raise api.ErrorComplemento("Ya hay certificaciones o movimientos registrados. Conserve el contrato inicial y registre una modificación contractual.")
     campos = [api.Dato(k, t, "texto", a.get(k, "")) for k, t in _CONTRATO_TEXTOS]
     campos.append(api.Dato(_CONTRATO_IMPORTE, "Adjudicación sin IVA (€)", "numero",
                            float(_decimal_cert(a.get(_CONTRATO_IMPORTE, 0))),
@@ -926,6 +930,7 @@ def _crear_registro_cert(p):
     contrato = _contrato_cert(p.ajustes)
     condiciones = _condiciones_cert(p.ajustes)
     registros = _registros_cert(p.ajustes)
+    _movimientos_cert(p.ajustes, contrato, registros)
     c = _certificacion_elegida(p)
     numero = c.periodo.numero
     if numero != len(registros) + 1:
@@ -959,7 +964,7 @@ def registrar_certificacion(ctx):
     r = _crear_registro_cert(p)
     if not ctx.preguntar(f"Registrar el resumen económico interno del período {r['numero']} "
                          f"por {r['importes'][-1]} € con IVA. No acredita firma, aprobación ni pago. "
-                         "Esta versión no admite rectificaciones del registro. ¿Continuar?"):
+                         "Las rectificaciones económicas posteriores se registran por separado. ¿Continuar?"):
         return
     # Volver a consultar después de la confirmación; rechazar cambios de datos.
     q = ctx.presupuesto
@@ -1015,7 +1020,8 @@ def registro_certificaciones(p):
                               ["Base sin IVA acumulada", float(total[5])],
                               ["Diferencia respecto a adjudicación sin IVA", float(adjudicacion - total[5])]]))
     bloques.extend(api.Parrafo(a, negrita=True) for a in avisos)
-    bloques.append(api.Parrafo("No incorpora modificaciones contractuales, revisión de precios, acopios, "
+    bloques.append(api.Parrafo("Importes originales: consulte «Seguimiento económico del contrato y rectificaciones» "
+                              "para incorporar los movimientos registrados. No incorpora modificaciones contractuales, revisión de precios, acopios, "
                               "anticipos, retenciones, deducciones ni pagos. La diferencia no es una liquidación."))
     return api.Documento("Registro histórico de certificaciones", bloques, horizontal=True)
 
@@ -1087,3 +1093,252 @@ def certificacion_archivada(p):
     bloques.append(api.Parrafo("El saldo de obra se refiere al presupuesto existente al archivar, "
                               "no a una liquidación del contrato. No se incluyen ajustes contractuales adicionales."))
     return api.Documento(f"Certificación archivada n.º {n}: detalle y resumen", bloques, horizontal=True)
+
+
+# Libro auxiliar de movimientos económicos. No modifica las mediciones,
+# las condiciones iniciales ni las instantáneas de las certificaciones.
+_MOVIMIENTO = "cert_movimiento_"
+_LIMITE_MOVIMIENTO = Decimal("1000000000000")
+
+
+def _texto_mov(v, nombre, maximo):
+    if not isinstance(v, str) or not v.strip() or len(v.strip()) > maximo:
+        raise api.ErrorComplemento(nombre + ": indique un texto de hasta " + str(maximo) + " caracteres.")
+    return v.strip()
+
+
+def _importe_mov(v):
+    x = _decimal_cert(v)
+    if abs(x) > _LIMITE_MOVIMIENTO or x != _red_cert(x):
+        raise api.ErrorComplemento("El importe debe estar expresado a céntimos y dentro del rango admitido.")
+    return _red_cert(x) if x else Decimal("0.00")
+
+
+def _contrato_y_registros(a):
+    contrato = _contrato_cert(a)
+    registros = _registros_cert(a)
+    if registros and contrato != registros[0][1]:
+        raise api.ErrorComplemento("Los datos del contrato inicial no coinciden con el registro histórico.")
+    return contrato, registros
+
+
+def _validar_movimiento(d, contrato, registros, previos):
+    if not isinstance(d, dict) or type(d.get("numero")) is not int or d["numero"] != len(previos) + 1:
+        raise api.ErrorComplemento("Numeración de movimientos no correlativa.")
+    if d.get("version") != 1 or d.get("contrato") != contrato:
+        raise api.ErrorComplemento("Movimiento incompatible con el contrato inicial.")
+    tipo = d.get("tipo")
+    if tipo not in ("modificacion", "rectificacion"):
+        raise api.ErrorComplemento("Tipo de movimiento no válido.")
+    fecha = _fecha_cert(d.get("fecha"))
+    referencia = _texto_mov(d.get("referencia"), "Referencia documental", 160)
+    motivo = _texto_mov(d.get("motivo"), "Motivo", 600)
+    if any(referencia.casefold() == x["referencia"].casefold() for x in previos):
+        raise api.ErrorComplemento("Ya existe un movimiento con esa referencia documental.")
+    base, iva = _importe_mov(d.get("base")), _importe_mov(d.get("iva"))
+    cert, anula = d.get("certificacion"), d.get("anula")
+    if type(cert) is not int or type(anula) is not int or cert < 0 or anula < 0:
+        raise api.ErrorComplemento("Referencia de certificación o reversión no válida.")
+    if tipo == "modificacion":
+        if cert or iva or not base or d.get("huella_cert") != "":
+            raise api.ErrorComplemento("La modificación debe indicar una variación contractual sin IVA, no una certificación.")
+        inicial = _decimal_cert(contrato[_CONTRATO_IMPORTE])
+        vigente = inicial + sum((_decimal_cert(x["base"]) for x in previos
+                                 if x["tipo"] == "modificacion"), Decimal(0)) + base
+        if not 0 < vigente <= _LIMITE_MOVIMIENTO:
+            raise api.ErrorComplemento("El importe contractual resultante debe ser positivo y estar dentro del rango admitido.")
+    else:
+        if not 1 <= cert <= len(registros) or not (base or iva):
+            raise api.ErrorComplemento("La rectificación requiere una certificación registrada y un importe distinto de cero.")
+        r = registros[cert - 1][0]
+        if d.get("huella_cert") != r["huella"] or fecha < _fecha_cert(r["hasta"]):
+            raise api.ErrorComplemento("La rectificación no coincide con la certificación de origen o su fecha es anterior al período.")
+    if anula:
+        if not 1 <= anula <= len(previos):
+            raise api.ErrorComplemento("No existe el movimiento que se pretende revertir.")
+        original = previos[anula - 1]
+        if (original["anula"] or any(x["anula"] == anula for x in previos)
+                or tipo != original["tipo"] or cert != original["certificacion"]
+                or base != -_decimal_cert(original["base"]) or iva != -_decimal_cert(original["iva"])
+                or fecha < _fecha_cert(original["fecha"])):
+            raise api.ErrorComplemento("La reversión no es válida o el movimiento ya está revertido.")
+    return dict(version=1, numero=d["numero"], contrato=contrato, tipo=tipo,
+                fecha=fecha.isoformat(), referencia=referencia, motivo=motivo,
+                base=str(base), iva=str(iva), certificacion=cert,
+                huella_cert=d["huella_cert"], anula=anula)
+
+
+def _movimientos_cert(a, contrato, registros):
+    datos = []
+    for k, v in a.items():
+        if not k.startswith(_MOVIMIENTO):
+            continue
+        try:
+            d = json.loads(v)
+            if type(d.get("numero")) is not int or k != _MOVIMIENTO + str(d["numero"]):
+                raise ValueError()
+            datos.append(d)
+        except (ValueError, TypeError, AttributeError, RecursionError):
+            raise api.ErrorComplemento("Movimiento económico ilegible: " + k) from None
+    salida = []
+    for d in sorted(datos, key=lambda x: x["numero"]):
+        salida.append(_validar_movimiento(d, contrato, registros, salida))
+    return salida
+
+
+def _crear_movimiento(p, tipo, datos, *, anula=0):
+    if p.estado != "ejecutado" or p.moneda.nombre not in ("Euro", "Euros") or p.decimales != 2:
+        raise api.ErrorComplemento("Los movimientos requieren una obra en ejecución, en euros y a céntimos.")
+    contrato, registros = _contrato_y_registros(p.ajustes)
+    previos = _movimientos_cert(p.ajustes, contrato, registros)
+    if datos.get("confirmado") is not True:
+        raise api.ErrorComplemento("Confirme la existencia del documento justificativo.")
+    if anula:
+        if type(anula) is not int or not 1 <= anula <= len(previos):
+            raise api.ErrorComplemento("Movimiento original no válido.")
+        original = previos[anula - 1]
+        tipo, cert = original["tipo"], original["certificacion"]
+        base, iva = -_decimal_cert(original["base"]), -_decimal_cert(original["iva"])
+    else:
+        cert = datos.get("certificacion", 0)
+        base, iva = datos.get("base"), datos.get("iva", 0)
+    if type(cert) is not int:
+        raise api.ErrorComplemento("Certificación no válida.")
+    huella = registros[cert - 1][0]["huella"] if 1 <= cert <= len(registros) else ""
+    d = dict(version=1, numero=len(previos) + 1, contrato=contrato, tipo=tipo,
+             fecha=datos.get("fecha"), referencia=datos.get("referencia"), motivo=datos.get("motivo"),
+             base=base, iva=iva, certificacion=cert, huella_cert=huella, anula=anula)
+    return _validar_movimiento(d, contrato, registros, previos)
+
+
+def _campos_documento_mov():
+    return [api.Dato("fecha", "Fecha del documento (AAAA-MM-DD)", "texto", ""),
+            api.Dato("referencia", "Referencia documental única", "texto", ""),
+            api.Dato("motivo", "Motivo / alcance", "parrafo", ""),
+            api.Dato("confirmado", "Confirmo que consta el documento justificativo", "si_no", False)]
+
+
+def _guardar_movimiento(ctx, p, tipo, datos, anula=0):
+    d = _crear_movimiento(p, tipo, datos, anula=anula)
+    if not ctx.preguntar(f"Registrar movimiento n.º {d['numero']}: base {d['base']} €, "
+                         f"IVA {d['iva']} €. No modifica las certificaciones originales ni registra un pago. ¿Continuar?"):
+        return
+    a = dict(p.ajustes)
+    q = ctx.presupuesto
+    if dict(q.ajustes) != a or _crear_movimiento(q, tipo, datos, anula=anula) != d:
+        raise api.ErrorComplemento("Los datos han cambiado. Vuelva a abrir la acción.")
+    ctx.guardar_ajustes_obra({**a, _MOVIMIENTO + str(d["numero"]): _json_cert(d)}, esperados=a)
+    ctx.avisar("Movimiento económico interno registrado.")
+
+
+def registrar_modificacion_contrato(ctx):
+    p = ctx.presupuesto
+    _contrato_y_registros(p.ajustes)
+    campos = [api.Dato("base", "Variación del contrato sin IVA (€), con signo", "numero", 0,
+                       minimo=-1e12, maximo=1e12, decimales=2), *_campos_documento_mov()]
+    r = ctx.pedir_datos("Modificación contractual documentada", campos,
+                       texto="Aumento positivo o reducción negativa del importe de adjudicación. "
+                             "No certifica ejecución ni modifica el presupuesto o sus precios.")
+    if r is not None:
+        _guardar_movimiento(ctx, p, "modificacion", r)
+
+
+def registrar_rectificacion_certificacion(ctx):
+    p = ctx.presupuesto
+    _, registros = _contrato_y_registros(p.ajustes)
+    if not registros:
+        raise api.ErrorComplemento("No hay certificaciones económicas registradas para rectificar.")
+    opciones = [str(r["numero"]) for r, _, _ in registros]
+    campos = [api.Dato("certificacion", "Certificación de origen", "opcion", opciones[-1], opciones=opciones),
+              api.Dato("base", "Diferencia de base sin IVA (€), con signo", "numero", 0,
+                       minimo=-1e12, maximo=1e12, decimales=2),
+              api.Dato("iva", "Diferencia de IVA (€), con signo", "numero", 0,
+                       minimo=-1e12, maximo=1e12, decimales=2), *_campos_documento_mov()]
+    r = ctx.pedir_datos("Rectificación económica documentada", campos,
+                       texto="Introduzca exclusivamente las diferencias respecto al importe ya registrado. "
+                             "El IVA es el del documento; no se deduce automáticamente. No rectifica mediciones.")
+    if r is not None:
+        r = {**r, "certificacion": int(r["certificacion"])}
+        _guardar_movimiento(ctx, p, "rectificacion", r)
+
+
+def revertir_movimiento_certificacion(ctx):
+    p = ctx.presupuesto
+    contrato, registros = _contrato_y_registros(p.ajustes)
+    movimientos = _movimientos_cert(p.ajustes, contrato, registros)
+    revertidos = {x["anula"] for x in movimientos if x["anula"]}
+    opciones = [str(x["numero"]) for x in movimientos if not x["anula"] and x["numero"] not in revertidos]
+    if not opciones:
+        raise api.ErrorComplemento("No hay movimientos pendientes de reversión.")
+    campos = [api.Dato("original", "N.º de movimiento que se revierte", "opcion", opciones[-1], opciones=opciones),
+              *_campos_documento_mov()]
+    r = ctx.pedir_datos("Reversión documentada de movimiento", campos,
+                       texto="Se conserva el original y se añade otro movimiento por los importes opuestos.")
+    if r is not None:
+        _guardar_movimiento(ctx, p, "", r, anula=int(r["original"]))
+
+
+def seguimiento_contrato(p):
+    a = p.ajustes
+    bloques = [_cabecera(p), api.Parrafo(
+        "SEGUIMIENTO ECONÓMICO INTERNO. No acredita aprobación de modificaciones, "
+        "rectificaciones, certificaciones, facturas ni pagos.", negrita=True)]
+    if not any(k in a for k, _ in _CONTRATO_TEXTOS) and not any(
+            k.startswith((_REGISTRO, _MOVIMIENTO)) for k in a) and _CONTRATO_IMPORTE not in a:
+        bloques.append(api.Parrafo("No se han configurado los datos del contrato."))
+        return api.Documento("Seguimiento económico del contrato y rectificaciones", bloques)
+    contrato, registros = _contrato_y_registros(a)
+    movimientos = _movimientos_cert(a, contrato, registros)
+    bloques.append(api.Campos([(t, contrato[k]) for k, t in _CONTRATO_TEXTOS]))
+    filas = []
+    for x in movimientos:
+        b, i = _decimal_cert(x["base"]), _decimal_cert(x["iva"])
+        mod = x["tipo"] == "modificacion"
+        tipo = "Modificación" if mod else "Rectificación"
+        if x["anula"]:
+            tipo += f" (rev. {x['anula']})"
+        filas.append([x["numero"], x["fecha"], tipo, str(x["certificacion"] or ""),
+                      x["referencia"] + " — " + x["motivo"],
+                      float(b) if mod else None, None if mod else float(b),
+                      None if mod else float(i)])
+    modif = sum((_decimal_cert(x["base"]) for x in movimientos if x["tipo"] == "modificacion"), Decimal(0))
+    rect_base = sum((_decimal_cert(x["base"]) for x in movimientos if x["tipo"] == "rectificacion"), Decimal(0))
+    rect_iva = sum((_decimal_cert(x["iva"]) for x in movimientos if x["tipo"] == "rectificacion"), Decimal(0))
+    if filas:
+        filas.append(api.Fila(["", "", "Total", "", "", float(modif), float(rect_base), float(rect_iva)], "subtotal"))
+        bloques.extend([api.Titulo("Movimientos por orden de registro", 2),
+                       api.Tabla([api.Columna("N.º", 5, "derecha", 0), api.Columna("Fecha", 11),
+                                  api.Columna("Tipo", 14), api.Columna("Cert. n.º", 7),
+                                  api.Columna("Documento y motivo", 27),
+                                  api.Columna("Variación contrato", 12, "derecha", 2),
+                                  api.Columna("Rectif. base", 12, "derecha", 2),
+                                  api.Columna("Rectif. IVA", 12, "derecha", 2)], filas)])
+    else:
+        bloques.append(api.Parrafo("No hay modificaciones ni rectificaciones registradas."))
+    total = _sumar_cert([m for _, _, m in registros])
+    inicial = _decimal_cert(contrato[_CONTRATO_IMPORTE])
+    vigente = inicial + modif
+    base = total[5] + rect_base
+    iva = total[6] + rect_iva
+    conceptos = [("Adjudicación inicial sin IVA", inicial),
+                 ("Modificaciones contractuales sin IVA", modif),
+                 ("Importe contractual actualizado sin IVA", vigente),
+                 ("Base sin IVA de certificaciones originales", total[5]),
+                 ("Rectificaciones de base sin IVA", rect_base),
+                 ("Base sin IVA acumulada rectificada", base),
+                 ("IVA de certificaciones originales", total[6]),
+                 ("Rectificaciones de IVA", rect_iva),
+                 ("IVA acumulado rectificado", iva),
+                 ("Total económico rectificado con IVA", base + iva),
+                 ("Diferencia contractual sin IVA", vigente - base)]
+    bloques.extend([api.Titulo("Conciliación económica", 2),
+                   api.Tabla([api.Columna("Concepto", 75), api.Columna("Importe (€)", 25, "derecha", 2)],
+                             [api.Fila([t, float(v)], "subtotal" if i in (2, 5, 8, 9, 10) else "normal")
+                              for i, (t, v) in enumerate(conceptos)])])
+    if vigente - base < 0:
+        bloques.append(api.Parrafo("La base acumulada rectificada supera el importe contractual actualizado. Revise el alcance y la documentación.", negrita=True))
+    bloques.append(api.Parrafo("Las modificaciones cambian el importe contractual, no la obra ejecutada. "
+                              "Las rectificaciones son diferencias económicas, no cambios de mediciones. "
+                              "No se incluyen revisión de precios, acopios, anticipos, retenciones, deducciones ni pagos. "
+                              "La diferencia contractual no es una liquidación."))
+    return api.Documento("Seguimiento económico del contrato y rectificaciones", bloques, horizontal=True)
