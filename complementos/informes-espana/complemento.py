@@ -903,7 +903,7 @@ def _registros_cert(a):
             if len(montos) != 8 or montos != _importes_cert(montos[0], condiciones):
                 raise ValueError()
             registros.append((r, contrato, montos))
-        except (ValueError, KeyError, TypeError, InvalidOperation, api.ErrorComplemento):
+        except (ValueError, KeyError, TypeError, AttributeError, InvalidOperation, api.ErrorComplemento):
             raise api.ErrorComplemento("Registro económico ilegible o inconsistente: " + clave) from None
     registros.sort(key=lambda t: t[0]["numero"])
     for i, (r, contrato, _) in enumerate(registros):
