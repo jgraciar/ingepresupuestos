@@ -84,9 +84,9 @@ def original_pdf(pdf_path, out, data, leaves, chapters, neto, bruto):
     resumen = pdf_path.parent / "documento-7.pdf"
     # La descarga conserva los nombres de cada documento; aceptar ambos nombres.
     if not detalle.exists():
-        detalle = pdf_path.parent / "5.pdf"
+        detalle = pdf_path.parent / "original-5.pdf"
     if not resumen.exists():
-        resumen = pdf_path.parent / "7.pdf"
+        resumen = pdf_path.parent / "original-7.pdf"
     def extraer(p):
         return subprocess.check_output(["pdftotext", "-layout", str(p), "-"], text=True)
     t = extraer(detalle if detalle.exists() else pdf_path)
