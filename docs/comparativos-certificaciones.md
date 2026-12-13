@@ -34,3 +34,8 @@ API 5 para ajustes propios durante ejecución (permiso obra y comprobación de c
 ## Ampliación 0.8.0
 
 API 6: registro transaccional de instantáneas completas por partida, archivo independiente y consulta PDF/XLSX, exportación/importación DB y detección de alteración mediante SHA-256. No constituye todavía una certificación aprobada ni una instantánea de las planillas diarias. Los registros de 0.7.0 mantienen su resumen sin detalle histórico reconstruido.
+
+
+## Ampliación 0.9.0
+
+Movimientos documentados de modificación contractual y rectificación económica, reversión enlazada e informe de conciliación. Se conserva el contrato inicial y las instantáneas de certificación. Las rectificaciones se refieren a diferencias de base e IVA, no a cambios en las mediciones del núcleo. Pendientes: rectificación física, tramitación de modificaciones, revisión de precios, acopios, anticipos, retenciones, aprobación y pagos.
