@@ -71,7 +71,12 @@ def source_tree(data):
             con = c[code]
             if code in caps:
                 chapters[item] = (code, con, q)
-                walk(code, item, q, ancestry | {parent})
+                if not de.get(code) and D(con['precio']):
+                    # Importe global explícito del capítulo, no un ACU
+                    # inventado. Se compara también como capítulo.
+                    leaves[item+'.01'] = (code, con, q)
+                else:
+                    walk(code, item, q, ancestry | {parent})
             else:
                 leaves[item] = (code, con, q)
     walk(root, "", Decimal(1), set())
@@ -89,7 +94,11 @@ def original_pdf(pdf_path, out, data, leaves, chapters, neto, bruto):
     # Cada código encabeza un bloque; su medición/precio/importe puede
     # estar muchas líneas después (descripción, mediciones, página nueva).
     # Las líneas de resultado se asignan solo al bloque del código activo.
-    codigos = {code for code, _, _ in leaves.values()}
+    # En los documentos de presupuesto se usan códigos originales o
+    # números de orden jerárquicos, a veces sin ceros a la izquierda.
+    def orden(item):
+        return '.'.join(str(int(x)) for x in item.split('.'))
+    codigos = {code for code, _, _ in leaves.values()} | {orden(item) for item in leaves} | set(leaves)
     candidatos = {}
     activo = None
     for p, i, line in lines:
@@ -102,8 +111,10 @@ def original_pdf(pdf_path, out, data, leaves, chapters, neto, bruto):
                 candidatos.setdefault(activo, []).append((p,i,list(map(dec, nums[-3:]))))
     result, usados = [], set()
     for item, (code, con, q) in leaves.items():
-        esperado = [r2(q), r2(con["precio"]), r2(r2(q)*r2(con["precio"]))]
-        elegido = next(((p,i) for p,i,val in candidatos.get(code, [])
+        qdoc = D(q).quantize(D(10)**-data['auditoria_decimales_medicion'], rounding=ROUND_HALF_UP)
+        esperado = [qdoc, r2(con['precio']), r2(qdoc*r2(con['precio']))]
+        posibles = candidatos.get(code, []) + candidatos.get(orden(item), []) + candidatos.get(item, [])
+        elegido = next(((p,i) for p,i,val in posibles
                         if val == esperado and (p,i) not in usados), None)
         if elegido:
             usados.add(elegido)
@@ -139,14 +150,30 @@ def main():
     d.set_decimales_ppto(2)
     d.set_decimales_metrado(2)
     data = b.leer_bc3(str(source))
+    dm = data.get("decimales_medicion", 2)
+    d.set_decimales_metrado(dm)  # Solo BD/entorno temporal de esta prueba.
+    data["auditoria_decimales_medicion"] = dm
     leaves, chapters, skipped = source_tree(data)
+    # Referencia de urbanización: 6% confirmado en el PDF, sobre los PU
+    # de la obra, no en auxiliares. No se toma la decisión del importador.
+    es_urbanizacion = data["raiz"] == "ANSOAIN_V7_ENTREGA"
+    if es_urbanizacion:
+        assert data["k"]["ci"] == 6
+        leaves = {item:(cod, dict(con, precio=r2(D(con["precio"])*D("1.06"))) if cod not in data["capitulos"] else con,q)
+                  for item,(cod,con,q) in leaves.items()}
+    data["auditoria_ci_en_pu"] = 6 if es_urbanizacion else 0
+    qref = lambda x: D(x).quantize(D(10)**-dm, rounding=ROUND_HALF_UP)
     raiz = data["raiz"]
     expected_pem = r2(data["conceptos"][raiz]["precio"])
-    k = data["k"]
+    k = dict(data["k"])
+    # Landaben publica el pie en el PDF firmado, no en ~K.
+    if raiz == "PC1":
+        assert not any(k[x] for x in ("gg","bi","iva"))
+        k.update(gg=10,bi=6,iva=21)
     neto_oficial = expected_pem + r2(expected_pem * D(k["gg"])/100) + r2(expected_pem * D(k["bi"])/100)
     bruto_oficial = neto_oficial + r2(neto_oficial * D(k["iva"])/100)
     n_efectivos = sum(any(ren != 0 for _, _, ren, _ in data["descomp"].get(c, [])) for c, _, _ in leaves.values())
-    meta = dict(programa_origen=data["programa"], version_bc3=data["version"], proyecto=data["conceptos"][raiz]["resumen"], raiz=raiz,
+    meta = dict(decimales_medicion=dm,ci_referencia_aplicado=data["auditoria_ci_en_pu"],programa_origen=data["programa"], version_bc3=data["version"], proyecto=data["conceptos"][raiz]["resumen"], raiz=raiz,
                 origen_bc3_sha256=hashlib.sha256(source.read_bytes()).hexdigest(),
                 origen_pdf_sha256=hashlib.sha256(pdf.read_bytes()).hexdigest(),
                 conceptos=len(data["conceptos"]), capitulos=len(chapters),
@@ -164,6 +191,7 @@ def main():
     # Validación del importador nativo: no se modifican los ACU ni los PU.
     meta["modo"] = "importación nativa, sin reconstrucción externa"
     meta["importacion_nativa"] = resumen
+    meta['ci_implicito_importador'] = info.get('bc3_ci_implicito',0)
     meta["precios_declarados_sin_desglose_utilizable"] = info.get("bc3_precios_sin_desglose_utilizable", [])
     meta["auxiliares_guardados_importador"] = info.get("bc3_auxiliares_guardados", 0)
     meta["auxiliares_anidados_importador"] = info.get("bc3_auxiliares_anidados", 0)
@@ -191,14 +219,14 @@ def main():
     for item, (code, con, q) in leaves.items():
         p = partes.get(item)
         pu_ref = r2(con["precio"])
-        q_ref = r2(q)
+        q_ref = qref(q)
         imp_ref = r2(q_ref * pu_ref)
         acu = []
         if p:
             acu, _ = d.get_acu_items(conn, p["id"])
             pu_acu = r2(d._pu_desde_items(acu))
             pu_db = r2(p["precio_unitario"])
-            q_db = r2(p["metrado"])
+            q_db = qref(p["metrado"])
             imp_db = calculado.get(item, r2(q_db * pu_db))
             for line in acu:
                 acu_rows.append(dict(item=item, codigo_bc3=code,
@@ -276,9 +304,16 @@ def main():
     else:
         meta['prueba_recalculo_ci'] = 'No aplicable: no hay líneas %ci dinámicas importadas'
     # Activar exclusivamente los porcentajes del fichero BC3.
+    if raiz == "PC1":
+        # Datos del documento firmado, contrastar valores exactos en PDF.
+        t = pdf.read_text(encoding="utf-8",errors="replace")
+        for importe in ("595.908,14","357.544,89","6.912.534,47","1.451.632,24","8.364.166,71"):
+            assert importe in t, "No se ha acreditado el pie firmado: "+importe
+        for codigo,campo in (("GG","gg"),("UTIL","bi"),("IGV","iva")):
+            conn.execute("UPDATE pie_rubros SET pct=? WHERE proyecto_id=? AND codigo=?", (k[campo],pid,codigo))
     conn.execute("UPDATE pie_rubros SET activo=1 WHERE proyecto_id=? AND codigo IN ('GG','UTIL','SUB','IGV')", (pid,))
     conn.execute("UPDATE pie_rubros SET nombre='IVA' WHERE proyecto_id=? AND codigo='IGV'", (pid,))
-    meta["pie_fuente"] = "Porcentajes explícitos de ~K; no se infieren datos ausentes"
+    meta["pie_fuente"] = "Resumen firmado PDF (GG 10%, BI 6%, IVA 21%)" if raiz=="PC1" else "Porcentajes explícitos de ~K"
     conn.commit()
     conn.close()
     _, tot = d.calcular_totales(pid)
