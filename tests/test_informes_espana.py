@@ -255,7 +255,8 @@ def test_liquidacion_no_confunde_saldo_de_obra_con_pagos(modulo):
     p.ajustes = {"liq_confirmado": True, "liq_referencia": "CF-01",
                  "liq_final": 120, "liq_abonos": 80,
                  "liq_otros_creditos": 5, "liq_deducciones": 3,
-                 "liq_detalle": "Créditos y deducciones contrastados"}
+                 "liq_detalle": "Créditos y deducciones contrastados",
+                 "liq_huella": modulo._huella_liquidacion(p, p.certificacion(2))}
     doc = modulo.liquidacion_obra(p)
     tabla = [b for b in doc.bloques if isinstance(b, api.Tabla)][-1]
     assert tabla.filas[-1].celdas[-1] == 42
@@ -277,3 +278,51 @@ def test_api_certificacion_restringida_al_proyecto():
     for n in (3, "2", True):
         with pytest.raises(api.ErrorComplemento):
             q.certificacion(n)
+
+
+def test_justificacion_indirectos_documentados(modulo):
+    p = _obra_presupuesto()
+    p.ajustes = {"jp_confirmado": True, "jp_cd": 1000, "jp_ci": 40,
+                 "jp_ci_detalle": "Instalaciones provisionales"}
+    bloques = modulo._justificacion_documentada(p)
+    assert any("4 %" in b.texto for b in bloques if isinstance(b, api.Parrafo))
+    p.ajustes["jp_cd"] = 0
+    assert any("pendientes de justificar" in b.texto
+               for b in modulo._justificacion_documentada(p) if isinstance(b, api.Parrafo))
+
+
+def test_unidad_incompleta_valor_documentado_y_huella(modulo):
+    from dataclasses import replace
+    p = _obra_presupuesto()
+    x = p.hojas()[0]
+    pref = f"cp2_{x.id}_"
+    p.ajustes = {pref+"referencia": "PPTP 3.1", pref+"criterio": "Parte ejecutada",
+                 pref+"importe": 4, pref+"confirmado": True,
+                 pref+"huella": modulo._huella_partida(x)}
+    assert modulo._incompletas(p, x)[-1].filas == [["Parte ejecutada reconocida", 4]]
+    assert isinstance(modulo._incompletas(p, replace(x, precio_unitario=11))[0], api.Parrafo)
+
+
+def _datos_economia(modulo, p, c, iva=21):
+    pref = f"cert_{c.periodo.numero}_"
+    p.ajustes.update({pref+k: v for k, v in
+        {"confirmado": True, "ref": "Contrato", "huella": modulo._huella_cert(c),
+         "gg": 13, "bi": 6, "coef": .9, "ajuste": 0, "iva": iva,
+         "deduccion": 0}.items()})
+
+
+def test_certificacion_economia_por_periodo_no_retroactiva(modulo):
+    from dataclasses import replace
+    p = _obra_certificada()
+    c2 = p.certificacion(2)
+    c1 = replace(c2, periodo=p.certificaciones[0], importe_periodo=32,
+                 lineas=(replace(c2.lineas[0], medicion_periodo=4,
+                                  precio_unitario=8, importe_periodo=32),))
+    p.certificacion = lambda n: {1: c1, 2: c2}[n]
+    _datos_economia(modulo, p, c2)
+    assert modulo._economia_periodo(p, c2)[-1] == 38.88
+    assert isinstance(modulo._economia_certificacion(p, c2, True)[0], api.Parrafo)
+    _datos_economia(modulo, p, c1, iva=10)
+    tabla = modulo._economia_certificacion(p, c2, True)[1]
+    assert tabla.filas[-1].celdas[-1] == 76.58
+    assert modulo._economia_periodo(p, replace(c2, importe_periodo=31)) is None
