@@ -1,0 +1,42 @@
+name: Validar comparativos y certificaciones
+on:
+  push:
+    branches: [comparativos-certificaciones]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
+          python -m pip install -r requirements.txt pytest pypdfium2
+      - name: Comparativos y certificaciones económicas
+        run: python -m pytest tests/test_comparativos_certificaciones.py -q --junitxml=comparativos.xml
+      - name: Regresión valorizaciones
+        if: always()
+        run: |
+          python -m pytest tests/test_valorizacion.py -q --junitxml=valorizaciones.xml
+          python -m pytest tests/test_valorizacion_periodo_y_pu.py -q --junitxml=periodos.xml
+      - name: Regresión de cálculo y auxiliares
+        if: always()
+        run: |
+          python -m pytest tests/test_reglas_negocio.py -q --junitxml=negocio.xml
+          python -m pytest tests/test_subpartidas.py -q --junitxml=auxiliares.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: validacion-comparativos-certificaciones
+          path: '*.xml'
+          retention-days: 7

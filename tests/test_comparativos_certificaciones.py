@@ -1,0 +1,155 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Regresión de comparativos y certificaciones económicas."""
+from decimal import Decimal as D
+from types import SimpleNamespace
+import pytest
+import core.database as db
+from core import valorizacion as V
+from core import comparar_presupuestos as C
+from core import certificacion_economica as E
+
+
+@pytest.fixture
+def obra(tmp_path, monkeypatch):
+    monkeypatch.setattr(db, "DB_PATH", str(tmp_path / "obra.db"))
+    monkeypatch.setattr(db, "_DECIMALES_PPTO", 2)
+    monkeypatch.setattr(db, "_DECIMALES_METRADO", 2)
+    db.init_db()
+    conn = db.get_db()
+    try:
+        # Usuarios no persistidos: únicamente la autorización de lectura.
+        admin = SimpleNamespace(es_admin=True, es_invitado=False, id=1)
+        pids = []
+        for nombre in ("Base", "Oferta"):
+            pids.append(conn.execute("INSERT INTO proyectos (nombre, moneda, estado, gf_pct, utilidad_pct, igv_pct) VALUES (?, 'Euros', 'ejecutado', 13, 6, 21)", (nombre,)).lastrowid)
+        a,b = pids
+        def add(pid, item, desc, und, q, pu, title=0):
+            return conn.execute("INSERT INTO partidas (proyecto_id,item,descripcion,unidad,metrado,precio_unitario,nivel,es_titulo) VALUES (?,?,?,?,?,?,?,?)",
+                                (pid,item,desc,und,q,pu,1 if title else 2,title)).lastrowid
+        for pid in pids:
+            add(pid,"01","Instalaciones","",0,0,1)
+        pa=add(a,"01.01","Cable","m",10,8)
+        add(a,"01.02","Equipo","ud",1,15)
+        add(b,"01.01","Cable","m",12,9)
+        add(b,"01.03","Tubo","m",2,3)
+        conn.commit()
+        yield a,b,pa,admin
+    finally:
+        conn.close()
+
+
+def test_comparacion_reconcilia_y_no_modifica(obra):
+    a,b,_,u=obra
+    c=C.comparar_proyectos(a,b,u)
+    assert (c.pem_base,c.pem_nuevo,c.diferencia)==(D(95),D(114),D(19))
+    f={x.estado:x for x in c.filas}
+    assert f["Modificada"].importe==28
+    assert (f["Modificada"].efecto_medicion,f["Modificada"].efecto_precio)==(16,12)
+    assert f["Baja"].importe==-15 and f["Alta"].importe==6
+    assert sum(x.importe for x in c.filas)==c.diferencia
+    assert C.comparar_proyectos(a,b,u)==c
+    assert c.total_nuevo-c.total_base==c.diferencia_total
+
+
+def test_comparacion_otra_moneda_y_mismo_proyecto(obra):
+    a,b,_,u=obra
+    with pytest.raises(C.ComparacionInvalida):
+        C.comparar_proyectos(a,a,u)
+    conn=db.get_db()
+    try:
+        conn.execute("UPDATE proyectos SET moneda='Soles' WHERE id=?",(b,))
+        conn.commit()
+    finally:
+        conn.close()
+    with pytest.raises(C.ComparacionInvalida,match="monedas"):
+        C.comparar_proyectos(a,b,u)
+
+
+def test_codigos_ambiguos_y_descripcion():
+    x=C.PartidaComparada("","01","m","Cable",D(2),D(3),D(6))
+    y=C.PartidaComparada("","01","m","Tubo",D(3),D(3),D(9))
+    f=C.comparar_partidas([x],[y],2)[0]
+    assert f.estado=="Revisar descripción" and f.importe==3
+    assert f.efecto_medicion is None and f.efecto_precio is None
+    with pytest.raises(C.ComparacionInvalida,match="ambiguo"):
+        C.comparar_partidas([x,x],[y],2)
+
+
+def test_unidades_distintas_no_se_emparejan():
+    a=C.PartidaComparada("","01","m","Cable",D(2),D(3),D(6))
+    b=C.PartidaComparada("","01","ud","Cable",D(1),D(7),D(7))
+    filas=C.comparar_partidas([a],[b],2)
+    assert {f.estado for f in filas}=={"Alta","Baja"}
+    assert sum(f.importe for f in filas)==1
+
+
+def test_certificacion_calculo_redondeo():
+    x=E.calcular_importes("100",E.Condiciones(13,6,"0.9",21))
+    assert x.gastos_generales==13 and x.beneficio_industrial==6
+    assert x.antes_adjudicacion==119 and x.ajuste_adjudicacion==D("-11.90")
+    assert x.base_imponible==D("107.10") and x.iva==D("22.49") and x.total==D("129.59")
+    assert E.calcular_importes("-100",E.Condiciones(13,6,"0.9",21)).total==-x.total
+    for v in ("NaN","Infinity","", "-1"):
+        with pytest.raises(E.CertificacionInvalida):
+            E.Condiciones(v,6,1,21)
+
+
+def test_certificacion_periodos_con_precio_congelado(obra):
+    a,b,pa,u=obra
+    v1=V.crear_valorizacion(a,"2026-01-01","2026-01-31")
+    assert V.set_metrado_ejecutado(v1,pa,4)
+    V.cerrar_valorizacion(v1)
+    conn=db.get_db()
+    try:
+        conn.execute("UPDATE partidas SET precio_unitario=10 WHERE id=?",(pa,))
+        conn.commit()
+    finally:
+        conn.close()
+    v2=V.crear_valorizacion(a,"2026-02-01","2026-02-28")
+    assert V.set_metrado_ejecutado(v2,pa,3)
+    condiciones=E.Condiciones(13,6,"0.9",21)
+    with pytest.raises(E.CertificacionInvalida):
+        E.simular_periodo(a,v2,u,condiciones)
+    c=E.simular_periodo(a,v2,u,condiciones,precios_proyecto_confirmados=True)
+    assert c.anterior.ejecucion==32 and c.periodo.ejecucion==30
+    assert c.origen.ejecucion==62
+    assert c.origen.total==c.anterior.total+c.periodo.total
+    assert any("abierto" in aviso for aviso in c.avisos)
+    with pytest.raises(E.CertificacionInvalida):
+        E.simular_periodo(b,v2,u,condiciones,precios_proyecto_confirmados=True)
+    assert V.get_valorizacion(v2)["estado"]=="abierta"
+
+
+def test_interfaz_comparador(obra):
+    from PySide6.QtWidgets import QApplication
+    from views.comparar_presupuestos_dialog import CompararPresupuestosDialog
+    app=QApplication.instance() or QApplication([])
+    a,b,_,u=obra
+    dlg=CompararPresupuestosDialog(a,u)
+    try:
+        dlg.selector.setCurrentIndex(dlg.selector.findData(b))
+        dlg.comparar()
+        assert dlg.resultado.diferencia==19
+        assert dlg.tabla.rowCount()==3
+        assert not dlg.tabla.item(0,0).text()==""
+    finally:
+        dlg.close()
+
+
+def test_interfaz_certificacion(obra):
+    from PySide6.QtWidgets import QApplication
+    from views.certificacion_economica_dialog import CertificacionEconomicaDialog
+    app=QApplication.instance() or QApplication([])
+    a,_,pa,u=obra
+    vid=V.crear_valorizacion(a,"2026-03-01","2026-03-31")
+    assert V.set_metrado_ejecutado(vid,pa,5)
+    dlg=CertificacionEconomicaDialog(a,vid,u)
+    try:
+        for campo,valor in zip(dlg.campos,("13","6","0,9","21")):
+            campo.setText(valor)
+        dlg.confirmar.setChecked(True)
+        dlg.calcular()
+        assert dlg.resultado.periodo.ejecucion==40
+        assert dlg.tabla.rowCount()==8
+    finally:
+        dlg.close()
