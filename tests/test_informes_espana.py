@@ -43,7 +43,7 @@ def test_cuatro_cuadros_sin_mezclar_naturalezas(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == 'reporte']
-    assert len(registros) == 13
+    assert len(registros) == 16
     p = presupuesto()
     esperados = [(["M1", "M2"], 8.0), (["O1"], 40.0),
                  (["E1"], 30.0), (["S1"], 5.0)]
@@ -202,3 +202,78 @@ def test_pem_no_confirmado(modulo):
     tablas = [b for b in modulo.resumen_presupuesto(p).bloques if isinstance(b, api.Tabla)]
     assert tablas[-1].filas[0].celdas[0] == "Suma de partidas (base del PEM por comprobar)"
     assert tablas[-1].filas[-1].celdas[0] == "Total del presupuesto"
+
+
+def _obra_certificada():
+    p = _obra_presupuesto()
+    c1 = api.PeriodoCertificacion(1, "2026-01-01", "2026-01-31", "cerrada")
+    c2 = api.PeriodoCertificacion(2, "2026-02-01", "2026-02-28", "cerrada")
+    # El precio cerrado del primer período era 8; en el segundo es 10.
+    f = api.LineaCertificacion(1, "01.01", "Canalización", "m", "Instalaciones",
+                               10, 10, 100, 4, 32, 3, 30, 7, 62, 3, 38)
+    p.certificaciones = (c1, c2)
+    p.certificacion = lambda n: api.Certificacion(c2, (f,), 100, 32, 30, 62, 38)
+    p.ajustes = {}
+    return p
+
+
+def test_certificacion_usa_importes_del_nucleo(modulo):
+    p = _obra_certificada()
+    parcial = modulo.certificacion_parcial(p)
+    origen = modulo.certificacion_origen(p)
+    t = [b for b in parcial.bloques if isinstance(b, api.Tabla)][0]
+    assert t.filas[0][-3:] == [3, 10, 30]
+    t = [b for b in origen.bloques if isinstance(b, api.Tabla)][0]
+    assert t.filas[0][-5:] == [7, 32, 30, 62, 38]
+    assert t.filas[-1].celdas[-2:] == [62, 38]
+
+
+def test_certificacion_avisa_periodo_anterior_abierto(modulo):
+    from dataclasses import replace
+    p = _obra_certificada()
+    p.certificaciones = (replace(p.certificaciones[0], estado="abierta"),
+                         p.certificaciones[1])
+    doc = modulo.certificacion_origen(p)
+    assert any("BORRADOR" in b.texto for b in doc.bloques if isinstance(b, api.Parrafo))
+
+
+def test_no_hay_certificaciones(modulo):
+    p = _obra_certificada()
+    p.certificaciones = ()
+    with pytest.raises(api.ErrorComplemento):
+        modulo.certificacion_parcial(p)
+    with pytest.raises(api.ErrorComplemento):
+        modulo.liquidacion_obra(p)
+
+
+def test_liquidacion_no_confunde_saldo_de_obra_con_pagos(modulo):
+    p = _obra_certificada()
+    doc = modulo.liquidacion_obra(p)
+    assert len([b for b in doc.bloques if isinstance(b, api.Tabla)]) == 1
+    assert any("Saldo de liquidación no calculado" in b.texto
+               for b in doc.bloques if isinstance(b, api.Parrafo))
+    p.ajustes = {"liq_confirmado": True, "liq_referencia": "CF-01",
+                 "liq_final": 120, "liq_abonos": 80,
+                 "liq_otros_creditos": 5, "liq_deducciones": 3,
+                 "liq_detalle": "Créditos y deducciones contrastados"}
+    doc = modulo.liquidacion_obra(p)
+    tabla = [b for b in doc.bloques if isinstance(b, api.Tabla)][-1]
+    assert tabla.filas[-1].celdas[-1] == 42
+    p.ajustes["liq_abonos"] = "80"
+    assert len([b for b in modulo.liquidacion_obra(p).bloques
+                if isinstance(b, api.Tabla)]) == 1
+
+
+def test_api_certificacion_restringida_al_proyecto():
+    from dataclasses import fields
+    p = _obra_certificada()
+    valores = dict(id=1, nombre="Obra", cliente="", ubicacion="",
+                   fecha_costos="", plazo_dias=1, jornada=8, estado="ejecucion",
+                   moneda=p.moneda, decimales=2, partidas=(), pie=(), insumos=(),
+                   costo_directo=100, total=100, certificaciones=p.certificaciones,
+                   _leer_certificacion=p.certificacion)
+    q = api.Presupuesto(**valores)
+    assert q.certificacion(2).importe_origen == 62
+    for n in (3, "2", True):
+        with pytest.raises(api.ErrorComplemento):
+            q.certificacion(n)
