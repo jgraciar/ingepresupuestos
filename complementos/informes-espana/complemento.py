@@ -2,7 +2,7 @@
 """Cuadros de recursos por naturaleza, sin modificar el presupuesto."""
 from math import fsum
 
-from ingepresupuestos import api
+from ingepresupuestos import api, piezas
 
 CUADROS = (
     ("materiales", "MAT", "Cuadro de materiales"),
@@ -13,6 +13,7 @@ CUADROS = (
 
 
 def registrar(app):
+    app.accion("configurar-presupuesto", "Informes de España: criterios del presupuesto…", configurar_presupuesto)
     for clave, tipo, titulo in CUADROS:
         def reporte(p, tipo=tipo, titulo=titulo):
             return cuadro(p, tipo, titulo)
@@ -23,6 +24,10 @@ def registrar(app):
         ("precios-1", "Cuadro de precios n.º 1", cuadro_precios_1),
         ("precios-2", "Cuadro de precios n.º 2", cuadro_precios_2),
         ("justificacion-precios", "Anejo de justificación de precios", justificacion_precios),
+        ("estado-mediciones", "Estado de mediciones", estado_mediciones),
+        ("mediciones-presupuesto", "Mediciones y presupuesto", mediciones_presupuesto),
+        ("presupuesto-capitulos", "Presupuesto por capítulos", presupuesto_capitulos),
+        ("resumen-presupuesto", "Resumen del presupuesto", resumen_presupuesto),
     ):
         app.reporte(clave, titulo, fn, formatos=("pdf", "xlsx"))
 
@@ -259,3 +264,205 @@ def justificacion_precios(p):
                 api.SaltoPagina(), api.Titulo("Precios descompuestos", 2),
                 *_bloques_descompuestos(p, p.hojas())]
     return api.Documento("Anejo de justificación de precios", bloques)
+
+
+# Mediciones y presupuesto: usar las cantidades y los parciales registrados.
+# El área y el peso lineal del acero se conservan; no deducirlos de dimensiones.
+
+def configurar_presupuesto(ctx):
+    respuesta = ctx.pedir_datos(
+        "Criterios del presupuesto",
+        [api.Dato("pem_confirmado", "La suma de partidas incluye los costes "
+                  "indirectos de ejecución aplicables", "si_no",
+                  ctx.ajustes.get("pem_confirmado") is True),
+         api.Dato("licitacion_publica", "Presupuesto base de licitación de obra pública",
+                  "si_no", ctx.ajustes.get("licitacion_publica") is True)],
+        texto="El informe reproduce los importes del proyecto. Estas opciones "
+              "solo identifican los conceptos y no cambian precios ni porcentajes.")
+    if respuesta is not None:
+        ctx.guardar_ajustes(respuesta)
+
+
+def _lineas_medicion(p, x):
+    if not x.mediciones:
+        return [["Medición directa registrada", None, None, None, None,
+                 None, None, x.metrado]]
+    return [[m.descripcion, m.unidades, m.largo, m.ancho, m.alto,
+             m.area, m.kg_m, m.parcial] for m in x.mediciones]
+
+
+def _tabla_medicion(p, x):
+    dm = p.decimales_metrado
+    filas = _lineas_medicion(p, x)
+    subtotal = api.redondear(fsum(f[-1] for f in filas), dm)
+    diferencia = api.redondear(x.metrado - subtotal, dm)
+    if diferencia:
+        filas.append(api.Fila(["Suma del detalle", None, None, None, None,
+                              None, None, subtotal], "subtotal"))
+        filas.append(["Diferencia respecto a la medición registrada",
+                      None, None, None, None, None, None, diferencia])
+    filas.append(api.Fila([f"Medición total ({x.unidad})", None, None, None,
+                          None, None, None, x.metrado], "subtotal"))
+    return api.Tabla([
+        api.Columna("Descripción", 30),
+        api.Columna("N.º", 10, "derecha", 4),
+        api.Columna("Largo", 10, "derecha", 4),
+        api.Columna("Ancho", 10, "derecha", 4),
+        api.Columna("Alto", 10, "derecha", 4),
+        api.Columna("Área", 10, "derecha", 4),
+        api.Columna("kg/m", 10, "derecha", 4),
+        api.Columna("Parcial", 10, "derecha", dm)], filas)
+
+
+def _bloques_mediciones(p, valorar=False):
+    bloques = []
+    for x, sub in piezas.recorrer(p):
+        if sub:
+            bloques.append(api.Titulo("Subpresupuesto: " + sub, 1))
+        if x.es_titulo:
+            bloques.append(api.Titulo(f"{x.item} — {x.descripcion}", 2))
+            continue
+        bloques.append(api.Titulo(_identificacion(x), 2))
+        if x.especificacion:
+            bloques.append(api.Parrafo(x.especificacion))
+        bloques.append(_tabla_medicion(p, x))
+        if valorar:
+            bloques.append(api.Tabla([
+                api.Columna("Medición", 30, "derecha", p.decimales_metrado),
+                api.Columna("Precio unitario", 35, "derecha", p.decimales),
+                api.Columna("Importe", 35, "derecha", p.decimales)],
+                [[x.metrado, x.precio_unitario, x.parcial]]))
+    return bloques or [api.Parrafo("El presupuesto no contiene partidas.")]
+
+
+def estado_mediciones(p):
+    return api.Documento("Estado de mediciones",
+                         [_cabecera(p), *_bloques_mediciones(p)],
+                         horizontal=True)
+
+
+def mediciones_presupuesto(p):
+    return api.Documento("Mediciones y presupuesto",
+                         [_cabecera(p), *_bloques_mediciones(p, valorar=True),
+                          api.SaltoPagina(), *_bloques_resumen(p)], horizontal=True)
+
+
+def presupuesto_capitulos(p):
+    filas = []
+    for x, sub in piezas.recorrer(p):
+        if sub:
+            filas.append(api.Fila(["", "Subpresupuesto: " + sub], "titulo"))
+        if x.es_titulo:
+            filas.append(api.Fila([x.item, x.descripcion, None, None, None,
+                                  x.parcial], "subtotal"))
+        else:
+            filas.append([x.item, x.descripcion, x.unidad, x.metrado,
+                          x.precio_unitario, x.parcial])
+    filas.append(api.Fila(["", "Suma de partidas", None, None, None,
+                           p.costo_directo], "subtotal"))
+    tabla = api.Tabla([
+        api.Columna("Código", 12), api.Columna("Descripción", 40),
+        api.Columna("Ud.", 8, "centro"),
+        api.Columna("Medición", 13, "derecha", p.decimales_metrado),
+        api.Columna("Precio unitario", 13, "derecha", p.decimales),
+        api.Columna("Importe", 14, "derecha", p.decimales)], filas)
+    return api.Documento("Presupuesto por capítulos",
+                         [_cabecera(p), tabla, api.SaltoPagina(),
+                          *_bloques_resumen(p)])
+
+
+def _capitulos(p):
+    """Raíces por subpresupuesto; no volver a sumar títulos subordinados."""
+    importes = {x.id: x.parcial for x in p.hojas()}
+    subtotales = piezas.sumar_titulos(p, importes)
+    raices, filas = set(), []
+    for x in p.partidas:
+        sub = x.sub_presupuesto
+        if any(s == sub and (x.item == i or x.item.startswith(i + "."))
+               for s, i in raices):
+            continue
+        if x.es_titulo:
+            raices.add((sub, x.item))
+        filas.append([sub, x.item, x.descripcion,
+                      subtotales[x.id] if x.es_titulo else importes[x.id]])
+    return filas
+
+
+def _rotulo_pie(l):
+    nombre = l.nombre or ""
+    n = nombre.strip().lower()
+    if l.codigo == "GG" and n.startswith("gastos generales"):
+        return "Gastos generales (GG)"
+    if l.codigo == "UTIL" and (n.startswith("utilidad") or
+                                n.startswith("beneficio industrial")):
+        return "Beneficio industrial (BI)"
+    return l.etiqueta or nombre
+
+
+def _bloques_resumen(p):
+    d = p.decimales
+    confirmado = p.ajustes.get("pem_confirmado") is True
+    licitacion = p.ajustes.get("licitacion_publica") is True
+    capitulos = _capitulos(p)
+    suma = api.redondear(fsum(f[-1] for f in capitulos), d)
+    diferencia = api.redondear(p.costo_directo - suma, d)
+    if diferencia:
+        capitulos.append(["", "", "Diferencia respecto a la suma registrada",
+                          diferencia])
+    capitulos.append(api.Fila(["", "", "Suma de partidas", p.costo_directo],
+                               "subtotal"))
+    bloques = [api.Titulo("Resumen por capítulos", 2),
+               api.Tabla([api.Columna("Subpresupuesto", 20),
+                          api.Columna("Código", 12),
+                          api.Columna("Capítulo", 48),
+                          api.Columna("Importe", 20, "derecha", d)], capitulos)]
+    base = api.redondear(p.costo_directo, d)
+    filas = [api.Fila(["Presupuesto de ejecución material (PEM)" if confirmado
+                       else "Suma de partidas (base del PEM por comprobar)", base],
+                      "subtotal")]
+    sin_impuesto = [l for l in p.pie if l.tipo != "subtotal" and not l.es_impuesto]
+    impuestos = [l for l in p.pie if l.tipo != "subtotal" and l.es_impuesto]
+    for l in sin_impuesto:
+        filas.append([_rotulo_pie(l), l.valor])
+    base = api.redondear(base + fsum(l.valor for l in sin_impuesto), d)
+    filas.append(api.Fila(["Presupuesto antes de impuestos", base], "subtotal"))
+    for l in impuestos:
+        filas.append([l.etiqueta or l.nombre, l.valor])
+    calculado = api.redondear(base + fsum(l.valor for l in impuestos), d)
+    descuadre = api.redondear(p.total - calculado, d)
+    if descuadre:
+        filas.append(["Diferencia respecto al total registrado", descuadre])
+    solo_iva = all("IVA" in (l.nombre or "").upper() and l.tipo == "pct_sub"
+                   for l in impuestos)
+    es_pbl = confirmado and licitacion and solo_iva and not descuadre and not diferencia
+    filas.append(api.Fila(["Presupuesto base de licitación (PBL)" if es_pbl else
+                           "Total del presupuesto", p.total], "subtotal"))
+    bloques += [api.Titulo("Resumen económico", 2),
+                api.Tabla([api.Columna("Concepto", 75),
+                           api.Columna("Importe", 25, "derecha", d)], filas)]
+    if not confirmado:
+        bloques.append(api.Parrafo(
+            "Para identificar la suma de partidas como PEM, verificar los "
+            "costes indirectos de ejecución conforme al artículo 130 del "
+            "Real Decreto 1098/2001 cuando resulte aplicable."))
+    if licitacion:
+        bloques.append(api.Parrafo(
+            "Comprobar el artículo 131 del Real Decreto 1098/2001 y el artículo "
+            "100 de la Ley 9/2017: porcentajes de gastos generales y beneficio "
+            "industrial aplicables, base del IVA y demás requisitos del contrato. "
+            "No se modifican los importes para hacerlos coincidir con una tasa "
+            "predeterminada."))
+    if impuestos and not solo_iva:
+        bloques.append(api.Parrafo(
+            "El presupuesto contiene impuestos distintos del IVA ordinario "
+            "sobre el subtotal o usa otra base. Revisar la configuración fiscal."))
+    if diferencia or descuadre:
+        bloques.append(api.Parrafo(
+            "Hay diferencias entre el desglose y los importes registrados. "
+            "Revisar el presupuesto antes de aprobar el informe.", negrita=True))
+    return bloques
+
+
+def resumen_presupuesto(p):
+    return api.Documento("Resumen del presupuesto",
+                         [_cabecera(p), *_bloques_resumen(p)])
