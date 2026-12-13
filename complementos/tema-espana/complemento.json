@@ -1,0 +1,81 @@
+{
+  "esquema": 1,
+  "id": "tema-espana",
+  "nombre": "Tema España",
+  "version": "1.0.0",
+  "autor": "Jesús Gracia",
+  "licencia": "GPL-3.0-or-later",
+  "descripcion": "Nombres y cabeceras de informes PDF adaptados a la terminología española, sin código ni cambios de cálculo.",
+  "categorias": [
+    "temas"
+  ],
+  "temas": [
+    {
+      "clave": "espana",
+      "nombre": "España",
+      "nombres": {
+        "presupuesto": "Presupuesto",
+        "insumos": "Relación de recursos",
+        "insumos_sub": "Relación de recursos por subpresupuesto",
+        "acus": "Cuadro de precios descompuestos",
+        "metrados": "Estado de mediciones",
+        "especificaciones": "Especificaciones técnicas",
+        "gastos_generales": "Desglose del resumen del presupuesto",
+        "resumen": "Resumen ejecutivo"
+      },
+      "columnas": {
+        "presupuesto": [
+          {
+            "campo": "descripcion",
+            "titulo": "Descripción"
+          },
+          {
+            "campo": "unidad",
+            "titulo": "Ud."
+          },
+          {
+            "campo": "cantidad",
+            "titulo": "Medición"
+          },
+          {
+            "campo": "desglose"
+          },
+          {
+            "campo": "precio",
+            "titulo": "Precio unitario"
+          },
+          {
+            "campo": "parcial",
+            "titulo": "Importe"
+          }
+        ],
+        "insumos": [
+          {
+            "campo": "codigo",
+            "titulo": "Código"
+          },
+          {
+            "campo": "descripcion",
+            "titulo": "Descripción"
+          },
+          {
+            "campo": "unidad",
+            "titulo": "Ud."
+          },
+          {
+            "campo": "cantidad",
+            "titulo": "Cantidad"
+          },
+          {
+            "campo": "precio",
+            "titulo": "Precio unitario"
+          },
+          {
+            "campo": "parcial",
+            "titulo": "Importe"
+          }
+        ]
+      }
+    }
+  ]
+}
