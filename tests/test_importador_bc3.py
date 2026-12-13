@@ -449,6 +449,28 @@ def test_precio_declarado_con_todos_los_rendimientos_cero():
     assert b._Calculo(bc3).precio_calculado('P01') == 0
 
 
+
+def test_medicion_coeficiente_numerico_exportacion_antigua():
+    _db_limpia()
+    # El PDF de una exportación antigua puede tratar un número aislado
+    # como factor, en vez de expresión algebraica constante.
+    filas = [['3','1.25','1','10','','']]
+    assert b.filas_medicion(filas)[0]['parcial'] == 1.25
+    assert b.filas_medicion(filas, factor_numerico=True)[0]['parcial'] == 12.5
+    bc3 = b.leer_bc3(_archivo())
+    bc3['version'] = 'FIEBDC-3/2002'
+    bc3['programa'] = 'Presto 8.91'
+    m = next(m for m in bc3['mediciones'] if m['hijo']=='P01')
+    m['lineas'] = filas
+    info, _, _, _, med = b.import_bc3_presupuesto('prueba.bc3', bc3)
+    assert med['01.01.01'][0]['parcial'] == 12.5
+    assert any('coeficientes numéricos' in a for a in info['bc3_avisos'])
+    # No aceptar una interpretación alternativa que contradiga el ~M.
+    m['total'] = 1.25
+    info, _, _, _, med = b.import_bc3_presupuesto('prueba.bc3', bc3)
+    assert '01.01.01' not in med
+
+
 if __name__ == "__main__":
     fallos = 0
     for name, fn in list(globals().items()):
