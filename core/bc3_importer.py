@@ -223,6 +223,8 @@ def leer_bc3(ruta: str) -> dict:
         'programa': '', 'divisa': '', 'tipo_info': '',
         'k': {'ci': 0.0, 'gg': 0.0, 'bi': 0.0, 'baja': 0.0, 'iva': 0.0},
         'conceptos': {}, 'descomp': {}, 'textos': {}, 'mediciones': [],
+        'decimales_medicion': 2, 'decimales_linea_medicion': 2,
+        'rendimientos_vacios_exportador': 0,
         'raiz': None, 'capitulos': set(), 'alias': {},
     }
     conceptos = bc3['conceptos']
@@ -255,6 +257,23 @@ def leer_bc3(ruta: str) -> dict:
                     if subs and re.fullmatch(r'[A-Za-z]{3}', subs[-1]):
                         bc3['divisa'] = subs[-1].upper()
                         break
+            # DS y DSP: el campo completo de 2007+ conserva dos
+            # posiciones reservadas. En archivos antiguos, DS del
+            # campo de compatibilidad; no se presupone el diseño moderno.
+            def decimales(subs, i, defecto):
+                if i < len(subs) and re.fullmatch(r'[0-6]', subs[i]):
+                    return int(subs[i])
+                return defecto
+            corto = _sub(f[0]) if f else []
+            largo = _sub(f[2]) if len(f)>2 else []
+            ds = decimales(corto, 2, 2)
+            if len(largo) >= 15 and re.fullmatch(r'[A-Za-z]{3}', largo[14]):
+                ds = decimales(largo, 11, ds)
+                dsp = decimales(largo, 12, 2)
+            else:
+                dsp = 2
+            bc3['decimales_medicion'] = ds
+            bc3['decimales_linea_medicion'] = dsp
             if len(f) > 1:
                 pct = _sub(f[1]) + [''] * 5
                 for i, k in enumerate(('ci', 'gg', 'bi', 'baja', 'iva')):
@@ -307,6 +326,13 @@ def leer_bc3(ruta: str) -> dict:
                     continue
                 fac = _num(subs[i + 1], 1.0) if i + 1 < len(subs) and subs[i + 1] else 1.0
                 ren = _num(subs[i + 2], 1.0) if i + 2 < len(subs) and subs[i + 2] else 1.0
+                # FIEBDC establece 1 por defecto. Esta exportación concreta
+                # de Menfis 10.1 omite ceros; conservar la excepción acotada.
+                if (i + 2 < len(subs) and not subs[i + 2]
+                        and re.match(r'^menfis\s+10\.1\.', bc3['programa'], re.I)
+                        and bc3['version'].startswith('FIEBDC-3/2016')):
+                    ren = 0.0
+                    bc3['rendimientos_vacios_exportador'] += 1
                 pcts = []
                 if paso == 4 and i + 3 < len(subs) and subs[i + 3]:
                     pcts = [_cod(x) for x in subs[i + 3].split(';') if x.strip()]
@@ -732,7 +758,7 @@ def evaluar_expresion(expr: str, variables: dict) -> float:
     return v
 
 
-def filas_medicion(lineas: list[list[str]], *, factor_numerico=False) -> list[dict]:
+def filas_medicion(lineas: list[list[str]], *, factor_numerico=False, decimales=_DSP) -> list[dict]:
     """Líneas de un ~M → filas de `metrados_detalle`.
 
     - Línea normal: comentario + N (unidades) / L / A / H; parcial = producto
@@ -777,7 +803,7 @@ def filas_medicion(lineas: list[list[str]], *, factor_numerico=False) -> list[di
             vals = ' '.join(f"{k}={_fmt(v)}" for k, v in zip('abcd', dims)
                             if v is not None)
             filas.append({'descripcion': f"{expr}  ({vals})" if vals else expr,
-                          'n_elementos': _rn(val, 4), 'parcial': _rn(val, _DSP)})
+                          'n_elementos': _rn(val, max(4, decimales)), 'parcial': _rn(val, decimales)})
             continue
         presentes = [x for x in dims if x is not None]
         if not presentes:
@@ -788,7 +814,7 @@ def filas_medicion(lineas: list[list[str]], *, factor_numerico=False) -> list[di
             parcial *= x
         filas.append({'descripcion': com, 'n_elementos': dims[0],
                       'largo': dims[1], 'ancho': dims[2], 'alto': dims[3],
-                      'parcial': _rn(parcial, _DSP)})
+                      'parcial': _rn(parcial, decimales)})
     return filas
 
 
@@ -850,6 +876,16 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
     recursos_uniq: dict[str, dict] = {}
     specs: dict[str, str] = {}
     n_med_ok = n_med_desc = 0
+    dm = bc3.get('decimales_medicion', 2)
+    dsp = bc3.get('decimales_linea_medicion', 2)
+    if bc3.get('rendimientos_vacios_exportador'):
+        avisos.append(f"{bc3['rendimientos_vacios_exportador']} rendimientos vacíos "
+                      "interpretados como cero según el exportador de origen.")
+    from core.database import get_decimales_metrado
+    if dm != get_decimales_metrado():
+        avisos.append(f"El BC3 declara {dm} decimales de medición; la configuración "
+                      f"activa usa {get_decimales_metrado()}. Revisar antes de valorar. "
+                      "No se modifica la configuración global de otros proyectos.")
 
     def emitir(cod, padre, fac, ren, prefijo, indice, nivel, ruta_pos, pila):
         nonlocal n_med_ok, n_med_desc
@@ -862,6 +898,24 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
                 'nivel': min(nivel, _NIVEL_MAX), 'es_titulo': 1,
             })
             if cod in pila:
+                return
+            if not d.get(cod) and con['precio'] != 0:
+                # Capítulo importado como importe global. Conservar su
+                # jerarquía y precio, sin atribuirle recursos inventados.
+                subitem = item + '.01'
+                desc = con['resumen'] + ' — importe global sin desglose'
+                unidad = con.get('unidad') or 'ud'
+                it = {'codigo_bc3': cod, 'descripcion': desc, 'tipo': 'SC',
+                      'unidad': unidad, 'precio': con['precio'],
+                      'cantidad': 1.0, 'cuadrilla': 0.0, 'precio_declarado': True}
+                partidas.append({'item': subitem, 'descripcion': desc, 'unidad': unidad,
+                                 'metrado': fac*ren, 'precio_unitario': con['precio'],
+                                 'nivel': min(nivel+1,_NIVEL_MAX), 'es_titulo': 0,
+                                 'codigo_bc3': cod})
+                acus[subitem] = {'rendimiento': 0.0, 'items': [it]}
+                specs[subitem] = _texto_specs(bc3,cod) + '\nCapítulo sin descomposición: importe global declarado.'
+                recursos_uniq.setdefault(_clave_recurso(it),it)
+                avisos.append(f"{item} ({cod}): capítulo sin desglose conservado como importe global.")
                 return
             k = 0
             for j, (h, fa, re_, _p) in enumerate(d.get(cod, []), 1):
@@ -909,25 +963,25 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
             recursos_uniq.setdefault(_clave_recurso(it), it)
         m = medicion(padre, cod, ruta_pos)
         if m and m['lineas']:
-            filas = filas_medicion(m['lineas'])
+            filas = filas_medicion(m['lineas'], decimales=dsp)
             suma = sum(f.get('parcial') or 0 for f in filas)
             # Una exportación antigua puede guardar un coeficiente de
             # medición como número en el campo expresión. Solo aceptar
             # esa interpretación alternativa cuando concuerda con el
             # total tanto del ~M como del árbol ~D, sin cambiar el total.
-            if (abs(_rn(suma, 2) - _rn(metrado, 2)) > 0.005
+            if (abs(_rn(suma, dm) - _rn(metrado, dm)) >= 0.5 * 10**(-dm)
                     and bc3['version'].startswith('FIEBDC-3/2002')
                     and re.match(r'^Presto\s+8\.', bc3.get('programa', ''), re.I)
                     and m['total'] is not None
-                    and abs(_rn(m['total'], 2) - _rn(metrado, 2)) <= 0.005):
-                alternativa = filas_medicion(m['lineas'], factor_numerico=True)
+                    and abs(_rn(m['total'], dm) - _rn(metrado, dm)) < 0.5 * 10**(-dm)):
+                alternativa = filas_medicion(m['lineas'], factor_numerico=True, decimales=dsp)
                 suma_alt = sum(f.get('parcial') or 0 for f in alternativa)
-                if alternativa and abs(_rn(suma_alt, 2) - _rn(metrado, 2)) <= 0.005:
+                if alternativa and abs(_rn(suma_alt, dm) - _rn(metrado, dm)) < 0.5 * 10**(-dm):
                     filas, suma = alternativa, suma_alt
                     avisos.append(f"{item} ({cod}): coeficientes numéricos de "
                                   "medición interpretados como factores; "
                                   "total contrastado con ~M y ~D.")
-            if filas and abs(_rn(suma, 2) - _rn(metrado, 2)) <= 0.005:
+            if filas and abs(_rn(suma, dm) - _rn(metrado, dm)) < 0.5 * 10**(-dm):
                 metrados[item] = filas
                 n_med_ok += 1
             else:
@@ -1009,6 +1063,8 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
         'bc3_precio_raiz': float(raiz_c.get('precio') or 0) if raiz else None,
         'bc3_metrados_desglosados': n_med_ok,
         'bc3_auxiliares': auxiliares,
+        'bc3_decimales_medicion': dm,
+        'bc3_decimales_linea_medicion': dsp,
         'bc3_precios_sin_desglose_utilizable': [
             p['item'] for p in partidas if not p['es_titulo']
             and calc.descomposicion_sin_rendimientos(p['codigo_bc3'])],
