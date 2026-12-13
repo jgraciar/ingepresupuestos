@@ -1,0 +1,65 @@
+name: Auditoría urbanización Allo
+on:
+  push:
+    branches:
+      - informes-espana-ampliados
+    paths:
+      - '.github/workflows/auditar-urbanizacion-allo.yml'
+      - 'tests/auditar_urbanizacion_allo.py'
+      - 'core/bc3_importer.py'
+      - 'core/database.py'
+      - 'core/subpartidas.py'
+      - 'complementos/informes-espana/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  auditar:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v5
+      - name: Descargar originales oficiales
+        run: |
+          mkdir -p auditoria-allo/resultados
+          BASE='https://hacienda.navarra.es/SICPPortal/mtoGeneraDocumentoAclaracion.aspx?ADA=241018173038D01E930C'
+          curl --fail --location --retry 2 --max-time 120 "$BASE&ADL=0&ADLDOC=1" -o auditoria-allo/original.pdf
+          curl --fail --location --retry 2 --max-time 120 "$BASE&ADL=1&ADLDOC=1" -o auditoria-allo/original.zip
+          python3 - <<'PY'
+          from pathlib import Path
+          from hashlib import sha256
+          from zipfile import ZipFile
+          base = Path('auditoria-allo')
+          assert (base/'original.pdf').read_bytes().startswith(b'%PDF-')
+          with ZipFile(base/'original.zip') as z:
+              members=[n for n in z.namelist() if n.lower().endswith('.bc3')]
+              assert len(members)==1,members
+              b=z.read(members[0])
+              assert b'~C|' in b and b'~D|' in b
+              (base/'original.bc3').write_bytes(b)
+          for f in base.glob('original*'):
+              print(f.name,f.stat().st_size,sha256(f.read_bytes()).hexdigest())
+          print('Cabecera BC3:',b.splitlines()[0].decode('cp1252',errors='replace')[:300])
+          PY
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 poppler-utils
+          python -m pip install -r requirements.txt pytest pypdfium2
+      - name: Extraer referencia PDF y ejecutar auditoría
+        run: |
+          pdftotext -layout auditoria-allo/original.pdf auditoria-allo/original-layout.txt
+          python tests/auditar_urbanizacion_allo.py auditoria-allo/original.bc3 auditoria-allo/original.pdf auditoria-allo/resultados 264822.45 320435.16
+      - name: Conservar evidencias
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: auditoria-allo
+          path: auditoria-allo/
+          retention-days: 7
