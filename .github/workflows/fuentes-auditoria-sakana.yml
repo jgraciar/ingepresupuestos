@@ -1,0 +1,44 @@
+name: Fuentes auditoría Sakana
+on:
+  push:
+    branches:
+      - informes-espana-ampliados
+    paths:
+      - '.github/workflows/fuentes-auditoria-sakana.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fuentes:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - name: Obtener originales públicos
+        run: |
+          mkdir -p fuentes
+          BASE='https://hacienda.navarra.es/SICPPortal/mtoGeneraDocumentoAclaracion.aspx?ADA=2504300759048567C9DB'
+          curl --fail --location --max-time 60 "$BASE&ADL=0&ADLDOC=1" -o fuentes/presupuesto.zip
+          for n in 1 2 3 4 5 6 7; do
+            curl --fail --location --max-time 60 "$BASE&ADL=1&ADLDOC=$n" -o "fuentes/documento-$n.pdf"
+          done
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          from hashlib import sha256
+          p = Path('fuentes')
+          with ZipFile(p / 'presupuesto.zip') as z:
+              n = [x for x in z.namelist() if x.lower().endswith('.bc3')]
+              assert len(n) == 1
+              b = z.read(n[0])
+              assert b'~C|' in b and b'~D|' in b
+              (p / 'presupuesto.bc3').write_bytes(b)
+          for f in p.iterdir():
+              if f.suffix == '.pdf':
+                  assert f.read_bytes().startswith(b'%PDF-'), f
+              print(f.name, f.stat().st_size, sha256(f.read_bytes()).hexdigest())
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fuentes-originales-sakana
+          path: fuentes/
+          retention-days: 7
