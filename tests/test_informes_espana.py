@@ -43,7 +43,7 @@ def test_cuatro_cuadros_sin_mezclar_naturalezas(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == 'reporte']
-    assert len(registros) == 19
+    assert len(registros) == 20
     p = presupuesto()
     esperados = [(["M1", "M2"], 8.0), (["O1"], 40.0),
                  (["E1"], 30.0), (["S1"], 5.0)]
@@ -262,17 +262,18 @@ def test_catalogo_activo_no_simula_gestion_contractual(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == "reporte"]
-    assert len(registros) == 19
+    assert len(registros) == 20
     assert {r.clave for r in registros} == {
         "materiales", "mano-obra", "maquinaria", "subcontratas",
         "precios-auxiliares", "precios-descompuestos", "precios-1",
         "precios-2", "justificacion-precios", "estado-mediciones",
         "mediciones-presupuesto", "presupuesto-capitulos", "resumen-presupuesto",
         "certificacion-parcial", "certificacion-origen",
-        "certificacion-mediciones", "certificacion-economica", "registro-certificaciones", "certificacion-archivada"}
+        "certificacion-mediciones", "certificacion-economica", "registro-certificaciones", "certificacion-archivada", "seguimiento-contrato"}
     assert {r.clave for r in app._registros if r.clase == "accion"} == {
         "configurar-presupuesto", "seleccionar-certificacion", "configurar-certificacion",
-        "configurar-contrato", "registrar-certificacion", "seleccionar-archivo-certificacion"}
+        "configurar-contrato", "registrar-certificacion", "seleccionar-archivo-certificacion",
+        "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion"}
     assert not hasattr(modulo, "liquidacion_obra")
     assert all(r.extra["formatos"] == ("pdf", "xlsx") for r in registros)
 
@@ -451,3 +452,98 @@ def test_registro_antiguo_sin_instantanea(modulo):
     p = _obra_registro()
     p.certificaciones_archivadas = ()
     assert "No existen instantáneas" in modulo.certificacion_archivada(p).bloques[0].texto
+
+
+def _obra_movimientos(modulo):
+    p = _obra_registro()
+    r = modulo._crear_registro_cert(p)
+    p.ajustes["cert_registro_1"] = modulo._json_cert(r)
+    return p
+
+
+def _datos_mov(ref="DOC-1", **kw):
+    return dict(fecha="2026-02-05", referencia=ref, motivo="Documento de prueba",
+                confirmado=True, **kw)
+
+
+def _anadir_mov(modulo, p, tipo, datos, **kw):
+    d = modulo._crear_movimiento(p, tipo, datos, **kw)
+    p.ajustes["cert_movimiento_" + str(d["numero"])] = modulo._json_cert(d)
+    return d
+
+
+def _conciliacion(modulo, p):
+    doc = modulo.seguimiento_contrato(p)
+    tabla = [b for b in doc.bloques if isinstance(b, api.Tabla)][-1]
+    return {f.celdas[0]: f.celdas[1] for f in tabla.filas}
+
+
+def test_modificacion_y_rectificacion_no_duplican_importes(modulo):
+    p = _obra_movimientos(modulo)
+    anterior = p.ajustes["cert_registro_1"]
+    _anadir_mov(modulo, p, "modificacion", _datos_mov(base=20))
+    _anadir_mov(modulo, p, "rectificacion", _datos_mov("DOC-2", certificacion=1, base=-4, iva=-0.84))
+    t = _conciliacion(modulo, p)
+    assert t["Adjudicación inicial sin IVA"] == 107.10
+    assert t["Importe contractual actualizado sin IVA"] == 127.10
+    assert t["Base sin IVA acumulada rectificada"] == 30.27
+    assert t["IVA acumulado rectificado"] == 6.36
+    assert t["Total económico rectificado con IVA"] == 36.63
+    assert t["Diferencia contractual sin IVA"] == 96.83
+    assert p.ajustes["cert_registro_1"] == anterior
+    p.ajustes["certificacion_numero"] = 2
+    r2 = modulo._crear_registro_cert(p)
+    assert r2["importes"][0] == "30.00"
+    assert r2["contrato"]["cert_adjudicacion_sin_iva"] == "107.10"
+
+
+def test_reversion_conserva_original_y_no_se_repite(modulo):
+    p = _obra_movimientos(modulo)
+    _anadir_mov(modulo, p, "modificacion", _datos_mov(base=-10))
+    original = p.ajustes["cert_movimiento_1"]
+    _anadir_mov(modulo, p, "rectificacion", _datos_mov("DOC-2", certificacion=1, base=0, iva=1.20))
+    r = _anadir_mov(modulo, p, "", _datos_mov("REV-1"), anula=1)
+    assert r["base"] == "10.00" and r["anula"] == 1
+    assert p.ajustes["cert_movimiento_1"] == original
+    _anadir_mov(modulo, p, "", _datos_mov("REV-2"), anula=2)
+    t = _conciliacion(modulo, p)
+    assert t["Importe contractual actualizado sin IVA"] == 107.10
+    assert t["Total económico rectificado con IVA"] == 41.47
+    for n in (1, 3):
+        with pytest.raises(api.ErrorComplemento, match="reversión"):
+            modulo._crear_movimiento(p, "", _datos_mov("REV-3"), anula=n)
+
+
+def test_movimientos_rechazan_duplicados_y_documentos_invalidos(modulo):
+    p = _obra_movimientos(modulo)
+    _anadir_mov(modulo, p, "modificacion", _datos_mov(base=20))
+    casos = [
+        ("modificacion", _datos_mov("doc-1", base=1)),
+        ("modificacion", _datos_mov("DOC-2", base=-200)),
+        ("modificacion", _datos_mov("DOC-2", base=1.001)),
+        ("modificacion", _datos_mov("DOC-2", base=0)),
+        ("modificacion", _datos_mov("DOC-2", base=2, iva=1)),
+        ("rectificacion", _datos_mov("DOC-2", certificacion=2, base=2)),
+        ("rectificacion", _datos_mov("DOC-2", certificacion=1, base=0, iva=0)),
+        ("rectificacion", {**_datos_mov("DOC-2", certificacion=1, base=1), "fecha": "2026-01-01"}),
+        ("modificacion", {**_datos_mov("DOC-2", base=1), "confirmado": False}),
+        ("modificacion", {**_datos_mov("DOC-2", base=1), "fecha": "2026-02-30"}),
+    ]
+    for tipo, datos in casos:
+        with pytest.raises(api.ErrorComplemento):
+            modulo._crear_movimiento(p, tipo, datos)
+
+
+def test_movimientos_importados_inconsistentes(modulo):
+    p = _obra_movimientos(modulo)
+    d = _anadir_mov(modulo, p, "rectificacion", _datos_mov(certificacion=1, base=2))
+    p.ajustes["cert_movimiento_1"] = modulo._json_cert({**d, "huella_cert": "incorrecta"})
+    with pytest.raises(api.ErrorComplemento):
+        modulo.seguimiento_contrato(p)
+
+
+def test_contrato_modificado_antes_de_primera_certificacion(modulo):
+    p = _obra_registro()
+    _anadir_mov(modulo, p, "modificacion", _datos_mov(base=25))
+    assert _conciliacion(modulo, p)["Importe contractual actualizado sin IVA"] == 132.10
+    assert modulo._crear_registro_cert(p)["contrato"]["cert_adjudicacion_sin_iva"] == "107.10"
