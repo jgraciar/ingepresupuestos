@@ -30,3 +30,7 @@ Añade control de mediciones y simulación económica exportables en PDF/XLSX po
 ## Ampliación 0.7.0
 
 API 5 para ajustes propios durante ejecución (permiso obra y comprobación de concurrencia). Añade contrato y registro histórico de resúmenes económicos por período cerrado, sin recalcular el pasado con condiciones nuevas. El registro auxiliar no es una base contable inmutable y no sustituye la instantánea completa de mediciones ni la rectificación formal.
+
+## Ampliación 0.8.0
+
+API 6: registro transaccional de instantáneas completas por partida, archivo independiente y consulta PDF/XLSX, exportación/importación DB y detección de alteración mediante SHA-256. No constituye todavía una certificación aprobada ni una instantánea de las planillas diarias. Los registros de 0.7.0 mantienen su resumen sin detalle histórico reconstruido.
