@@ -1509,14 +1509,28 @@ _BASES_OVERHEAD = (
 def base_overhead(unidad) -> str:
     """Sobre qué subtotal del ACU se aplica un insumo con unidad «porcentaje».
 
-    Devuelve 'MO', 'MAT' o 'EQ'. Lo que no reconoce cae en 'MO', que es la
+    Devuelve 'MO', 'MAT', 'EQ' o 'CI' (suma de componentes no porcentuales). Lo que no reconoce cae en 'MO', que es la
     conducta histórica: cambiarla movería números de proyectos existentes.
     """
     u = (unidad or '').lower()
+    if u.strip() == '%ci':
+        return 'CI'
     for marca, base in _BASES_OVERHEAD:
         if marca in u:
             return base
     return 'MO'
+
+
+def importe_base_overhead(unidad, subtotales, base_directa=None) -> float:
+    """%ci se aplica a los componentes no porcentuales del propio ACU.
+
+    No modifica la semántica histórica de %cd ni %pu. El subtotal directo
+    se captura antes de incorporar porcentajes, evitando autoinclusión.
+    """
+    base = base_overhead(unidad)
+    if base == 'CI':
+        return sum(subtotales.values()) if base_directa is None else base_directa
+    return subtotales.get(base, 0.0)
 
 
 def es_herramienta_pct(tipo, unidad) -> bool:
@@ -1544,8 +1558,9 @@ def _pu_desde_items(items) -> float:
             tipo = it['tipo'] if it['tipo'] in totales_tipo else 'MAT'
             totales_tipo[tipo] += parcial
     cu = sum(totales_tipo.values())
+    base_directa = cu
     for it in pct_pending:
-        base = totales_tipo.get(base_overhead(it['unidad']), 0)
+        base = importe_base_overhead(it['unidad'], totales_tipo, base_directa)
         cu += _rn((it['cantidad'] or 0) / 100 * base, _DECIMALES_PPTO)
     return _rn(cu, _DECIMALES_PPTO)
 
@@ -1748,8 +1763,11 @@ def get_acu_items(conn, part_id: int) -> list[dict]:
             tipo = it['tipo'] if it['tipo'] in totales_tipo else 'MAT'
             totales_tipo[tipo] += parcial
 
+    base_directa = sum(totales_tipo.values())
+    # Mantener CI fuera de las bases de los demás porcentajes.
+    pct_pending.sort(key=lambda it: base_overhead(it['unidad']) == 'CI')
     for it in pct_pending:
-        base = totales_tipo.get(base_overhead(it['unidad']), 0)
+        base = importe_base_overhead(it['unidad'], totales_tipo, base_directa)
         it['parcial'] = _rn((it['cantidad'] or 0) / 100 * base, _DECIMALES_PPTO)
         it['precio'] = _rn(base, _DECIMALES_PPTO)
         tipo = it['tipo'] if it['tipo'] in totales_tipo else 'EQ'
