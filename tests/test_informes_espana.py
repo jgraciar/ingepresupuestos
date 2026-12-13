@@ -43,7 +43,7 @@ def test_cuatro_cuadros_sin_mezclar_naturalezas(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == 'reporte']
-    assert len(registros) == 18
+    assert len(registros) == 19
     p = presupuesto()
     esperados = [(["M1", "M2"], 8.0), (["O1"], 40.0),
                  (["E1"], 30.0), (["S1"], 5.0)]
@@ -262,17 +262,17 @@ def test_catalogo_activo_no_simula_gestion_contractual(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == "reporte"]
-    assert len(registros) == 18
+    assert len(registros) == 19
     assert {r.clave for r in registros} == {
         "materiales", "mano-obra", "maquinaria", "subcontratas",
         "precios-auxiliares", "precios-descompuestos", "precios-1",
         "precios-2", "justificacion-precios", "estado-mediciones",
         "mediciones-presupuesto", "presupuesto-capitulos", "resumen-presupuesto",
         "certificacion-parcial", "certificacion-origen",
-        "certificacion-mediciones", "certificacion-economica", "registro-certificaciones"}
+        "certificacion-mediciones", "certificacion-economica", "registro-certificaciones", "certificacion-archivada"}
     assert {r.clave for r in app._registros if r.clase == "accion"} == {
         "configurar-presupuesto", "seleccionar-certificacion", "configurar-certificacion",
-        "configurar-contrato", "registrar-certificacion"}
+        "configurar-contrato", "registrar-certificacion", "seleccionar-archivo-certificacion"}
     assert not hasattr(modulo, "liquidacion_obra")
     assert all(r.extra["formatos"] == ("pdf", "xlsx") for r in registros)
 
@@ -426,3 +426,28 @@ def test_registro_importado_invalido(modulo, crudo):
     p.ajustes["cert_registro_1"] = crudo
     with pytest.raises(api.ErrorComplemento, match="ilegible"):
         modulo.registro_certificaciones(p)
+
+
+def test_informe_archivado_no_depende_de_presupuesto_actual(modulo):
+    p = _obra_registro()
+    r = modulo._crear_registro_cert(p)
+    a = api.CertificacionArchivada(p.certificacion(1), "Proyecto original", 2, 3,
+                                   "2026-02-01T10:00:00+00:00", modulo._json_cert(r), "a"*64)
+    p.certificaciones_archivadas = (1,)
+    p.archivo_certificacion = lambda n: a
+    doc = modulo.certificacion_archivada(p)
+    tablas = [b for b in doc.bloques if isinstance(b, api.Tabla)]
+    assert tablas[0].filas[0][-3:] == [4, 8, 32]
+    assert tablas[-1].filas[-1].celdas[-1] == 41.47
+    p.certificaciones = ()
+    p.certificacion = lambda n: pytest.fail("No debe consultar períodos vivos")
+    p.nombre = "Proyecto modificado"
+    p.decimales = 4
+    p.ajustes = {}
+    assert modulo.certificacion_archivada(p) == doc
+
+
+def test_registro_antiguo_sin_instantanea(modulo):
+    p = _obra_registro()
+    p.certificaciones_archivadas = ()
+    assert "No existen instantáneas" in modulo.certificacion_archivada(p).bloques[0].texto
