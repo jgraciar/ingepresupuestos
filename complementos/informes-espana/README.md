@@ -1,6 +1,6 @@
 # Informes de España
 
-Complemento experimental de IngePresupuestos. Seleccionar el tema en Reportes y activar el complemento para obtener los quince informes propios (PDF y XLSX). Requiere la API 4 y las ampliaciones de temas de esta rama de desarrollo; no sustituye al complemento `pais-espana` ni modifica los precios, impuestos, cantidades o totales del proyecto.
+Complemento experimental de IngePresupuestos. Seleccionar el tema en Reportes y activar el complemento para obtener los diecisiete informes propios (PDF y XLSX). Requiere la API 4 y las ampliaciones de temas de esta rama de desarrollo; no sustituye al complemento `pais-espana` ni modifica los precios, impuestos, cantidades o totales del proyecto.
 
 ## Referencias normativas
 
@@ -39,6 +39,14 @@ La API 4 permite leer las certificaciones del proyecto autorizado. Se selecciona
 - Relación valorada a origen: medición acumulada, importes anterior, actual y acumulado, y saldo respecto al presupuesto.
 
 No son certificaciones administrativas completas: no incorporan de oficio gastos generales, beneficio industrial, IVA, revisión de precios, retenciones ni otros ajustes contractuales. El cierre interno no acredita aprobación, firma ni pago. Si existen períodos abiertos se advierte expresamente.
+
+### Ampliación 0.6.0 — certificaciones
+
+- Control de mediciones certificadas: prevista, anterior, del período, a origen y pendiente por unidad de obra. No suma unidades heterogéneas.
+- Simulación económica de certificación: ejecución a precios de proyecto, GG, BI, coeficiente, base antes de IVA, IVA y total, en columnas anterior, período y a origen. Seleccionar el período y configurar las condiciones mediante la nueva acción «Informes de España: condiciones de certificación…». No se deducen tasas del presupuesto; la confirmación es explícita. Los ajustes se conservan por proyecto.
+- Se redondea a céntimos en cada período; el acumulado suma los resultados históricos, y se comprueba la conciliación con la relación valorada. Solo en euros con dos decimales. Se mantienen los importes del núcleo y se advierte de períodos abiertos.
+
+Esta ampliación es un candidato experimental, no un registro contractual inmutable ni una certificación administrativa. No incluye ajustes adicionales, firma, aprobación, pago ni liquidación. No instalar en versiones oficiales que no dispongan de API 4 y de los cambios de temas requeridos.
 
 ## Validación con presupuestos españoles reales
 
