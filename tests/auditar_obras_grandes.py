@@ -100,34 +100,77 @@ def original_pdf(pdf_path, out, data, leaves, chapters, neto, bruto):
         return '.'.join(str(int(x)) for x in item.split('.'))
     codigos = {code for code, _, _ in leaves.values()} | {orden(item) for item in leaves} | set(leaves)
     candidatos = {}
-    activo = None
-    for p, i, line in lines:
-        m = re.match(r"^\s*(\S+)\s+", line)
-        if m and m[1] in codigos:
-            activo = m[1]
-        if activo:
-            nums = re.findall(n, line)
-            if len(nums) >= 3:
-                candidatos.setdefault(activo, []).append((p,i,list(map(dec, nums[-3:]))))
+    if data["raiz"]=="PC1":
+        # El presupuesto firmado de Landaben tiene dos columnas independientes.
+        # Las cifras pueden ocupar dos líneas. No mezclar sus códigos o cifras.
+        activo, pendientes = None, []
+        for p, page in enumerate(pages,1):
+            if "PRESUPUESTOS GLOBALES" not in page[:120]:
+                continue
+            ls = page.splitlines()
+            hdr = next((l for l in ls[:9] if l.count("Código")==2 and "Cantidad" in l),None)
+            if not hdr:
+                continue
+            corte = hdr.rfind("Código")-1
+            for col in (0,1):
+                for i, line in enumerate(ls):
+                    x = line[:corte] if col==0 else line[corte:]
+                    m = re.match(r"^\s*(\S+)\s+",x)
+                    if m and m[1] in codigos:
+                        activo, pendientes = m[1], []
+                    if re.match(r"^\s*TOTAL (?:CAPÍTULO|SUBCAPÍTULO|APARTADO)\b",x):
+                        if "TOTAL CAPÍTULO 11 SEGURIDAD Y SALUD" in x:
+                            nums = re.findall(n,x)
+                            if nums:
+                                v=dec(nums[-1])
+                                candidatos.setdefault("11",[]).append((p,i,col,[D(1),v,v]))
+                        activo, pendientes = None, []
+                        continue
+                    if not activo:
+                        continue
+                    nums = re.findall(n,x)
+                    if not nums:
+                        continue
+                    if re.fullmatch(r"\s*(?:"+n+r"\s*)+",x):
+                        pendientes += list(map(dec,nums))
+                        if len(pendientes)>=3:
+                            candidatos.setdefault(activo,[]).append((p,i,col,pendientes[-3:]))
+                            pendientes=[]
+                    elif len(nums)>=3:
+                        candidatos.setdefault(activo,[]).append((p,i,col,list(map(dec,nums[-3:]))))
+                        pendientes=[]
+    else:
+        activo = None
+        for p, i, line in lines:
+            m = re.match(r"^\s*(\S+)\s+", line)
+            if m and m[1] in codigos:
+                activo = m[1]
+            if activo:
+                nums = re.findall(n, line)
+                if len(nums) >= 3:
+                    candidatos.setdefault(activo, []).append((p,i,0,list(map(dec, nums[-3:]))))
     result, usados = [], set()
     for item, (code, con, q) in leaves.items():
         qdoc = D(q).quantize(D(10)**-data['auditoria_decimales_medicion'], rounding=ROUND_HALF_UP)
         esperado = [qdoc, r2(con['precio']), r2(qdoc*r2(con['precio']))]
         posibles = candidatos.get(code, []) + candidatos.get(orden(item), []) + candidatos.get(item, [])
-        elegido = next(((p,i) for p,i,val in posibles
-                        if val == esperado and (p,i) not in usados), None)
+        elegido = next(((p,i,col) for p,i,col,val in posibles
+                        if val == esperado and (p,i,col) not in usados), None)
         if elegido:
             usados.add(elegido)
+        estado = "coincide" if elegido else "medición cero no impresa" if qdoc==0 else "pendiente"
         result.append(dict(item=item,codigo_bc3=code,cantidad_bc3=esperado[0],
                            precio_bc3=esperado[1],importe_bc3=esperado[2],
                            pagina_pdf=elegido[0] if elegido else "",
                            linea_pdf=elegido[1]+1 if elegido else "",
-                           coincide=bool(elegido)))
+                           columna_pdf=elegido[2]+1 if elegido else "",
+                           estado_pdf=estado,coincide=bool(elegido)))
     write_csv(out / "contraste-pdf.csv", result)
     out.joinpath("referencia-pdf-resumen.txt").write_text("\n".join(pages[-5:]), encoding="utf-8")
     return {"paginas": len([p for p in pages if p.strip()]),
             "partidas_en_misma_linea_verificadas":sum(x["coincide"] for x in result),
-            "partidas_por_revisar_en_pdf":sum(not x["coincide"] for x in result),
+            "partidas_por_revisar_en_pdf":sum(x["estado_pdf"]=="pendiente" for x in result),
+            "partidas_cero_no_impresas":sum(x["estado_pdf"]=="medición cero no impresa" for x in result),
             "total_oficial_sin_iva_en_pdf":es(neto) in t,
             "total_oficial_con_iva_en_pdf":es(bruto) in t if bruto is not None else None}
 
@@ -195,6 +238,9 @@ def main():
     meta["precios_declarados_sin_desglose_utilizable"] = info.get("bc3_precios_sin_desglose_utilizable", [])
     meta["auxiliares_guardados_importador"] = info.get("bc3_auxiliares_guardados", 0)
     meta["auxiliares_anidados_importador"] = info.get("bc3_auxiliares_anidados", 0)
+    meta["auxiliares_anidados_enlazados"] = info.get("bc3_auxiliares_anidados_enlazados",0)
+    meta["auxiliares_enlaces_dinamicos"] = info.get("bc3_auxiliares_enlaces_dinamicos",0)
+    meta["auxiliares_enlaces_no_resueltos"] = info.get("bc3_auxiliares_enlaces_no_resueltos",0)
     meta["avisos_importador"] = info.get("bc3_avisos", [])
     meta["mediciones_desglosadas_importadas"] = info.get("bc3_metrados_desglosados")
     items, inicial = d.calcular_totales(pid)
@@ -385,17 +431,22 @@ def main():
         (meta["exportaciones_correctas"] == 26 and not meta["exportaciones_fallidas"], "exportaciones"),
         (meta["auxiliares_originales"] == meta["auxiliares_importados"], "faltan auxiliares"),
         (not meta["auxiliares_discrepantes"], "PU de auxiliares"),
+        (not meta["auxiliares_enlaces_no_resueltos"], "enlaces auxiliares pendientes"),
+        (meta["auxiliares_anidados_importador"]==meta["auxiliares_anidados_enlazados"], "auxiliares anidados no enlazados"),
     ):
         if not condicion:
             errores.append(mensaje)
     meta["errores_economicos_bc3"] = errores
-    meta["contraste_pdf_completo"] = (not pdfcheck["partidas_por_revisar_en_pdf"]
+    meta["contraste_pdf_valoradas_completo"] = (not pdfcheck["partidas_por_revisar_en_pdf"]
                                      and pdfcheck["total_oficial_sin_iva_en_pdf"]
                                      and pdfcheck["total_oficial_con_iva_en_pdf"])
+    meta["contraste_pdf_completo"] = meta["contraste_pdf_valoradas_completo"] and not pdfcheck["partidas_cero_no_impresas"]
     dump(out / "resumen.json", meta)
     print("RESULTADO FINAL VERIFICADO", json.dumps(meta, ensure_ascii=False, default=str), flush=True)
-    if not meta["contraste_pdf_completo"]:
-        print("::warning::Contraste documental incompleto; no se certifica coincidencia integral.")
+    if not meta["contraste_pdf_valoradas_completo"]:
+        print("::warning::Falta cotejo de partidas valoradas o totales.")
+    if pdfcheck["partidas_cero_no_impresas"]:
+        print("::notice::Partidas de medición cero presentes solo en el BC3:",pdfcheck["partidas_cero_no_impresas"])
     if not meta["descomposicion_integral_verificable"]:
         print("::warning::Hay partidas sin descomposición utilizable en el original.")
     assert not errores, errores
