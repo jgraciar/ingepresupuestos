@@ -760,7 +760,7 @@ def evaluar_expresion(expr: str, variables: dict) -> float:
     return v
 
 
-def filas_medicion(lineas: list[list[str]], *, factor_numerico=False, decimales=_DSP) -> list[dict]:
+def filas_medicion(lineas: list[list[str]], *, factor_numerico=False, decimales=_DSP, decimales_dimensiones=None) -> list[dict]:
     """Líneas de un ~M → filas de `metrados_detalle`.
 
     - Línea normal: comentario + N (unidades) / L / A / H; parcial = producto
@@ -783,6 +783,8 @@ def filas_medicion(lineas: list[list[str]], *, factor_numerico=False, decimales=
         tipo, com, *dims_txt = ln
         tipo = tipo.strip()
         dims = [_num(x) if x.strip() else None for x in dims_txt]
+        if decimales_dimensiones is not None:
+            dims = [_rn(x,decimales_dimensiones) if x is not None else None for x in dims]
         if tipo in ('1', '2'):
             filas.append({'descripcion': com or 'Subtotal', 'parcial': None})
             continue
@@ -1039,6 +1041,24 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
                 suma_alt = sum(f.get('parcial') or 0 for f in alternativa)
                 if alternativa and _rn(suma_alt,dm) == _rn(metrado,dm):
                     filas, suma = alternativa, suma_alt
+            # Presto 18.04 calcula las líneas con dimensiones previamente
+            # redondeadas a la precisión de medición (ver PDF de Landaben).
+            # Conservar también los valores originales, y no activar esta
+            # regla si no concuerda con ambas referencias del BC3.
+            if (abs(_rn(suma,dm)-_rn(metrado,dm)) >= 0.5*10**(-dm)
+                    and re.match(r'^Presto\s+18\.04\b',bc3.get('programa',''),re.I)
+                    and m['total'] is not None and _rn(m['total'],dm)==_rn(metrado,dm)
+                    and all(not ln[0].strip() or ln[0].strip() in ('0','1','2')
+                            for ln in m['lineas'])):
+                alt=filas_medicion(m['lineas'],decimales=dm,decimales_dimensiones=dm)
+                suma_alt=sum(f.get('parcial') or 0 for f in alt)
+                if alt and _rn(suma_alt,dm)==_rn(metrado,dm):
+                    filas,suma=alt,suma_alt
+                    avisos.append(f"{item} ({cod}): dimensiones redondeadas a {dm} "
+                                  "decimales antes de multiplicar; total contrastado.")
+                    specs[item] += ("\n\nBC3: dimensiones originales, antes del "
+                                    "redondeo de mediciones:\n"
+                                    + "\n".join(" | ".join(ln) for ln in m['lineas']))
             if filas and abs(_rn(suma, dm) - _rn(metrado, dm)) < 0.5 * 10**(-dm):
                 metrados[item] = filas
                 n_med_ok += 1
