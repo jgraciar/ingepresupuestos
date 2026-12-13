@@ -1305,7 +1305,9 @@ class Operaciones:
             finally:
                 conn.close()
             ult = self.pila.resumen() or {}
-            propio = None if force else NIVEL.get(ult.get('herramienta'))
+            herramienta = ult.get('herramienta') or ''
+            propio = None if force else ('obra' if herramienta.startswith('complemento-obra:')
+                                          else NIVEL.get(herramienta))
             for nivel in ((propio,) if propio else ('presupuesto', 'cronograma')):
                 self._editable(proy, nivel)
         try:
