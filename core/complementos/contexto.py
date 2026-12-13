@@ -38,7 +38,8 @@ class OperacionesComplemento(Operaciones):
             if despues is not None:
                 despues(conn, res)
             return res
-        return super()._escribir(f"complemento:{self._complemento}", pid, nivel, todo)
+        prefijo = "complemento-obra" if nivel == "obra" else "complemento"
+        return super()._escribir(f"{prefijo}:{self._complemento}", pid, nivel, todo)
 
 
 def moneda(nombre: str) -> api.Moneda:
@@ -535,6 +536,19 @@ class ContextoReal(api.Contexto):
             _escribir_ajustes(conn, self._pid, self.complemento, nuevos)
         try:
             self.operaciones._escribir('', self._pid, 'presupuesto', cambio)
+        except ErrorMCP as e:
+            raise api.ErrorComplemento(str(e)) from None
+
+    def guardar_ajustes_obra(self, ajustes, *, esperados):
+        nuevos = _ajustes_ok(ajustes)
+        anteriores = _ajustes_ok(esperados)
+
+        def cambio(conn, proy):
+            if dict(ajustes_de(proy, self.complemento)) != anteriores:
+                raise ErrorMCP("Los ajustes han cambiado. Vuelva a abrir la acción.")
+            _escribir_ajustes(conn, self._pid, self.complemento, nuevos)
+        try:
+            self.operaciones._escribir('', self._pid, 'obra', cambio)
         except ErrorMCP as e:
             raise api.ErrorComplemento(str(e)) from None
 
