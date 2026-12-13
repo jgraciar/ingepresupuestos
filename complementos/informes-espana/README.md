@@ -43,6 +43,14 @@ Los dos primeros informes son relaciones valoradas a precios de las partidas. Lo
 
 La liquidación no se calcula restando obra ejecutada de obra presupuestada. Solo se muestra saldo de liquidación cuando todos los períodos están cerrados y se han confirmado la referencia documental, el total final reconocido, los abonos realizados y otros créditos y deducciones en la misma base fiscal. Sigue siendo una propuesta, no una resolución de aprobación. Referencias: artículos 240 y 243 de la Ley 9/2017 y artículos 147 a 150, 166 y 169 del Real Decreto 1098/2001, según su ámbito.
 
+## Documentación contractual adicional
+
+Las acciones «Justificación de precios», «Unidades incompletas» e «Importes de certificación» permiten incorporar documentación real del proyecto. No se inventan fuentes de precios ni porcentajes de costes indirectos: se registra su procedencia y el coeficiente calculado a partir de los costes de referencia, de acuerdo con el artículo 130 del RD 1098/2001. El cuadro n.º 2 permite documentar una valoración por partida de la parte ejecutada conforme al pliego, sin cambiar el precio completo.
+
+El desglose económico de certificaciones sigue el modelo general del artículo 148 del RD 1098/2001: porcentajes de estructura, coeficiente de adjudicación, ajustes antes de IVA, IVA y deducciones posteriores. Los porcentajes y ajustes se introducen y confirman por período cerrado, no se heredan del presupuesto vigente. La certificación a origen suma los importes de los períodos documentados, únicamente cuando todos los períodos correspondientes tienen datos válidos. No es un modelo oficial del anexo XI ni acredita la aprobación o el pago. Los regímenes con bases fiscales distintas necesitan tratamiento específico.
+
+Las huellas de partidas y certificaciones invalidan valoraciones documentadas cuando cambian los datos de referencia. La propuesta de liquidación conserva referencias de recepción y garantía y exige volver a contrastar los importes si cambia la ejecución. El saldo es una propuesta contable, no una resolución de liquidación.
+
 ## Licencia
 
 GPL-3.0-or-later. No contiene bases de precios ni datos de terceros.
