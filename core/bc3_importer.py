@@ -887,6 +887,38 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
                       f"activa usa {get_decimales_metrado()}. Revisar antes de valorar. "
                       "No se modifica la configuración global de otros proyectos.")
 
+    # Algunas exportaciones guardan los PU sin CI y el presupuesto y sus
+    # capítulos con CI. Aceptar esa interpretación únicamente si todos
+    # los capítulos y la raíz reconcilian al céntimo con ella, y no con
+    # los precios declarados sin CI. Nunca añadir un CI dos veces.
+    ci = bc3['k']['ci']
+    def concilia_ci(aplicar):
+        if not raiz:
+            return False
+        def total(cod, pila):
+            if cod in pila:
+                raise ValueError("Ciclo")
+            p = calc.precio_archivo(cod)
+            if cod not in caps:
+                return _rn(p + _rn(p*ci/100, 2), 2) if aplicar else p
+            if not d.get(cod):
+                return p
+            resultado = _rn(sum(_rn(_rn(fa*ren, dm)*total(h, pila | {cod}), 2)
+                                for h, fa, ren, _ in d[cod]
+                                if not (h in caps and ren == 0)), 2)
+            if abs(resultado-p) >= .005:
+                raise ValueError("Capítulo distinto")
+            return resultado
+        try:
+            total(raiz, set())
+            return True
+        except ValueError:
+            return False
+    ci_implicito = bool(ci > 0 and not concilia_ci(False) and concilia_ci(True))
+    if ci_implicito:
+        avisos.append(f"CI del registro ~K ({ci:g} %): se aplica por unidad de obra "
+                      "tras verificar todos los capítulos y el presupuesto de origen.")
+
     def emitir(cod, padre, fac, ren, prefijo, indice, nivel, ruta_pos, pila):
         nonlocal n_med_ok, n_med_desc
         con = c.get(cod, {'resumen': cod, 'unidad': '', 'precio': 0, 'tipo': 0})
@@ -942,6 +974,18 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
                       'precio': calc.precio_archivo(cod),
                       'cantidad': 1.0, 'cuadrilla': 0.0}]
             pu = calc.precio_archivo(cod)
+        if ci_implicito:
+            indirecto = _rn(pu * ci / 100, 2)
+            # Si hay otros porcentajes, la base incluye también sus
+            # importes: %ci actual no puede expresarlo sin alterarlos.
+            # Conservar explícitamente el importe y notificarlo.
+            dinamico = not any(it['unidad'].startswith('%') or it.get('congelado') for it in items)
+            items.append({'codigo_bc3': 'CI~K', 'descripcion': 'Costes indirectos (~K)',
+                          'tipo': 'SC', 'unidad': '%ci' if dinamico else calc.unidad_dinero,
+                          'precio': 0.0 if dinamico else 1.0,
+                          'cantidad': ci if dinamico else indirecto,
+                          'cuadrilla': 0.0, 'congelado': not dinamico})
+            pu = _rn(pu + indirecto, 2)
         partidas.append({
             'item': item, 'descripcion': con['resumen'],
             'unidad': con.get('unidad') or '', 'metrado': metrado,
@@ -1063,6 +1107,7 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
         'bc3_precio_raiz': float(raiz_c.get('precio') or 0) if raiz else None,
         'bc3_metrados_desglosados': n_med_ok,
         'bc3_auxiliares': auxiliares,
+        'bc3_ci_implicito': ci if ci_implicito else 0,
         'bc3_decimales_medicion': dm,
         'bc3_decimales_linea_medicion': dsp,
         'bc3_precios_sin_desglose_utilizable': [
