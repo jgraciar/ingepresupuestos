@@ -222,7 +222,7 @@ def set_metrado_ejecutado(val_id: int, partida_id: int, metrado) -> bool:
 
 # ── Cálculo derivado: base / anterior / actual / acumulado / saldo ───────────
 
-def get_valorizacion_detalle(val_id: int, *, incluir_reajuste=True) -> tuple[list[dict], dict]:
+def get_valorizacion_detalle(val_id: int, *, incluir_reajuste=True, conn=None) -> tuple[list[dict], dict]:
     """Devuelve ``(filas, resumen)`` de la valorización.
 
     Cada fila (en orden de ítem) incluye los datos de la partida + los bloques
@@ -230,7 +230,9 @@ def get_valorizacion_detalle(val_id: int, *, incluir_reajuste=True) -> tuple[lis
     título traen el subtotal agregado de sus partidas hijas (por prefijo de
     ítem). El resumen trae los totales globales y el % de avance físico.
     """
-    conn = get_db()
+    propia = conn is None
+    if propia:
+        conn = get_db()
     try:
         val = conn.execute("SELECT * FROM valorizaciones WHERE id=?",
                            (val_id,)).fetchone()
@@ -258,7 +260,8 @@ def get_valorizacion_detalle(val_id: int, *, incluir_reajuste=True) -> tuple[lis
             "WHERE valorizacion_id=?", (val_id,)
         ).fetchall()
     finally:
-        conn.close()
+        if propia:
+            conn.close()
     origen_map = {r['partida_id']: (r['origen'] or 'manual') for r in orig}
 
     # partida_id -> {numero: metrado_periodo}; y el PU con que se cerró cada

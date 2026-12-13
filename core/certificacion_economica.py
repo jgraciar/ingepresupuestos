@@ -92,8 +92,11 @@ class Simulacion:
 def simular_periodo(pid, val_id, usuario, condiciones, *, precios_proyecto_confirmados=False):
     if usuario is None or not precios_proyecto_confirmados:
         raise CertificacionInvalida("Confirme que los precios de las unidades son precios de proyecto sin coeficiente de adjudicación.")
+    if get_decimales_ppto() != 2:
+        raise CertificacionInvalida("La valorización actual usa totales a dos decimales; configure dos decimales monetarios antes de simular.")
     conn = get_db()
     try:
+        conn.execute("BEGIN")
         try:
             p = Operaciones(usuario)._proyecto(conn, pid)
         except ErrorMCP as e:
@@ -106,18 +109,18 @@ def simular_periodo(pid, val_id, usuario, condiciones, *, precios_proyecto_confi
             raise CertificacionInvalida("Período no disponible en este proyecto.")
         periodos = conn.execute("SELECT id,numero,estado FROM valorizaciones WHERE proyecto_id=? AND numero<=? ORDER BY numero",
                                (pid, v["numero"])).fetchall()
+        importes = []
+        avisos = ["Simulación: se aplican las mismas condiciones a todos los períodos; los importes anteriores no son pagos ni certificaciones aprobadas.",
+                  "No incluye revisión de precios, acopios, anticipos, retenciones, penalizaciones ni otros ajustes contractuales."]
+        for x in periodos:
+            _, res = get_valorizacion_detalle(x["id"], incluir_reajuste=False, conn=conn)
+            if not res:
+                raise CertificacionInvalida("No se pudo leer un período.")
+            importes.append(calcular_importes(res["act_val"], condiciones, get_decimales_ppto()))
+            if x["estado"] != "cerrada":
+                avisos.append(f"Período {x['numero']} abierto: importe provisional.")
+        return Simulacion(v["numero"], v["periodo_desde"] or "", v["periodo_hasta"] or "",
+                          v["estado"], condiciones, sumar_importes(importes[:-1]),
+                          importes[-1], sumar_importes(importes), tuple(avisos))
     finally:
         conn.close()
-    importes = []
-    avisos = ["Simulación: se aplican las mismas condiciones a todos los períodos; los importes anteriores no son pagos ni certificaciones aprobadas.",
-              "No incluye revisión de precios, acopios, anticipos, retenciones, penalizaciones ni otros ajustes contractuales."]
-    for x in periodos:
-        _, res = get_valorizacion_detalle(x["id"], incluir_reajuste=False)
-        if not res:
-            raise CertificacionInvalida("No se pudo leer un período.")
-        importes.append(calcular_importes(res["act_val"], condiciones, get_decimales_ppto()))
-        if x["estado"] != "cerrada":
-            avisos.append(f"Período {x['numero']} abierto: importe provisional.")
-    return Simulacion(v["numero"], v["periodo_desde"] or "", v["periodo_hasta"] or "",
-                      v["estado"], condiciones, sumar_importes(importes[:-1]),
-                      importes[-1], sumar_importes(importes), tuple(avisos))

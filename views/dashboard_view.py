@@ -456,6 +456,7 @@ def _mostrar_menu_proyecto(pid: int, pos, parent,
     # ── Edición ────────────────────────────────────────────────────────────
     act_edit  = _act(tr("Editar"),   "editar",   disabled=invitado)
     act_copy  = _act(tr("Copiar"),   "copiar",   disabled=invitado)
+    act_comparar = _act(tr("Comparar presupuestos…"), disabled=usuario is None)
     menu.addSeparator()
 
     # ── Portafolio (submenu) ───────────────────────────────────────────────
@@ -557,6 +558,11 @@ def _mostrar_menu_proyecto(pid: int, pos, parent,
     if chosen == act_edit:
         if card_signals:
             card_signals.editar.emit(pid)
+        return
+
+    if chosen == act_comparar:
+        from views.comparar_presupuestos_dialog import CompararPresupuestosDialog
+        CompararPresupuestosDialog(pid, usuario, parent).exec()
         return
 
     # Copiar

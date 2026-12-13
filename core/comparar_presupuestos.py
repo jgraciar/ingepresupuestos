@@ -7,7 +7,7 @@ de la unidad de obra. No se emparejan códigos mediante heurísticas.
 """
 from dataclasses import dataclass
 from decimal import Decimal
-from core.database import get_db, calcular_totales, get_decimales_ppto, parcial_wysiwyg
+from core.database import get_db, calcular_totales, get_decimales_ppto, parcial_wysiwyg, _rn
 from core.mcp_operaciones import Operaciones, ErrorMCP
 
 
@@ -72,11 +72,14 @@ class Comparacion:
 
 def _indexar(partidas):
     out = {}
+    codigos = set()
     for p in partidas:
         if not p.codigo.strip():
             raise ComparacionInvalida("Existe una partida sin código; identifíquela antes de comparar.")
-        if p.clave in out:
+        codigo = p.clave[:-1]
+        if codigo in codigos:
             raise ComparacionInvalida(f"Código ambiguo en el subpresupuesto: {p.sub} / {p.codigo} / {p.unidad}")
+        codigos.add(codigo)
         out[p.clave] = p
     return out
 
@@ -134,9 +137,9 @@ def _leer(conn, pid, usuario):
         hojas.append(PartidaComparada(nombres.get(sid, ""), f["item"] or "",
             f["unidad"] or "", f["descripcion"] or "", _d(f["metrado"]),
             _d(f["precio_unitario"]), _d(i["total"]), sid is None))
-    from core.pie import pie_efectivo
-    _, total = pie_efectivo(conn, pid, t["cd"])
-    pem = _d(t["cd"])
+    dec = get_decimales_ppto()
+    total = _rn(t["total"], dec)
+    pem = _d(_rn(t["cd"], dec))
     if sum((f.importe for f in hojas), Decimal(0)) != pem:
         raise ComparacionInvalida("La suma de partidas no coincide con el coste directo del núcleo.")
     return p, hojas, pem, _d(total)
