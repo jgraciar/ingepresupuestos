@@ -30,7 +30,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from types import MappingProxyType
 from typing import Any, Callable, Mapping, Sequence
 
-API_VERSION = 4
+API_VERSION = 5
 
 
 class ErrorComplemento(Exception):
@@ -530,7 +530,7 @@ class Contexto:
     def guardar_ajustes_obra(self, ajustes: Mapping[str, Any], *,
                             esperados: Mapping[str, Any]) -> None:
         """Ajustes propios durante la ejecución, sin editar el presupuesto.
-        Rechaza cambios concurrentes respecto a esperados. (API 4 experimental)"""
+        Rechaza cambios concurrentes respecto a esperados. (API 5)"""
         raise NotImplementedError
 
     def pedir_archivo(self, extensiones: Sequence[str] = ()) -> str | None:
