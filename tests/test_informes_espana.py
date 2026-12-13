@@ -43,7 +43,7 @@ def test_cuatro_cuadros_sin_mezclar_naturalezas(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == 'reporte']
-    assert len(registros) == 17
+    assert len(registros) == 18
     p = presupuesto()
     esperados = [(["M1", "M2"], 8.0), (["O1"], 40.0),
                  (["E1"], 30.0), (["S1"], 5.0)]
@@ -262,16 +262,17 @@ def test_catalogo_activo_no_simula_gestion_contractual(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == "reporte"]
-    assert len(registros) == 17
+    assert len(registros) == 18
     assert {r.clave for r in registros} == {
         "materiales", "mano-obra", "maquinaria", "subcontratas",
         "precios-auxiliares", "precios-descompuestos", "precios-1",
         "precios-2", "justificacion-precios", "estado-mediciones",
         "mediciones-presupuesto", "presupuesto-capitulos", "resumen-presupuesto",
         "certificacion-parcial", "certificacion-origen",
-        "certificacion-mediciones", "certificacion-economica"}
+        "certificacion-mediciones", "certificacion-economica", "registro-certificaciones"}
     assert {r.clave for r in app._registros if r.clase == "accion"} == {
-        "configurar-presupuesto", "seleccionar-certificacion", "configurar-certificacion"}
+        "configurar-presupuesto", "seleccionar-certificacion", "configurar-certificacion",
+        "configurar-contrato", "registrar-certificacion"}
     assert not hasattr(modulo, "liquidacion_obra")
     assert all(r.extra["formatos"] == ("pdf", "xlsx") for r in registros)
 
@@ -354,3 +355,74 @@ def test_simulacion_redondeo_y_rectificacion(modulo):
     c = modulo._condiciones_cert(_condiciones_prueba())
     assert modulo._importes_cert(100, c)[-1] == D("129.59")
     assert modulo._importes_cert(-100, c)[-1] == D("-129.59")
+
+
+def _obra_registro():
+    p = _obra_certificada()
+    p.estado = "ejecutado"
+    c1, c2 = p.certificaciones
+    segundo = p.certificacion(2)
+    f = api.LineaCertificacion(1, "01.01", "Canalización", "m", "Instalaciones",
+                              8, 10, 80, 0, 0, 4, 32, 4, 32, 6, 48)
+    primero = api.Certificacion(c1, (f,), 80, 0, 32, 32, 48)
+    p.certificacion = lambda n: primero if n == 1 else segundo
+    p.ajustes = {**_condiciones_prueba(), "cert_expediente": "EXP-1",
+                 "cert_contrato": "C-1", "cert_promotor": "Promotor",
+                 "cert_adjudicatario": "Contratista",
+                 "cert_adjudicacion_sin_iva": "107.10",
+                 "certificacion_numero": 1}
+    return p
+
+
+def test_registro_conserva_condiciones_historicas(modulo):
+    p = _obra_registro()
+    r1 = modulo._crear_registro_cert(p)
+    p.ajustes["cert_registro_1"] = modulo._json_cert(r1)
+    with pytest.raises(api.ErrorComplemento, match="una sola vez"):
+        modulo._crear_registro_cert(p)
+    p.ajustes.update(certificacion_numero=2, cert_coef=1)
+    r2 = modulo._crear_registro_cert(p)
+    p.ajustes["cert_registro_2"] = modulo._json_cert(r2)
+    assert r1["importes"][-1] == "41.47"
+    assert r2["importes"][-1] == "43.20"
+    doc = modulo.registro_certificaciones(p)
+    tablas = [b for b in doc.bloques if isinstance(b, api.Tabla)]
+    assert tablas[0].filas[-1].celdas[-2:] == [84.67, 84.67]
+    assert tablas[1].filas[-1][-1] == 37.13
+    p.ajustes["cert_coef"] = 0.8
+    assert modulo.registro_certificaciones(p) == doc
+
+
+def test_registro_rechaza_periodos_abiertos_y_saltos(modulo):
+    from dataclasses import replace
+    p = _obra_registro()
+    p.ajustes["certificacion_numero"] = 2
+    with pytest.raises(api.ErrorComplemento, match="en orden"):
+        modulo._crear_registro_cert(p)
+    p.ajustes["certificacion_numero"] = 1
+    primero = p.certificacion(1)
+    p.certificacion = lambda n: replace(primero, periodo=replace(primero.periodo, estado="abierta"))
+    with pytest.raises(api.ErrorComplemento, match="Cierre"):
+        modulo._crear_registro_cert(p)
+
+
+def test_registro_detecta_cambio_de_datos_originales(modulo):
+    from dataclasses import replace
+    p = _obra_registro()
+    r = modulo._crear_registro_cert(p)
+    p.ajustes["cert_registro_1"] = modulo._json_cert(r)
+    primero, segundo = p.certificacion(1), p.certificacion(2)
+    p.certificacion = lambda n: replace(primero, importe_periodo=31) if n == 1 else segundo
+    doc = modulo.registro_certificaciones(p)
+    assert any("no coinciden" in b.texto for b in doc.bloques if isinstance(b, api.Parrafo))
+    p.ajustes["certificacion_numero"] = 2
+    with pytest.raises(api.ErrorComplemento, match="Ha cambiado"):
+        modulo._crear_registro_cert(p)
+
+
+@pytest.mark.parametrize("crudo", ["", "[]", '{"version": 1}', '{"numero": 1}'])
+def test_registro_importado_invalido(modulo, crudo):
+    p = _obra_registro()
+    p.ajustes["cert_registro_1"] = crudo
+    with pytest.raises(api.ErrorComplemento, match="ilegible"):
+        modulo.registro_certificaciones(p)
