@@ -1166,6 +1166,14 @@ def _validar_movimiento(d, contrato, registros, previos):
     revision = None
     if tipo == "revision":
         revision = _validar_revision(d.get("revision"), registros[cert - 1], previos, cert, anula)
+        if revision.get("control_ordinario") and not anula:
+            if any(x["tipo"] in ("modificacion", "rectificacion") for x in previos):
+                raise api.ErrorComplemento("El control automático no abarca contratos modificados o rectificados.")
+            control = revision["control_ordinario"]
+            verificado = _control_revision_ordinaria({**control, "mes": revision["mes"],
+                "revisable": revision["revisable"]}, registros[cert-1], contrato, registros)
+            if any(control.get(k) != v for k,v in verificado.items()):
+                raise api.ErrorComplemento("El control ordinario registrado no concilia con los datos del contrato.")
         if not anula:
             previo_base, previo_iva = _saldo_revision(previos, cert, revision["mes"])
             if (base != _decimal_cert(revision["reconocido_base"]) - previo_base
@@ -1868,6 +1876,15 @@ def revision_oficial_boe(ctx):
     html_mes = html_base if id_base == id_mes else (_leer_boe(ctx, id_mes) if id_mes else serie)
     base = _parsear_indices_boe(html_base) if id_base else _parsear_indices_ine(html_base)
     actual = _parsear_indices_boe(html_mes) if id_mes else _parsear_indices_ine(html_mes)
+    plantas = []
+    if "O" in f["pesos"]:
+        for serie_ind, fecha_ind in ((base, control["mes_base"]), (actual, mes)):
+            if (fecha_ind,"O") not in serie_ind:
+                valor = _planta_publicada(fecha_ind)
+                if valor is not None:
+                    indice, orden = valor
+                    serie_ind[fecha_ind,"O"] = indice
+                    plantas.append(orden)
     try:
         indices = [dict(codigo=k,peso=v,i0=str(base[control["mes_base"],k]),it=str(actual[mes,k]))
                    for k,v in f["pesos"].items()]
@@ -1877,6 +1894,8 @@ def revision_oficial_boe(ctx):
     calculo = _calcular_revision(dict(formula="RD 1359/2011 " + d["formula"].split(" — ",1)[0],
                     mes_base=control["mes_base"],mes=mes,fijo=f["fijo"],indices=indices,revisable=d["revisable"]))
     fuente = (id_base or "INE 77209") + " / " + (id_mes or "INE 77209")
+    if plantas:
+        fuente += " / O: " + ", ".join(sorted(set(plantas)))
     control = {**control, "formalizacion": d["formalizacion"], "fin_ofertas": d["fin_ofertas"],
                "formula": d["formula"].split(" — ",1)[0], "pliego": True, "expediente": True,
                "sin_demora": True, "regimen_confirmado": True,
@@ -2060,3 +2079,26 @@ def _leer_ine(ctx):
             raise api.ErrorComplemento("CSV INE no válido.") from None
         _parsear_indices_ine(contenido)
         return contenido
+
+
+# Serie O publicada expresamente por Orden HAC/351/2026 y órdenes trimestrales
+# posteriores. Cada tramo reproduce los meses publicados, no extrapola.
+def _planta_publicada(mes):
+    tramos = (
+        ("2011-12","2011-12","100.000","BOE-A-2026-8464"),
+        ("2012-01","2014-12","103.147","BOE-A-2026-8464"),
+        ("2015-01","2018-04","113.489","BOE-A-2026-8464"),
+        ("2018-05","2022-04","113.787","BOE-A-2026-8464"),
+        ("2022-05","2023-04","140.372","BOE-A-2026-8464"),
+        ("2023-05","2024-04","143.293","BOE-A-2026-8464"),
+        ("2024-05","2025-03","153.685","BOE-A-2026-8464"),
+        ("2025-04","2025-04","153.685","BOE-A-2026-9676"),
+        ("2025-05","2025-06","160.790","BOE-A-2026-9676"),
+        ("2025-07","2025-09","160.790","BOE-A-2026-13351"),
+        ("2025-10","2025-12","160.790","BOE-A-2026-15367"),
+        ("2026-01","2026-03","160.790","BOE-A-2026-19466"),
+    )
+    for inicio, fin, valor, orden in tramos:
+        if inicio <= mes <= fin:
+            return Decimal(valor), orden
+    return None
