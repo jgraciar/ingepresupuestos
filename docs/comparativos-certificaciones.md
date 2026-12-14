@@ -52,3 +52,8 @@ Catálogo completo de las 81 fórmulas-tipo de obras del RD 1359/2011 (apartados
 ## Ampliación 0.12.0
 
 Demora imputable (menor de los coeficientes previstos y reales, art. 104 LCSP) y revisión provisional mediante último mes completo disponible, previa confirmación documental (art. 106 RGLCAP). Regularización por diferencias y comprobación de integridad del detalle. No automatiza penalidades, régimen excepcional, períodos mixtos ni contratos modificados. Se distingue el inicio del expediente de la fecha de fin de ofertas.
+
+
+## Ampliación 0.13.0
+
+Desglose documentado de bases sin IVA por mes y tramo temporal, conciliación con la certificación original, exclusión conjunta del primer 20 % ejecutado y del plazo mínimo, conservación del desglose y régimen en cada revisión mensual, regularización sin duplicidades. No supone ejecución proporcional al tiempo. No incorpora aún contratos modificados ni revisión excepcional.
