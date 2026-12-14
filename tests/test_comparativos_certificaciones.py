@@ -710,10 +710,10 @@ def test_exportacion_comparativos_vigente_e_historica(obra,tmp_path):
             valores=[(cel.value,cel.data_type) for fila in wb.active for cel in fila if cel.value is not None]
             assert ("Base","s") in valores and not any(v=="Base modificada" for v,t in valores)
             assert all(t!="f" for v,t in valores)
-            if clave in ("alcance","completo"):
+            if clave in ("alcance","completo","diferencias"):
                 assert ("=Referencia técnica","s") in valores
                 assert (110,"n") in valores
-            if clave in ("resumen","completo"):
+            if clave in ("resumen","completo","diferencias"):
                 assert (114,"n") in valores and (19,"n") in valores
         finally:
             wb.close()
@@ -1479,8 +1479,12 @@ def test_excel_dinamico_alicante_multiple_archivo(obra,tmp_path,monkeypatch):
     # Exportar informes completos de la versión conservada, no del vivo.
     pdf=salida/"Alicante-informe-completo.pdf"
     estatico=salida/"Alicante-informe-completo.xlsx"
+    breve=salida/"Alicante-diferencias.pdf"
+    breve_xlsx=salida/"Alicante-diferencias.xlsx"
     exportar_comparacion(recuperado,pdf,"completo")
     exportar_comparacion(recuperado,estatico,"completo")
+    exportar_comparacion(recuperado,breve,"diferencias")
+    exportar_comparacion(recuperado,breve_xlsx,"diferencias")
     wb=load_workbook(estatico,read_only=True)
     try:
         valores=[cel.value for row in wb.active for cel in row if cel.value is not None]
@@ -1515,7 +1519,39 @@ def test_excel_dinamico_alicante_multiple_archivo(obra,tmp_path,monkeypatch):
         assert "Referencia modificada después de archivar" not in "\n".join(texto)
     finally:
         doc.close()
+    compacto=pdfium.PdfDocument(str(breve))
+    try:
+        paginas_breve=len(compacto)
+        assert 1<paginas_breve<paginas/3,(paginas_breve,paginas)
+        for i in range(paginas_breve):
+            pagina=compacto[i]
+            try:
+                tp=pagina.get_textpage()
+                try:
+                    assert tp.get_text_range().strip()
+                finally:
+                    tp.close()
+                if i in (0,paginas_breve//2,paginas_breve-1):
+                    bitmap=pagina.render(scale=1.2)
+                    try:
+                        bitmap.to_pil().save(salida/f"Diferencias-pagina-{i+1:04}.png")
+                    finally:
+                        bitmap.close()
+            finally:
+                pagina.close()
+    finally:
+        compacto.close()
+    wb=load_workbook(breve_xlsx,read_only=True)
+    try:
+        valores=[cel.value for row in wb.active for cel in row if cel.value is not None]
+        assert nombres[0] in valores
+        assert "Referencia modificada después de archivar" not in valores
+        assert any("Filas sin cambio ni alerta omitidas:" in str(x) for x in valores)
+        assert all(cel.data_type!="f" for row in wb.active for cel in row)
+    finally:
+        wb.close()
     evidencia={"partidas_referencia":len(original.filas),"paginas_pdf":paginas,
+               "paginas_diferencias":paginas_breve,
                "comparacion_archivada":[{"nombre":x.nombre_nuevo,"pem":str(x.pem_nuevo),
                "total":str(x.total_nuevo),"diferencia":str(x.diferencia)} for x in cps],
                "base_modificada":[{"nombre":x.nombre_nuevo,"pem_base":str(x.pem_base),
@@ -1525,3 +1561,46 @@ def test_excel_dinamico_alicante_multiple_archivo(obra,tmp_path,monkeypatch):
     print("Contraste múltiple:",json.dumps(evidencia,ensure_ascii=False))
     if os.environ.get("COMPARATIVOS_EVIDENCIA"):
         shutil.copytree(salida,Path(os.environ["COMPARATIVOS_EVIDENCIA"])/"informes-multiples",dirs_exist_ok=True)
+
+
+def test_informe_diferencias_conserva_alertas_sin_variacion(obra,tmp_path):
+    from PySide6.QtWidgets import QApplication
+    from openpyxl import load_workbook
+    from core import reportes_comparativos as R
+    app=QApplication.instance() or QApplication([])
+    a,b,_,u=obra
+    conn=db.get_db()
+    try:
+        conn.execute("UPDATE partidas SET metrado=20,precio_unitario=4 WHERE proyecto_id=? AND item='01.01'",(b,))
+        conn.execute("UPDATE partidas SET precio_unitario=0 WHERE proyecto_id=? AND item='01.03'",(b,))
+        for pid,cod,desc,med,pu in (
+            (b,"01.02","Equipo",1,15),(a,"01.04","Omisión a cero",1,0),
+            (a,"01.05","Descripción inicial",1,0),(b,"01.05","Descripción discrepante",1,0),
+            (a,"01.06","Unidad sin cambios",1,0),(b,"01.06","Unidad sin cambios",1,0)):
+            conn.execute("INSERT INTO partidas (proyecto_id,item,descripcion,unidad,metrado,precio_unitario,nivel,es_titulo) VALUES (?,?,?,'ud',?,?,2,0)",
+                         (pid,cod,desc,med,pu))
+        conn.execute("UPDATE proyectos SET gf_pct=10 WHERE id=?",(b,))
+        conn.commit()
+    finally:
+        conn.close()
+    c=C.comparar_proyectos(a,b,u)
+    assert c.diferencia==0
+    assert c.diferencia_total!=0
+    assert any(f.estado=="Modificada" and f.importe==0 and f.efecto_medicion and f.efecto_precio for f in c.filas)
+    cap=C.capturar_comparacion_vigente(a,[b],u,(c,))
+    ruta=tmp_path/"diferencias.xlsx"
+    R.exportar_comparacion(cap,ruta,"diferencias")
+    wb=load_workbook(ruta,read_only=True)
+    try:
+        valores=[cel.value for row in wb.active for cel in row if cel.value is not None]
+        assert "Omisión a cero" in valores
+        assert "Descripción discrepante" in valores
+        assert "Descripción inicial" in valores
+        assert "Modificada" in valores
+        assert "Alta" in valores and "Baja" in valores
+        assert "Diferencias en reglas del pie de presupuesto" in valores
+        assert "Unidad sin cambios" not in valores
+        assert not any(isinstance(v,str) and v.endswith("01.06") for v in valores)
+        assert any("Filas sin cambio ni alerta omitidas:" in str(v) for v in valores)
+    finally:
+        wb.close()
