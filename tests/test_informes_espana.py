@@ -1491,3 +1491,32 @@ def test_revision_oficial_formula_pliego_regularizacion(modulo,monkeypatch):
         registrar("TIPO",0.48)
     assert any("Fórmula específica del pliego" in b.texto for b in modulo.revision_precios(p).bloques
                if isinstance(b,api.Parrafo))
+
+
+def test_unidad_nueva_formula_especifica_del_pliego(modulo,monkeypatch):
+    p=_obra_unidades_nuevas(modulo)
+    monkeypatch.setattr(modulo,"_leer_ine",lambda ctx:
+        "Materiales;Periodo;Total\nMateriales electrónicos;2024M10;100\nAluminio;2024M10;100\n"
+        "Materiales electrónicos;2026M01;120\nAluminio;2026M01;130\n")
+    respuestas=iter([
+        {**_datos_unidad(),"modificacion":"1","certificacion":"1","revisable":10,
+         "formula":"272 — Telecomunicaciones móviles: instalaciones","orden_base":"","orden_mes":"",
+         "personalizar_formula":True},
+        dict(ejecucion=[dict(certificacion=1,base=15)],desglose_confirmado=True),
+        _formula_pliego_prueba(),
+        dict(reconocido_base=1.10,reconocido_iva=0,fecha="2026-02-10",
+             referencia="NUEVA-PCAP",motivo="Prueba",confirmado=True)])
+    class Contexto:
+        presupuesto=p
+        def preguntar(self,texto): return True
+        def pedir_datos(self,*args,**kwargs): return next(respuestas)
+        def guardar_ajustes_obra(self,ajustes,*,esperados):
+            assert p.ajustes==esperados
+            p.ajustes=ajustes
+        def avisar(self,texto): pass
+    modulo.revision_unidades_nuevas(Contexto())
+    contrato,registros=modulo._contrato_y_registros(p.ajustes)
+    movs=modulo._movimientos_cert(p.ajustes,contrato,registros)
+    assert movs[-1]["revision"]["kt"]=="1.110000000000"
+    assert movs[-1]["revision"]["control_nueva_unidad"]["formula_pliego"]["referencia"]=="PCAP cláusula 25"
+    assert _conciliacion(modulo,p)["Revisión de precios sin IVA"]==1.10
