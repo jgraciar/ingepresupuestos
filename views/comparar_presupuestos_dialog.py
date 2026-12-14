@@ -2,10 +2,11 @@
 """Vista de solo lectura para comparar presupuestos existentes."""
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel,
     QComboBox, QPushButton, QTableWidget, QTableWidgetItem, QAbstractItemView,
-    QHeaderView, QCheckBox, QMessageBox, QDialogButtonBox, QListWidget, QListWidgetItem, QTabWidget)
+    QHeaderView, QCheckBox, QMessageBox, QDialogButtonBox, QListWidget, QListWidgetItem, QTabWidget, QLineEdit)
 from PySide6.QtCore import Qt
+from decimal import Decimal, InvalidOperation
 from core.comparar_presupuestos import (proyectos_visibles, comparar_proyectos,
-    comparar_ofertas, ComparacionInvalida)
+    comparar_ofertas, ComparacionInvalida, AjusteAlcance, homogeneizar_oferta, homogeneizar_ofertas)
 from utils.i18n import tr
 
 
@@ -47,6 +48,10 @@ class CompararPresupuestosDialog(QDialog):
         self.multiple.setEnabled(self.selector.count() >= 2)
         self.multiple.clicked.connect(self.comparar_varias)
         acciones.addWidget(self.multiple)
+        self.homogeneizar = QPushButton(tr("Homogeneizar alcance…"))
+        self.homogeneizar.setEnabled(False)
+        self.homogeneizar.clicked.connect(self.homogeneizar_alcance)
+        acciones.addWidget(self.homogeneizar)
         acciones.addStretch()
         v.addLayout(acciones)
         self.selector.currentIndexChanged.connect(self.cambiar_proyecto)
@@ -68,6 +73,10 @@ class CompararPresupuestosDialog(QDialog):
         cerrar.clicked.connect(self.reject)
         v.addWidget(cerrar)
 
+    def homogeneizar_alcance(self):
+        if self.resultado is not None:
+            HomogeneizarOfertasDialog((self.resultado,), self).exec()
+
     def comparar_varias(self):
         mapas = {self.proyecto_comparado: tuple(self.correspondencias)} if self.correspondencias else {}
         dlg = CompararOfertasDialog(self.pid, self.usuario, mapas, self)
@@ -80,6 +89,7 @@ class CompararPresupuestosDialog(QDialog):
         self.tabla.setRowCount(0)
         self.vincular.setEnabled(False)
         self.desvincular.setEnabled(False)
+        self.homogeneizar.setEnabled(False)
         self.resumen.setText(tr("Seleccione Comparar para cargar el presupuesto."))
 
     def comparar(self):
@@ -90,6 +100,7 @@ class CompararPresupuestosDialog(QDialog):
         self.tabla.setRowCount(0)
         self.vincular.setEnabled(False)
         self.desvincular.setEnabled(False)
+        self.homogeneizar.setEnabled(False)
         try:
             self.resultado = comparar_proyectos(self.pid, pid, self.usuario, self.correspondencias)
         except ComparacionInvalida as e:
@@ -191,6 +202,7 @@ class CompararPresupuestosDialog(QDialog):
         unidades_alta = {f.nueva.clave[-1] for f in c.filas if f.estado == "Alta"}
         self.vincular.setEnabled(bool(unidades_baja & unidades_alta))
         self.desvincular.setEnabled(bool(self.correspondencias))
+        self.homogeneizar.setEnabled(True)
         filas = [f for f in c.filas if not self.filtro.isChecked() or f.estado != "Sin cambios"]
         self.tabla.setRowCount(len(filas))
         for r, f in enumerate(filas):
@@ -232,6 +244,10 @@ class CompararOfertasDialog(QDialog):
         self.btn = QPushButton(tr("Comparar ofertas"))
         self.btn.clicked.connect(self.comparar)
         barra.addWidget(self.btn)
+        self.homogeneizar = QPushButton(tr("Homogeneizar alcance…"))
+        self.homogeneizar.setEnabled(False)
+        self.homogeneizar.clicked.connect(self.homogeneizar_alcance)
+        barra.addWidget(self.homogeneizar)
         self.filtro = QCheckBox(tr("Solo diferencias"))
         self.filtro.toggled.connect(self.refrescar)
         barra.addWidget(self.filtro)
@@ -257,6 +273,10 @@ class CompararOfertasDialog(QDialog):
         self.selector.itemChanged.connect(self._cambio)
         self._cambio()
 
+    def homogeneizar_alcance(self):
+        if self.resultado is not None:
+            HomogeneizarOfertasDialog(tuple(o.comparacion for o in self.resultado.ofertas), self).exec()
+
     def seleccionadas(self):
         return [self.selector.item(i).data(Qt.ItemDataRole.UserRole)
                 for i in range(self.selector.count())
@@ -266,6 +286,7 @@ class CompararOfertasDialog(QDialog):
         self.resultado = None
         self.totales.setRowCount(0)
         self.tabla.setRowCount(0)
+        self.homogeneizar.setEnabled(False)
         n = len(self.seleccionadas())
         self.btn.setEnabled(2 <= n <= 20)
         self.resumen.setText(f"{tr('Ofertas seleccionadas')}: {n}. {tr('Compare para actualizar la matriz.')}")
@@ -274,6 +295,7 @@ class CompararOfertasDialog(QDialog):
         self.resultado = None
         self.totales.setRowCount(0)
         self.tabla.setRowCount(0)
+        self.homogeneizar.setEnabled(False)
         ids = self.seleccionadas()
         try:
             self.resultado = comparar_ofertas(self.pid, ids, self.usuario,
@@ -281,6 +303,7 @@ class CompararOfertasDialog(QDialog):
         except ComparacionInvalida as e:
             self.resumen.setText(str(e))
             return
+        self.homogeneizar.setEnabled(True)
         self.refrescar()
 
     @staticmethod
@@ -337,3 +360,161 @@ class CompararOfertasDialog(QDialog):
                     fmt(f.importe) if f else "",tr(f.estado) if f else tr("No incluida")]
                 for j, valor in enumerate(valores):
                     self._celda(self.tabla,i,7+k*7+j,valor)
+
+
+class HomogeneizarOfertasDialog(QDialog):
+    """Simulación sobre instantáneas de la comparación; ajustes de sesión."""
+    def __init__(self, comparaciones, parent=None):
+        super().__init__(parent)
+        self.comparaciones = tuple(comparaciones)
+        self.ajustes = [{} for _ in self.comparaciones]
+        self.resultados = ()
+        self.setWindowTitle(tr("Homogeneización del alcance"))
+        self.resize(1250, 720)
+        v = QVBoxLayout(self)
+        nota = QLabel(tr("Coste directo a mediciones del presupuesto base. Las estimaciones no son precios de oferta. "
+                        "Si quedan partidas pendientes, no se presenta un total completo. Los adicionales se excluyen y se muestran por separado."))
+        nota.setWordWrap(True)
+        v.addWidget(nota)
+        self.resumen = QTableWidget()
+        self.tabla = QTableWidget()
+        for tabla in (self.resumen, self.tabla):
+            tabla.setEditTriggers(QAbstractItemView.NoEditTriggers)
+            tabla.setAlternatingRowColors(True)
+            tabla.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)
+        v.addWidget(self.resumen, 1)
+        barra = QHBoxLayout()
+        barra.addWidget(QLabel(tr("Detalle de oferta")))
+        self.selector = QComboBox()
+        for i, c in enumerate(self.comparaciones):
+            self.selector.addItem(f"{i+1}. {c.nombre_nuevo}", i)
+        barra.addWidget(self.selector, 1)
+        self.editar = QPushButton(tr("Documentar ajuste…"))
+        self.editar.clicked.connect(self.editar_ajuste)
+        barra.addWidget(self.editar)
+        self.quitar = QPushButton(tr("Quitar ajuste…"))
+        self.quitar.clicked.connect(self.quitar_ajuste)
+        barra.addWidget(self.quitar)
+        v.addLayout(barra)
+        v.addWidget(self.tabla, 2)
+        cerrar = QPushButton(tr("Cerrar"))
+        cerrar.clicked.connect(self.reject)
+        v.addWidget(cerrar)
+        self.selector.currentIndexChanged.connect(self.refrescar_detalle)
+        self.recalcular()
+
+    def recalcular(self):
+        self.resultados = tuple(homogeneizar_oferta(c, tuple(a.values()))
+                                for c, a in zip(self.comparaciones, self.ajustes))
+        cab = ("Oferta","CD original","Adicionales excluidos","Original pendiente",
+               "Ajuste medición","Omisiones estimadas","Subtotal valorado","CD homogeneizado",
+               "Base pendiente","Pendientes","Estimaciones")
+        self.resumen.setColumnCount(len(cab))
+        self.resumen.setHorizontalHeaderLabels([tr(x) for x in cab])
+        self.resumen.setRowCount(len(self.resultados))
+        for i, r in enumerate(self.resultados):
+            fmt = lambda x: "—" if x is None else format(x, f".{r.comparacion.decimales}f")
+            valores = [r.comparacion.nombre_nuevo, fmt(r.comparacion.pem_nuevo),
+                fmt(r.adicionales), fmt(r.importe_pendiente_original), fmt(r.ajustes_medicion),
+                fmt(r.ajustes_omisiones), fmt(r.subtotal_valorado), fmt(r.coste_homogeneizado),
+                fmt(r.base_pendiente), str(r.pendientes), str(r.estimaciones)]
+            for j, valor in enumerate(valores):
+                CompararOfertasDialog._celda(self.resumen,i,j,valor)
+        self.refrescar_detalle()
+
+    def refrescar_detalle(self, *_):
+        i = self.selector.currentData()
+        if i is None or not self.resultados:
+            return
+        r = self.resultados[i]
+        cab = ("Código base","Descripción base","Ud.","Medición común","Código oferta",
+               "Descripción oferta","PU aplicado","Importe común","Estado","Justificación")
+        self.tabla.setColumnCount(len(cab))
+        self.tabla.setHorizontalHeaderLabels([tr(x) for x in cab])
+        self.tabla.setRowCount(len(r.filas))
+        for j, f in enumerate(r.filas):
+            valores = [f.base.codigo,f.base.descripcion,f.base.unidad,str(f.base.medicion),
+                f.oferta.codigo if f.oferta else "",f.oferta.descripcion if f.oferta else "",
+                "" if f.precio_aplicado is None else str(f.precio_aplicado),
+                "" if f.importe is None else format(f.importe,f".{r.comparacion.decimales}f"),
+                tr(f.estado),f.referencia]
+            for k, valor in enumerate(valores):
+                CompararOfertasDialog._celda(self.tabla,j,k,valor)
+        self.editar.setEnabled(any(f.base and f.base.clave[-1] and f.estado in ("Baja","Revisar descripción")
+                                   for f in r.comparacion.filas))
+        self.quitar.setEnabled(bool(self.ajustes[i]))
+
+    def aplicar_ajuste(self, i, ajuste):
+        nuevos = dict(self.ajustes[i])
+        nuevos[ajuste.clave] = ajuste
+        homogeneizar_oferta(self.comparaciones[i], tuple(nuevos.values()))
+        self.ajustes[i] = nuevos
+        self.recalcular()
+
+    def editar_ajuste(self):
+        i = self.selector.currentData()
+        if i is None:
+            return
+        filas = [f for f in self.comparaciones[i].filas
+                 if f.base and f.base.clave[-1] and f.estado in ("Baja","Revisar descripción")]
+        if not filas:
+            return
+        dlg = QDialog(self)
+        dlg.setWindowTitle(tr("Documentar alcance"))
+        lay = QVBoxLayout(dlg)
+        sel = QComboBox()
+        for j,f in enumerate(filas):
+            sel.addItem(CompararPresupuestosDialog._rotulo(f.base)+" — "+tr(f.estado),j)
+        lay.addWidget(sel)
+        nota = QLabel()
+        nota.setWordWrap(True)
+        lay.addWidget(nota)
+        lay.addWidget(QLabel(tr("Precio unitario estimado (solo omisiones)")))
+        precio = QLineEdit()
+        lay.addWidget(precio)
+        lay.addWidget(QLabel(tr("Referencia documental o justificación técnica")))
+        ref = QLineEdit()
+        lay.addWidget(ref)
+        def actualizar(*_):
+            f = filas[sel.currentData()]
+            previo = self.ajustes[i].get(f.base.clave)
+            precio.setEnabled(f.estado=="Baja")
+            precio.setText(str(previo.precio) if previo and previo.precio is not None else "")
+            ref.setText(previo.referencia if previo else "")
+            nota.setText(tr("Introduzca una estimación documentada, no un precio ofertado.") if f.nueva is None
+                         else tr("Confirme la equivalencia técnica de la partida: ")+f.nueva.descripcion)
+        sel.currentIndexChanged.connect(actualizar)
+        actualizar()
+        botones = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        botones.accepted.connect(dlg.accept)
+        botones.rejected.connect(dlg.reject)
+        lay.addWidget(botones)
+        if dlg.exec() != QDialog.Accepted:
+            return
+        f = filas[sel.currentData()]
+        try:
+            p = Decimal(precio.text().strip().replace(",", ".")) if f.estado=="Baja" else None
+            self.aplicar_ajuste(i,AjusteAlcance(f.base.clave,
+                "estimar_omision" if f.estado=="Baja" else "confirmar_equivalencia",ref.text(),p))
+        except (InvalidOperation, ComparacionInvalida, OverflowError) as e:
+            QMessageBox.warning(self,tr("Ajuste de alcance"),str(e) or tr("Precio no válido."))
+
+    def quitar_ajuste(self):
+        i = self.selector.currentData()
+        if i is None or not self.ajustes[i]:
+            return
+        dlg = QDialog(self)
+        dlg.setWindowTitle(tr("Quitar ajuste de alcance"))
+        lay = QVBoxLayout(dlg)
+        selector = QComboBox()
+        claves = list(self.ajustes[i])
+        for j,k in enumerate(claves):
+            selector.addItem(f"{k[1]} / {k[2]} — {self.ajustes[i][k].referencia}",j)
+        lay.addWidget(selector)
+        botones = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        botones.accepted.connect(dlg.accept)
+        botones.rejected.connect(dlg.reject)
+        lay.addWidget(botones)
+        if dlg.exec()==QDialog.Accepted:
+            del self.ajustes[i][claves[selector.currentData()]]
+            self.recalcular()
