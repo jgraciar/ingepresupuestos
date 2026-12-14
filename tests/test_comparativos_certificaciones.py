@@ -672,3 +672,95 @@ def test_archivo_comparativo_multiple_y_vista(obra):
         assert dlg.lista.count()==1
     finally:
         dlg.close()
+
+
+def test_exportacion_comparativos_vigente_e_historica(obra,tmp_path):
+    from PySide6.QtWidgets import QApplication
+    from openpyxl import load_workbook
+    from core import reportes_comparativos as R
+    app=QApplication.instance() or QApplication([])
+    a,b,_,u=obra
+    _recursos_comparativos_prueba(a,b)
+    c=C.comparar_proyectos(a,b,u)
+    baja=next(f.base for f in c.filas if f.estado=="Baja")
+    ajuste=C.AjusteAlcance(baja.clave,"estimar_omision","=Referencia técnica",D(20))
+    vigente=C.capturar_comparacion_vigente(a,[b],u,(c,),{b:[ajuste]})
+    assert vigente.version==0 and vigente.id==0
+    assert C.listar_comparaciones_archivadas(a,u)==()
+    assert vigente.ofertas[0].homogeneizacion.coste_homogeneizado==110
+    historico=C.guardar_comparacion_archivada(a,[b],u,"Contratación",(c,),{b:[ajuste]})
+    conn=db.get_db()
+    try:
+        conn.execute("UPDATE partidas SET precio_unitario=100 WHERE proyecto_id=? AND item='01.01'",(b,))
+        conn.execute("UPDATE proyectos SET nombre='Base modificada' WHERE id=?",(a,))
+        conn.commit()
+    finally:
+        conn.close()
+    with pytest.raises(C.ComparacionInvalida,match="cambiado"):
+        C.capturar_comparacion_vigente(a,[b],u,(c,))
+    recuperado=C.recuperar_comparacion_archivada(historico.id,u)
+    assert recuperado==historico
+    for clave in R.INFORMES:
+        doc=R.documento_comparativo(recuperado,clave)
+        assert doc.horizontal and doc.bloques
+        ruta=tmp_path/(clave+".xlsx")
+        R.exportar_comparacion(recuperado,ruta,clave)
+        wb=load_workbook(ruta)
+        try:
+            valores=[(cel.value,cel.data_type) for fila in wb.active for cel in fila if cel.value is not None]
+            assert ("Base","s") in valores and not any(v=="Base modificada" for v,t in valores)
+            assert all(t!="f" for v,t in valores)
+            if clave in ("alcance","completo"):
+                assert ("=Referencia técnica","s") in valores
+                assert (110,"n") in valores
+            if clave in ("resumen","completo"):
+                assert (114,"n") in valores and (19,"n") in valores
+        finally:
+            wb.close()
+    for clave in ("resumen","completo"):
+        ruta=tmp_path/(clave+".pdf")
+        R.exportar_comparacion(recuperado,ruta,clave)
+        assert ruta.read_bytes().startswith(b"%PDF-")
+        assert ruta.stat().st_size>1000
+    assert len(C.listar_comparaciones_archivadas(a,u))==1
+    with pytest.raises(C.ComparacionInvalida):
+        R.documento_comparativo(recuperado,"inexistente")
+
+
+def test_exportacion_comparativos_multiples_y_botones(obra,tmp_path):
+    from PySide6.QtWidgets import QApplication
+    from PySide6.QtCore import Qt
+    from views.comparar_presupuestos_dialog import CompararPresupuestosDialog,CompararOfertasDialog
+    from core import reportes_comparativos as R
+    from openpyxl import load_workbook
+    app=QApplication.instance() or QApplication([])
+    a,b,_,u=obra
+    c=_tercera_oferta(b)
+    dlg=CompararPresupuestosDialog(a,u)
+    try:
+        assert not dlg.exportar.isEnabled()
+        dlg.selector.setCurrentIndex(dlg.selector.findData(b))
+        dlg.comparar()
+        assert dlg.exportar.isEnabled()
+    finally:
+        dlg.close()
+    dlg=CompararOfertasDialog(a,u)
+    try:
+        for i in range(dlg.selector.count()):
+            dlg.selector.item(i).setCheckState(Qt.CheckState.Checked)
+        dlg.comparar()
+        assert dlg.exportar.isEnabled()
+        r=dlg.resultado
+        cap=C.capturar_comparacion_vigente(a,[o.proyecto_id for o in r.ofertas],u,
+                                           tuple(o.comparacion for o in r.ofertas))
+        ruta=tmp_path/"ofertas.xlsx"
+        R.exportar_comparacion(cap,ruta,"resumen")
+        wb=load_workbook(ruta)
+        try:
+            assert {114,24,19,-71}<={v for fila in wb.active.values for v in fila if isinstance(v,(int,float))}
+        finally:
+            wb.close()
+        dlg.selector.item(0).setCheckState(Qt.CheckState.Unchecked)
+        assert not dlg.exportar.isEnabled()
+    finally:
+        dlg.close()
