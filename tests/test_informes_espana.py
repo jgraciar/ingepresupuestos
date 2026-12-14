@@ -2524,3 +2524,68 @@ def test_certificacion_final_modificada_rechaza_desajustes(modulo,base,fecha):
     p=_obra_final_modificada_prueba(modulo,base,fecha)
     with pytest.raises(api.ErrorComplemento):
         modulo._fuentes_final(p)
+
+
+def _datos_final_ambitos_prueba(**kw):
+    return {**dict(referencia="Reparto y criterio acreditados",
+        meses_confirmados=True,base_confirmada=True,criterio_confirmado=True,iva_confirmado=True,
+        ambitos=[dict(numero=1,meses="2026-01",base_revisable=10),
+                 dict(numero=2,meses="2027-03",base_revisable=5)]),**kw}
+
+
+def test_revision_final_modificada_medias_independientes(modulo):
+    p=_obra_final_modificada_prueba(modulo)
+    final=modulo._calculo_final(p,_datos_final_prueba(
+        mediciones=[dict(linea=1,final=12),dict(linea=2,final=5)]))
+    # Movimientos sintéticos para probar aritmética por ámbitos. La
+    # validación legal y documental de los movimientos se prueba aparte.
+    original={**modulo._calcular_revision(_datos_revision()),
+        "situacion":"Definitiva","fuente_indices":"BOE de prueba"}
+    nueva={**modulo._calcular_revision(_datos_revision(mes_base="2026-02",mes="2027-03",
+        indices=[dict(codigo="A",peso=0.5,i0=100,it=120)])),
+        "situacion":"Provisional","fuente_indices":"BOE de prueba",
+        "control_nueva_unidad":{"modificacion":1,"unidad":"01.02"}}
+    movs=[dict(tipo="revision",numero=2,anula=0,certificacion=1,revision=original,base="1.00",iva="0.21"),
+          dict(tipo="revision",numero=3,anula=0,certificacion=2,revision=nueva,base="2.00",iva="0.42")]
+    d=_datos_final_ambitos_prueba()
+    r=modulo._calculo_revision_final(final,movs,d)
+    assert [g["media"] for g in r["ambitos"]]==["1.050000000000","1.100000000000"]
+    assert [g["adicional"] for g in r["ambitos"]]==["53.55","12.85"]
+    assert r["revision"]=="1.00" and r["iva_revision"]=="0.22"
+    assert r["regularizacion_base"]=="0.00"
+    assert r["situacion"]=="Provisional"
+    assert r["residuo_no_revisado"]=="0.00"
+    for cambio in (dict(ambitos=d["ambitos"][:1]),
+        dict(ambitos=[d["ambitos"][0],{**d["ambitos"][1],"base_revisable":13}]),
+        dict(ambitos=[d["ambitos"][0],{**d["ambitos"][1],"meses":"2026-01"}])):
+        with pytest.raises(api.ErrorComplemento):
+            modulo._calculo_revision_final(final,movs,{**d,**cambio})
+    with pytest.raises(api.ErrorComplemento,match="reparto documentado"):
+        modulo._calculo_revision_final(final,[{**movs[0],"certificacion":2},movs[1]],d)
+
+
+def test_revision_final_modificada_registro_informe(modulo):
+    p=_obra_final_modificada_prueba(modulo)
+    _anadir_mov(modulo,p,"revision",_datos_mov("ENE",certificacion=1,revision=_datos_revision()))
+    d=_datos_final_prueba(mediciones=[dict(linea=1,final=12),dict(linea=2,final=5)])
+    class Contexto:
+        presupuesto=p
+        def preguntar(self,texto): return True
+        def guardar_ajustes_obra(self,ajustes,*,esperados):
+            assert p.ajustes==esperados
+            p.ajustes=ajustes
+        def avisar(self,texto): pass
+    ctx=Contexto()
+    modulo._guardar_propuesta_final(ctx,p,d)
+    original=dict(p.ajustes)
+    datos=_datos_final_ambitos_prueba(ambitos=[
+        dict(numero=1,meses="2026-01",base_revisable=10),
+        dict(numero=2,meses="",base_revisable=0)])
+    modulo._guardar_revision_final(ctx,p,datos)
+    assert all(p.ajustes[k]==v for k,v in original.items())
+    doc=modulo.informe_certificacion_final(p)
+    assert any("Revisión diferenciada del adicional final" in b.texto for b in doc.bloques if isinstance(b,api.Titulo))
+    sim=json.loads(p.ajustes[modulo._REV_FINAL])
+    sim["entrada"]["ambitos"][0]["base_revisable"]="9"
+    p.ajustes[modulo._REV_FINAL]=modulo._json_cert(sim)
+    assert any("Revisión final desactualizada" in b.texto for b in modulo.informe_certificacion_final(p).bloques if isinstance(b,api.Parrafo))
