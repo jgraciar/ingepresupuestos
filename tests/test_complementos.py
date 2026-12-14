@@ -1149,7 +1149,7 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
         assert p.total == 86.39
         assert any(l.es_impuesto and 'IVA' in l.nombre for l in p.pie)
         assert p.certificacion(1).importe_periodo == 24
-        assert len(c.de('reporte')) == 32
+        assert len(c.de('reporte')) == 33
         from dataclasses import replace
         p = replace(p, ajustes=dict(cert_gg=13, cert_bi=6, cert_coef=0.9,
                                     cert_iva=21, cert_precios_proyecto=True,
@@ -1254,6 +1254,33 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
             ruta=tmp_path/("liquidacion-real."+ext)
             reportes.generar(informe_liquidacion,p,ruta)
             assert ruta.stat().st_size>0
+        # Cierre real: completar el cobro a cuenta y acreditar la
+        # cancelación de garantía. El adicional de liquidación es cero.
+        snap_cuenta=json.loads(p.ajustes["cert_tramite_1"])["snapshot"]
+        ctx._ui.pedir_datos=lambda *args: dict(certificacion="1",numero_factura="F-CUENTA",
+            entrega="2026-01-31",emision="2027-02-11",
+            bruto_factura=float(snap_cuenta["base"])+float(snap_cuenta["iva"]),
+            correcta=True,importe_bruto_confirmado=True,vencimiento_confirmado="",calendario_confirmado=False,
+            fecha="2027-02-11",referencia="FAC-CUENTA",motivo="Factura",confirmado=True)
+        next(r for r in c.de("accion") if r.clave=="registrar-factura-certificacion").funcion(ctx)
+        ctx._ui.pedir_datos=lambda *args: dict(certificacion="1",importe=float(snap_cuenta["liquido"]),
+            cobro_acreditado=True,fecha="2027-02-12",referencia="COBRO-CUENTA",motivo="Justificante",confirmado=True)
+        next(r for r in c.de("accion") if r.clave=="registrar-pago-certificacion").funcion(ctx)
+        ctx._ui.pedir_datos=lambda *args: dict(tipo="Aval",importe=3.21,fecha="2027-02-13",
+            efectividad="2027-02-14",referencia="CANCEL-G",justificante="Aval cancelado",confirmado=True,
+            responsabilidades_depuradas=True,importe_confirmado=True,sin_duplicidad=True,retencion_conciliada=False)
+        next(r for r in c.de("accion") if r.clave=="registrar-cancelacion-garantia").funcion(ctx)
+        ctx._ui.pedir_datos=lambda *args: dict(fecha="2027-02-15",referencia="CIERRE",motivo="Expediente completo",
+            confirmado=True,expediente_completo=True,responsabilidades_depuradas=True)
+        next(r for r in c.de("accion") if r.clave=="cerrar-contrato-obra").funcion(ctx)
+        p=ctx.presupuesto
+        assert "cert_cierre_obra" in p.ajustes
+        informe_cierre=next(r for r in c.de("reporte") if r.clave=="cierre-contrato-obra")
+        reportes.comprobar(informe_cierre.funcion(p))
+        for ext in ("pdf","xlsx"):
+            ruta=tmp_path/("cierre-real."+ext)
+            reportes.generar(informe_cierre,p,ruta)
+            assert ruta.stat().st_size>0
         # Restaurar el escenario anterior a la propuesta para probar el
         # circuito de modificaciones y revisiones por separado.
         ctx.guardar_ajustes_obra(datos_previos,esperados=p.ajustes)
@@ -1306,7 +1333,7 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
                     wb = load_workbook(ruta)
                     assert any(c.value is not None for fila in wb.active.iter_rows() for c in fila)
                     wb.close()
-        assert len(list(carpeta.iterdir())) == 64
+        assert len(list(carpeta.iterdir())) == 66
         assert contexto.presupuesto(pid, admin, c.id).total == p.total
         from core import exporter
         from core.ingepresupuestos_db_importer import importar_proyecto_db_directo
