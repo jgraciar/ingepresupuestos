@@ -1894,6 +1894,11 @@ def test_dialogo_financiero_tesoreria_y_consulta(obra):
     dlg.mov.item(1,2).setText("120")
     dlg.mov.item(1,3).setText("Cobro")
     assert dlg.calcular()["saldo_final"]==20
+    from core.sensibilidad_financiera import HipotesisTesoreria
+    filas=dlg.calcular_sensibilidad((HipotesisTesoreria("Coste",variacion_costes=D(".1")),))
+    assert filas[1]["saldo_final"]==10
+    assert dlg.resultados.rowCount()==2
+    assert dlg.mov.item(0,2).text()=="100"
     v=dlg.guardar()
     assert v.version==1
     historico=EscenariosFinancierosDialog(a,u)
@@ -1919,6 +1924,9 @@ def test_dialogo_financiero_ofertas(obra):
     dlg.mov.item(0,3).setText(str(c.total_nuevo))
     dlg.mov.item(0,4).setText("Pago completo")
     assert dlg.calcular()[0].valor_actual==c.total_nuevo
+    filas=dlg.calcular_sensibilidad((D(0),D(".1")))
+    assert len(filas)==2 and all(r["valor_actual"]==c.total_nuevo for r in filas)
+    assert dlg.resultados.rowCount()==2
     assert dlg.guardar().comparacion_id==cap.id
     dlg.close()
 
