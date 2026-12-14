@@ -47,3 +47,8 @@ Revisión polinómica documentada por certificación y mes, regularización de i
 ## Ampliación 0.11.0
 
 Catálogo completo de las 81 fórmulas-tipo de obras del RD 1359/2011 (apartados 1–8), consulta automática INE 77209, importación de órdenes BOE, serie publicada de plantas y comprobación conservadora de requisitos ordinarios del artículo 103 LCSP. Se conservan las condiciones declaradas y las fuentes de índices. No se automatizan el régimen excepcional, la demora, los contratos modificados o rectificados ni el desglose de períodos mixtos. No equivale a aprobación jurídica.
+
+
+## Ampliación 0.12.0
+
+Demora imputable (menor de los coeficientes previstos y reales, art. 104 LCSP) y revisión provisional mediante último mes completo disponible, previa confirmación documental (art. 106 RGLCAP). Regularización por diferencias y comprobación de integridad del detalle. No automatiza penalidades, régimen excepcional, períodos mixtos ni contratos modificados. Se distingue el inicio del expediente de la fecha de fin de ofertas.
