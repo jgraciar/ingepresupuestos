@@ -112,5 +112,16 @@
         }
       }
     }
-  ]
+  ],
+  "imagen": "imagen.png",
+  "traducciones": {
+    "en": {
+      "nombre": "Reports for Spain",
+      "descripcion": "Experimental Spanish budget and works execution reports, archived payment certificates, contract monitoring, price revisions, deductions, payments, final certification, warranty, settlement and contract closure."
+    },
+    "pt_BR": {
+      "nombre": "Relatórios para a Espanha",
+      "descripcion": "Relatórios experimentais espanhóis de orçamento e execução de obras, certificações arquivadas, acompanhamento contratual, revisões de preços, deduções, recebimentos, certificação final, garantia, liquidação e encerramento contratual."
+    }
+  }
 }
