@@ -106,3 +106,8 @@ Abonos a cuenta por operaciones preparatorias y reintegros vinculados a certific
 ## Ampliación 0.23.0
 
 Planes documentados de devolución y sus sustituciones sobre el saldo pendiente, control de reintegro anticipado, vencimientos, cancelaciones documentadas de garantía y reversiones conservadoras de abonos/reintegros sin dependencias posteriores. No se tramitan cancelaciones, ni se revierten automáticamente planes y liberaciones. Corrige las pruebas fallidas de la 0.22.0. Pendiente revisión de precios de acopios.
+
+
+## Ampliación 0.24.0
+
+Revisión de precios ordinaria sobre líquido sin IVA: obra + abonos revisables − reintegros revisables. Excluye anticipos recuperables; aplica requisitos temporales y económicos al líquido documentado, conserva los movimientos originales y bloquea cambios incompatibles con revisiones activas. Cobertura inicial: ámbito único, contrato sin modificaciones/rectificaciones, mes posterior al plazo mínimo, sin demora y abonos vinculados a relaciones valoradas. Otros casos requieren conciliación individual. No reconoce automáticamente el derecho a revisión.
