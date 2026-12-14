@@ -111,3 +111,8 @@ Planes documentados de devolución y sus sustituciones sobre el saldo pendiente,
 ## Ampliación 0.24.0
 
 Revisión de precios ordinaria sobre líquido sin IVA: obra + abonos revisables − reintegros revisables. Excluye anticipos recuperables; aplica requisitos temporales y económicos al líquido documentado, conserva los movimientos originales y bloquea cambios incompatibles con revisiones activas. Cobertura inicial: ámbito único, contrato sin modificaciones/rectificaciones, mes posterior al plazo mínimo, sin demora y abonos vinculados a relaciones valoradas. Otros casos requieren conciliación individual. No reconoce automáticamente el derecho a revisión.
+
+
+## Ampliación 0.25.0
+
+Retenciones, garantías por retención en precio, penalidades y otras deducciones documentadas, devoluciones y reversiones. Conciliación con certificaciones, revisiones y abonos, control de disponible e informe 25. No calcula ni impone penalidades, no reajusta garantías de contratos modificados, no rectifica IVA ni registra pagos.
