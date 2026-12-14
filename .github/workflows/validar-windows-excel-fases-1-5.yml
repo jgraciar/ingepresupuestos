@@ -1,0 +1,139 @@
+name: Validación Windows y recálculo nativo de hojas
+on:
+  push:
+    branches: [validacion-windows-excel-fases-1-5]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-calc:
+    name: Windows con Calc y las comprobaciones anteriormente omitidas
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      QT_QPA_PLATFORM: offscreen
+      VALIDAR_CALC: '1'
+      VALIDAR_FUENTES_ESPANA: '1'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Instalar dependencias
+        run: python -m pip install -r requirements.txt pytest pypdfium2
+      - name: Instalar motor Calc
+        shell: pwsh
+        run: |
+          choco install libreoffice-fresh --yes --no-progress
+          if ($LASTEXITCODE -notin @(0,1641,3010)) { exit $LASTEXITCODE }
+          $paths = @("$env:ProgramFiles\LibreOffice\program", "${env:ProgramFiles(x86)}\LibreOffice\program")
+          $p = $paths | Where-Object { Test-Path (Join-Path $_ 'soffice.com') } | Select-Object -First 1
+          if (-not $p) { throw 'No se localiza el ejecutable de Calc.' }
+          & (Join-Path $p 'soffice.com') --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Add-Content -Path $env:GITHUB_PATH -Value $p -Encoding utf8
+      - name: Obtener originales y verificar huellas
+        shell: pwsh
+        run: |
+          $landaben = Join-Path $env:RUNNER_TEMP "landaben.bc3"
+          $alicante = Join-Path $env:RUNNER_TEMP "alicante.zip"
+          curl.exe --fail --location --retry 2 --max-time 120 --proto '=https' --proto-redir '=https' 'https://hacienda.navarra.es/sicpportal/mtoGeneraDocumento.aspx?DOA=2503310900192BA02875&DOL=5' -o $landaben
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          curl.exe --fail --location --retry 2 --max-time 120 --proto '=https' --proto-redir '=https' 'https://www.alicante.es/docs/contratacion/Ciudad_Justicia_BC3.zip' -o $alicante
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-FileHash $landaben -Algorithm SHA256).Hash.ToLowerInvariant() -ne '0aec68c19cef142e49fa000c9ebd07f2a62bf3b7139f7447938cb8bfa227a4e7') { throw 'El BC3 de Landaben no coincide con la fuente contrastada.' }
+          if ((Get-FileHash $alicante -Algorithm SHA256).Hash.ToLowerInvariant() -ne '07b7afa5ec28f2a73c8a93f3b5992e6c4e0a4a06ae8e88f8f108fa5dcc171324') { throw 'El BC3 de Alicante no coincide con la fuente contrastada.' }
+          Add-Content -Path $env:GITHUB_ENV -Value "LANDABEN_BC3=$landaben" -Encoding utf8
+          Add-Content -Path $env:GITHUB_ENV -Value "ALICANTE_BC3=$alicante" -Encoding utf8
+      - name: Ejecutar todas las comprobaciones de comparativos e informes
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force evidencia | Out-Null
+          python -m pytest tests/test_comparativos_certificaciones.py tests/test_informes_espana.py tests/test_complementos.py -k "not diagnostico_landaben_precision_y_capitulos" -q -rs --junitxml=evidencia/windows-calc.xml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -c "import xml.etree.ElementTree as ET; cs=list(ET.parse('evidencia/windows-calc.xml').iter('testcase')); assert len(cs)>=395, len(cs); assert not [(c.get('name'),t) for c in cs for t in ('skipped','failure','error') if c.find(t) is not None], 'Hay pruebas no superadas'"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidencia-windows-calc
+          path: evidencia/
+          if-no-files-found: warn
+          retention-days: 7
+
+  windows-excel:
+    name: Recálculo real con Excel de escritorio
+    runs-on: windows-latest
+    timeout-minutes: 35
+    env:
+      QT_QPA_PLATFORM: offscreen
+      VALIDAR_EXCEL: '1'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Comprobar disponibilidad real de Excel mediante COM
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force evidencia | Out-Null
+          python -m pip install pywin32 openpyxl
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          @'
+          import sys
+          import win32com.client
+          excel = None
+          libro = None
+          try:
+              excel = win32com.client.DispatchEx("Excel.Application")
+              excel.Visible = False
+              excel.DisplayAlerts = False
+              excel.AutomationSecurity = 3
+              print("Excel de escritorio:", excel.Version, "build", excel.Build, flush=True)
+              libro = excel.Workbooks.Add()
+              celda = libro.Worksheets(1).Range("A1")
+              celda.Formula = "=SUM(2,3)"
+              excel.CalculateFullRebuild()
+              assert celda.Value == 5 and excel.CalculationState == 0
+          except Exception as e:
+              print("BLOQUEO: no se pudo ejecutar Microsoft Excel de escritorio:", repr(e), flush=True)
+              raise
+          finally:
+              if libro is not None:
+                  libro.Close(False)
+              if excel is not None:
+                  excel.Quit()
+          '@ | Set-Content -Path evidencia/comprobar_excel.py -Encoding utf8
+          python evidencia/comprobar_excel.py 2>&1 | Tee-Object -FilePath evidencia/excel-disponibilidad.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Instalar dependencias del proyecto
+        run: python -m pip install -r requirements.txt pytest pypdfium2
+      - name: Obtener originales y verificar huellas
+        shell: pwsh
+        run: |
+          $landaben = Join-Path $env:RUNNER_TEMP "landaben.bc3"
+          $alicante = Join-Path $env:RUNNER_TEMP "alicante.zip"
+          curl.exe --fail --location --retry 2 --max-time 120 --proto '=https' --proto-redir '=https' 'https://hacienda.navarra.es/sicpportal/mtoGeneraDocumento.aspx?DOA=2503310900192BA02875&DOL=5' -o $landaben
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          curl.exe --fail --location --retry 2 --max-time 120 --proto '=https' --proto-redir '=https' 'https://www.alicante.es/docs/contratacion/Ciudad_Justicia_BC3.zip' -o $alicante
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-FileHash $landaben -Algorithm SHA256).Hash.ToLowerInvariant() -ne '0aec68c19cef142e49fa000c9ebd07f2a62bf3b7139f7447938cb8bfa227a4e7') { throw 'El BC3 de Landaben no coincide con la fuente contrastada.' }
+          if ((Get-FileHash $alicante -Algorithm SHA256).Hash.ToLowerInvariant() -ne '07b7afa5ec28f2a73c8a93f3b5992e6c4e0a4a06ae8e88f8f108fa5dcc171324') { throw 'El BC3 de Alicante no coincide con la fuente contrastada.' }
+          Add-Content -Path $env:GITHUB_ENV -Value "LANDABEN_BC3=$landaben" -Encoding utf8
+          Add-Content -Path $env:GITHUB_ENV -Value "ALICANTE_BC3=$alicante" -Encoding utf8
+      - name: Exportar y recalcular con el motor nativo de Excel
+        shell: pwsh
+        run: |
+          python -m pytest tests/test_comparativos_certificaciones.py -k excel_dinamico -v -rs -s --junitxml=evidencia/windows-excel.xml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -c "import xml.etree.ElementTree as ET; cs=list(ET.parse('evidencia/windows-excel.xml').iter('testcase')); assert len(cs)>=11, len(cs); assert not [(c.get('name'),t) for c in cs for t in ('skipped','failure','error') if c.find(t) is not None], 'Hay pruebas no superadas'"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidencia-windows-excel
+          path: evidencia/
+          if-no-files-found: warn
+          retention-days: 7
