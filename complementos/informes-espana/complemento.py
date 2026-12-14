@@ -26,6 +26,7 @@ def registrar(app):
     app.accion("registrar-modificacion-contrato", "Informes de España: registrar modificación contractual…", registrar_modificacion_contrato)
     app.accion("registrar-rectificacion-certificacion", "Informes de España: registrar rectificación económica…", registrar_rectificacion_certificacion)
     app.accion("revertir-movimiento-certificacion", "Informes de España: registrar reversión de movimiento…", revertir_movimiento_certificacion)
+    app.accion("registrar-revision-precios", "Informes de España: calcular y registrar revisión de precios…", registrar_revision_precios)
     for clave, tipo, titulo in CUADROS:
         def reporte(p, tipo=tipo, titulo=titulo):
             return cuadro(p, tipo, titulo)
@@ -47,6 +48,7 @@ def registrar(app):
         ("registro-certificaciones", "Registro histórico de certificaciones", registro_certificaciones),
         ("certificacion-archivada", "Certificación archivada: detalle y resumen", certificacion_archivada),
         ("seguimiento-contrato", "Seguimiento económico del contrato y rectificaciones", seguimiento_contrato),
+        ("revision-precios", "Revisión de precios: cálculo y registro", revision_precios),
     ):
         app.reporte(clave, titulo, fn, formatos=("pdf", "xlsx"))
 
@@ -1128,7 +1130,7 @@ def _validar_movimiento(d, contrato, registros, previos):
     if d.get("version") != 1 or d.get("contrato") != contrato:
         raise api.ErrorComplemento("Movimiento incompatible con el contrato inicial.")
     tipo = d.get("tipo")
-    if tipo not in ("modificacion", "rectificacion"):
+    if tipo not in ("modificacion", "rectificacion", "revision"):
         raise api.ErrorComplemento("Tipo de movimiento no válido.")
     fecha = _fecha_cert(d.get("fecha"))
     referencia = _texto_mov(d.get("referencia"), "Referencia documental", 160)
@@ -1153,6 +1155,16 @@ def _validar_movimiento(d, contrato, registros, previos):
         r = registros[cert - 1][0]
         if d.get("huella_cert") != r["huella"] or fecha < _fecha_cert(r["hasta"]):
             raise api.ErrorComplemento("La rectificación no coincide con la certificación de origen o su fecha es anterior al período.")
+    revision = None
+    if tipo == "revision":
+        revision = _validar_revision(d.get("revision"), registros[cert - 1], previos, cert, anula)
+        if not anula:
+            previo_base, previo_iva = _saldo_revision(previos, cert, revision["mes"])
+            if (base != _decimal_cert(revision["reconocido_base"]) - previo_base
+                    or iva != _decimal_cert(revision["reconocido_iva"]) - previo_iva):
+                raise api.ErrorComplemento("La diferencia de revisión no concilia con los importes ya registrados.")
+    elif d.get("revision") is not None:
+        raise api.ErrorComplemento("Datos de revisión en un movimiento de otro tipo.")
     if anula:
         if not 1 <= anula <= len(previos):
             raise api.ErrorComplemento("No existe el movimiento que se pretende revertir.")
@@ -1160,12 +1172,16 @@ def _validar_movimiento(d, contrato, registros, previos):
         if (original["anula"] or any(x["anula"] == anula for x in previos)
                 or tipo != original["tipo"] or cert != original["certificacion"]
                 or base != -_decimal_cert(original["base"]) or iva != -_decimal_cert(original["iva"])
-                or fecha < _fecha_cert(original["fecha"])):
+                or fecha < _fecha_cert(original["fecha"])
+                or (tipo == "revision" and revision != original.get("revision"))):
             raise api.ErrorComplemento("La reversión no es válida o el movimiento ya está revertido.")
-    return dict(version=1, numero=d["numero"], contrato=contrato, tipo=tipo,
+    resultado = dict(version=1, numero=d["numero"], contrato=contrato, tipo=tipo,
                 fecha=fecha.isoformat(), referencia=referencia, motivo=motivo,
                 base=str(base), iva=str(iva), certificacion=cert,
                 huella_cert=d["huella_cert"], anula=anula)
+    if revision is not None:
+        resultado["revision"] = revision
+    return resultado
 
 
 def _movimientos_cert(a, contrato, registros):
@@ -1193,21 +1209,32 @@ def _crear_movimiento(p, tipo, datos, *, anula=0):
     previos = _movimientos_cert(p.ajustes, contrato, registros)
     if datos.get("confirmado") is not True:
         raise api.ErrorComplemento("Confirme la existencia del documento justificativo.")
+    revision = None
     if anula:
         if type(anula) is not int or not 1 <= anula <= len(previos):
             raise api.ErrorComplemento("Movimiento original no válido.")
         original = previos[anula - 1]
         tipo, cert = original["tipo"], original["certificacion"]
         base, iva = -_decimal_cert(original["base"]), -_decimal_cert(original["iva"])
+        revision = original.get("revision")
     else:
         cert = datos.get("certificacion", 0)
         base, iva = datos.get("base"), datos.get("iva", 0)
     if type(cert) is not int:
         raise api.ErrorComplemento("Certificación no válida.")
+    if tipo == "revision" and not anula:
+        if not 1 <= cert <= len(registros):
+            raise api.ErrorComplemento("La revisión requiere una certificación registrada.")
+        revision = _validar_revision(datos.get("revision"), registros[cert - 1], previos, cert, 0)
+        b0, i0 = _saldo_revision(previos, cert, revision["mes"])
+        base = _decimal_cert(revision["reconocido_base"]) - b0
+        iva = _decimal_cert(revision["reconocido_iva"]) - i0
     huella = registros[cert - 1][0]["huella"] if 1 <= cert <= len(registros) else ""
     d = dict(version=1, numero=len(previos) + 1, contrato=contrato, tipo=tipo,
              fecha=datos.get("fecha"), referencia=datos.get("referencia"), motivo=datos.get("motivo"),
              base=base, iva=iva, certificacion=cert, huella_cert=huella, anula=anula)
+    if revision is not None:
+        d["revision"] = revision
     return _validar_movimiento(d, contrato, registros, previos)
 
 
@@ -1220,7 +1247,9 @@ def _campos_documento_mov():
 
 def _guardar_movimiento(ctx, p, tipo, datos, anula=0):
     d = _crear_movimiento(p, tipo, datos, anula=anula)
-    if not ctx.preguntar(f"Registrar movimiento n.º {d['numero']}: base {d['base']} €, "
+    detalle = (f"Kt = {d['revision']['kt']}; revisión calculada {d['revision']['calculado']} €. "
+               if d["tipo"] == "revision" else "")
+    if not ctx.preguntar(detalle + f"Registrar movimiento n.º {d['numero']}: base {d['base']} €, "
                          f"IVA {d['iva']} €. No modifica las certificaciones originales ni registra un pago. ¿Continuar?"):
         return
     a = dict(p.ajustes)
@@ -1294,7 +1323,7 @@ def seguimiento_contrato(p):
     for x in movimientos:
         b, i = _decimal_cert(x["base"]), _decimal_cert(x["iva"])
         mod = x["tipo"] == "modificacion"
-        tipo = "Modificación" if mod else "Rectificación"
+        tipo = {"modificacion": "Modificación", "rectificacion": "Rectificación", "revision": "Revisión"}[x["tipo"]]
         if x["anula"]:
             tipo += f" (rev. {x['anula']})"
         filas.append([x["numero"], x["fecha"], tipo, str(x["certificacion"] or ""),
@@ -1304,15 +1333,16 @@ def seguimiento_contrato(p):
     modif = sum((_decimal_cert(x["base"]) for x in movimientos if x["tipo"] == "modificacion"), Decimal(0))
     rect_base = sum((_decimal_cert(x["base"]) for x in movimientos if x["tipo"] == "rectificacion"), Decimal(0))
     rect_iva = sum((_decimal_cert(x["iva"]) for x in movimientos if x["tipo"] == "rectificacion"), Decimal(0))
+    rev_base, rev_iva = _totales_revision(movimientos)
     if filas:
-        filas.append(api.Fila(["", "", "Total", "", "", float(modif), float(rect_base), float(rect_iva)], "subtotal"))
+        filas.append(api.Fila(["", "", "Total", "", "", float(modif), float(rect_base + rev_base), float(rect_iva + rev_iva)], "subtotal"))
         bloques.extend([api.Titulo("Movimientos por orden de registro", 2),
                        api.Tabla([api.Columna("N.º", 5, "derecha", 0), api.Columna("Fecha", 11),
                                   api.Columna("Tipo", 14), api.Columna("Cert. n.º", 7),
                                   api.Columna("Documento y motivo", 27),
                                   api.Columna("Variación contrato", 12, "derecha", 2),
-                                  api.Columna("Rectif. base", 12, "derecha", 2),
-                                  api.Columna("Rectif. IVA", 12, "derecha", 2)], filas)])
+                                  api.Columna("Ajuste base", 12, "derecha", 2),
+                                  api.Columna("Ajuste IVA", 12, "derecha", 2)], filas)])
     else:
         bloques.append(api.Parrafo("No hay modificaciones ni rectificaciones registradas."))
     total = _sumar_cert([m for _, _, m in registros])
@@ -1331,6 +1361,12 @@ def seguimiento_contrato(p):
                  ("IVA acumulado rectificado", iva),
                  ("Total económico rectificado con IVA", base + iva),
                  ("Diferencia contractual sin IVA", vigente - base)]
+    if any(x["tipo"] == "revision" for x in movimientos):
+        conceptos.extend([("Revisión de precios sin IVA", rev_base),
+                          ("IVA de revisión de precios", rev_iva),
+                          ("Base acumulada con revisión", base + rev_base),
+                          ("IVA acumulado con revisión", iva + rev_iva),
+                          ("Total económico con revisión e IVA", base + iva + rev_base + rev_iva)])
     bloques.extend([api.Titulo("Conciliación económica", 2),
                    api.Tabla([api.Columna("Concepto", 75), api.Columna("Importe (€)", 25, "derecha", 2)],
                              [api.Fila([t, float(v)], "subtotal" if i in (2, 5, 8, 9, 10) else "normal")
@@ -1339,6 +1375,212 @@ def seguimiento_contrato(p):
         bloques.append(api.Parrafo("La base acumulada rectificada supera el importe contractual actualizado. Revise el alcance y la documentación.", negrita=True))
     bloques.append(api.Parrafo("Las modificaciones cambian el importe contractual, no la obra ejecutada. "
                               "Las rectificaciones son diferencias económicas, no cambios de mediciones. "
-                              "No se incluyen revisión de precios, acopios, anticipos, retenciones, deducciones ni pagos. "
-                              "La diferencia contractual no es una liquidación."))
+                              "La revisión se muestra separada y no incrementa el importe contractual por modificación. "
+                              "La diferencia contractual excluye revisión de precios; no es una liquidación. "
+                              "No se incluyen acopios, anticipos, retenciones, deducciones ni pagos."))
     return api.Documento("Seguimiento económico del contrato y rectificaciones", bloques, horizontal=True)
+
+
+# Revisión polinómica: los índices y la base revisable son los del documento
+# contractual. No se presupone que toda la certificación tenga derecho a revisión.
+_REV_PRECISION = Decimal("0.000000000001")
+
+
+def _mes_revision(s):
+    if not isinstance(s, str) or len(s) != 7:
+        raise api.ErrorComplemento("Indique el mes en formato AAAA-MM.")
+    _fecha_cert(s + "-01")
+    return s
+
+
+def _numero_revision(v, minimo, maximo):
+    x = _decimal_cert(v)
+    if not minimo <= x <= maximo:
+        raise api.ErrorComplemento("Índice o ponderación fuera de rango.")
+    return x
+
+
+def _calcular_revision(datos):
+    if not isinstance(datos, dict):
+        raise api.ErrorComplemento("Datos de revisión no válidos.")
+    formula = _texto_mov(datos.get("formula"), "Referencia de fórmula contractual", 100)
+    mes_base = _mes_revision(datos.get("mes_base"))
+    mes = _mes_revision(datos.get("mes"))
+    if mes < mes_base:
+        raise api.ErrorComplemento("El mes de ejecución precede al mes base.")
+    fijo = _numero_revision(datos.get("fijo"), 0, 1)
+    if fijo != fijo.quantize(Decimal("0.00000001")):
+        raise api.ErrorComplemento("La ponderación admite hasta ocho decimales.")
+    filas = datos.get("indices")
+    if not isinstance(filas, list) or not 1 <= len(filas) <= 24:
+        raise api.ErrorComplemento("Introduzca de uno a 24 términos de la fórmula.")
+    indices = []
+    vistos = set()
+    suma = fijo
+    kt = fijo
+    for fila in filas:
+        if not isinstance(fila, dict):
+            raise api.ErrorComplemento("Término de fórmula no válido.")
+        codigo = _texto_mov(fila.get("codigo"), "Código de índice", 32).upper()
+        if codigo in vistos:
+            raise api.ErrorComplemento("Índice repetido en la fórmula.")
+        vistos.add(codigo)
+        peso = _numero_revision(fila.get("peso"), 0, 1)
+        if not peso or peso != peso.quantize(Decimal("0.00000001")):
+            raise api.ErrorComplemento("Las ponderaciones de índices deben ser positivas y de hasta ocho decimales.")
+        i0 = _numero_revision(fila.get("i0"), Decimal("0.00000001"), Decimal("1000000000"))
+        it = _numero_revision(fila.get("it"), Decimal("0.00000001"), Decimal("1000000000"))
+        suma += peso
+        kt += peso * it / i0
+        indices.append(dict(codigo=codigo, peso=str(peso.normalize()),
+                            i0=str(i0.normalize()), it=str(it.normalize())))
+    if suma != 1:
+        raise api.ErrorComplemento("La suma de las ponderaciones y el término fijo debe ser exactamente 1.")
+    kt = kt.quantize(_REV_PRECISION, rounding=ROUND_HALF_UP)
+    base = _importe_mov(datos.get("revisable"))
+    if base <= 0:
+        raise api.ErrorComplemento("La base con derecho a revisión debe ser positiva.")
+    calculado = _importe_mov(_red_cert(base * (kt - 1)))
+    return dict(formula=formula, mes_base=mes_base, mes=mes, fijo=str(fijo.normalize()),
+                indices=sorted(indices, key=lambda x: x["codigo"]),
+                revisable=str(base), kt=str(kt), calculado=str(calculado))
+
+
+def _firma_revision(r):
+    return (r["formula"], r["mes_base"], r["fijo"],
+            tuple((x["codigo"], x["peso"], x["i0"]) for x in r["indices"]))
+
+
+def _saldo_revision(movimientos, cert, mes):
+    return tuple(sum((_decimal_cert(x[k]) for x in movimientos
+                      if x["tipo"] == "revision" and x["certificacion"] == cert
+                      and x["revision"]["mes"] == mes), Decimal(0))
+                 for k in ("base", "iva"))
+
+
+def _totales_revision(movimientos):
+    return tuple(sum((_decimal_cert(x[k]) for x in movimientos
+                      if x["tipo"] == "revision"), Decimal(0)) for k in ("base", "iva"))
+
+
+def _validar_revision(datos, registro, previos, cert, anula):
+    r, _, montos = registro
+    calculo = _calcular_revision(datos)
+    if not r["desde"][:7] <= calculo["mes"] <= r["hasta"][:7]:
+        raise api.ErrorComplemento("El mes de revisión no pertenece al período certificado.")
+    calculo["reconocido_base"] = str(_importe_mov(datos.get("reconocido_base")))
+    calculo["reconocido_iva"] = str(_importe_mov(datos.get("reconocido_iva")))
+    calculo["fuente_indices"] = _texto_mov(datos.get("fuente_indices"), "Fuente de los índices", 300)
+    situacion = datos.get("situacion")
+    if situacion not in ("Provisional", "Definitiva"):
+        raise api.ErrorComplemento("Indique si los índices son provisionales o definitivos.")
+    calculo["situacion"] = situacion
+    anteriores = [x for x in previos if x["tipo"] == "revision" and x["certificacion"] == cert]
+    revertidos = {x["anula"] for x in anteriores if x["anula"]}
+    activos = [x for x in anteriores if not x["anula"] and x["numero"] not in revertidos]
+    mismo_mes = [x for x in activos if x["revision"]["mes"] == calculo["mes"]]
+    if anula:
+        if not mismo_mes or mismo_mes[-1]["numero"] != anula:
+            raise api.ErrorComplemento("Para revertir una revisión, empiece por el último movimiento activo de ese mes.")
+        return calculo
+    if mismo_mes:
+        ultimo = mismo_mes[-1]["revision"]
+        if (_firma_revision(ultimo) != _firma_revision(calculo)
+                or ultimo["revisable"] != calculo["revisable"]):
+            raise api.ErrorComplemento("La fórmula, los índices base y la base revisable del mes deben conservarse.")
+        if ultimo["situacion"] == "Definitiva" and situacion == "Provisional":
+            raise api.ErrorComplemento("No se puede sustituir una revisión definitiva por otra provisional.")
+    for x in previos:
+        if (x["tipo"] == "revision" and x["revision"]["formula"] == calculo["formula"]
+                and _firma_revision(x["revision"]) != _firma_revision(calculo)):
+            raise api.ErrorComplemento("La misma referencia de fórmula debe conservar sus ponderaciones e índices base.")
+    otros = {}
+    for x in activos:
+        rev = x["revision"]
+        if rev["mes"] != calculo["mes"]:
+            otros[rev["mes"]] = _decimal_cert(rev["revisable"])
+    if sum(otros.values(), _decimal_cert(calculo["revisable"])) > montos[5]:
+        raise api.ErrorComplemento("La suma de bases mensuales revisables supera la base original de la certificación.")
+    return calculo
+
+
+def registrar_revision_precios(ctx):
+    p = ctx.presupuesto
+    _, registros = _contrato_y_registros(p.ajustes)
+    if not registros:
+        raise api.ErrorComplemento("No hay certificaciones económicas registradas para revisar.")
+    opciones = [str(r["numero"]) for r, _, _ in registros]
+    campos = [api.Dato("certificacion", "Certificación de origen", "opcion", opciones[-1], opciones=opciones),
+              api.Dato("formula", "Referencia de fórmula contractual", "texto", ""),
+              api.Dato("mes_base", "Mes base (AAAA-MM)", "texto", ""),
+              api.Dato("mes", "Mes de ejecución (AAAA-MM)", "texto", ""),
+              api.Dato("revisable", "Importe sin IVA con derecho a revisión (€)", "numero", 0, decimales=2),
+              api.Dato("fijo", "Término fijo no revisable", "numero", 0, maximo=1, decimales=8),
+              api.Dato("indices", "Términos de la fórmula", "tabla", [], columnas=[
+                  api.Dato("codigo", "Índice", "texto", ""),
+                  api.Dato("peso", "Ponderación", "numero", 0, maximo=1, decimales=8),
+                  api.Dato("i0", "Índice base", "numero", 0, maximo=1e9, decimales=8),
+                  api.Dato("it", "Índice del mes", "numero", 0, maximo=1e9, decimales=8)])]
+    datos = ctx.pedir_datos("Cálculo de revisión de precios", campos,
+                           texto="Transcriba la fórmula contractual, sus índices y la base con derecho a revisión. "
+                                 "No se determina automáticamente la procedencia legal. Introduzca un cálculo por mes y certificación.")
+    if datos is None:
+        return
+    calculo = _calcular_revision(datos)
+    segundo = ctx.pedir_datos("Importes documentados de revisión", [
+        api.Dato("situacion", "Situación de los índices", "opcion", "Provisional",
+                 opciones=("Provisional", "Definitiva")),
+        api.Dato("fuente_indices", "Fuente / publicación de índices", "texto", ""),
+        api.Dato("reconocido_base", "Revisión total reconocida para este mes sin IVA (€)", "numero",
+                 float(_decimal_cert(calculo["calculado"])), minimo=-1e12, maximo=1e12, decimales=2),
+        api.Dato("reconocido_iva", "IVA total reconocido para este mes (€)", "numero", 0,
+                 minimo=-1e12, maximo=1e12, decimales=2), *_campos_documento_mov()],
+        texto=f"Kt = {calculo['kt']}. Revisión calculada: {calculo['calculado']} €. "
+              "Introduzca los totales del documento, no la diferencia respecto a una revisión anterior. "
+              "Se registrará solo la diferencia pendiente; el IVA se introduce expresamente.")
+    if segundo is not None:
+        _guardar_movimiento(ctx, p, "revision", {
+            **segundo, "certificacion": int(datos["certificacion"]), "revision": {**calculo, **segundo}})
+
+
+def revision_precios(p):
+    bloques = [_cabecera(p), api.Parrafo(
+        "REVISIÓN DE PRECIOS. Registro económico interno. Los índices, la fórmula y el derecho a revisión "
+        "deben comprobarse en el expediente. No acredita aprobación ni pago.", negrita=True)]
+    if not any(k.startswith(_MOVIMIENTO) for k in p.ajustes):
+        bloques.append(api.Parrafo("No existen revisiones de precios registradas."))
+        return api.Documento("Revisión de precios: cálculo y registro", bloques)
+    contrato, registros = _contrato_y_registros(p.ajustes)
+    movimientos = _movimientos_cert(p.ajustes, contrato, registros)
+    revisiones = [x for x in movimientos if x["tipo"] == "revision"]
+    if not revisiones:
+        bloques.append(api.Parrafo("No existen revisiones de precios registradas."))
+        return api.Documento("Revisión de precios: cálculo y registro", bloques)
+    for x in revisiones:
+        r = x["revision"]
+        bloques.extend([
+            api.Titulo(f"Movimiento n.º {x['numero']} — certificación n.º {x['certificacion']}"
+                       + (f" (reversión del n.º {x['anula']})" if x["anula"] else ""), 2),
+            api.Campos([("Documento", x["referencia"]), ("Fecha", x["fecha"]), ("Motivo", x["motivo"]),
+                        ("Fórmula", r["formula"]), ("Mes base", r["mes_base"]), ("Mes revisado", r["mes"]),
+                        ("Índices", r["situacion"]), ("Fuente", r["fuente_indices"])]),
+            api.Tabla([api.Columna("Índice", 20), api.Columna("Ponderación", 20, "derecha", 8),
+                       api.Columna("Base", 20, "derecha", 8), api.Columna("Mes", 20, "derecha", 8),
+                       api.Columna("Contribución", 20, "derecha", 12)],
+                      [[i["codigo"], float(_decimal_cert(i["peso"])), float(_decimal_cert(i["i0"])),
+                        float(_decimal_cert(i["it"])),
+                        float(_decimal_cert(i["peso"]) * _decimal_cert(i["it"]) / _decimal_cert(i["i0"]))]
+                       for i in r["indices"]] +
+                      [["Fijo", float(_decimal_cert(r["fijo"])), None, None, float(_decimal_cert(r["fijo"]))]]),
+            api.Campos([("Coeficiente Kt", r["kt"]), ("Base revisable sin IVA (€)", r["revisable"]),
+                        ("Revisión calculada (€)", r["calculado"]), ("Total reconocido sin IVA (€)", r["reconocido_base"]),
+                        ("IVA reconocido (€)", r["reconocido_iva"]), ("Diferencia registrada sin IVA (€)", x["base"]),
+                        ("Diferencia de IVA (€)", x["iva"])])])
+    base, iva = _totales_revision(movimientos)
+    bloques.append(api.Tabla([api.Columna("Concepto", 75), api.Columna("Importe (€)", 25, "derecha", 2)],
+                             [["Revisión neta registrada sin IVA", float(base)],
+                              ["IVA neto registrado", float(iva)],
+                              api.Fila(["Revisión neta con IVA", float(base + iva)], "subtotal")]))
+    bloques.append(api.Parrafo("Las revisiones sucesivas registran diferencias, no suman dos veces los importes totales. "
+                              "El coeficiente se redondea a doce decimales y la revisión a céntimos."))
+    return api.Documento("Revisión de precios: cálculo y registro", bloques, horizontal=True)
