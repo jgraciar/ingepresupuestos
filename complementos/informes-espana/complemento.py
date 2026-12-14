@@ -31,6 +31,7 @@ def registrar(app):
     app.accion("configurar-contrato", "Informes de España: datos del contrato…", configurar_contrato)
     app.accion("proponer-precio-contradictorio", "Informes de España: registrar propuesta de precio contradictorio…", proponer_precio_contradictorio)
     app.accion("resolver-precio-contradictorio", "Informes de España: registrar resolución de precio contradictorio…", resolver_precio_contradictorio)
+    app.accion("valorar-unidad-incompleta", "Informes de España: valorar unidad de obra incompleta…", registrar_unidad_incompleta)
     app.accion("registrar-certificacion", "Informes de España: registrar resumen económico…", registrar_certificacion)
     app.accion("seleccionar-archivo-certificacion", "Informes de España: seleccionar certificación archivada…", seleccionar_archivo_certificacion)
     app.accion("registrar-modificacion-contrato", "Informes de España: registrar modificación contractual…", registrar_modificacion_contrato)
@@ -81,6 +82,7 @@ def registrar(app):
         ("precios-1", "Cuadro de precios n.º 1", cuadro_precios_1),
         ("precios-2", "Cuadro de precios n.º 2", cuadro_precios_2),
         ("precios-contradictorios", "Cuadro de precios contradictorios", precios_contradictorios),
+        ("unidades-incompletas", "Valoración de unidades de obra incompletas", unidades_incompletas),
         ("justificacion-precios", "Anejo de descomposición de precios", justificacion_precios),
         ("estado-mediciones", "Estado de mediciones", estado_mediciones),
         ("mediciones-presupuesto", "Mediciones y presupuesto", mediciones_presupuesto),
@@ -1023,7 +1025,7 @@ def configurar_contrato(ctx):
     a = dict(ctx.ajustes)
     if p.moneda.nombre not in ("Euro", "Euros") or p.decimales != 2:
         raise api.ErrorComplemento("El registro requiere euros y dos decimales monetarios.")
-    if any(k.startswith((_REGISTRO, _MOVIMIENTO, _ABONO, _DEDUCCION, _TRAMITE, _PC)) for k in a):
+    if any(k.startswith((_REGISTRO, _MOVIMIENTO, _ABONO, _DEDUCCION, _TRAMITE, _PC, _UI)) for k in a):
         raise api.ErrorComplemento("Ya hay certificaciones o movimientos registrados. Conserve el contrato inicial y registre una modificación contractual.")
     campos = [api.Dato(k, t, "texto", a.get(k, "")) for k, t in _CONTRATO_TEXTOS]
     campos.append(api.Dato(_CONTRATO_IMPORTE, "Adjudicación sin IVA (€)", "numero",
@@ -1469,6 +1471,219 @@ def precios_contradictorios(p):
                                "ni acredita el cumplimiento de los plazos, la audiencia o la aprobación. "
                                "No se incluyen precios unitarios pendientes o rechazados como aprobados."))
     return api.Documento("Cuadro de precios contradictorios", bloques, horizontal=True)
+
+
+
+# Valoración auxiliar de unidades incompletas mediante el cuadro de precios 2.
+# La instantánea documentada no modifica las mediciones ni certificaciones.
+_UI = "cert_unidad_incompleta_"
+_UI_TIPOS = tuple(k for k, _ in NATURALEZAS if k != "SIN_DESGLOSE")
+
+
+def _ui_cantidad(v):
+    x = _decimal_cert(v)
+    if not 0 < x <= Decimal("1000000000") or x != x.quantize(Decimal("0.000001")):
+        raise api.ErrorComplemento("Medición positiva, con un máximo de seis decimales.")
+    return x
+
+
+def _ui_base(p, partida):
+    """Importes por naturaleza del cuadro 2; no distribuir diferencias."""
+    if p.decimales != 2 or not partida.acu or not partida.acu_abierto:
+        raise api.ErrorComplemento("Se requiere descomposición utilizable a céntimos.")
+    if any(_naturaleza(r) not in _UI_TIPOS for r in partida.acu_abierto):
+        raise api.ErrorComplemento("La partida contiene importes sin desglose utilizable.")
+    pu = _importe_mov(partida.precio_unitario)
+    grupos = {}
+    for tipo in _UI_TIPOS:
+        v = _red_cert(sum((_decimal_cert(r.parcial) for r in partida.acu_abierto
+                           if _naturaleza(r) == tipo), Decimal(0)))
+        if v < 0:
+            raise api.ErrorComplemento("Existen componentes negativos; se requiere valoración contractual específica.")
+        if v:
+            grupos[tipo] = str(v)
+    if pu <= 0 or sum((_decimal_cert(v) for v in grupos.values()), Decimal(0)) != pu:
+        raise api.ErrorComplemento("El cuadro de precios n.º 2 no concilia con el precio unitario.")
+    return dict(sub=partida.sub_presupuesto or "", codigo=partida.item,
+                descripcion=partida.descripcion, unidad=partida.unidad,
+                precio=str(pu), grupos=grupos)
+
+
+def _ui_normalizar(d, contrato, numero):
+    if not isinstance(d, dict) or type(numero) is not int or numero < 1:
+        raise api.ErrorComplemento("Valoración de unidad incompleta no válida.")
+    base = d.get("base")
+    if not isinstance(base, dict) or not isinstance(base.get("grupos"), dict):
+        raise api.ErrorComplemento("Falta desglose de referencia.")
+    sub = base.get("sub", "")
+    if not isinstance(sub, str) or len(sub.strip()) > 120:
+        raise api.ErrorComplemento("Subpresupuesto no válido.")
+    pu = _importe_mov(base.get("precio"))
+    grupos = {}
+    for tipo, v in base["grupos"].items():
+        if tipo not in _UI_TIPOS:
+            raise api.ErrorComplemento("Componente no identificable en el cuadro de precios n.º 2.")
+        x = _importe_mov(v)
+        if x <= 0:
+            raise api.ErrorComplemento("Componente de referencia no positivo.")
+        grupos[tipo] = str(x)
+    if pu <= 0 or sum((_decimal_cert(v) for v in grupos.values()), Decimal(0)) != pu:
+        raise api.ErrorComplemento("El desglose de referencia no concilia.")
+    valores = d.get("valorados")
+    if not isinstance(valores, dict) or set(valores) != set(grupos):
+        raise api.ErrorComplemento("Valore explícitamente todos los componentes de referencia.")
+    elegidos = {}
+    for tipo, v in valores.items():
+        x = _importe_mov(v)
+        if not 0 <= x <= _decimal_cert(grupos[tipo]):
+            raise api.ErrorComplemento("La valoración de un componente supera su importe de referencia o es negativa.")
+        elegidos[tipo] = str(x)
+    parcial = sum((_decimal_cert(v) for v in elegidos.values()), Decimal(0))
+    if not 0 < parcial < pu:
+        raise api.ErrorComplemento("El precio valorado debe ser positivo e inferior al precio de la unidad completa.")
+    cantidad = _ui_cantidad(d.get("cantidad"))
+    importe = _red_cert(cantidad * parcial)
+    if importe <= 0 or importe > _LIMITE_MOVIMIENTO:
+        raise api.ErrorComplemento("Importe valorado fuera de rango.")
+    return dict(version=1, numero=numero, contrato=contrato,
+                base=dict(sub=sub.strip(),
+                          codigo=_texto_mov(base.get("codigo"), "Código de partida", 80),
+                          descripcion=_texto_mov(base.get("descripcion"), "Descripción", 600),
+                          unidad=_texto_mov(base.get("unidad"), "Unidad de medida", 24),
+                          precio=str(pu), grupos=grupos),
+                valorados=elegidos, cantidad=str(cantidad.normalize()),
+                precio_parcial=str(parcial), importe=str(importe),
+                fecha=_fecha_cert(d.get("fecha")).isoformat(),
+                referencia=_texto_mov(d.get("referencia"), "Referencia documental", 160),
+                pliego=_texto_mov(d.get("pliego"), "Referencia del pliego o criterio contractual", 300),
+                zona=_texto_mov(d.get("zona"), "Localización de la medición", 200),
+                fundamento=_texto_mov(d.get("fundamento"), "Justificación de los componentes valorados", 1000))
+
+
+def _ui_registro(ajustes):
+    brutos = []
+    for k, valor in ajustes.items():
+        if not k.startswith(_UI):
+            continue
+        try:
+            n = int(k[len(_UI):])
+            d = json.loads(valor)
+            if n < 1 or k != _UI + str(n) or not isinstance(d, dict) or type(d.get("numero")) is not int or d["numero"] != n:
+                raise ValueError()
+            brutos.append((n, d))
+        except (ValueError, TypeError, AttributeError):
+            raise api.ErrorComplemento("Registro de unidades incompletas ilegible.") from None
+    if not brutos:
+        return []
+    contrato = _contrato_cert(ajustes)
+    registros, refs, zonas = [], set(), set()
+    for esperado, (n, d) in enumerate(sorted(brutos), 1):
+        if n != esperado:
+            raise api.ErrorComplemento("Registro de unidades incompletas no correlativo.")
+        normal = _ui_normalizar(d, contrato, n)
+        if d != normal:
+            raise api.ErrorComplemento("Valoración alterada o incompatible con el contrato.")
+        base = d["base"]
+        ref = d["referencia"].casefold()
+        zona = (base["sub"].casefold(), base["codigo"].casefold(), d["zona"].casefold())
+        if ref in refs or zona in zonas:
+            raise api.ErrorComplemento("Ya existe una valoración para esa referencia o partida y localización.")
+        refs.add(ref)
+        zonas.add(zona)
+        registros.append(normal)
+    return registros
+
+
+def registrar_unidad_incompleta(ctx):
+    p = ctx.presupuesto
+    contrato = _pc_obra(p)
+    registros = _ui_registro(p.ajustes)
+    opciones = {f"{i+1} — {x.sub_presupuesto or 'Principal'} / {x.item} — {x.descripcion}": x
+                for i, x in enumerate(p.hojas())}
+    if not opciones:
+        raise api.ErrorComplemento("No existen partidas de obra.")
+    r = ctx.pedir_datos("Unidad de obra incompleta", [
+        api.Dato("partida", "Partida de referencia", "opcion", next(iter(opciones)), opciones=tuple(opciones))],
+        texto="Seleccione la partida cuyo cuadro de precios n.º 2 contractual desea utilizar.")
+    if r is None:
+        return
+    if r.get("partida") not in opciones:
+        raise api.ErrorComplemento("Partida de referencia no válida.")
+    partida = opciones[r["partida"]]
+    base = _ui_base(p, partida)
+    campos = [api.Dato("cantidad", "Medición de unidades incompletas", "numero", 0, maximo=1e9, decimales=min(6, p.decimales_metrado))]
+    for tipo, nombre in NATURALEZAS:
+        if tipo in base["grupos"]:
+            limite = float(base["grupos"][tipo])
+            campos.append(api.Dato(tipo, f"{nombre}: importe reconocido por unidad (máx. {limite:.2f} €)",
+                                   "numero", 0, maximo=limite, decimales=2))
+    campos += [api.Dato("fecha", "Fecha del documento (AAAA-MM-DD)", "texto", ""),
+               api.Dato("referencia", "Documento justificativo único", "texto", ""),
+               api.Dato("pliego", "Pliego / criterio contractual aplicable", "texto", ""),
+               api.Dato("zona", "Localización de las unidades incompletas", "texto", ""),
+               api.Dato("fundamento", "Justificación de los componentes y mediciones", "parrafo", ""),
+               api.Dato("confirmado", "Confirmo el cuadro contractual, el criterio aplicable y que no existe doble valoración", "si_no", False)]
+    d = ctx.pedir_datos("Valoración por componentes", campos,
+                       texto="Introduzca importes parciales por unidad conforme al cuadro de precios y al pliego. "
+                             "No se aplica un porcentaje general ni se añaden indirectos automáticamente.")
+    if d is None:
+        return
+    if d.get("confirmado") is not True:
+        raise api.ErrorComplemento("Confirme la base contractual y la ausencia de duplicidad.")
+    normal = _ui_normalizar({**d, "base": base,
+                             "valorados": {k: d.get(k) for k in base["grupos"]}},
+                            contrato, len(registros)+1)
+    a = dict(p.ajustes)
+    nuevos = {**a, _UI + str(normal["numero"]): _json_cert(normal)}
+    _ui_registro(nuevos)
+    if not ctx.preguntar(f"Registrar valoración auxiliar de {normal['importe']} € sin modificar certificaciones ni presupuesto. ¿Continuar?"):
+        return
+    q = ctx.presupuesto
+    candidatas = [x for x in q.hojas() if x.id == partida.id]
+    if (dict(q.ajustes) != a or q.estado != p.estado or q.moneda != p.moneda or q.decimales != p.decimales
+            or q.decimales_metrado != p.decimales_metrado or len(candidatas) != 1
+            or _ui_base(q, candidatas[0]) != base):
+        raise api.ErrorComplemento("Los datos han cambiado. Vuelva a abrir la acción.")
+    ctx.guardar_ajustes_obra(nuevos, esperados=a)
+    ctx.avisar("Valoración auxiliar registrada.")
+
+
+def unidades_incompletas(p):
+    registros = _ui_registro(p.ajustes)
+    bloques = [_cabecera(p), api.Parrafo("VALORACIÓN AUXILIAR DOCUMENTADA. No acredita aprobación ni abono, "
+        "no modifica certificaciones y no constituye una liquidación. Aplicación sujeta al cuadro de precios contractual y al pliego.",
+        negrita=True)]
+    if not registros:
+        return api.Documento("Valoración de unidades de obra incompletas", [*bloques, api.Parrafo("No existen valoraciones registradas.")])
+    contrato = _contrato_cert(p.ajustes)
+    bloques.append(api.Campos([(t, contrato[k]) for k, t in _CONTRATO_TEXTOS]))
+    filas = []
+    for d in registros:
+        b = d["base"]
+        filas.append([d["numero"], b["sub"] or "Principal", b["codigo"], b["descripcion"], b["unidad"],
+                      float(_decimal_cert(d["cantidad"])), float(_decimal_cert(b["precio"])),
+                      float(_decimal_cert(d["precio_parcial"])), float(_decimal_cert(d["importe"]))])
+    bloques.append(api.Tabla([
+        api.Columna("N.º", 5, "derecha", 0), api.Columna("Subpresupuesto", 10),
+        api.Columna("Código", 9), api.Columna("Descripción", 23), api.Columna("Ud.", 5),
+        api.Columna("Medición", 12, "derecha", 6), api.Columna("PU completo (€)", 12, "derecha", 2),
+        api.Columna("PU parcial (€)", 12, "derecha", 2), api.Columna("Importe (€)", 12, "derecha", 2)], filas))
+    for d in registros:
+        b = d["base"]
+        bloques.extend([api.Titulo(f"Valoración {d['numero']} — {b['codigo']}", 2),
+                        api.Campos([("Localización", d["zona"]), ("Fecha", d["fecha"]),
+                                    ("Documento", d["referencia"]), ("Pliego / criterio", d["pliego"])]),
+                        api.Parrafo(d["fundamento"])])
+        detalle = [[nombre, float(_decimal_cert(b["grupos"][k])), float(_decimal_cert(d["valorados"][k]))]
+                   for k, nombre in NATURALEZAS if k in b["grupos"]]
+        detalle.append(api.Fila(["Total por unidad", float(_decimal_cert(b["precio"])),
+                                float(_decimal_cert(d["precio_parcial"]))], "subtotal"))
+        bloques.append(api.Tabla([api.Columna("Componente", 56), api.Columna("Referencia (€)", 22, "derecha", 2),
+                                  api.Columna("Valorado (€)", 22, "derecha", 2)], detalle))
+    bloques.append(api.Parrafo("Los importes son a precios de ejecución material, sin añadir GG, BI, coeficiente ni IVA. "
+        "No se suman automáticamente al importe certificado: compruebe mediciones, acopios y abonos anteriores. "
+        "Los importes se conservan según el desglose documentado al registrar, no según el presupuesto vigente."))
+    return api.Documento("Valoración de unidades de obra incompletas", bloques, horizontal=True)
 
 
 # Libro auxiliar de movimientos económicos. No modifica las mediciones,

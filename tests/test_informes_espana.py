@@ -43,7 +43,7 @@ def test_cuatro_cuadros_sin_mezclar_naturalezas(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == 'reporte']
-    assert len(registros) == 36
+    assert len(registros) == 37
     p = presupuesto()
     esperados = [(["M1", "M2"], 8.0), (["O1"], 40.0),
                  (["E1"], 30.0), (["S1"], 5.0)]
@@ -262,17 +262,17 @@ def test_catalogo_activo_no_simula_gestion_contractual(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == "reporte"]
-    assert len(registros) == 36
+    assert len(registros) == 37
     assert {r.clave for r in registros} == {
         "materiales", "mano-obra", "maquinaria", "subcontratas",
-        "precios-auxiliares", "precios-descompuestos", "precios-1", "precios-contradictorios",
+        "precios-auxiliares", "precios-descompuestos", "precios-1", "precios-contradictorios", "unidades-incompletas",
         "precios-2", "justificacion-precios", "estado-mediciones",
         "mediciones-presupuesto", "presupuesto-capitulos", "resumen-presupuesto",
         "certificacion-parcial", "certificacion-origen",
         "certificacion-mediciones", "certificacion-economica", "certificacion-capitulos", "hoja-economica-certificacion", "registro-certificaciones", "certificacion-archivada", "seguimiento-contrato", "revision-precios", "catalogo-formulas-revision", "revision-excepcional", "abonos-cuenta", "retenciones-deducciones", "penalidades-garantias", "aprobaciones-pagos", "intereses-demora", "certificacion-final", "tramites-finales", "garantia-obra", "liquidacion-obra", "cierre-contrato-obra"}
     assert {r.clave for r in app._registros if r.clase == "accion"} == {
         "configurar-presupuesto", "seleccionar-certificacion", "configurar-certificacion",
-        "configurar-contrato", "registrar-certificacion", "seleccionar-archivo-certificacion", "proponer-precio-contradictorio", "resolver-precio-contradictorio",
+        "configurar-contrato", "registrar-certificacion", "seleccionar-archivo-certificacion", "proponer-precio-contradictorio", "resolver-precio-contradictorio", "valorar-unidad-incompleta",
         "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion", "registrar-revision-precios", "revision-oficial-boe", "revision-unidades-nuevas", "simular-revision-excepcional", "actualizar-calendario-boe", "registrar-abono-cuenta", "amortizar-abono-cuenta", "plan-devolucion-abono", "liberar-garantia-abono", "revertir-abono-cuenta", "registrar-deduccion", "devolver-retencion", "revertir-deduccion", "calcular-penalidad-demora", "calcular-reajuste-garantia", "aprobar-certificacion", "registrar-factura-certificacion", "registrar-pago-certificacion", "revertir-tramite-certificacion", "regularizar-factura-certificacion", "registrar-reembolso-certificacion", "calcular-intereses-demora", "preparar-certificacion-final", "calcular-revision-final", "aprobar-certificacion-final", "facturar-certificacion-final", "cobrar-certificacion-final", "revertir-tramite-final", "configurar-garantia-obra", "registrar-actuacion-garantia", "preparar-liquidacion-obra", "aprobar-liquidacion-obra", "registrar-cobro-liquidacion", "registrar-cancelacion-garantia", "cerrar-contrato-obra"}
     assert not hasattr(modulo, "liquidacion_obra")
     assert all(r.extra["formatos"] == ("pdf", "xlsx") for r in registros)
@@ -3027,3 +3027,59 @@ def test_precios_contradictorios_rechazo_y_nueva_propuesta(modulo):
 def test_precios_contradictorios_precio_invalido(modulo, precio):
     with pytest.raises(api.ErrorComplemento):
         modulo._pc_precio(precio)
+
+
+def _datos_ui():
+    return dict(base=dict(sub="",codigo="01",descripcion="Canalización",unidad="m",
+                          precio="6.00",grupos={"MO":"2.00","MAT":"3.00","EQ":"1.00"}),
+                valorados={"MO":1,"MAT":3,"EQ":0}, cantidad=2.125,
+                fecha="2026-02-01", referencia="UI-1", pliego="Cuadro 2 / cláusula 15",
+                zona="Tramo A", fundamento="Material incorporado y mano de obra parcial")
+
+
+def test_unidades_incompletas_importes_y_snapshot(modulo):
+    p = _obra_registro()
+    d = modulo._ui_normalizar(_datos_ui(), modulo._contrato_cert(p.ajustes), 1)
+    assert d["precio_parcial"] == "4.00"
+    assert d["importe"] == "8.50"
+    p.ajustes[modulo._UI+"1"] = modulo._json_cert(d)
+    doc = modulo.unidades_incompletas(p)
+    tablas = [b for b in doc.bloques if isinstance(b, api.Tabla)]
+    assert tablas[0].filas[0][-4:] == [2.125,6,4,8.5]
+    assert tablas[1].filas[-1].celdas[1:] == [6,4]
+    p.partidas = ()
+    p.certificacion = lambda n: pytest.fail("No debe consultar certificaciones")
+    assert modulo.unidades_incompletas(p) == doc
+
+
+@pytest.mark.parametrize("valores", [{"MO":3,"MAT":0,"EQ":0},
+    {"MO":2,"MAT":3,"EQ":1}, {"MO":0,"MAT":0,"EQ":0},
+    {"MO":1,"MAT":3}, {"MO":-1,"MAT":3,"EQ":1}])
+def test_unidades_incompletas_rechaza_componentes_invalidos(modulo, valores):
+    p = _obra_registro()
+    with pytest.raises(api.ErrorComplemento):
+        modulo._ui_normalizar({**_datos_ui(),"valorados":valores}, modulo._contrato_cert(p.ajustes), 1)
+
+
+def test_unidades_incompletas_rechaza_doble_registro(modulo):
+    p = _obra_registro()
+    contrato = modulo._contrato_cert(p.ajustes)
+    d = modulo._ui_normalizar(_datos_ui(), contrato, 1)
+    e = modulo._ui_normalizar({**_datos_ui(),"referencia":"UI-2"}, contrato, 2)
+    p.ajustes[modulo._UI+"1"] = modulo._json_cert(d)
+    p.ajustes[modulo._UI+"2"] = modulo._json_cert(e)
+    with pytest.raises(api.ErrorComplemento, match="Ya existe"):
+        modulo._ui_registro(p.ajustes)
+
+
+def test_unidades_incompletas_base_no_inventa_desglose(modulo):
+    from dataclasses import replace
+    p = _obra_registro()
+    x = p.hojas()[0]
+    with pytest.raises(api.ErrorComplemento, match="descomposición"):
+        modulo._ui_base(p, x)
+    linea = api.Insumo(1,"M","Material","MAT","m",1,1,6,6)
+    x = replace(x,precio_unitario=6,acu=(linea,))
+    assert modulo._ui_base(p,x)["grupos"] == {"MAT":"6.00"}
+    with pytest.raises(api.ErrorComplemento, match="no concilia"):
+        modulo._ui_base(p,replace(x,precio_unitario=7))

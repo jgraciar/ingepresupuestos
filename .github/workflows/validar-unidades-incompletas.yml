@@ -1,0 +1,38 @@
+name: Validar valoración de unidades incompletas
+on:
+  push:
+    branches: [informes-unidades-fase3]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    env:
+      QT_QPA_PLATFORM: offscreen
+      VALIDAR_CALC: '1'
+      INFORMES_ESPANA_ARTIFACTOS: informes-validacion
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libreoffice-calc mdbtools unixodbc libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
+          python -m pip install -r requirements.txt pytest pypdfium2
+      - name: Compilación
+        run: python -m compileall -q complementos/informes-espana
+      - name: Catálogo y certificaciones
+        run: python -m pytest tests/test_informes_espana.py tests/test_complementos.py tests/test_valorizacion.py tests/test_valorizacion_periodo_y_pu.py -q -rs --junitxml=certificacion.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: validacion-unidades-incompletas
+          path: |
+            certificacion.xml
+            informes-validacion/
+          retention-days: 7

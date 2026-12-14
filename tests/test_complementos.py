@@ -1109,7 +1109,7 @@ def test_api_certificaciones_lee_precios_cerrados_y_limita_proyecto(admin):
 
 
 def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
-    """Proyecto eléctrico aislado: carga real del complemento y 72 archivos."""
+    """Proyecto eléctrico aislado: carga real del complemento y 74 archivos."""
     from core import valorizacion as v
     from core import temas, paises
     from openpyxl import load_workbook
@@ -1149,7 +1149,7 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
         assert p.total == 86.39
         assert any(l.es_impuesto and 'IVA' in l.nombre for l in p.pie)
         assert p.certificacion(1).importe_periodo == 24
-        assert len(c.de('reporte')) == 36
+        assert len(c.de('reporte')) == 37
         from dataclasses import replace
         p = replace(p, ajustes=dict(cert_gg=13, cert_bi=6, cert_coef=0.9,
                                     cert_iva=21, cert_precios_proyecto=True,
@@ -1322,6 +1322,17 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
         p = ctx.presupuesto
         assert p.total == 86.39
         assert p.archivo_certificacion(1) == archivada
+        # Valoración parcial independiente, con componentes del cuadro 2.
+        formularios_ui = iter([
+            dict(partida="1 — Principal / 01.01 — Canalización"),
+            dict(cantidad=2, MO=1, MAT=2, EQ=0, SC=0, fecha="2026-02-13",
+                 referencia="UI-1", pliego="Cuadro 2", zona="Tramo B",
+                 fundamento="Material incorporado y mano de obra parcial", confirmado=True)])
+        ctx._ui.pedir_datos = lambda *args, **kwargs: next(formularios_ui)
+        next(r for r in c.de("accion") if r.clave=="valorar-unidad-incompleta").funcion(ctx)
+        p = ctx.presupuesto
+        assert p.total == 86.39
+        assert p.archivo_certificacion(1) == archivada
         carpeta = tmp_path / 'informes-espana'
         carpeta.mkdir()
         for r in c.de('reporte'):
@@ -1340,6 +1351,10 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
                         if r.clave == 'resumen-presupuesto':
                             texto = '\n'.join(page.extract_text() or '' for page in pdf.pages)
                             assert 'IVA' in texto and 'IGV' not in texto
+                        if r.clave == "unidades-incompletas":
+                            texto = '\n'.join(page.extract_text() or '' for page in pdf.pages)
+                            assert "Tramo B" in texto and "Canalización" in texto
+                            assert p.moneda.numero(3, 2) in texto
                         if r.clave == "precios-contradictorios":
                             texto = '\n'.join(page.extract_text() or '' for page in pdf.pages)
                             assert "PC-01" in texto and "Aprobado" in texto
@@ -1360,6 +1375,9 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
                     try:
                         assert any(c.value is not None for fila in wb.active.iter_rows() for c in fila)
                         filas = list(wb.active.values)
+                        if r.clave == "unidades-incompletas":
+                            fila, = [f for f in filas if f[2] == "01.01"]
+                            assert fila[5:9] == (2,6,3,6)
                         if r.clave == "precios-contradictorios":
                             fila, = [f for f in filas if f[2] == "PC-01"]
                             assert fila[5:8] == (7.25, "Aprobado", 7.10)
@@ -1373,7 +1391,7 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
                             assert condiciones[:7] == (1, 13, 6, 0.9, 21, 24, 31.10)
                     finally:
                         wb.close()
-        assert len(list(carpeta.iterdir())) == 72
+        assert len(list(carpeta.iterdir())) == 74
         assert contexto.presupuesto(pid, admin, c.id).total == p.total
         from core import exporter
         from core.ingepresupuestos_db_importer import importar_proyecto_db_directo
