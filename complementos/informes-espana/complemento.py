@@ -47,6 +47,8 @@ def registrar(app):
     app.accion("registrar-deduccion", "Informes de España: registrar retención o deducción…", registrar_deduccion)
     app.accion("devolver-retencion", "Informes de España: devolver retención…", devolver_retencion)
     app.accion("revertir-deduccion", "Informes de España: revertir deducción…", revertir_deduccion)
+    app.accion("calcular-penalidad-demora", "Informes de España: calcular penalidad por demora…", calcular_penalidad_demora)
+    app.accion("calcular-reajuste-garantia", "Informes de España: calcular reajuste de garantía…", calcular_reajuste_garantia)
     for clave, tipo, titulo in CUADROS:
         def reporte(p, tipo=tipo, titulo=titulo):
             return cuadro(p, tipo, titulo)
@@ -73,6 +75,7 @@ def registrar(app):
         ("revision-excepcional", "Revisión excepcional de precios: simulación RDL 3/2022", informe_revision_excepcional),
         ("abonos-cuenta", "Abonos a cuenta, acopios y reintegros", informe_abonos_cuenta),
         ("retenciones-deducciones", "Retenciones, penalidades y deducciones", informe_deducciones),
+        ("penalidades-garantias", "Cálculo auxiliar de penalidades y reajuste de garantías", informe_penalidades_garantias),
     ):
         app.reporte(clave, titulo, fn, formatos=("pdf", "xlsx"))
 
@@ -4511,3 +4514,237 @@ def informe_deducciones(p):
         api.Parrafo("Las devoluciones independientes (certificación 0) se incluyen en el saldo conjunto, no en las filas por certificación. "
                     "Las retenciones de garantía no se reajustan automáticamente por modificaciones; no se calcula el devengo del IVA ni la procedencia de penalidades.")]
     return api.Documento(titulo,bloques,horizontal=True)
+
+
+# Cálculos auxiliares sin reconocimiento de obligaciones ni modificación del
+# registro económico. LCSP arts. 107, 109, 193 y 194; DA 12.
+_SIM_PENALIDAD="cert_calculo_penalidad"
+_SIM_GARANTIA="cert_calculo_garantia"
+
+
+def _entero_control(v,minimo,maximo):
+    if isinstance(v,float) and v.is_integer():
+        v=int(v)
+    if type(v) is not int or not minimo<=v<=maximo:
+        raise api.ErrorComplemento("Número entero fuera de rango.")
+    return v
+
+
+def _calculo_penalidad_demora(datos,contrato,movimientos):
+    if not isinstance(datos,dict) or not all(datos.get(k) is True for k in ("imputable","plazo_confirmado","precio_confirmado","no_solapado")):
+        raise api.ErrorComplemento("Acredite el plazo vigente, la demora imputable, el precio aplicable y la ausencia de duplicidad.")
+    plazo,desde,hasta=(_fecha_cert(datos.get(k)) for k in ("plazo","desde","hasta"))
+    if not plazo<desde<=hasta:
+        raise api.ErrorComplemento("El tramo de demora debe comenzar después del plazo contractual vigente.")
+    dias=(hasta-desde).days+1
+    excluidos=_entero_control(datos.get("dias_excluidos",0),0,dias)
+    referencia=_texto_mov(datos.get("referencia"),"Expediente, programa y justificación de imputabilidad",240)
+    motivo_exclusion=_texto_mov(datos.get("motivo_exclusion"),"Justificación de días excluidos",240) if excluidos else ""
+    estado=_estado_modificaciones(contrato,movimientos)
+    # No atribuir automáticamente a un tramo histórico el precio de una
+    # modificación posterior. El expediente confirma el precio efectivo.
+    if any(x["fecha"]>=desde.isoformat() for x in estado["movimientos"]):
+        raise api.ErrorComplemento("Hay modificaciones o reversiones en el tramo o posteriores: requiere cálculo por períodos con precio documentado.")
+    precio=_decimal_cert(estado["importe_actualizado"])
+    modo=datos.get("modo")
+    detalle={}
+    if modo=="LCSP ordinaria":
+        tasa=Decimal("0.60")
+        diaria=precio*tasa/1000
+    elif modo in ("Pliego: euros por mil","Pliego: euros diarios"):
+        if datos.get("pliego_justificado") is not True:
+            raise api.ErrorComplemento("La penalidad específica exige cláusula y justificación en el expediente.")
+        detalle=dict(pliego_justificado=True,clausula=_texto_mov(datos.get("clausula"),"Cláusula y justificación",240))
+        tasa=_numero_revision(datos.get("tasa"),Decimal("0.00000001"),Decimal("1000000000"))
+        if tasa!=tasa.quantize(Decimal("0.00000001")):
+            raise api.ErrorComplemento("La tasa admite hasta ocho decimales.")
+        diaria=precio*tasa/1000 if modo=="Pliego: euros por mil" else tasa
+    else:
+        raise api.ErrorComplemento("Modalidad de penalidad no válida.")
+    anterior=_positivo_abono(datos.get("penalidades_previas",0))
+    propuesta=_importe_mov(_red_cert(diaria*(dias-excluidos)))
+    acumulado=_importe_mov(anterior+propuesta)
+    hito=precio*Decimal("0.05")
+    hitos_previos=int(anterior//hito)
+    hitos_totales=int(acumulado//hito)
+    return dict(plazo=plazo.isoformat(),desde=desde.isoformat(),hasta=hasta.isoformat(),
+                dias=dias,dias_excluidos=excluidos,dias_imputables=dias-excluidos,motivo_exclusion=motivo_exclusion,
+                referencia=referencia,modo=modo,tasa=str(tasa.normalize()),**detalle,
+                imputable=True,plazo_confirmado=True,precio_confirmado=True,no_solapado=True,
+                precio=str(precio),estado_contrato=estado,penalidades_previas=str(anterior),
+                diaria_exacta=str(diaria.normalize()),propuesta=str(propuesta),acumulado=str(acumulado),
+                primer_hito=str(_red_cert(hito)),hitos_previos=hitos_previos,hitos_totales=hitos_totales,
+                hitos_nuevos=hitos_totales-hitos_previos)
+
+
+def _calculo_reajuste_garantia(datos,contrato,movimientos,deducciones):
+    if not isinstance(datos,dict) or not all(datos.get(k) is True for k in ("regimen_confirmado","saldo_confirmado","notificacion_confirmada")):
+        raise api.ErrorComplemento("Acredite el régimen, la notificación y la garantía efectiva, sin duplicar importes.")
+    estado=_estado_modificaciones(contrato,movimientos)
+    mods=estado["movimientos"]
+    if not mods:
+        raise api.ErrorComplemento("Registre primero la modificación contractual.")
+    ultimo=mods[-1]
+    if ultimo["anula"]:
+        raise api.ErrorComplemento("La última variación es una reversión; requiere comprobar individualmente el reajuste.")
+    if datos.get("modificacion")!=ultimo["numero"]:
+        raise api.ErrorComplemento("Seleccione la última modificación contractual vigente.")
+    notificacion,corte=(_fecha_cert(datos.get(k)) for k in ("notificacion","fecha_control"))
+    if not _fecha_cert(ultimo["fecha"])<=notificacion<=corte or any(x["fecha"]>corte.isoformat() for x in mods):
+        raise api.ErrorComplemento("Fechas incompatibles con la modificación y su notificación.")
+    tasa=_numero_revision(datos.get("tasa_garantia"),5,10)
+    if tasa!=5 and datos.get("complementaria") is not True:
+        raise api.ErrorComplemento("El porcentaje superior al 5 % requiere garantía complementaria acreditada.")
+    ref=_texto_mov(datos.get("referencia"),"Acuerdo, notificación y cláusula de garantía",240)
+    externa=_positivo_abono(datos.get("garantia_externa"))
+    # Las retenciones se toman del registro a la fecha de control, nunca
+    # de la base certificada; el resto se introduce como saldo documental.
+    anteriores=[x for x in deducciones if x["fecha"]<=corte.isoformat()]
+    retenida=_totales_deducciones(anteriores)[_TIPOS_DEDUCCION[0]]
+    if retenida<0:
+        raise api.ErrorComplemento("Saldo de retenciones inconsistente.")
+    vigente=_decimal_cert(estado["importe_actualizado"])
+    precio_anterior=vigente-_decimal_cert(ultimo["base"])
+    antes=_red_cert(precio_anterior*tasa/100)
+    objetivo=_red_cert(vigente*tasa/100)
+    total=retenida+externa
+    diferencia=objetivo-total
+    nominal=notificacion+timedelta(days=15)
+    # DA 12: no se presupone que el día nominal sea hábil en el
+    # calendario administrativo aplicable.
+    vencimiento=None
+    if datos.get("vencimiento_confirmado"):
+        vencimiento=_fecha_cert(datos.get("vencimiento_confirmado"))
+        if vencimiento<nominal or datos.get("calendario_confirmado") is not True:
+            raise api.ErrorComplemento("Fecha de vencimiento no acreditada o anterior al plazo nominal.")
+    return dict(modificacion=ultimo["numero"],notificacion=notificacion.isoformat(),fecha_control=corte.isoformat(),
+                referencia=ref,tasa_garantia=str(tasa.normalize()),complementaria=tasa!=5,
+                regimen_confirmado=True,saldo_confirmado=True,notificacion_confirmada=True,
+                garantia_externa=str(externa),retencion_neta=str(_red_cert(retenida)),garantia_efectiva=str(_red_cert(total)),
+                estado_contrato=estado,precio_anterior=str(_red_cert(precio_anterior)),
+                garantia_anterior_teorica=str(antes),garantia_objetivo=str(objetivo),
+                variacion_teorica=str(_red_cert(objetivo-antes)),diferencia=str(_red_cert(diferencia)),
+                plazo_nominal=nominal.isoformat(),vencimiento_confirmado=vencimiento.isoformat() if vencimiento else "",
+                calendario_confirmado=bool(vencimiento),fuera_plazo=bool(vencimiento and corte>vencimiento and diferencia>0))
+
+
+def _contexto_calculos(p):
+    contrato,registros=_contrato_y_registros(p.ajustes)
+    movs=_movimientos_cert(p.ajustes,contrato,registros)
+    ded=_deducciones_cert(p.ajustes,contrato,registros,movs,_abonos_cuenta(p.ajustes,contrato,registros))
+    return contrato,movs,ded
+
+
+def _guardar_calculo_auxiliar(ctx,p,clave,datos):
+    a=dict(p.ajustes)
+    if p.estado!="ejecutado" or p.moneda.nombre not in ("Euro","Euros") or p.decimales!=2:
+        raise api.ErrorComplemento("El cálculo requiere obra en ejecución, euros y céntimos.")
+    contrato,movs,ded=_contexto_calculos(p)
+    resultado=(_calculo_penalidad_demora(datos,contrato,movs) if clave==_SIM_PENALIDAD
+               else _calculo_reajuste_garantia(datos,contrato,movs,ded))
+    importe=resultado["propuesta"] if clave==_SIM_PENALIDAD else resultado["diferencia"]
+    if not ctx.preguntar("Resultado auxiliar: "+importe+" €. Guardar cálculo (sustituye el anterior de este tipo; no registra una deducción ni una garantía)?"):
+        return
+    if dict(ctx.presupuesto.ajustes)!=a:
+        raise api.ErrorComplemento("Los datos han cambiado; vuelva a calcular.")
+    ctx.guardar_ajustes_obra({**a,clave:_json_cert(dict(version=1,contrato=contrato,resultado=resultado))},esperados=a)
+    ctx.avisar("Cálculo auxiliar guardado. Consulte el informe correspondiente.")
+
+
+def calcular_penalidad_demora(ctx):
+    p=ctx.presupuesto
+    d=ctx.pedir_datos("Cálculo auxiliar de penalidad por demora",[
+        api.Dato("plazo","Último día del plazo vigente (AAAA-MM-DD)","texto",""),
+        api.Dato("desde","Primer día del tramo de demora (AAAA-MM-DD)","texto",""),
+        api.Dato("hasta","Último día del tramo, incluido (AAAA-MM-DD)","texto",""),
+        api.Dato("dias_excluidos","Días del tramo no imputables","entero",0,minimo=0),
+        api.Dato("motivo_exclusion","Justificación de exclusiones","texto",""),
+        api.Dato("modo","Regla diaria","opcion","LCSP ordinaria",opciones=("LCSP ordinaria","Pliego: euros por mil","Pliego: euros diarios")),
+        api.Dato("tasa","Importe específico del pliego (€/1000 o €/día)","numero",0,decimales=8),
+        api.Dato("clausula","Cláusula y justificación del pliego","texto",""),
+        api.Dato("pliego_justificado","Regla específica acreditada y justificada","si_no",False),
+        api.Dato("penalidades_previas","Penalidades de demora ya impuestas antes del tramo (€)","numero",0,decimales=2),
+        api.Dato("referencia","Expediente, programa y criterio de imputabilidad","texto",""),
+        api.Dato("imputable","La demora computada es imputable al contratista","si_no",False),
+        api.Dato("plazo_confirmado","Plazo total vigente, incluidas prórrogas/suspensiones acreditadas","si_no",False),
+        api.Dato("precio_confirmado","Precio contractual del tramo, sin IVA, coincide con el registrado","si_no",False),
+        api.Dato("no_solapado","No se duplica ningún tramo ni penalidad previa","si_no",False)],
+        texto="Art. 193 LCSP: 0,60 € por cada 1.000 € y día salvo regla distinta justificada en el pliego. "
+              "Los múltiplos del 5 % facultan al órgano para decidir; no son un tope ni una resolución automática. "
+              "Se calcula el tramo, no se imputa ni impone una penalidad.")
+    if d is not None:
+        _guardar_calculo_auxiliar(ctx,p,_SIM_PENALIDAD,d)
+
+
+def calcular_reajuste_garantia(ctx):
+    p=ctx.presupuesto
+    contrato,movs,_=_contexto_calculos(p)
+    mods=_estado_modificaciones(contrato,movs)["movimientos"]
+    if not mods:
+        raise api.ErrorComplemento("Registre primero una modificación contractual.")
+    d=ctx.pedir_datos("Cálculo auxiliar de reajuste de garantía",[
+        api.Dato("notificacion","Notificación de la última modificación (AAAA-MM-DD)","texto",""),
+        api.Dato("fecha_control","Fecha de control de garantía (AAAA-MM-DD)","texto",""),
+        api.Dato("tasa_garantia","Garantía total (%)","numero",5,decimales=2),
+        api.Dato("complementaria","Garantía complementaria acreditada","si_no",False),
+        api.Dato("garantia_externa","Saldo efectivo de garantía no retenida en precio (€)","numero",0,decimales=2),
+        api.Dato("referencia","Acuerdo, notificación y cláusula","texto",""),
+        api.Dato("vencimiento_confirmado","Vencimiento hábil acreditado (opcional, AAAA-MM-DD)","texto",""),
+        api.Dato("calendario_confirmado","Vencimiento comprobado con calendario administrativo","si_no",False),
+        api.Dato("regimen_confirmado","Porcentaje de garantía aplicable acreditado","si_no",False),
+        api.Dato("saldo_confirmado","Saldo externo efectivo acreditado, sin duplicar retenciones registradas","si_no",False),
+        api.Dato("notificacion_confirmada","Fecha de notificación de la modificación acreditada","si_no",False)],
+        texto="Art. 109.3 LCSP: reajuste según nuevo precio modificado sin revisión de precios. "
+              "Se añade la retención neta registrada al saldo externo declarado. El plazo nominal de 15 días naturales "
+              "requiere comprobar si el último día es inhábil (DA 12). No constituye ni cancela garantías.")
+    if d is not None:
+        _guardar_calculo_auxiliar(ctx,p,_SIM_GARANTIA,{**d,"modificacion":mods[-1]["numero"]})
+
+
+def informe_penalidades_garantias(p):
+    titulo="Cálculo auxiliar de penalidades y reajuste de garantías"
+    bloques=[_cabecera(p),api.Parrafo("CÁLCULOS AUXILIARES. No constituyen acuerdos de imposición, constitución, reajuste o devolución ni acreditan pagos.",negrita=True)]
+    if not any(k in p.ajustes for k in (_SIM_PENALIDAD,_SIM_GARANTIA)):
+        return api.Documento(titulo,[*bloques,api.Parrafo("No hay cálculos auxiliares guardados.")])
+    contrato,movs,ded=_contexto_calculos(p)
+    for clave in (_SIM_PENALIDAD,_SIM_GARANTIA):
+        if clave not in p.ajustes:
+            continue
+        try:
+            sim=json.loads(p.ajustes[clave])
+            if sim.get("version")!=1 or sim.get("contrato")!=contrato:
+                raise ValueError()
+            r=sim["resultado"]
+            actual=(_calculo_penalidad_demora(r,contrato,movs) if clave==_SIM_PENALIDAD
+                    else _calculo_reajuste_garantia(r,contrato,movs,ded))
+            if actual!=r:
+                raise ValueError()
+        except (ValueError,TypeError,KeyError,AttributeError,api.ErrorComplemento) as e:
+            raise api.ErrorComplemento("Cálculo auxiliar desactualizado o inconsistente: vuelva a calcular.") from e
+        if clave==_SIM_PENALIDAD:
+            bloques.extend([api.Titulo("Penalidad por demora — art. 193 LCSP",2),
+                api.Campos([("Referencia",r["referencia"]),("Plazo vigente",r["plazo"]),("Tramo",r["desde"]+" / "+r["hasta"]),
+                    ("Días naturales",str(r["dias"])),("Días excluidos",str(r["dias_excluidos"])),("Días imputables",str(r["dias_imputables"])),
+                    ("Regla",r["modo"]),("Precio sin IVA (€)",r["precio"]),("Importe diario exacto (€)",r["diaria_exacta"]),
+                    ("Propuesta (€)",r["propuesta"]),("Penalidades previas declaradas (€)",r["penalidades_previas"]),
+                    ("Acumulado (€)",r["acumulado"]),("Primer múltiplo del 5 % (€)",r["primer_hito"]),
+                    ("Nuevos múltiplos alcanzados",str(r["hitos_nuevos"]))]),
+                api.Parrafo("Los múltiplos del 5 % no limitan automáticamente el importe. La imposición y su deducción requieren acuerdo (art. 194).")])
+            if r.get("clausula"):
+                bloques.append(api.Parrafo("Regla específica: "+r["clausula"]))
+            if r["motivo_exclusion"]:
+                bloques.append(api.Parrafo("Exclusiones: "+r["motivo_exclusion"]))
+        else:
+            bloques.extend([api.Titulo("Reajuste de garantía — art. 109.3 LCSP",2),
+                api.Campos([("Referencia",r["referencia"]),("Modificación",str(r["modificacion"])),
+                    ("Precio previo sin IVA (€)",r["precio_anterior"]),("Precio actualizado sin IVA (€)",r["estado_contrato"]["importe_actualizado"]),
+                    ("Porcentaje",r["tasa_garantia"]),("Garantía teórica anterior (€)",r["garantia_anterior_teorica"]),
+                    ("Garantía objetivo (€)",r["garantia_objetivo"]),("Variación teórica (€)",r["variacion_teorica"]),
+                    ("Retención neta (€)",r["retencion_neta"]),("Garantía externa efectiva (€)",r["garantia_externa"]),
+                    ("Garantía efectiva total (€)",r["garantia_efectiva"]),("Diferencia a conciliar (€)",r["diferencia"]),
+                    ("Notificación",r["notificacion"]),("Fecha de control",r["fecha_control"]),("Plazo nominal",r["plazo_nominal"]),
+                    ("Vencimiento comprobado",r["vencimiento_confirmado"] or "No acreditado"),
+                    ("Pendiente fuera de plazo confirmado","Sí" if r["fuera_plazo"] else ("No" if r["vencimiento_confirmado"] else "No comprobado"))]),
+                api.Parrafo("Diferencia positiva: importe pendiente de constituir; negativa: exceso a conciliar, sin devolución automática. "
+                    "No incluye revisión de precios. No determina la reposición de garantía ejecutada (art. 109.2).")])
+    return api.Documento(titulo,bloques)
