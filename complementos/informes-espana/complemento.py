@@ -5422,13 +5422,16 @@ def _fuentes_final(p):
         raise api.ErrorComplemento("Se exige el archivo completo de las certificaciones a cuenta.")
     if any(x.numero>len(regs) or x.estado!="cerrada" for x in p.certificaciones):
         raise api.ErrorComplemento("Existen períodos abiertos o sin registrar: complete antes el archivo.")
-    if any(x["tipo"]!="revision" for x in movs):
-        raise api.ErrorComplemento("Contratos modificados o rectificados requieren conciliación específica de la medición general.")
+    if any(x["tipo"]=="rectificacion" for x in movs):
+        raise api.ErrorComplemento("Contratos rectificados requieren conciliación específica de la medición general.")
     if any(_totales_abonos(abonos)):
         raise api.ErrorComplemento("Existen abonos pendientes de reintegro; concilie primero su tratamiento final.")
     condiciones=regs[0][0]["condiciones"]
     if any(_condiciones_cert(r["condiciones"])!=_condiciones_cert(condiciones) for r,_,_ in regs):
         raise api.ErrorComplemento("Las condiciones económicas cambiaron entre períodos: requiere cálculo individual.")
+    mods=[x for x in movs if x["tipo"]=="modificacion"]
+    if mods:
+        return _fuentes_final_modificado(p,contrato,regs,movs,condiciones,mods)
     partidas={}
     huellas=[]
     for r,_,m in regs:
@@ -5482,6 +5485,108 @@ def _fuentes_final(p):
     return contrato,regs,movs,condiciones,filas,anterior,huellas
 
 
+
+def _fuentes_final_modificado(p,contrato,regs,movs,condiciones,mods):
+    # Caso verificable: catálogo inicial archivado y cada modificación
+    # aprobada entre dos períodos completos, con un catálogo posterior.
+    if any(x["anula"] for x in mods):
+        raise api.ErrorComplemento("Modificaciones revertidas requieren conciliación individual.")
+    if any(x["fecha"]<=regs[0][0]["hasta"] for x in mods):
+        raise api.ErrorComplemento("Se necesita un catálogo inicial archivado antes de la primera modificación.")
+    if any(x["fecha"]>regs[-1][0]["desde"] for x in mods):
+        raise api.ErrorComplemento("Falta un período completo archivado después de la modificación.")
+    def valorar(cat):
+        pem=sum((_red_cert(_decimal_cert(x["prevista"])*_decimal_cert(x["precio"])) for x in cat.values()),Decimal(0))
+        return _importes_cert(pem,_condiciones_cert(condiciones))[5]
+    partidas={}
+    anterior_cat={}
+    huellas=[]
+    aplicadas=set()
+    inicial=_decimal_cert(contrato[_CONTRATO_IMPORTE])
+    vigente=inicial
+    for r,_,m in regs:
+        n=r["numero"]
+        a=p.archivo_certificacion(n)
+        cert=a.certificacion
+        if (json.loads(a.resumen)!=r or cert.periodo.estado!="cerrada" or _huella_cert(cert)!=r["huella"]
+                or _red_cert(_decimal_cert(cert.importe_periodo))!=m[0]):
+            raise api.ErrorComplemento("Archivo de certificación no conciliado con su registro.")
+        h=dict(numero=n,archivo=a.huella,periodo=r["huella"])
+        huellas.append(h)
+        cat={}
+        ejecucion={}
+        for x in cert.lineas:
+            clave=(x.sub_presupuesto,x.codigo)
+            pu=_decimal_cert(x.precio_unitario)
+            prevista=_decimal_cert(x.medicion_base)
+            if clave in cat or pu<0 or prevista<0:
+                raise api.ErrorComplemento("Catálogo modificado con código duplicado, precio o medición negativos.")
+            cat[clave]=dict(sub=x.sub_presupuesto,codigo=x.codigo,descripcion=x.descripcion,unidad=x.unidad,
+                           precio=str(pu.normalize()),prevista=str(prevista.normalize()))
+            q=_decimal_cert(x.medicion_periodo)
+            imp=_decimal_cert(x.importe_periodo)
+            if _red_cert(q*pu)!=_red_cert(imp):
+                raise api.ErrorComplemento("La ejecución del período no concilia con el precio archivado.")
+            ejecucion[clave]=(q,imp)
+        if not cat:
+            raise api.ErrorComplemento("Catálogo contractual vacío.")
+        if n==1:
+            if valorar(cat)!=inicial:
+                raise api.ErrorComplemento("El primer catálogo no concilia con la adjudicación inicial.")
+        else:
+            desde=r["desde"]
+            hasta_anterior=regs[n-2][0]["hasta"]
+            tramo=[x for x in mods if hasta_anterior<x["fecha"]<=desde]
+            if len(tramo)>1 or any(x["numero"] in aplicadas for x in tramo):
+                raise api.ErrorComplemento("Se exige un catálogo archivado independiente para cada modificación.")
+            if cat!=anterior_cat and not tramo:
+                raise api.ErrorComplemento("Cambio de catálogo sin modificación aprobada entre períodos.")
+            if tramo:
+                mod=tramo[0]
+                nuevo=valorar(cat)
+                if nuevo-vigente!=_decimal_cert(mod["base"]):
+                    raise api.ErrorComplemento("La variación del catálogo no concilia con el importe del modificado.")
+                h["modificacion"]=dict(numero=mod["numero"],fecha=mod["fecha"],referencia=mod["referencia"],
+                    base=mod["base"],anterior=str(vigente),vigente=str(nuevo))
+                vigente=nuevo
+                aplicadas.add(mod["numero"])
+        for clave,x in cat.items():
+            if clave in partidas:
+                previo=partidas[clave]
+                if clave not in anterior_cat or any(previo[k]!=x[k] for k in ("precio","descripcion","unidad")):
+                    raise api.ErrorComplemento("Reaparición o cambio de precio, descripción o unidad: requiere conciliación individual.")
+                previo["prevista"]=x["prevista"]
+            else:
+                partidas[clave]={**x,"inicial":x["prevista"] if n==1 else "0",
+                    "modificacion_alta":0 if n==1 else h["modificacion"]["numero"],
+                    "cantidad":Decimal(0),"importe":Decimal(0)}
+            q,imp=ejecucion[clave]
+            partidas[clave]["cantidad"]+=q
+            partidas[clave]["importe"]+=imp
+        for clave in set(anterior_cat)-set(cat):
+            x=partidas[clave]
+            if x["cantidad"] or x["importe"]:
+                raise api.ErrorComplemento("Partida suprimida con ejecución anterior: requiere conciliación individual.")
+            x["prevista"]="0"
+            x["suprimida"]=True
+        anterior_cat=cat
+    if aplicadas!={x["numero"] for x in mods}:
+        raise api.ErrorComplemento("No se han conciliado todas las modificaciones entre períodos completos.")
+    if len(partidas)>5000:
+        raise api.ErrorComplemento("Catálogo superior a 5000 partidas.")
+    filas=[]
+    for n,(_,x) in enumerate(sorted(partidas.items()),1):
+        q,pem=x["cantidad"],x["importe"]
+        if q<0 or pem<0:
+            raise api.ErrorComplemento("Medición o valoración a cuenta acumulada negativa.")
+        filas.append({k:v for k,v in x.items() if k not in ("cantidad","importe")} |
+                     dict(linea=n,certificada=str(q.normalize()),importe_certificado=str(_red_cert(pem))))
+    anterior=_sumar_cert([m for _,_,m in regs])
+    if sum((_decimal_cert(x["importe_certificado"]) for x in filas),Decimal(0))!=anterior[0]:
+        raise api.ErrorComplemento("Las partidas archivadas no concilian con el PEM certificado.")
+    return contrato,regs,movs,condiciones,filas,anterior,huellas
+
+
 def _calculo_final(p,d):
     contrato,regs,movs,condiciones,filas,anterior,huellas=_fuentes_final(p)
     if not isinstance(d,dict) or not all(d.get(k) is True for k in ("recepcion_confirmada","medicion_confirmada","audiencia_confirmada","archivo_completo","criterio_confirmado")):
@@ -5516,6 +5621,8 @@ def _calculo_final(p,d):
         q=_numero_revision(e.get("final"),0,Decimal("1000000000000"))
         if q!=q.quantize(Decimal("0.00000001")):
             raise api.ErrorComplemento("La medición admite hasta ocho decimales.")
+        if x.get("suprimida") and q:
+            raise api.ErrorComplemento("Una partida suprimida sin ejecución no admite medición final positiva.")
         pu=_decimal_cert(x["precio"])
         prevista=_decimal_cert(x["prevista"])
         certificada=_decimal_cert(x["certificada"])
@@ -5528,9 +5635,12 @@ def _calculo_final(p,d):
     final=_importes_cert(pem,_condiciones_cert(condiciones))
     dif=tuple(f-a for f,a in zip(final,anterior))
     adjudicacion=_decimal_cert(contrato[_CONTRATO_IMPORTE])
+    modificaciones=[h["modificacion"] for h in huellas if "modificacion" in h]
+    vigente=adjudicacion+sum((_decimal_cert(x["base"]) for x in modificaciones),Decimal(0))
     variacion=final[5]-adjudicacion
+    exceso=final[5]-vigente
     ref_excesos=""
-    if variacion>adjudicacion*Decimal("0.10"):
+    if exceso>adjudicacion*Decimal("0.10"):
         raise api.ErrorComplemento("El incremento global supera el 10 % del precio inicial; no se admite por el flujo simplificado de excesos de medición.")
     if any(_decimal_cert(x["dif_medicion"])>0 for x in sal):
         if d.get("solo_mediciones") is not True:
@@ -5539,7 +5649,7 @@ def _calculo_final(p,d):
     rb,ri=_totales_revision(movs)
     # No se extrapola el último Kt a la diferencia final. La revisión
     # definitiva pendiente se concilia en otro procedimiento.
-    return dict(recepcion=recepcion.isoformat(),medicion=medicion.isoformat(),expedicion=expedicion.isoformat(),
+    resultado=dict(recepcion=recepcion.isoformat(),medicion=medicion.isoformat(),expedicion=expedicion.isoformat(),
                 ref_recepcion=ref_recepcion,ref_medicion=ref_medicion,ref_audiencia=ref_audiencia,ref_expedicion=ref_expedicion,
                 recepcion_confirmada=True,medicion_confirmada=True,audiencia_confirmada=True,archivo_completo=True,criterio_confirmado=True,
                 plazo_medicion=plazo_medicion,plazo_aprobacion=plazo_aprobacion,valor_estimado=str(valor_estimado),
@@ -5551,6 +5661,10 @@ def _calculo_final(p,d):
                 importe_final=list(map(str,final)),diferencias=list(map(str,dif)),
                 variacion_sin_iva=str(_red_cert(variacion)),porcentaje_variacion=str(_red_cert(100*variacion/adjudicacion)),
                 revision_registrada_base=str(_red_cert(rb)),revision_registrada_iva=str(_red_cert(ri)))
+    if modificaciones:
+        resultado.update(modificaciones=modificaciones,contrato_vigente=str(_red_cert(vigente)),
+                         exceso_sobre_vigente=str(_red_cert(exceso)))
+    return resultado
 
 
 def _guardar_propuesta_final(ctx,p,d):
@@ -5567,7 +5681,7 @@ def _guardar_propuesta_final(ctx,p,d):
     # Guardar cantidades y documentación, no duplicar el catálogo archivado.
     derivadas={"filas","mediciones","condiciones","archivos","contrato","importe_anterior","importe_final","diferencias",
                "variacion_sin_iva","porcentaje_variacion","revision_registrada_base","revision_registrada_iva",
-               "limite_medicion","limite_expedicion","limite_aprobacion"}
+               "limite_medicion","limite_expedicion","limite_aprobacion","modificaciones","contrato_vigente","exceso_sobre_vigente"}
     entrada={k:v for k,v in r.items() if k not in derivadas}
     entrada["cantidades"]=[x["final"] for x in r["mediciones"]]
     huella=hashlib.sha256(_json_cert(r).encode("utf-8")).hexdigest()
@@ -5598,7 +5712,7 @@ def preparar_certificacion_final(ctx):
             ("medicion_confirmada","Medición general y relación valorada acreditadas"),
             ("audiencia_confirmada","Audiencia y reparos resueltos acreditados"),
             ("archivo_completo","Todas las certificaciones a cuenta están archivadas"),
-            ("criterio_confirmado","Precios, cantidades iniciales y condiciones contractuales fijos; sin modificaciones ni unidades nuevas"))]],
+            ("criterio_confirmado","Catálogos, precios y condiciones acreditados; modificados y altas aprobados antes de certificar, si existen"))]],
         texto="LCSP arts. 242.4.i y 243; RGLCAP art. 166. La propuesta distingue valoración final de obra y revisión de precios. No es liquidación.")
     if d is None:
         return
@@ -5658,6 +5772,25 @@ def informe_certificacion_final(p):
             ("IVA de revisión registrado (€)",r["revision_registrada_iva"])]),
         api.Parrafo("El saldo de valoración no equivale al saldo de cobro. No se descuentan pagos, retenciones ni se añade revisión pendiente; "
                     "las diferencias de revisión se concilian separadamente. Los plazos son nominales y requieren comprobación del calendario aplicable.")]
+    if r.get("modificaciones"):
+        bloques.extend([api.Titulo("Conciliación de modificaciones contractuales",2),
+            api.Tabla([api.Columna("Fecha",15),api.Columna("Documento",25),
+                api.Columna("Variación (€)",20,"derecha",2),api.Columna("Anterior (€)",20,"derecha",2),
+                api.Columna("Vigente (€)",20,"derecha",2)],
+                [[x["fecha"],x["referencia"],*[float(_decimal_cert(x[k])) for k in ("base","anterior","vigente")]]
+                    for x in r["modificaciones"]]),
+            api.Campos([("Contrato vigente sin IVA (€)",r["contrato_vigente"]),
+                ("Diferencia sobre contrato vigente (€)",r["exceso_sobre_vigente"])]),
+            api.Titulo("Evolución de cantidades contractuales",2),
+            api.Tabla([api.Columna("Código",20),api.Columna("Partida",32),
+                api.Columna("Inicial",16,"derecha",p.decimales_metrado),
+                api.Columna("Vigente",16,"derecha",p.decimales_metrado),api.Columna("Alta modificado n.º",16)],
+                [[x["sub"]+" / "+x["codigo"],x["descripcion"],float(_decimal_cert(x["inicial"])),
+                  float(_decimal_cert(x["prevista"])),str(x["modificacion_alta"]) if x["modificacion_alta"] else "Inicial"]
+                 for x in r["filas"]]),
+            api.Parrafo("La diferencia sobre el contrato vigente excluye los modificados ya aprobados; "
+                        "el límite de exceso se contrasta con el 10 % del precio inicial. "
+                        "La procedencia y el cómputo de excesos anteriores deben acreditarse en el expediente.")])
     if r["ref_excesos"]:
         bloques.append(api.Parrafo("Excesos de medición: "+r["ref_excesos"]))
     if r["medicion"]>r["limite_medicion"] or r["expedicion"]>r["limite_expedicion"]:
@@ -5670,6 +5803,8 @@ def informe_certificacion_final(p):
 _REV_FINAL = "cert_revision_final"
 
 def _calculo_revision_final(final, movimientos, d):
+    if final.get("modificaciones"):
+        raise api.ErrorComplemento("La revisión del adicional de un contrato modificado requiere conciliación por ámbitos.")
     if not isinstance(d,dict) or not all(d.get(k) is True for k in
             ("meses_confirmados","base_confirmada","criterio_confirmado","iva_confirmado")):
         raise api.ErrorComplemento("Acredite todos los meses con derecho a revisión, base, criterio e IVA.")
