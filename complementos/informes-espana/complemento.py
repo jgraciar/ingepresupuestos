@@ -1798,7 +1798,14 @@ def _control_revision_ordinaria(datos, registro, contrato, registros):
     regimen = datos.get("regimen")
     if regimen not in ("LCSP: un año", "LCSP: dos años"):
         raise api.ErrorComplemento("Régimen no automatizado. Revise las normas transitorias o excepcionales.")
-    if oferta >= date(2023, 5, 10) and regimen != "LCSP: un año":
+    inicio_expediente = datos.get("inicio_expediente")
+    if inicio_expediente:
+        inicio_expediente = _fecha_cert(inicio_expediente)
+        if inicio_expediente > oferta:
+            raise api.ErrorComplemento("La fecha de inicio del expediente no puede ser posterior al fin de ofertas.")
+    # Si consta el inicio, no confundirlo con el fin del plazo de ofertas.
+    # Mantener el comportamiento de los registros anteriores sin ese dato.
+    if (inicio_expediente or oferta) >= date(2023, 5, 10) and regimen != "LCSP: un año":
         raise api.ErrorComplemento("El régimen ordinario vigente para expedientes posteriores a la reforma de 2023 es de un año.")
     if not all(datos.get(k) is True for k in ("pliego", "expediente", "regimen_confirmado")):
         raise api.ErrorComplemento("Falta acreditar el pliego, expediente o régimen aplicable.")
@@ -1868,6 +1875,7 @@ def revision_oficial_boe(ctx):
         api.Dato("formula", "Fórmula del pliego", "opcion", opciones[0], opciones=opciones),
         api.Dato("formalizacion", "Formalización (AAAA-MM-DD)", "texto", ""),
         api.Dato("fin_ofertas", "Fin de ofertas (AAAA-MM-DD)", "texto", ""),
+        api.Dato("inicio_expediente", "Inicio del expediente (AAAA-MM-DD, si consta)", "texto", ""),
         api.Dato("regimen", "Régimen aplicable confirmado", "opcion", "LCSP: un año", opciones=("LCSP: un año","LCSP: dos años","Otro")),
         api.Dato("revisable", "Base mensual revisable sin IVA (€)", "numero", 0),
         api.Dato("mes", "Mes de ejecución (AAAA-MM)", "texto", ""),
@@ -1904,6 +1912,10 @@ def revision_oficial_boe(ctx):
     plantas = []
     if "O" in f["pesos"]:
         series = [(base, control["mes_base"]), (actual, mes)]
+        if d.get("provisional") is True:
+            series.extend((actual, m) for m in sorted({m for m,k in actual})
+                           if control["mes_base"] <= m < mes
+                           and all((m,k) in actual for k in set(f["pesos"]) - {"O"}))
         if demora:
             series.append((previsto, d["mes_previsto"]))
         for serie_ind, fecha_ind in series:
@@ -1930,6 +1942,7 @@ def revision_oficial_boe(ctx):
         fuente += " / O: " + ", ".join(sorted(set(plantas)))
     control = {**control, "formalizacion": d["formalizacion"], "fin_ofertas": d["fin_ofertas"],
                "formula": d["formula"].split(" — ",1)[0], "pliego": True, "expediente": True,
+               **({"inicio_expediente": d["inicio_expediente"]} if d.get("inicio_expediente") else {}),
                "sin_demora": not demora, "regimen_confirmado": True,
                "indices_aplicados": detalle, "provisional_confirmado": situacion == "Provisional",
                **({"demora_documentada": True, "mes_previsto": d["mes_previsto"],
