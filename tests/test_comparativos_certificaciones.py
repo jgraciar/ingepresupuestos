@@ -153,3 +153,63 @@ def test_interfaz_certificacion(obra):
         assert dlg.tabla.rowCount()==8
     finally:
         dlg.close()
+
+
+def test_correspondencia_manual_reconcilia_y_rechaza_conflictos():
+    a=C.PartidaComparada("Instalación","01","m","Cable 6 mm²",D(10),D(8),D(80),False)
+    b=C.PartidaComparada("Electricidad","E04","m","Conductor 6 mm²",D(12),D(9),D(108),False)
+    c=C.PartidaComparada("","02","ud","Equipo",D(1),D(15),D(15))
+    d=C.PartidaComparada("","03","ud","Equipo",D(1),D(16),D(16))
+    filas=C.comparar_partidas([a,c],[b,d],2,[(a.clave,b.clave)])
+    manual=next(f for f in filas if f.manual)
+    assert manual.base==a and manual.nueva==b
+    assert manual.estado=="Correspondencia manual"
+    assert (manual.importe,manual.efecto_medicion,manual.efecto_precio)==(28,16,12)
+    assert sum(f.importe for f in filas)==29
+    for pares in ([(a.clave,b.clave),(a.clave,b.clave)],[(a.clave,d.clave)],
+                  [(b.clave,a.clave)],[(a.clave,("inexistente",)*4)]):
+        with pytest.raises(C.ComparacionInvalida):
+            C.comparar_partidas([a,c],[b,d],2,pares)
+    with pytest.raises(C.ComparacionInvalida):
+        C.comparar_partidas([a,c],[a,b,d],2,[(a.clave,b.clave)])
+    assert {f.estado for f in C.comparar_partidas([a],[b],2)}=={"Alta","Baja"}
+
+
+def test_correspondencia_manual_proyectos_y_vista(obra):
+    from PySide6.QtWidgets import QApplication
+    from views.comparar_presupuestos_dialog import CompararPresupuestosDialog
+    app=QApplication.instance() or QApplication([])
+    a,b,_,u=obra
+    conn=db.get_db()
+    try:
+        conn.execute("UPDATE partidas SET item='E04',descripcion='Conductor equivalente' WHERE proyecto_id=? AND item='01.01'",(b,))
+        conn.commit()
+        antes=[tuple(r) for r in conn.execute("SELECT id,item,descripcion,metrado,precio_unitario FROM partidas ORDER BY id")]
+    finally:
+        conn.close()
+    dlg=CompararPresupuestosDialog(a,u)
+    try:
+        dlg.selector.setCurrentIndex(dlg.selector.findData(b))
+        dlg.comparar()
+        assert dlg.tabla.rowCount()==4
+        assert dlg.vincular.isEnabled()
+        x=next(f.base for f in dlg.resultado.filas if f.base and f.base.codigo=="01.01")
+        y=next(f.nueva for f in dlg.resultado.filas if f.nueva and f.nueva.codigo=="E04")
+        dlg._aplicar_correspondencias([(x.clave,y.clave)])
+        assert dlg.resultado.diferencia==19
+        assert dlg.tabla.rowCount()==3
+        assert dlg.desvincular.isEnabled()
+        assert any(dlg.tabla.item(r,15).text()=="01.01" and dlg.tabla.item(r,1).text()=="E04"
+                   for r in range(dlg.tabla.rowCount()))
+        dlg.comparar()
+        assert any(f.manual for f in dlg.resultado.filas)
+        dlg._aplicar_correspondencias([])
+        assert dlg.tabla.rowCount()==4
+        assert not dlg.desvincular.isEnabled()
+    finally:
+        dlg.close()
+    conn=db.get_db()
+    try:
+        assert antes==[tuple(r) for r in conn.execute("SELECT id,item,descripcion,metrado,precio_unitario FROM partidas ORDER BY id")]
+    finally:
+        conn.close()
