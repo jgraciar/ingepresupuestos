@@ -7,15 +7,11 @@ Las referencias posicionales exigen conservar el orden de las filas.
 from openpyxl.styles import PatternFill, Font, Alignment
 from openpyxl.formatting.rule import FormulaRule
 from openpyxl.worksheet.hyperlink import Hyperlink
-from openpyxl.utils import get_column_letter
 
 
 def preparar_presentacion(wb):
     from core.excel_comparativos import _hoja,_v
-    entrada=wb.create_sheet("Inicio",0)
-    # Usar el constructor compartido sin alterar el orden de las hojas
-    # referenciadas por nombre en las fórmulas.
-    wb.remove(entrada)
+    # Usar el constructor compartido sin alterar las referencias por nombre.
     entrada=_hoja(wb,"Inicio","Simulación económica. Edite únicamente las celdas azules; "
         "las fórmulas y referencias están protegidas contra cambios accidentales.",
         ["Sección","Hoja","Uso"])
