@@ -832,6 +832,8 @@ class OfertaArchivada:
     pie_oferta: tuple | None = None
     decimales_medicion: int = 2
     decimales_acu: tuple = (("MO",4),("MAT",4),("EQ",4),("SC",4))
+    jornada_base: Decimal | None = None
+    jornada_oferta: Decimal | None = None
 
 
 @dataclass(frozen=True)
@@ -993,7 +995,8 @@ def _capturar_comparacion(pid_base, proyectos, usuario, nombre, comparaciones, a
                     tuple(_comparar_descompuesto(f,d0,d1,dec) for f in filas))
             ofertas.append(OfertaArchivada(pid,actual,decisiones,hom,
                 comparar_capitulos(actual),comparar_capitulos(actual,"original"),rec,des,
-                pie0,_capturar_pie_simulacion(conn,pid,q,cd1,t1),dm,da))
+                pie0,_capturar_pie_simulacion(conn,pid,q,cd1,t1),dm,da,
+                _d(p.get("jornada_laboral") or 8),_d(q.get("jornada_laboral") or 8)))
         fecha = datetime.now(timezone.utc).isoformat(timespec="seconds")
         if not archivar:
             return ComparacionArchivada(0,pid_base,nombre,0,fecha,tuple(ofertas))
