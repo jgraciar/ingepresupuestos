@@ -1,0 +1,52 @@
+name: Diagnóstico de regresión del candidato
+on:
+  workflow_dispatch:
+  push:
+    branches: [comparativos-certificaciones]
+    paths:
+      - '.github/workflows/diagnostico-regresion-candidato.yml'
+      - 'resources/i18n/*.json'
+      - 'core/pdf_paralelo.py'
+      - 'core/pdf_reports.py'
+      - 'tests/conftest.py'
+      - 'tests/test_mcp_326.py'
+      - 'views/indices_inei_view.py'
+      - 'complementos/informes-espana/complemento.json'
+permissions:
+  contents: read
+jobs:
+  candidato:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    env:
+      QT_QPA_PLATFORM: offscreen
+      INGEPPTO_PDF_DIAGNOSTICO: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
+          python -m pip install -r requirements.txt pytest pypdfium2
+      - name: Cadenas pendientes
+        run: |
+          mkdir -p evidencia
+          python - <<'PY' | tee evidencia/traducciones.txt
+          from scripts.i18n_faltantes import faltantes
+          for idioma in ('en','pt_BR'):
+              print(idioma, repr(faltantes(idioma)))
+          PY
+      - name: Repetición de los módulos afectados
+        run: |
+          set -o pipefail
+          python -m pytest tests/test_complementos_gestor.py tests/test_i18n.py tests/test_indices_inei.py tests/test_mcp_326.py tests/test_cronograma_montos_grandes.py tests/test_franjas_imagen.py tests/test_paginacion_sin_cortes.py tests/test_pdf_paralelo.py tests/test_temas.py -vv -rs --junitxml=evidencia/regresion.xml 2>&1 | tee evidencia/regresion.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: diagnostico-regresion
+          path: evidencia/
+          retention-days: 7
