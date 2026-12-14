@@ -1150,8 +1150,8 @@ def _validar_movimiento(d, contrato, registros, previos):
         if not 0 < vigente <= _LIMITE_MOVIMIENTO:
             raise api.ErrorComplemento("El importe contractual resultante debe ser positivo y estar dentro del rango admitido.")
     else:
-        if not 1 <= cert <= len(registros) or not (base or iva):
-            raise api.ErrorComplemento("La rectificación requiere una certificación registrada y un importe distinto de cero.")
+        if not 1 <= cert <= len(registros) or (tipo != "revision" and not (base or iva)):
+            raise api.ErrorComplemento("El ajuste requiere una certificación registrada; la rectificación debe tener importe distinto de cero.")
         r = registros[cert - 1][0]
         if d.get("huella_cert") != r["huella"] or fecha < _fecha_cert(r["hasta"]):
             raise api.ErrorComplemento("La rectificación no coincide con la certificación de origen o su fecha es anterior al período.")
@@ -1490,10 +1490,12 @@ def _validar_revision(datos, registro, previos, cert, anula):
         if (_firma_revision(ultimo) != _firma_revision(calculo)
                 or ultimo["revisable"] != calculo["revisable"]):
             raise api.ErrorComplemento("La fórmula, los índices base y la base revisable del mes deben conservarse.")
+        if ultimo == calculo:
+            raise api.ErrorComplemento("Esta revisión ya está registrada con los mismos datos.")
         if ultimo["situacion"] == "Definitiva" and situacion == "Provisional":
             raise api.ErrorComplemento("No se puede sustituir una revisión definitiva por otra provisional.")
     for x in previos:
-        if (x["tipo"] == "revision" and x["revision"]["formula"] == calculo["formula"]
+        if (x["tipo"] == "revision" and x["revision"]["formula"].casefold() == calculo["formula"].casefold()
                 and _firma_revision(x["revision"]) != _firma_revision(calculo)):
             raise api.ErrorComplemento("La misma referencia de fórmula debe conservar sus ponderaciones e índices base.")
     otros = {}
@@ -1576,6 +1578,7 @@ def revision_precios(p):
                       [["Fijo", float(_decimal_cert(r["fijo"])), None, None, float(_decimal_cert(r["fijo"]))]]),
             api.Campos([("Coeficiente Kt", r["kt"]), ("Base revisable sin IVA (€)", r["revisable"]),
                         ("Revisión calculada (€)", r["calculado"]), ("Total reconocido sin IVA (€)", r["reconocido_base"]),
+                        ("Diferencia reconocido - calculado (€)", str(_red_cert(_decimal_cert(r["reconocido_base"]) - _decimal_cert(r["calculado"])))),
                         ("IVA reconocido (€)", r["reconocido_iva"]), ("Diferencia registrada sin IVA (€)", x["base"]),
                         ("Diferencia de IVA (€)", x["iva"])])])
     base, iva = _totales_revision(movimientos)
