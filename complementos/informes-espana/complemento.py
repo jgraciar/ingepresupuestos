@@ -3818,8 +3818,10 @@ def _validar_abono(datos,contrato,registros,previos):
         raise api.ErrorComplemento("Abono revertido.")
     if not cert or fecha<_fecha_cert(original["fecha"]):
         raise api.ErrorComplemento("El reintegro exige certificación registrada y fecha posterior o igual al abono.")
-    if any(x["clase"]=="reintegro" and x["abono"]==n and (x["certificacion"]>cert or x["fecha"]>fecha) for x in _abonos_activos(previos)):
+    if any(x["clase"]=="reintegro" and x["abono"]==n and (x["certificacion"]>cert or _fecha_cert(x["fecha"])>fecha) for x in _abonos_activos(previos)):
         raise api.ErrorComplemento("Registre los reintegros en orden cronológico por abono.")
+    if any(fecha<_fecha_cert(x["fecha"]) for x in _gestiones_lote(previos,n)):
+        raise api.ErrorComplemento("Reintegro anterior a otra gestión registrada del lote.")
     if original["certificacion"]>cert:
         raise api.ErrorComplemento("La certificación de reintegro precede a la de abono.")
     saldo, saldo_iva=_saldo_abono(previos,n)
@@ -3954,7 +3956,7 @@ def informe_abonos_cuenta(p):
         return api.Documento(titulo,[_cabecera(p),api.Parrafo("No hay abonos a cuenta registrados.")])
     contrato,registros=_contrato_y_registros(a)
     abonos=_abonos_cuenta(a,contrato,registros)
-    bloques=[_cabecera(p),api.Parrafo("Registro auxiliar de abonos y reintegros; no acredita pagos, cancelaciones de garantía ni recepción de obra.")]
+    bloques=[_cabecera(p),api.Parrafo("Registro auxiliar de abonos, reintegros y gestiones documentadas; no acredita por sí mismo pagos, cancelaciones de garantía ni recepción de obra.")]
     for x in abonos:
         if x["clase"]!="abono":
             continue
@@ -3979,6 +3981,10 @@ def informe_abonos_cuenta(p):
             bloques.extend([api.Titulo("Plan vigente n.º "+str(plan["numero"]),3),
                 api.Tabla([api.Columna("Vencimiento",40),api.Columna("Base (€)",30,"derecha",2),api.Columna("IVA (€)",30,"derecha",2)],
                     [[e["fecha"],float(_decimal_cert(e["base"])),float(_decimal_cert(e["iva"]))] for e in plan["plazos"]])])
+            corte=max([plan["fecha"]]+[r["hasta"] for r,_,_ in registros]+[y["fecha"] for y in _gestiones_lote(abonos,n)])
+            vencido=tuple(max(Decimal(0),sum((_decimal_cert(e[k]) for e in plan["plazos"] if e["fecha"]<=corte),Decimal(0))-
+                (_decimal_cert(plan[sk])-s)) for k,sk,s in (("base","saldo_base",saldo),("iva","saldo_iva",iva)))
+            bloques.append(api.Parrafo("Pendiente vencido a "+corte+": "+str(vencido[0])+" € sin IVA; IVA "+str(vencido[1])+" €."))
         gestiones=[y for y in abonos if y["clase"] in ("plan","liberacion","reversion") and y["abono"]==n]
         if gestiones:
             bloques.extend([api.Titulo("Historial documental",3),api.Tabla([api.Columna("Fecha",18),api.Columna("Tipo",20),api.Columna("Documento",42),api.Columna("Importe liberado (€)",20,"derecha",2)],
