@@ -1736,46 +1736,73 @@ def test_estadistica_excel_dinamico_calc(obra,tmp_path):
         wb.close()
 
 
-def test_diagnostico_landaben_precision_y_capitulos(obra,monkeypatch):
-    """Diagnóstico sin modificar el importador ni las referencias oficiales."""
-    import os
-    from core.bc3_importer import leer_bc3, import_bc3_presupuesto, guardar_presupuesto_bc3
-    ruta=os.environ["LANDABEN_BC3"]
-    meta=leer_bc3(ruta)
-    dm=meta["decimales_medicion"]
-    print("Precisión declarada:",dm,"Precisión parcial de medición:",meta["decimales_linea_medicion"])
-    assert isinstance(dm,int) and 0<=dm<=6
-    oficiales={"01":D("541711.90"),"02":D("137418.18"),"03":D("4005888.50"),
-               "06":D("238640.26"),"08":D("385139.96"),"09":D("436071.13"),
-               "10":D("159312.58"),"11":D("54898.93")}
-    for precision in sorted({2,dm}):
-        monkeypatch.setattr(db,"_DECIMALES_METRADO",precision)
-        info,partidas,acus,recursos,metrados=import_bc3_presupuesto(ruta)
-        pre={}
-        for p in partidas:
-            if not p["es_titulo"]:
-                cap=p["item"].split(".")[0]
-                pre[cap]=pre.get(cap,D(0))+D(str(db.parcial_wysiwyg(p["metrado"],p["precio_unitario"])))
-        pid,_,_=guardar_presupuesto_bc3(ruta)
-        items,tot=db.calcular_totales(pid)
-        post={}
-        diferencias=[]
-        antes={p["item"]:p for p in partidas if not p["es_titulo"]}
-        for row in items:
-            p=row["partida"]
-            if p["es_titulo"]:
-                continue
-            cap=p["item"].split(".")[0]
-            post[cap]=post.get(cap,D(0))+D(str(row["total"]))
-            anterior=antes.get(p["item"])
-            if anterior:
-                previo=D(str(db.parcial_wysiwyg(anterior["metrado"],anterior["precio_unitario"])))
-                dif=D(str(row["total"]))-previo
-                if dif:
-                    diferencias.append((p["item"],str(dif),anterior["metrado"],p["metrado"],anterior["precio_unitario"],p["precio_unitario"]))
-        print("Precisión activa:",precision,"Raíz:",info["bc3_precio_raiz"],"Antes:",sum(pre.values()),"Después:",sum(post.values()))
-        print("Capítulos (numeración importada, antes, después):",sorted((k,str(pre.get(k,0)),str(v)) for k,v in post.items()))
-        print("Capítulos oficiales:",sorted((k,str(v)) for k,v in oficiales.items()))
-        print("Cambios durante guardado:",diferencias[:50],"Total:",len(diferencias))
-        print("Advertencias:",len(info["bc3_avisos"]))
-        assert sum(post.values())==D(str(db._rn(tot["cd"],2)))
+def test_finanzas_ofertas_calendario_explicito(obra,tmp_path):
+    from datetime import date,timedelta
+    from core.finanzas_ofertas import Pago,Escenario,analizar_finanzas
+    from core.reportes_financieros import exportar_financiero
+    from openpyxl import load_workbook
+    import pypdfium2 as pdfium
+    a,b,_,u=obra
+    c=C.comparar_proyectos(a,b,u)
+    cap=C.capturar_comparacion_vigente(a,[b],u,(c,))
+    inicio=date(2026,1,1)
+    total=c.total_nuevo
+    pagos=(Pago(inicio+timedelta(days=365),total,"Liquidación contractual"),
+           Pago(inicio,D("11.00"),"Comisión documentada",True))
+    escenarios=(Escenario(b,pagos),)
+    r=analizar_finanzas(cap,escenarios,inicio,D(".10"))[0]
+    assert r.total_oferta==total
+    assert r.adicionales==D(11)
+    assert r.total_nominal==total+D(11)
+    assert r.valor_actual==(total/D("1.10")+D(11)).quantize(D(".01"))
+    assert r.diferencia_temporal==r.total_nominal-r.valor_actual
+    assert r.desembolso_maximo_diario==total
+    assert r.pagos[0][1]==0 and r.pagos[1][1]==365
+    assert analizar_finanzas(cap,escenarios,inicio,D(0))[0].valor_actual==r.total_nominal
+    assert analizar_finanzas(cap,escenarios,inicio,D("-.10"))[0].valor_actual>r.total_nominal
+    for ext in ("pdf","xlsx"):
+        ruta=tmp_path/("financiero."+ext)
+        exportar_financiero(cap,escenarios,inicio,D(".10"),ruta)
+        assert ruta.stat().st_size>100
+        if ext=="pdf":
+            pdf=pdfium.PdfDocument(str(ruta))
+            try:
+                texto=" ".join(pdf[i].get_textpage().get_text_range() for i in range(len(pdf)))
+                assert "Comisión documentada" in texto and "Valor actual" in texto
+            finally:
+                pdf.close()
+        else:
+            wb=load_workbook(ruta,data_only=True)
+            try:
+                vals=[x for ws in wb for row in ws.values for x in row]
+                assert "Comisión documentada" in vals
+                assert float(r.valor_actual) in vals
+            finally:
+                wb.close()
+    assert C.comparar_proyectos(a,b,u)==c
+
+
+def test_finanzas_rechaza_calendarios_incompletos_y_parametros(obra):
+    from datetime import date,timedelta
+    from core.finanzas_ofertas import Pago,Escenario,analizar_finanzas
+    a,b,_,u=obra
+    c=C.comparar_proyectos(a,b,u)
+    cap=C.capturar_comparacion_vigente(a,[b],u,(c,))
+    inicio=date(2026,1,1)
+    total=c.total_nuevo
+    correcto=Escenario(b,(Pago(inicio,total,"Pago"),))
+    for escenarios in (
+        (), (correcto,correcto),
+        (Escenario(a,correcto.pagos),),
+        (Escenario(b,(Pago(inicio,total+D(".01"),"Descuadre"),)),),
+        (Escenario(b,(Pago(inicio-timedelta(days=1),total,"Anterior"),)),),
+        (Escenario(b,(Pago(inicio,total,""),)),),
+        (Escenario(b,(Pago(inicio,total+D(".001"),"Precisión"),)),),
+        (Escenario(b,(Pago(inicio,total,"Solo extras",True),)),),
+        (Escenario(b,(Pago(inicio,D("NaN"),"Inválido"),)),),
+    ):
+        with pytest.raises(C.ComparacionInvalida):
+            analizar_finanzas(cap,escenarios,inicio,D(".05"))
+    for tasa in (D("-1"),D("NaN"),.05,D("11")):
+        with pytest.raises(C.ComparacionInvalida):
+            analizar_finanzas(cap,(correcto,),inicio,tasa)
