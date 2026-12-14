@@ -43,7 +43,7 @@ def test_cuatro_cuadros_sin_mezclar_naturalezas(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == 'reporte']
-    assert len(registros) == 24
+    assert len(registros) == 25
     p = presupuesto()
     esperados = [(["M1", "M2"], 8.0), (["O1"], 40.0),
                  (["E1"], 30.0), (["S1"], 5.0)]
@@ -262,18 +262,18 @@ def test_catalogo_activo_no_simula_gestion_contractual(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == "reporte"]
-    assert len(registros) == 24
+    assert len(registros) == 25
     assert {r.clave for r in registros} == {
         "materiales", "mano-obra", "maquinaria", "subcontratas",
         "precios-auxiliares", "precios-descompuestos", "precios-1",
         "precios-2", "justificacion-precios", "estado-mediciones",
         "mediciones-presupuesto", "presupuesto-capitulos", "resumen-presupuesto",
         "certificacion-parcial", "certificacion-origen",
-        "certificacion-mediciones", "certificacion-economica", "registro-certificaciones", "certificacion-archivada", "seguimiento-contrato", "revision-precios", "catalogo-formulas-revision", "revision-excepcional", "abonos-cuenta"}
+        "certificacion-mediciones", "certificacion-economica", "registro-certificaciones", "certificacion-archivada", "seguimiento-contrato", "revision-precios", "catalogo-formulas-revision", "revision-excepcional", "abonos-cuenta", "retenciones-deducciones"}
     assert {r.clave for r in app._registros if r.clase == "accion"} == {
         "configurar-presupuesto", "seleccionar-certificacion", "configurar-certificacion",
         "configurar-contrato", "registrar-certificacion", "seleccionar-archivo-certificacion",
-        "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion", "registrar-revision-precios", "revision-oficial-boe", "revision-unidades-nuevas", "simular-revision-excepcional", "actualizar-calendario-boe", "registrar-abono-cuenta", "amortizar-abono-cuenta", "plan-devolucion-abono", "liberar-garantia-abono", "revertir-abono-cuenta"}
+        "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion", "registrar-revision-precios", "revision-oficial-boe", "revision-unidades-nuevas", "simular-revision-excepcional", "actualizar-calendario-boe", "registrar-abono-cuenta", "amortizar-abono-cuenta", "plan-devolucion-abono", "liberar-garantia-abono", "revertir-abono-cuenta", "registrar-deduccion", "devolver-retencion", "revertir-deduccion"}
     assert not hasattr(modulo, "liquidacion_obra")
     assert all(r.extra["formatos"] == ("pdf", "xlsx") for r in registros)
 
@@ -1948,3 +1948,79 @@ def test_abono_independiente_bloquea_revision_automatica(modulo):
     p.ajustes[modulo._ABONO+"1"]=modulo._json_cert(d)
     with pytest.raises(api.ErrorComplemento,match="conciliar los abonos"):
         _anadir_mov(modulo,p,"revision",_datos_mov("GLOBAL",certificacion=1,revision=_datos_revision(revisable=5)))
+
+
+def _datos_deduccion(modulo,**kw):
+    return {**dict(certificacion=1,tipo=modulo._TIPOS_DEDUCCION[0],acuerdo="PCAP cláusula 15",
+            limite=5.36,importe=3,tasa_garantia=5,complementaria=False,pcap_retencion=True,
+            autorizada=True,sin_cambio_iva=True,fecha="2026-02-05",referencia="RET-1",
+            motivo="Documento de prueba",confirmado=True),**kw}
+
+
+def test_deducciones_limites_y_devoluciones(modulo):
+    from decimal import Decimal as D
+    p=_obra_movimientos(modulo)
+    contrato,registros=modulo._contrato_y_registros(p.ajustes)
+    movs=[]
+    def registrar(clase,datos):
+        d=modulo._validar_deduccion({**datos,"clase":clase,"version":1,"numero":len(movs)+1,"contrato":contrato},
+                                      contrato,registros,movs)
+        movs.append(d)
+    d=_datos_deduccion(modulo)
+    for cambio in (dict(pcap_retencion=False),dict(limite=5.37),dict(sin_cambio_iva=False),
+                   dict(tasa_garantia=10,complementaria=False)):
+        with pytest.raises(api.ErrorComplemento):
+            registrar("deduccion",{**d,**cambio})
+    registrar("deduccion",d)
+    with pytest.raises(api.ErrorComplemento,match="autorizado"):
+        registrar("deduccion",{**d,"referencia":"RET-2","importe":3})
+    registrar("deduccion",{**d,"referencia":"RET-2","importe":2.36})
+    registrar("deduccion",{**d,"tipo":"Penalidad","acuerdo":"Resolución P1","limite":10,"importe":7,"referencia":"P1"})
+    with pytest.raises(api.ErrorComplemento,match="autorizado"):
+        registrar("deduccion",{**d,"tipo":"Penalidad","acuerdo":"Resolución P1","limite":10,"importe":4,"referencia":"P2"})
+    devolver=dict(origen=1,certificacion=0,importe=2,fecha="2026-02-06",referencia="DEV",
+                 motivo="Acuerdo de devolución",confirmado=True,devolucion_acreditada=True)
+    with pytest.raises(api.ErrorComplemento):
+        registrar("devolucion",{**devolver,"origen":3})
+    registrar("devolucion",devolver)
+    assert modulo._saldo_retencion(movs,1)==D("1.00")
+    assert modulo._totales_deducciones(movs)[modulo._TIPOS_DEDUCCION[0]]==D("3.36")
+    revers=dict(anula=1,certificacion=1,fecha="2026-02-07",referencia="X",motivo="Corrección",confirmado=True)
+    with pytest.raises(api.ErrorComplemento,match="dependientes"):
+        registrar("reversion",revers)
+    registrar("reversion",{**revers,"anula":4,"certificacion":0})
+    registrar("reversion",{**revers,"referencia":"X2"})
+    assert modulo._totales_deducciones(movs)[modulo._TIPOS_DEDUCCION[0]]==D("2.36")
+    p.ajustes.update({modulo._DEDUCCION+str(x["numero"]):modulo._json_cert(x) for x in movs})
+    assert modulo._deducciones_cert(p.ajustes,contrato,registros,[],[])==movs
+
+
+def test_deducciones_flujo_y_liquido_certificado(modulo):
+    from decimal import Decimal as D
+    p=_obra_movimientos(modulo)
+    original=dict(p.ajustes)
+    class Contexto:
+        presupuesto=p
+        def preguntar(self,texto): return True
+        def guardar_ajustes_obra(self,ajustes,*,esperados):
+            assert p.ajustes==esperados
+            p.ajustes=ajustes
+        def avisar(self,texto): pass
+    ctx=Contexto()
+    d=_datos_deduccion(modulo)
+    modulo._guardar_deduccion(ctx,p,"deduccion",d)
+    modulo._guardar_deduccion(ctx,p,"deduccion",{**d,"tipo":"Penalidad","acuerdo":"Resolución P1",
+        "limite":40,"importe":10,"referencia":"P1"})
+    with pytest.raises(api.ErrorComplemento,match="líquido disponible"):
+        modulo._guardar_deduccion(ctx,p,"deduccion",{**d,"tipo":"Penalidad","acuerdo":"Resolución P2",
+            "limite":40,"importe":35,"referencia":"P2"})
+    # Una corrección económica posterior no puede dejar deducciones sin cobertura.
+    with pytest.raises(api.ErrorComplemento,match="líquido disponible"):
+        modulo._crear_movimiento(p,"rectificacion",_datos_mov("RECT",certificacion=1,base=-30,iva=0))
+    assert {k:v for k,v in p.ajustes.items() if not k.startswith(modulo._DEDUCCION)}==original
+    contrato,registros=modulo._contrato_y_registros(p.ajustes)
+    assert modulo._bruto_cert_deducciones(registros,[],[],1)==D("41.47")
+    tablas=[b for b in modulo.informe_deducciones(p).bloques if isinstance(b,api.Tabla)]
+    assert tablas[-1].filas[0][-1]==28.47
+    tablas=[b for b in modulo.seguimiento_contrato(p).bloques if isinstance(b,api.Tabla)]
+    assert tablas[-1].filas[-1][1]==28.47
