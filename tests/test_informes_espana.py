@@ -43,7 +43,7 @@ def test_cuatro_cuadros_sin_mezclar_naturalezas(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == 'reporte']
-    assert len(registros) == 20
+    assert len(registros) == 21
     p = presupuesto()
     esperados = [(["M1", "M2"], 8.0), (["O1"], 40.0),
                  (["E1"], 30.0), (["S1"], 5.0)]
@@ -262,18 +262,18 @@ def test_catalogo_activo_no_simula_gestion_contractual(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == "reporte"]
-    assert len(registros) == 20
+    assert len(registros) == 21
     assert {r.clave for r in registros} == {
         "materiales", "mano-obra", "maquinaria", "subcontratas",
         "precios-auxiliares", "precios-descompuestos", "precios-1",
         "precios-2", "justificacion-precios", "estado-mediciones",
         "mediciones-presupuesto", "presupuesto-capitulos", "resumen-presupuesto",
         "certificacion-parcial", "certificacion-origen",
-        "certificacion-mediciones", "certificacion-economica", "registro-certificaciones", "certificacion-archivada", "seguimiento-contrato"}
+        "certificacion-mediciones", "certificacion-economica", "registro-certificaciones", "certificacion-archivada", "seguimiento-contrato", "revision-precios"}
     assert {r.clave for r in app._registros if r.clase == "accion"} == {
         "configurar-presupuesto", "seleccionar-certificacion", "configurar-certificacion",
         "configurar-contrato", "registrar-certificacion", "seleccionar-archivo-certificacion",
-        "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion"}
+        "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion", "registrar-revision-precios"}
     assert not hasattr(modulo, "liquidacion_obra")
     assert all(r.extra["formatos"] == ("pdf", "xlsx") for r in registros)
 
@@ -547,3 +547,92 @@ def test_contrato_modificado_antes_de_primera_certificacion(modulo):
     _anadir_mov(modulo, p, "modificacion", _datos_mov(base=25))
     assert _conciliacion(modulo, p)["Importe contractual actualizado sin IVA"] == 132.10
     assert modulo._crear_registro_cert(p)["contrato"]["cert_adjudicacion_sin_iva"] == "107.10"
+
+
+def _datos_revision(**kw):
+    datos = dict(formula="Fórmula de prueba", mes_base="2025-01", mes="2026-01",
+                 revisable=20, fijo="0.5",
+                 indices=[dict(codigo="A", peso="0.5", i0=100, it=110)],
+                 reconocido_base=1, reconocido_iva=0.21, fuente_indices="Publicación de prueba",
+                 situacion="Provisional")
+    return {**datos, **kw}
+
+
+def test_revision_calculo_provisional_definitivo_y_reversion(modulo):
+    p = _obra_movimientos(modulo)
+    inicial = p.ajustes["cert_registro_1"]
+    r = _anadir_mov(modulo, p, "revision", _datos_mov(certificacion=1, revision=_datos_revision()))
+    assert r["revision"]["kt"] == "1.050000000000"
+    assert r["revision"]["calculado"] == "1.00"
+    assert r["base"] == "1.00"
+    final = _datos_revision(indices=[dict(codigo="A", peso="0.5", i0=100, it=115)],
+                            reconocido_base=1.5, reconocido_iva=0.32, situacion="Definitiva")
+    r2 = _anadir_mov(modulo, p, "revision", _datos_mov("DEF", certificacion=1, revision=final))
+    assert r2["base"] == "0.50" and r2["iva"] == "0.11"
+    t = _conciliacion(modulo, p)
+    assert t["Importe contractual actualizado sin IVA"] == 107.10
+    assert t["Revisión de precios sin IVA"] == 1.5
+    assert t["Total económico con revisión e IVA"] == 43.29
+    assert t["Diferencia contractual sin IVA"] == 72.83
+    assert p.ajustes["cert_registro_1"] == inicial
+    with pytest.raises(api.ErrorComplemento, match="último"):
+        modulo._crear_movimiento(p, "", _datos_mov("REV"), anula=1)
+    _anadir_mov(modulo, p, "", _datos_mov("REV-2"), anula=2)
+    assert _conciliacion(modulo, p)["Revisión de precios sin IVA"] == 1
+    _anadir_mov(modulo, p, "", _datos_mov("REV-1"), anula=1)
+    assert _conciliacion(modulo, p)["Total económico con revisión e IVA"] == 41.47
+
+
+def test_revision_negativa_y_diferencia_documentada(modulo):
+    p = _obra_movimientos(modulo)
+    datos = _datos_revision(indices=[dict(codigo="A", peso="0.5", i0=100, it=80)],
+                            reconocido_base=-1.8, reconocido_iva=-0.38)
+    r = _anadir_mov(modulo, p, "revision", _datos_mov(certificacion=1, revision=datos))
+    assert r["revision"]["calculado"] == "-2.00"
+    assert r["base"] == "-1.80"
+    assert _conciliacion(modulo, p)["Total económico con revisión e IVA"] == 39.29
+    doc = modulo.revision_precios(p)
+    assert [b for b in doc.bloques if isinstance(b, api.Tabla)][-1].filas[-1].celdas[-1] == -2.18
+
+
+@pytest.mark.parametrize("kw", [
+    {"fijo": 0.4}, {"mes": "2026-02"}, {"mes_base": "2027-01"},
+    {"revisable": 40}, {"revisable": 0}, {"situacion": "Otra"},
+    {"indices": [{"codigo": "A", "peso": 0.5, "i0": 0, "it": 110}]},
+    {"indices": [{"codigo": "A", "peso": 0.25, "i0": 100, "it": 110},
+                 {"codigo": "a", "peso": 0.25, "i0": 100, "it": 110}]},
+    {"indices": [{"codigo": "A", "peso": 0.5, "i0": 0.00000001, "it": 1000000000}]},
+    {"reconocido_base": "NaN"}
+])
+def test_revision_rechaza_datos_invalidos(modulo, kw):
+    p = _obra_movimientos(modulo)
+    with pytest.raises(api.ErrorComplemento):
+        modulo._crear_movimiento(p, "revision", _datos_mov(certificacion=1, revision=_datos_revision(**kw)))
+
+
+def test_revision_no_duplica_y_conserva_formula(modulo):
+    p = _obra_movimientos(modulo)
+    _anadir_mov(modulo, p, "revision", _datos_mov(certificacion=1, revision=_datos_revision()))
+    for datos in [_datos_revision(), _datos_revision(revisable=21, reconocido_base=2),
+                  _datos_revision(fijo=0.4, indices=[dict(codigo="A", peso=0.6, i0=100, it=110)],
+                                  reconocido_base=2)]:
+        with pytest.raises(api.ErrorComplemento):
+            modulo._crear_movimiento(p, "revision", _datos_mov("DOC-2", certificacion=1, revision=datos))
+
+
+def test_revision_meses_separados_no_superan_base(modulo):
+    p = _obra_movimientos(modulo)
+    import json
+    r = json.loads(p.ajustes["cert_registro_1"])
+    r["hasta"] = "2026-02-28"
+    p.ajustes["cert_registro_1"] = modulo._json_cert(r)
+    _anadir_mov(modulo, p, "revision", _datos_mov(certificacion=1, revision=_datos_revision(),
+                                               ) | {"fecha": "2026-03-01"})
+    datos = _datos_revision(mes="2026-02", revisable=15)
+    with pytest.raises(api.ErrorComplemento, match="suma de bases"):
+        modulo._crear_movimiento(p, "revision", {**_datos_mov("FEB", certificacion=1, revision=datos),
+                                                  "fecha": "2026-03-02"})
+    datos = _datos_revision(mes="2026-02", revisable=14, reconocido_base=0.7, reconocido_iva=0.15)
+    _anadir_mov(modulo, p, "revision", {**_datos_mov("FEB", certificacion=1, revision=datos),
+                                       "fecha": "2026-03-02"})
+    assert _conciliacion(modulo, p)["Revisión de precios sin IVA"] == 1.7
