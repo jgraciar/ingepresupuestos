@@ -15,7 +15,7 @@ from openpyxl.workbook.properties import CalcProperties
 from openpyxl.worksheet.datavalidation import DataValidation
 
 from core.comparar_presupuestos import ComparacionInvalida, _ruta_capitulo
-from core.database import base_overhead
+from core.database import base_overhead, recurso_por_hora, recurso_por_dia, partida_global, admite_desperdicio
 
 TIPOS = {"MO":"Mano de obra","MAT":"Materiales","EQ":"Maquinaria","SC":"Subcontratas"}
 AZUL = "17365D"
@@ -165,11 +165,12 @@ def construir_excel_dinamico(archivo):
         ["Oferta ID","Código","Descripción","Ud.","Cantidad base","Cantidad oferta","Importe base",
          "Importe oferta","Diferencia","Efecto cantidad","Efecto coste unitario"])
     acu=_hoja(wb,"Descompuestos","Editar cantidad bruta, desperdicio y precio elemental. Las bases porcentuales se calculan "
-        "según el núcleo; en análisis antiguos con %PREV y sin orden, las bases porcentuales se conservan. Rendimiento y cuadrilla son informativos.",
+        "según el núcleo. Cuadrilla, rendimiento y jornada recalculan consumos elegibles. Los análisis antiguos con %PREV sin orden conservan sus bases.",
         ["Partida ID","Proyecto ID","Código partida","Código recurso","Descripción","Tipo","Ud.","Cuadrilla",
          "Cantidad bruta / %","Desperdicio %","Precio elemental","Cantidad efectiva / %","Precio / base %",
          "Parcial unitario","Efectiva original","Parcial original","Grupo ID","Cantidad proyecto","Importe proyecto",
-         "Subpartida","Precio original","Coste bruto físico","Parcial físico"])
+         "Subpartida","Precio original","Coste bruto físico","Parcial físico",
+         "Modo consumo","Consumo neto simulado","Cuadrilla original","Cantidad original","Estado consumo"])
     pie=_hoja(wb,"Parámetros económicos","Reglas de pie capturadas por proyecto. Editar porcentajes o importes fijos. "
         "Las versiones sin reglas históricas no calculan un total simulado.",
         ["Proyecto ID","Proyecto","Regla","Código","Concepto","Porcentaje","Importe fijo","Base de cálculo",
@@ -178,7 +179,9 @@ def construir_excel_dinamico(archivo):
         "Para una partida sin análisis, el residuo es su PU editable. Base común a todas las ofertas.",
         ["Partida ID","Proyecto ID","Proyecto","Subpresupuesto","Código","Descripción","Ud.","Medición",
          "Medición original","PU original","ACU original","Ajuste / residuo PU","ACU simulado","PU simulado",
-         "Importe simulado","Importe original","Medición redondeada","Rendimiento","Residuo coste proyecto"])
+         "Importe simulado","Importe original","Medición redondeada","Rendimiento","Residuo coste proyecto","Rendimiento original"])
+    jornadas=_hoja(wb,"Jornadas","Jornada de trabajo por presupuesto. Horas/día; si no está archivada, introducir un valor explícito.",
+        ["Proyecto ID","Proyecto","Horas/día","Jornada original"])
     orig=_hoja(wb,"Recursos originales","Valores congelados del reparto de insumos de IngePresupuestos; no se recalculan.",
         ["Oferta ID","Tipo","Código","Descripción","Ud.","Cantidad base","Cantidad oferta","Importe base","Importe oferta"])
     check=_hoja(wb,"Comprobaciones","Los descuadres internos deben ser cero. Las diferencias respecto al original "
@@ -190,7 +193,7 @@ def construir_excel_dinamico(archivo):
         ("Edición","Solo celdas azul claro. Use números; no sustituya fórmulas ni cambie los identificadores."),
         ("Base común","Una sola fila editable por partida base: modifica todas las comparaciones."),
         ("Precios","En Datos partidas edite el ajuste/residuo PU; para cambiar precios elementales use Descompuestos."),
-        ("Rendimiento","Se conserva como dato informativo. Modifique consumos unitarios; no se reconstruye la cuadrilla a partir del rendimiento."),
+        ("Rendimiento","Consumo horario = cuadrilla × jornada / rendimiento; diario = cuadrilla / rendimiento. Partidas alzadas, porcentajes y subpartidas conservan consumo directo. Sin cambios se conserva el consumo original, incluso si estaba justificado manualmente."),
         ("Homogeneización","Las estimaciones requieren justificación y no se convierten en ofertas. Sin cobertura completa, el total queda vacío."),
         ("Recursos","Las hojas de simulación suman análisis directos; las subpartidas no se desarrollan. Recursos originales conserva el reparto proporcional."),
         ("Pie","Se conservan porcentajes sobre CD, subtotal y utilidad, y montos fijos. No se reconstruye el detalle de gastos generales."),
@@ -209,6 +212,16 @@ def construir_excel_dinamico(archivo):
     tramos={}
     grupo={}
     info_grupo={}
+    jornada_capturada={base:archivo.ofertas[0].jornada_base}
+    jornada_capturada.update({o.proyecto_id:o.jornada_oferta for o in archivo.ofertas})
+    jornada_filas={}
+    for jr,(pid,nombre,_,_,_,_) in enumerate(proyectos,4):
+        jornada_filas[pid]=jr
+        j=jornada_capturada[pid]
+        _fila(jornadas,jr,[pid,nombre])
+        _v(jornadas,jr,3,j,editable=True,dec=4)
+        _v(jornadas,jr,4,j,dec=4)
+    _validar_numero(jornadas,[f"C4:C{3+len(proyectos)}"],0.000001,24)
     dr=ar=4
     for pid,nombre,partidas,reglas,cd,total in proyectos:
         inicio=dr
@@ -222,7 +235,8 @@ def construir_excel_dinamico(archivo):
             _v(datos,dr,11,x.suma_analisis,dec=d)
             _v(datos,dr,12,x.diferencia_pu,editable=True,dec=max(d,6))
             _v(datos,dr,16,p.importe,dec=d)
-            _v(datos,dr,18,x.rendimiento,dec=6)
+            _v(datos,dr,18,x.rendimiento,editable=not partida_global(p.unidad),dec=6)
+            _v(datos,dr,20,x.rendimiento,dec=6)
             _f(datos,dr,17,_red(f"H{dr}",dm),dm)
             lineas=list(x.lineas)
             es_pct=lambda l:l.unidad.startswith("%")
@@ -243,11 +257,32 @@ def construir_excel_dinamico(archivo):
                 gid=grupo[k]
                 tipo=l.tipo if l.tipo in TIPOS else ("EQ" if es_pct(l) else "MAT")
                 _fila(acu,ar,[dr,pid,p.codigo,l.codigo,l.descripcion,tipo,l.unidad])
-                _v(acu,ar,8,l.cuadrilla,dec=6)
+                diario=recurso_por_dia(l.tipo,l.unidad)
+                derivable=not (es_pct(l) or l.subpartida or partida_global(p.unidad)) and (diario or recurso_por_hora(l.tipo,l.unidad))
+                modo="Diario" if derivable and diario else "Horario" if derivable else "Directo"
+                _v(acu,ar,8,l.cuadrilla,editable=derivable,dec=6)
                 bruto=l.cantidad_bruta if l.cantidad_bruta is not None else l.cantidad_neta
                 qdec=da.get(tipo,4)
                 _v(acu,ar,9,bruto,editable=True,dec=8)
-                _v(acu,ar,10,l.desperdicio,editable=not es_pct(l),dec=4)
+                _v(acu,ar,10,l.desperdicio,editable=admite_desperdicio(l.tipo,l.unidad,l.subpartida),dec=4)
+                _v(acu,ar,24,modo)
+                _v(acu,ar,26,l.cuadrilla,dec=6)
+                _v(acu,ar,27,bruto,dec=8)
+                rend=_ref(datos,"R",dr)
+                rend0=_ref(datos,"T",dr)
+                j=_ref(jornadas,"C",jornada_filas[pid])
+                j0=_ref(jornadas,"D",jornada_filas[pid])
+                cambio=f"OR(H{ar}<>Z{ar},{rend}<>{rend0}"+(f",{j}<>{j0}" if modo=="Horario" else "")+")"
+                valido=f"AND(ISNUMBER({rend}),{rend}>0,ISNUMBER(H{ar}),H{ar}>=0"+(f",ISNUMBER({j}),{j}>0" if modo=="Horario" else "")+")"
+                derivado=_red(f"H{ar}*"+(j if modo=="Horario" else "1")+f"/{rend}",qdec)
+                if derivable:
+                    # Cuando no se modifica cuadrilla/rendimiento/jornada,
+                    # mantener la cantidad capturada o su edición directa.
+                    _f(acu,ar,25,f'IF(AND({cambio},{valido}),{derivado},I{ar})',qdec)
+                    _f(acu,ar,28,f'IF(AND({cambio},NOT({valido})),"REVISAR: falta rendimiento/jornada",IF(AND({cambio},{valido}),"Derivado","Directo conservado"))')
+                else:
+                    _f(acu,ar,25,f"I{ar}",qdec)
+                    _v(acu,ar,28,"Directo")
                 _v(acu,ar,11,None if es_pct(l) else l.precio,editable=not es_pct(l),dec=8)
                 _v(acu,ar,15,l.cantidad_efectiva,dec=8)
                 _v(acu,ar,16,l.parcial,dec=d)
@@ -255,9 +290,9 @@ def construir_excel_dinamico(archivo):
                 _v(acu,ar,20,"Sí" if l.subpartida else "No")
                 _v(acu,ar,21,l.precio,dec=8)
                 if not es_pct(l):
-                    efectiva=_red(f"I{ar}*(1+J{ar}/100)",qdec)
+                    efectiva=_red(f"Y{ar}*(1+J{ar}/100)",qdec)
                     if l.cantidad_bruta is None:
-                        efectiva=f"IF(AND(I{ar}={float(bruto)!r},J{ar}={float(l.desperdicio)!r}),O{ar},{efectiva})"
+                        efectiva=f"IF(AND(Y{ar}=AA{ar},J{ar}={float(l.desperdicio)!r}),O{ar},{efectiva})"
                     _f(acu,ar,12,efectiva,qdec)
                     _f(acu,ar,13,f"K{ar}",8)
                     _f(acu,ar,14,_red(f"L{ar}*M{ar}",d),d)
@@ -296,8 +331,10 @@ def construir_excel_dinamico(archivo):
         tramos[pid]=(inicio,dr-1)
     if dr>4:
         _validar_numero(datos,[f"H4:H{dr-1}",f"L4:L{dr-1}"])
+        _validar_numero(datos,[f"R4:R{dr-1}"],0)
     if ar>4:
         _validar_numero(acu,[f"I4:I{ar-1}",f"J4:J{ar-1}",f"K4:K{ar-1}"])
+        _validar_numero(acu,[f"H4:H{ar-1}"],0)
 
     # Pie: mismas bases y orden que core.pie. Los fijos se mantienen editables.
     totales={}
@@ -516,6 +553,10 @@ def construir_excel_dinamico(archivo):
                     ","+_rango(cap,"B",4,cr-1)+',"' + modo + '",'+_rango(cap,"D",4,cr-1)+",0)")
             controles.extend([(f"Capítulos {modo} base − CD",total_raices("E")+"-"+_ref(res,"D",i)),
                               (f"Capítulos {modo} oferta − CD",total_raices("F")+"-"+_ref(res,"E",i))])
+        if ar>4:
+            for pc in (base,pid):
+                controles.append((f"Consumos con parámetros incompletos (#{pc})",
+                    "COUNTIFS("+_rango(acu,"B",4,ar-1)+","+str(pc)+","+_rango(acu,"AB",4,ar-1)+',"REVISAR*")'))
         if t0 is not None:
             controles.append(("Variación total base frente original",_ref(res,"J",i)+"-"+_ref(res,"H",i)))
         if t1 is not None:
