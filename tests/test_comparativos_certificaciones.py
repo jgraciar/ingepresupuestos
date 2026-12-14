@@ -520,3 +520,74 @@ def test_recursos_multiples_y_dialogo(obra):
         conn.close()
     with pytest.raises(C.ComparacionInvalida,match="monedas"):
         C.comparar_recursos_proyectos(a,[b,c],u)
+
+
+def test_descompuestos_pu_rendimiento_y_residuo(obra):
+    a,b,_,u=obra
+    _recursos_comparativos_prueba(a,b)
+    conn=db.get_db()
+    try:
+        conn.execute("UPDATE partidas SET rendimiento=2 WHERE proyecto_id=? AND item='01.01'",(a,))
+        conn.execute("UPDATE partidas SET rendimiento=3, precio_unitario=10 WHERE proyecto_id=? AND item='01.01'",(b,))
+        conn.commit()
+    finally:
+        conn.close()
+    (r,)=C.comparar_descompuestos_proyectos(a,[b],u)
+    f=next(f for f in r.filas if f.base and f.oferta)
+    assert (f.base.rendimiento,f.oferta.rendimiento)==(D(2),D(3))
+    assert (f.base.suma_analisis,f.oferta.suma_analisis)==(D(8),D(9))
+    assert (f.diferencia_pu,f.diferencia_analisis,f.diferencia_residuo)==(D(2),D(1),D(1))
+    (l,)=f.lineas
+    assert (l.diferencia,l.efecto_consumo,l.efecto_precio)==(D(1),D(0),D(1))
+    assert l.base[0].cantidad_neta==l.base[0].cantidad_efectiva==2
+    assert l.oferta[0].precio==D("4.5")
+    assert all(x.diferencia_pu is None for x in r.filas if not (x.base and x.oferta))
+    assert C.comparar_descompuestos_proyectos(a,[b],u)==(r,)
+
+
+def test_descompuestos_consumo_desperdicio_porcentajes_y_repeticiones():
+    from dataclasses import replace
+    k=(False,"MAT","m",("codigo","c"),"cable")
+    a=C.LineaDescompuesto(k,"C","Cable","MAT","m",D(0),D(2),D(2),D(0),D(4),D(8),False)
+    b=replace(a,cantidad_efectiva=D("2.2"),desperdicio=D(10),precio=D(5),parcial=D(11))
+    (f,)=C._comparar_lineas_descompuesto((a,),(b,),2)
+    assert (f.diferencia,f.efecto_consumo,f.efecto_precio)==(D(3),D(".8"),D("2.2"))
+    (f,)=C._comparar_lineas_descompuesto((a,a),(b,),2)
+    assert f.estado=="Varias líneas; revisar" and f.diferencia==-5 and f.efecto_consumo is None
+    pct=replace(a,unidad="%MO",clave=(False,"EQ","%mo",("codigo","h"),"herramientas"))
+    (f,)=C._comparar_lineas_descompuesto((pct,),(replace(pct,parcial=D(9)),),2)
+    assert f.diferencia==1 and f.efecto_precio is None
+
+
+def test_descompuestos_multiples_vinculo_y_dialogo(obra):
+    from PySide6.QtWidgets import QApplication
+    from views.comparar_presupuestos_dialog import CompararDescompuestosDialog
+    app=QApplication.instance() or QApplication([])
+    a,b,_,u=obra
+    _recursos_comparativos_prueba(a,b)
+    c=_tercera_oferta(b)
+    conn=db.get_db()
+    try:
+        conn.execute("UPDATE partidas SET item='E04',descripcion='Conductor equivalente' WHERE proyecto_id=? AND item='01.01'",(b,))
+        conn.commit()
+    finally:
+        conn.close()
+    base=C.comparar_proyectos(a,b,u)
+    x=next(f.base for f in base.filas if f.base and f.base.codigo=="01.01")
+    y=next(f.nueva for f in base.filas if f.nueva and f.nueva.codigo=="E04")
+    resultados=C.comparar_descompuestos_proyectos(a,[b,c],u,{b:[(x.clave,y.clave)]})
+    assert len(resultados)==2
+    f=next(f for f in resultados[0].filas if f.base and f.oferta)
+    assert f.estado_partida=="Correspondencia manual" and f.diferencia_pu==1
+    dlg=CompararDescompuestosDialog(resultados)
+    try:
+        assert dlg.resumen.rowCount()==3
+        i=next(i for i,f in enumerate(dlg.visibles) if f.base and f.oferta)
+        dlg.resumen.setCurrentCell(i,0)
+        assert dlg.tabla.rowCount()==1 and dlg.detalle_bruto.rowCount()==2
+        dlg.selector.setCurrentIndex(1)
+        assert len(dlg.visibles)==3
+    finally:
+        dlg.close()
+    with pytest.raises(C.ComparacionInvalida):
+        C.comparar_descompuestos_proyectos(a,[b],u,{c:[]})
