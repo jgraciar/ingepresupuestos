@@ -135,3 +135,5 @@ Fuentes:
 - [INE, tabla 77209](https://www.ine.es/jaxiT3/Tabla.htm?t=77209) y [CSV](https://www.ine.es/jaxiT3/files/t/es/csv_bdsc/77209.csv).
 - [Orden HAC/351/2026, plantas](https://www.boe.es/buscar/doc.php?id=BOE-A-2026-8464).
 - [Orden HAC/976/2026, primer trimestre 2026](https://www.boe.es/diario_boe/txt.php?id=BOE-A-2026-19466).
+
+Se añade además un informe independiente, «Catálogo español de fórmulas-tipo de revisión», exportable en PDF y XLSX. El catálogo de informes pasa a 22. CI verifica el catálogo e índices contra las fuentes en línea cuando son accesibles desde el ejecutor y deja constancia expresa si omite esa prueba por falta de conexión.
