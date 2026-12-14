@@ -127,11 +127,11 @@ def _html_tabla(b: api.Tabla, moneda, fondo) -> str:
     return "".join(h)
 
 
-def _a_pdf(doc, p: api.Presupuesto, ruta: str) -> None:
+def _a_pdf(doc, p: api.Presupuesto, ruta: str, *, proyecto=None) -> None:
     from core import pdf_reports
     from utils.formatting import moneda_documento
     with moneda_documento(p.moneda.nombre):
-        proy = pdf_reports._proyecto_info(p.id)
+        proy = pdf_reports._proyecto_info(p.id) if proyecto is None else proyecto
         r = pdf_reports._PdfRenderer(
             proy, str(doc.titulo), with_cover=False,
             orient='landscape' if doc.horizontal else 'portrait')
@@ -233,12 +233,24 @@ def generar(registro, p: api.Presupuesto, ruta) -> None:
     if ext not in registro.extra['formatos']:
         raise api.ErrorComplemento(f"este reporte no sale en .{ext}")
     doc = registro.funcion(p)
+    generar_documento(doc,p,ruta)
+
+
+def generar_documento(doc, p, ruta, *, proyecto=None):
+    """Exporta un documento ya calculado; admite cabecera histórica explícita."""
+    ruta = Path(ruta)
+    ext = ruta.suffix.lower().lstrip('.')
+    if ext not in ('pdf','xlsx'):
+        raise api.ErrorComplemento('Formato de exportación no admitido.')
     comprobar(doc)
     fd, tmp = tempfile.mkstemp(dir=ruta.parent, prefix='.ingeppto-',
                                suffix=f'.{ext}')
     os.close(fd)
     try:
-        (_a_pdf if ext == 'pdf' else _a_excel)(doc, p, tmp)
+        if ext == 'pdf':
+            _a_pdf(doc,p,tmp,proyecto=proyecto)
+        else:
+            _a_excel(doc,p,tmp)
         if not os.path.getsize(tmp):
             raise api.ErrorComplemento("el reporte salió vacío")
         try:
