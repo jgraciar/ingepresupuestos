@@ -636,3 +636,177 @@ def comparar_recursos_proyectos(pid_base, proyectos, usuario):
         return tuple(salida)
     finally:
         conn.close()
+
+
+@dataclass(frozen=True)
+class LineaDescompuesto:
+    clave: tuple
+    codigo: str
+    descripcion: str
+    tipo: str
+    unidad: str
+    cuadrilla: Decimal
+    cantidad_neta: Decimal
+    cantidad_efectiva: Decimal
+    desperdicio: Decimal
+    precio: Decimal
+    parcial: Decimal
+    subpartida: bool
+
+
+@dataclass(frozen=True)
+class Descompuesto:
+    partida: PartidaComparada
+    rendimiento: Decimal
+    lineas: tuple[LineaDescompuesto, ...]
+    suma_analisis: Decimal
+    diferencia_pu: Decimal
+
+
+@dataclass(frozen=True)
+class DiferenciaLineaDescompuesto:
+    base: tuple[LineaDescompuesto, ...]
+    oferta: tuple[LineaDescompuesto, ...]
+    diferencia: Decimal
+    efecto_consumo: Decimal | None
+    efecto_precio: Decimal | None
+    estado: str
+
+
+@dataclass(frozen=True)
+class DiferenciaDescompuesto:
+    base: Descompuesto | None
+    oferta: Descompuesto | None
+    estado_partida: str
+    lineas: tuple[DiferenciaLineaDescompuesto, ...]
+    diferencia_pu: Decimal | None
+    diferencia_analisis: Decimal | None
+    diferencia_residuo: Decimal | None
+
+
+@dataclass(frozen=True)
+class ComparacionDescompuestos:
+    nombre_base: str
+    nombre_oferta: str
+    proyecto_id: int
+    moneda: str
+    decimales: int
+    filas: tuple[DiferenciaDescompuesto, ...]
+
+
+def _descompuestos_proyecto(conn, pid, partidas):
+    from core.database import get_acu_items
+    index = _indexar(partidas)
+    salida = {}
+    consulta = """SELECT p.id,p.item,p.unidad,p.rendimiento,p.sub_presupuesto_id,
+                         s.nombre AS sub_nombre
+                  FROM partidas_ppto p LEFT JOIN sub_presupuestos s ON s.id=p.sub_presupuesto_id
+                  WHERE p.proyecto_id=? AND p.es_titulo=0"""
+    for meta in conn.execute(consulta,(pid,)):
+        clave = (meta["sub_presupuesto_id"] is None, _norm(meta["sub_nombre"]),
+                 _norm(meta["item"]),_norm(meta["unidad"]))
+        if clave not in index or clave in salida:
+            raise ComparacionInvalida("No se identifica unívocamente la partida de su descompuesto.")
+        partida = index[clave]
+        items,_ = get_acu_items(conn,meta["id"])
+        lineas = []
+        for it in items:
+            codigo = it.get("codigo") or ""
+            descripcion = it.get("descripcion") or ""
+            unidad = it.get("unidad") or ""
+            tipo = it.get("tipo") or "MAT"
+            sub = bool(it.get("sub_partida_id"))
+            # Una subpartida se muestra como línea de ACU, sin sumar también
+            # sus hojas. Los códigos sin identificar se emparejan por ID.
+            identidad = ("codigo",_norm(codigo)) if codigo.strip() else (
+                "id",str(it["sub_partida_id"] if sub else it["recurso_id"]))
+            k = (sub,tipo,_norm(unidad),identidad,_norm(descripcion))
+            lineas.append(LineaDescompuesto(k,codigo,descripcion,tipo,unidad,
+                _d(it["cuadrilla"]),_d(it["cantidad_neta"]),_d(it["cantidad"]),
+                _d(it["desperdicio"]),_d(it["precio"]),_d(it["parcial"]),sub))
+        suma = sum((x.parcial for x in lineas),Decimal(0))
+        salida[clave] = Descompuesto(partida,_d(meta["rendimiento"]),tuple(lineas),
+                                    suma,partida.precio-suma)
+    if set(salida)!=set(index):
+        raise ComparacionInvalida("Faltan descompuestos de partidas del presupuesto.")
+    return salida
+
+
+def _comparar_lineas_descompuesto(a,b,dec):
+    from decimal import ROUND_HALF_UP
+    grupos = []
+    for lineas in (a,b):
+        g = {}
+        for x in lineas:
+            g.setdefault(x.clave,[]).append(x)
+        grupos.append(g)
+    filas = []
+    cero = Decimal(0)
+    quantum = Decimal(10)**-dec
+    for k in sorted(grupos[0].keys() | grupos[1].keys()):
+        x,y = (tuple(g.get(k,())) for g in grupos)
+        v0,v1 = (sum((l.parcial for l in ls),cero) for ls in (x,y))
+        ec = ep = None
+        if not x:
+            estado = "Alta"
+        elif not y:
+            estado = "Baja"
+        elif len(x)!=1 or len(y)!=1:
+            estado = "Varias líneas; revisar"
+        else:
+            estado = "Sin cambios" if x==y else "Modificada"
+            if x[0].unidad.strip() and not x[0].unidad.strip().startswith("%"):
+                intermedio = (y[0].cantidad_efectiva*x[0].precio).quantize(quantum,rounding=ROUND_HALF_UP)
+                ec = intermedio-v0
+                ep = v1-intermedio
+        filas.append(DiferenciaLineaDescompuesto(x,y,v1-v0,ec,ep,estado))
+    return tuple(filas)
+
+
+def _comparar_descompuesto(f,a,b,dec):
+    x = a[f.base.clave] if f.base else None
+    y = b[f.nueva.clave] if f.nueva else None
+    # Los análisis de partidas no equivalentes permanecen visibles pero
+    # no se atribuyen diferencias de precio unitario ni efectos por recurso.
+    comparable = bool(x and y and f.estado!="Revisar descripción" and f.base.clave[-1])
+    if not comparable:
+        return DiferenciaDescompuesto(x,y,f.estado,(),None,None,None)
+    filas = _comparar_lineas_descompuesto(x.lineas,y.lineas,dec)
+    da = y.suma_analisis-x.suma_analisis
+    dr = y.diferencia_pu-x.diferencia_pu
+    dp = y.partida.precio-x.partida.precio
+    if sum((r.diferencia for r in filas),Decimal(0))!=da or da+dr!=dp:
+        raise ComparacionInvalida("No concilia la diferencia del precio descompuesto.")
+    return DiferenciaDescompuesto(x,y,f.estado,filas,dp,da,dr)
+
+
+def comparar_descompuestos_proyectos(pid_base, proyectos, usuario, correspondencias=None):
+    """ACU directo por unidad de obra, sin modificar los presupuestos."""
+    if usuario is None or type(pid_base) is not int:
+        raise ComparacionInvalida("Seleccione un proyecto base en una sesión válida.")
+    if not isinstance(proyectos,(list,tuple)) or not 1<=len(proyectos)<=20:
+        raise ComparacionInvalida("Seleccione entre una y veinte ofertas.")
+    if any(type(n) is not int for n in proyectos) or len(set(proyectos))!=len(proyectos) or pid_base in proyectos:
+        raise ComparacionInvalida("Seleccione proyectos distintos del presupuesto base.")
+    mapas = {} if correspondencias is None else correspondencias
+    if not isinstance(mapas,dict) or set(mapas)-set(proyectos):
+        raise ComparacionInvalida("Correspondencias de ofertas no seleccionadas.")
+    conn = get_db()
+    try:
+        conn.execute("BEGIN")
+        p,pa,_,_ = _leer(conn,pid_base,usuario)
+        moneda = p.get("moneda") or "Soles"
+        dec = get_decimales_ppto()
+        a = _descompuestos_proyecto(conn,pid_base,pa)
+        salida = []
+        for pid in proyectos:
+            q,pb,_,_ = _leer(conn,pid,usuario)
+            if moneda != (q.get("moneda") or "Soles"):
+                raise ComparacionInvalida("Los presupuestos tienen monedas diferentes.")
+            b = _descompuestos_proyecto(conn,pid,pb)
+            filas = comparar_partidas(pa,pb,dec,mapas.get(pid,()))
+            salida.append(ComparacionDescompuestos(p["nombre"],q["nombre"],pid,moneda,dec,
+                tuple(_comparar_descompuesto(f,a,b,dec) for f in filas)))
+        return tuple(salida)
+    finally:
+        conn.close()
