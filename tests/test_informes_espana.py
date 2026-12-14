@@ -43,7 +43,7 @@ def test_cuatro_cuadros_sin_mezclar_naturalezas(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == 'reporte']
-    assert len(registros) == 21
+    assert len(registros) == 22
     p = presupuesto()
     esperados = [(["M1", "M2"], 8.0), (["O1"], 40.0),
                  (["E1"], 30.0), (["S1"], 5.0)]
@@ -262,14 +262,14 @@ def test_catalogo_activo_no_simula_gestion_contractual(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == "reporte"]
-    assert len(registros) == 21
+    assert len(registros) == 22
     assert {r.clave for r in registros} == {
         "materiales", "mano-obra", "maquinaria", "subcontratas",
         "precios-auxiliares", "precios-descompuestos", "precios-1",
         "precios-2", "justificacion-precios", "estado-mediciones",
         "mediciones-presupuesto", "presupuesto-capitulos", "resumen-presupuesto",
         "certificacion-parcial", "certificacion-origen",
-        "certificacion-mediciones", "certificacion-economica", "registro-certificaciones", "certificacion-archivada", "seguimiento-contrato", "revision-precios"}
+        "certificacion-mediciones", "certificacion-economica", "registro-certificaciones", "certificacion-archivada", "seguimiento-contrato", "revision-precios", "catalogo-formulas-revision"}
     assert {r.clave for r in app._registros if r.clase == "accion"} == {
         "configurar-presupuesto", "seleccionar-certificacion", "configurar-certificacion",
         "configurar-contrato", "registrar-certificacion", "seleccionar-archivo-certificacion",
@@ -755,3 +755,41 @@ def test_catalogo_reconoce_html_boe(modulo):
     assert set(extraido) == set(catalogo)
     assert all(extraido[k]["pesos"] == f["pesos"] and extraido[k]["fijo"] == f["fijo"]
                for k,f in catalogo.items())
+
+
+def test_catalogo_exportable(modulo):
+    doc = modulo.catalogo_formulas_revision(presupuesto())
+    tabla = next(b for b in doc.bloques if isinstance(b, api.Tabla))
+    assert len(tabla.filas) == 81
+    assert tabla.filas[0][0] == "111"
+    assert tabla.filas[-1][0] == "832"
+
+
+def test_fuentes_oficiales_en_linea(modulo):
+    import os
+    from decimal import Decimal as D
+    from urllib.request import urlopen
+    if os.environ.get("VALIDAR_FUENTES_ESPANA") != "1":
+        pytest.skip("Validación externa opcional en CI")
+    try:
+        # Red no disponible: no simular una comprobación efectiva.
+        html = modulo._descargar_boe(modulo._BOE_FORMULAS)
+        trimestre = modulo._descargar_boe("BOE-A-2026-19466")
+        with urlopen(modulo._INE_CSV, timeout=20) as r:
+            csv = r.read(8_000_001).decode("utf-8-sig")
+    except (OSError, api.ErrorComplemento):
+        pytest.skip("Fuentes públicas no accesibles desde el ejecutor")
+    catalogo = modulo._catalogo_obras_boe()
+    oficial = modulo._parsear_formulas_boe(html)
+    assert set(oficial) == set(catalogo)
+    for k, f in catalogo.items():
+        assert D(oficial[k]["fijo"]) == D(f["fijo"]), k
+        assert {a:D(b) for a,b in oficial[k]["pesos"].items()} == {a:D(b) for a,b in f["pesos"].items()}, k
+    ine = modulo._parsear_indices_ine(csv)
+    boe = modulo._parsear_indices_boe(trimestre)
+    assert len(boe) >= 45
+    for clave, v in boe.items():
+        if clave[1] == "O" and clave not in ine:
+            assert modulo._planta_publicada(clave[0])[0] == v
+        else:
+            assert ine[clave] == v, clave
