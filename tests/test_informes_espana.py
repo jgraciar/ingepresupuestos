@@ -2729,3 +2729,20 @@ def test_garantia_obra_rechaza_plazos_y_fuentes_incompatibles(modulo):
     p.ajustes[modulo._ACT_GARANTIA+"1"]=modulo._json_cert(datos)
     with pytest.raises(api.ErrorComplemento):
         modulo._actuaciones_garantia(p)
+
+
+def test_garantia_obra_incidencia_posterior_a_informe_favorable(modulo):
+    p=_obra_final_prueba(modulo)
+    ctx=_contexto_final_tramite_prueba(modulo,p)
+    modulo._guardar_garantia_obra(ctx,p,_datos_garantia_prueba())
+    informe=_documento_final_prueba("INF","2027-02-15",clase="informe",
+        resultado="Favorable",direccion_confirmada=True)
+    modulo._guardar_actuacion_garantia(ctx,p,informe)
+    assert modulo._garantia_apta_para_liquidar(modulo._actuaciones_garantia(p))
+    modulo._guardar_actuacion_garantia(ctx,p,_documento_final_prueba("INC","2027-02-20",clase="incidencia",
+        causa="Deficiencia de ejecución",instrucciones="Reparación DF",limite_reparacion="2027-03-15"))
+    modulo._guardar_actuacion_garantia(ctx,p,_documento_final_prueba("SUB","2027-03-05",clase="subsanacion",
+        incidencia=2,verificada=True))
+    assert not modulo._garantia_apta_para_liquidar(modulo._actuaciones_garantia(p))
+    modulo._guardar_actuacion_garantia(ctx,p,{**informe,"referencia":"INF-2","fecha":"2027-03-06"})
+    assert modulo._garantia_apta_para_liquidar(modulo._actuaciones_garantia(p))
