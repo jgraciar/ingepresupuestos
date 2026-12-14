@@ -2,11 +2,11 @@
 """Vista de solo lectura para comparar presupuestos existentes."""
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel,
     QComboBox, QPushButton, QTableWidget, QTableWidgetItem, QAbstractItemView,
-    QHeaderView, QCheckBox, QMessageBox, QDialogButtonBox, QListWidget, QListWidgetItem, QTabWidget, QLineEdit)
+    QHeaderView, QCheckBox, QMessageBox, QDialogButtonBox, QListWidget, QListWidgetItem, QTabWidget, QLineEdit, QTreeWidget, QTreeWidgetItem)
 from PySide6.QtCore import Qt
 from decimal import Decimal, InvalidOperation
 from core.comparar_presupuestos import (proyectos_visibles, comparar_proyectos,
-    comparar_ofertas, ComparacionInvalida, AjusteAlcance, homogeneizar_oferta, homogeneizar_ofertas)
+    comparar_ofertas, ComparacionInvalida, AjusteAlcance, homogeneizar_oferta, homogeneizar_ofertas, comparar_capitulos, _ruta_capitulo)
 from utils.i18n import tr
 
 
@@ -52,6 +52,10 @@ class CompararPresupuestosDialog(QDialog):
         self.homogeneizar.setEnabled(False)
         self.homogeneizar.clicked.connect(self.homogeneizar_alcance)
         acciones.addWidget(self.homogeneizar)
+        self.capitulos = QPushButton(tr("Comparar capítulos…"))
+        self.capitulos.setEnabled(False)
+        self.capitulos.clicked.connect(self.comparar_capitulos_dialogo)
+        acciones.addWidget(self.capitulos)
         acciones.addStretch()
         v.addLayout(acciones)
         self.selector.currentIndexChanged.connect(self.cambiar_proyecto)
@@ -73,6 +77,10 @@ class CompararPresupuestosDialog(QDialog):
         cerrar.clicked.connect(self.reject)
         v.addWidget(cerrar)
 
+    def comparar_capitulos_dialogo(self):
+        if self.resultado is not None:
+            CompararCapitulosDialog((self.resultado,), self).exec()
+
     def homogeneizar_alcance(self):
         if self.resultado is not None:
             HomogeneizarOfertasDialog((self.resultado,), self).exec()
@@ -90,6 +98,7 @@ class CompararPresupuestosDialog(QDialog):
         self.vincular.setEnabled(False)
         self.desvincular.setEnabled(False)
         self.homogeneizar.setEnabled(False)
+        self.capitulos.setEnabled(False)
         self.resumen.setText(tr("Seleccione Comparar para cargar el presupuesto."))
 
     def comparar(self):
@@ -101,6 +110,7 @@ class CompararPresupuestosDialog(QDialog):
         self.vincular.setEnabled(False)
         self.desvincular.setEnabled(False)
         self.homogeneizar.setEnabled(False)
+        self.capitulos.setEnabled(False)
         try:
             self.resultado = comparar_proyectos(self.pid, pid, self.usuario, self.correspondencias)
         except ComparacionInvalida as e:
@@ -203,6 +213,7 @@ class CompararPresupuestosDialog(QDialog):
         self.vincular.setEnabled(bool(unidades_baja & unidades_alta))
         self.desvincular.setEnabled(bool(self.correspondencias))
         self.homogeneizar.setEnabled(True)
+        self.capitulos.setEnabled(True)
         filas = [f for f in c.filas if not self.filtro.isChecked() or f.estado != "Sin cambios"]
         self.tabla.setRowCount(len(filas))
         for r, f in enumerate(filas):
@@ -248,6 +259,10 @@ class CompararOfertasDialog(QDialog):
         self.homogeneizar.setEnabled(False)
         self.homogeneizar.clicked.connect(self.homogeneizar_alcance)
         barra.addWidget(self.homogeneizar)
+        self.capitulos = QPushButton(tr("Comparar capítulos…"))
+        self.capitulos.setEnabled(False)
+        self.capitulos.clicked.connect(self.comparar_capitulos_dialogo)
+        barra.addWidget(self.capitulos)
         self.filtro = QCheckBox(tr("Solo diferencias"))
         self.filtro.toggled.connect(self.refrescar)
         barra.addWidget(self.filtro)
@@ -273,6 +288,10 @@ class CompararOfertasDialog(QDialog):
         self.selector.itemChanged.connect(self._cambio)
         self._cambio()
 
+    def comparar_capitulos_dialogo(self):
+        if self.resultado is not None:
+            CompararCapitulosDialog(tuple(o.comparacion for o in self.resultado.ofertas), self).exec()
+
     def homogeneizar_alcance(self):
         if self.resultado is not None:
             HomogeneizarOfertasDialog(tuple(o.comparacion for o in self.resultado.ofertas), self).exec()
@@ -287,6 +306,7 @@ class CompararOfertasDialog(QDialog):
         self.totales.setRowCount(0)
         self.tabla.setRowCount(0)
         self.homogeneizar.setEnabled(False)
+        self.capitulos.setEnabled(False)
         n = len(self.seleccionadas())
         self.btn.setEnabled(2 <= n <= 20)
         self.resumen.setText(f"{tr('Ofertas seleccionadas')}: {n}. {tr('Compare para actualizar la matriz.')}")
@@ -296,6 +316,7 @@ class CompararOfertasDialog(QDialog):
         self.totales.setRowCount(0)
         self.tabla.setRowCount(0)
         self.homogeneizar.setEnabled(False)
+        self.capitulos.setEnabled(False)
         ids = self.seleccionadas()
         try:
             self.resultado = comparar_ofertas(self.pid, ids, self.usuario,
@@ -304,6 +325,7 @@ class CompararOfertasDialog(QDialog):
             self.resumen.setText(str(e))
             return
         self.homogeneizar.setEnabled(True)
+        self.capitulos.setEnabled(True)
         self.refrescar()
 
     @staticmethod
@@ -518,3 +540,128 @@ class HomogeneizarOfertasDialog(QDialog):
         if dlg.exec()==QDialog.Accepted:
             del self.ajustes[i][claves[selector.currentData()]]
             self.recalcular()
+
+
+class CompararCapitulosDialog(QDialog):
+    """Árbol de capítulos reales y detalle de cada desviación."""
+    def __init__(self, comparaciones, parent=None):
+        super().__init__(parent)
+        self.comparaciones = tuple(comparaciones)
+        self.resultados = ()
+        self.nodos = {}
+        self.setWindowTitle(tr("Comparación por capítulos y subcapítulos"))
+        self.resize(1250, 750)
+        v = QVBoxLayout(self)
+        barra = QHBoxLayout()
+        barra.addWidget(QLabel(tr("Agrupación")))
+        self.modo = QComboBox()
+        self.modo.addItem(tr("Capítulos de referencia"), "referencia")
+        self.modo.addItem(tr("Estructura original de cada presupuesto"), "original")
+        barra.addWidget(self.modo, 1)
+        barra.addWidget(QLabel(tr("Detalle de oferta")))
+        self.selector = QComboBox()
+        for i, c in enumerate(self.comparaciones):
+            self.selector.addItem(f"{i+1}. {c.nombre_nuevo}", i)
+        barra.addWidget(self.selector, 1)
+        v.addLayout(barra)
+        nota = QLabel(tr("Los capítulos se obtienen de los títulos reales. Los padres incluyen sus descendientes; "
+                        "no sume simultáneamente padres e hijos. La agrupación de referencia imputa partidas vinculadas "
+                        "al capítulo base; la original conserva su ubicación efectiva."))
+        nota.setWordWrap(True)
+        v.addWidget(nota)
+        self.resumen = QLabel()
+        self.resumen.setWordWrap(True)
+        self.resumen.setTextFormat(Qt.TextFormat.PlainText)
+        v.addWidget(self.resumen)
+        self.arbol = QTreeWidget()
+        self.arbol.setAlternatingRowColors(True)
+        self.arbol.header().setSectionResizeMode(QHeaderView.Interactive)
+        v.addWidget(self.arbol, 2)
+        self.tabla = QTableWidget()
+        self.tabla.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.tabla.setAlternatingRowColors(True)
+        self.tabla.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)
+        v.addWidget(self.tabla, 2)
+        cerrar = QPushButton(tr("Cerrar"))
+        cerrar.clicked.connect(self.reject)
+        v.addWidget(cerrar)
+        self.modo.currentIndexChanged.connect(self.recalcular)
+        self.selector.currentIndexChanged.connect(self.detalle)
+        self.arbol.currentItemChanged.connect(self.detalle)
+        self.recalcular()
+
+    def recalcular(self, *_):
+        modo = self.modo.currentData()
+        self.resultados = tuple(comparar_capitulos(c, modo) for c in self.comparaciones)
+        self.nodos = {}
+        self.arbol.clear()
+        cab = [tr("Subpresupuesto / capítulo"), tr("Base")]
+        for i,c in enumerate(self.comparaciones):
+            nombre = f"{i+1}. {c.nombre_nuevo}"
+            cab.extend(nombre+" / "+tr(x) for x in ("Importe","Diferencia","%","Medición","Precio","Otras"))
+        self.arbol.setColumnCount(len(cab))
+        self.arbol.setHeaderLabels(cab)
+        mapas = [{r.clave:r for r in filas} for filas in self.resultados]
+        claves = sorted(set().union(*(m.keys() for m in mapas)))
+        for clave in claves:
+            encontrados = [m.get(clave) for m in mapas]
+            nombres = list(dict.fromkeys(r.nombre for r in encontrados if r is not None))
+            fmt = lambda x, d: format(x, f".{d}f")
+            r0 = next(r for r in encontrados if r is not None)
+            valores = [" / ".join(nombres),fmt(r0.base,self.comparaciones[0].decimales)]
+            for r,c in zip(encontrados,self.comparaciones):
+                if r is None:
+                    valores.extend(["—"]*6)
+                else:
+                    valores.extend([fmt(r.oferta,c.decimales),fmt(r.diferencia,c.decimales),
+                        "—" if r.porcentaje is None else fmt(r.porcentaje,2)+" %",
+                        fmt(r.efecto_medicion,c.decimales),fmt(r.efecto_precio,c.decimales),
+                        fmt(r.otras_diferencias,c.decimales)])
+            nodo = QTreeWidgetItem(valores)
+            nodo.setData(0, Qt.ItemDataRole.UserRole, len(self.nodos))
+            nodo.setToolTip(0, valores[0])
+            self.nodos[clave] = nodo
+            padre = self.nodos.get(clave[:-1]) if len(clave)>2 else None
+            if padre is None:
+                self.arbol.addTopLevelItem(nodo)
+            else:
+                padre.addChild(nodo)
+        self.arbol.expandToDepth(1)
+        self.resumen.setText(" | ".join(
+            f"{c.nombre_nuevo}: {c.pem_base:.{c.decimales}f} → {c.pem_nuevo:.{c.decimales}f} ({c.moneda})"
+            for c in self.comparaciones))
+        if self.arbol.topLevelItemCount():
+            self.arbol.setCurrentItem(self.arbol.topLevelItem(0))
+        self.detalle()
+
+    def detalle(self, *_):
+        self.tabla.setRowCount(0)
+        i = self.selector.currentData()
+        nodo = self.arbol.currentItem()
+        if nodo is None or i is None or not self.resultados:
+            return
+        clave = next((k for k,n in self.nodos.items() if n is nodo), None)
+        r = next((r for r in self.resultados[i] if r.clave==clave), None)
+        if r is None:
+            return
+        modo = self.modo.currentData()
+        c = self.comparaciones[i]
+        cab = ("Código base","Código oferta","Descripción base","Descripción oferta","Importe base",
+               "Importe oferta","Diferencia imputada","Estado")
+        self.tabla.setColumnCount(len(cab))
+        self.tabla.setHorizontalHeaderLabels([tr(x) for x in cab])
+        self.tabla.setRowCount(len(r.detalle))
+        cero = Decimal(0)
+        fmt = lambda x: format(x,f".{c.decimales}f")
+        for j,f in enumerate(r.detalle):
+            a,b = f.base,f.nueva
+            ia = a is not None and (modo=="referencia" or clave in dict(_ruta_capitulo(a)))
+            ib = b is not None and (modo=="referencia" or clave in dict(_ruta_capitulo(b)))
+            x,y = a.importe if ia else cero,b.importe if ib else cero
+            estado = f.estado
+            if a and b and ia!=ib:
+                estado = "Traslado entre capítulos"
+            valores = [a.codigo if a else "",b.codigo if b else "",a.descripcion if a else "",
+                b.descripcion if b else "",fmt(x) if ia else "—",fmt(y) if ib else "—",fmt(y-x),tr(estado)]
+            for k,valor in enumerate(valores):
+                CompararOfertasDialog._celda(self.tabla,j,k,valor)
