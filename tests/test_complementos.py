@@ -1179,7 +1179,8 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
                  ref_recepcion="Acta de recepción",ref_medicion="Acta de medición",ref_audiencia="Conformidad",
                  ref_expedicion="CF-1",recepcion_confirmada=True,medicion_confirmada=True,
                  audiencia_confirmada=True,archivo_completo=True,criterio_confirmado=True,
-                 plazo_medicion=1,plazo_aprobacion=3,valor_estimado=0),
+                 plazo_medicion=1,plazo_aprobacion=3,valor_estimado=0,
+                 ref_ampliacion="",complejidad_confirmada=False,solo_mediciones=False,ref_excesos=""),
             dict(mediciones=[dict(linea=1,final=10)])])
         ctx._ui.pedir_datos=lambda *args: next(formularios_final)
         next(r for r in c.de("accion") if r.clave=="preparar-certificacion-final").funcion(ctx)
