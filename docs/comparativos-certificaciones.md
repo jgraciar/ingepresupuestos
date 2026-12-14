@@ -62,3 +62,8 @@ Desglose documentado de bases sin IVA por mes y tramo temporal, conciliación co
 ## Ampliación 0.14.0
 
 Revisión de contratos modificados exclusivamente en unidades existentes a precios iniciales, con confirmación documental del criterio y conservación del precio inicial como referencia del 20 %. Se congela el contexto de modificaciones conocido al registrar cada revisión, sin alterar los períodos históricos. Nuevas unidades, precios contradictorios, rectificaciones económicas y régimen excepcional quedan fuera del cálculo automático.
+
+
+## Ampliación 0.15.0
+
+Revisión de unidades nuevas con precio referido a la aprobación del modificado: ámbito independiente por unidad, importe aprobado, plazo, 20 %, ejecución asignada, índices y saldo de regularización. Se comprueba la ausencia de solapamiento con otras unidades y revisiones globales. Pendientes: coexistencia de revisiones de la obra original y las nuevas unidades dentro de la misma certificación, unidades con base temporal distinta, períodos mixtos de unidades nuevas, demora imputable y revisión excepcional.
