@@ -121,3 +121,8 @@ Retenciones, garantías por retención en precio, penalidades y otras deduccione
 ## Ampliación 0.26.0
 
 Cálculo auxiliar de penalidad diaria ordinaria o específica del pliego, exclusiones documentadas y múltiplos del 5 %. Reajuste de garantía por última modificación, diferencia con saldo efectivo y plazo nominal/hábil acreditado. Informe 26. No impone ni ejecuta penalidades, reajustes o devoluciones, ni automatiza la reposición de garantía ejecutada o nuevas retenciones en contratos modificados.
+
+
+## Ampliación 0.27.0
+
+Aprobaciones documentadas con líquido y huella congelados, factura única conciliada, presentación correcta y plazos nominales, cobros parciales/totales, saldos y reversiones ordenadas. Informe 27 y conciliación de cobros. No tramita documentos, ni realiza pagos, ni calcula automáticamente mora legal; regularizaciones pospago, múltiples facturas, documentos independientes, cesiones y liquidación final requieren ampliación.
