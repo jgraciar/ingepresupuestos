@@ -151,3 +151,8 @@ Revisión auxiliar del adicional final por media aritmética de los coeficientes
 ## Ampliación 0.32.0
 
 Medición general de contratos modificados con conciliación del catálogo contractual inicial y de cada catálogo posterior archivado. Admite cambios de cantidades, unidades nuevas con precio aprobado y supresión de partidas sin ejecución. Cada modificación ha de estar aprobada entre dos períodos completos y su importe sin IVA ha de coincidir exactamente con la diferencia de valoración contractual. El informe 29 separa adjudicación inicial, importe vigente, altas y variaciones, y exceso/defecto respecto del vigente; el límite de exceso conserva como denominador el precio inicial (art. 242.4.i LCSP), sujeto a acreditación de los excesos ya consumidos. No reconstruye catálogos ausentes, modificaciones dentro de un período, varias modificaciones sin archivo intermedio, precios contradictorios posteriores, supresiones con ejecución o modificaciones revertidas. La revisión del adicional modificado por ámbitos queda pendiente.
+
+
+## Ampliación 0.32.1
+
+Revisión auxiliar diferenciada del adicional de contratos modificados: ámbito original y uno por unidad nueva identificada por modificación y código. Estimación de la base de cada ámbito desde sus PEM final y a cuenta, con condiciones archivadas; el residuo de conciliación global queda sin revisar. Lista completa de meses y bases revisables acreditadas por ámbito, medias independientes, regularizaciones y fuentes. Las revisiones originales posteriores al alta requieren reparto documentado; se rechazan códigos ambiguos, ámbitos no presentes y abonos revisables. No equivale al reparto oficial ni reconoce deuda.
