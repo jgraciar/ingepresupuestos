@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel,
 from PySide6.QtCore import Qt
 from decimal import Decimal, InvalidOperation
 from core.comparar_presupuestos import (proyectos_visibles, comparar_proyectos,
-    comparar_ofertas, ComparacionInvalida, AjusteAlcance, homogeneizar_oferta, homogeneizar_ofertas, comparar_capitulos, _ruta_capitulo)
+    comparar_ofertas, ComparacionInvalida, AjusteAlcance, homogeneizar_oferta, homogeneizar_ofertas, comparar_capitulos, _ruta_capitulo, comparar_recursos_proyectos)
 from utils.i18n import tr
 
 
@@ -56,6 +56,10 @@ class CompararPresupuestosDialog(QDialog):
         self.capitulos.setEnabled(False)
         self.capitulos.clicked.connect(self.comparar_capitulos_dialogo)
         acciones.addWidget(self.capitulos)
+        self.recursos = QPushButton(tr("Comparar recursos…"))
+        self.recursos.setEnabled(False)
+        self.recursos.clicked.connect(self.comparar_recursos_dialogo)
+        acciones.addWidget(self.recursos)
         acciones.addStretch()
         v.addLayout(acciones)
         self.selector.currentIndexChanged.connect(self.cambiar_proyecto)
@@ -76,6 +80,10 @@ class CompararPresupuestosDialog(QDialog):
         cerrar = QPushButton(tr("Cerrar"))
         cerrar.clicked.connect(self.reject)
         v.addWidget(cerrar)
+
+    def comparar_recursos_dialogo(self):
+        if self.resultado is not None:
+            abrir_comparacion_recursos(self, self.pid, [self.selector.currentData()], self.usuario)
 
     def comparar_capitulos_dialogo(self):
         if self.resultado is not None:
@@ -99,6 +107,7 @@ class CompararPresupuestosDialog(QDialog):
         self.desvincular.setEnabled(False)
         self.homogeneizar.setEnabled(False)
         self.capitulos.setEnabled(False)
+        self.recursos.setEnabled(False)
         self.resumen.setText(tr("Seleccione Comparar para cargar el presupuesto."))
 
     def comparar(self):
@@ -111,6 +120,7 @@ class CompararPresupuestosDialog(QDialog):
         self.desvincular.setEnabled(False)
         self.homogeneizar.setEnabled(False)
         self.capitulos.setEnabled(False)
+        self.recursos.setEnabled(False)
         try:
             self.resultado = comparar_proyectos(self.pid, pid, self.usuario, self.correspondencias)
         except ComparacionInvalida as e:
@@ -214,6 +224,7 @@ class CompararPresupuestosDialog(QDialog):
         self.desvincular.setEnabled(bool(self.correspondencias))
         self.homogeneizar.setEnabled(True)
         self.capitulos.setEnabled(True)
+        self.recursos.setEnabled(True)
         filas = [f for f in c.filas if not self.filtro.isChecked() or f.estado != "Sin cambios"]
         self.tabla.setRowCount(len(filas))
         for r, f in enumerate(filas):
@@ -263,6 +274,10 @@ class CompararOfertasDialog(QDialog):
         self.capitulos.setEnabled(False)
         self.capitulos.clicked.connect(self.comparar_capitulos_dialogo)
         barra.addWidget(self.capitulos)
+        self.recursos = QPushButton(tr("Comparar recursos…"))
+        self.recursos.setEnabled(False)
+        self.recursos.clicked.connect(self.comparar_recursos_dialogo)
+        barra.addWidget(self.recursos)
         self.filtro = QCheckBox(tr("Solo diferencias"))
         self.filtro.toggled.connect(self.refrescar)
         barra.addWidget(self.filtro)
@@ -288,6 +303,10 @@ class CompararOfertasDialog(QDialog):
         self.selector.itemChanged.connect(self._cambio)
         self._cambio()
 
+    def comparar_recursos_dialogo(self):
+        if self.resultado is not None:
+            abrir_comparacion_recursos(self, self.pid, self.seleccionadas(), self.usuario)
+
     def comparar_capitulos_dialogo(self):
         if self.resultado is not None:
             CompararCapitulosDialog(tuple(o.comparacion for o in self.resultado.ofertas), self).exec()
@@ -307,6 +326,7 @@ class CompararOfertasDialog(QDialog):
         self.tabla.setRowCount(0)
         self.homogeneizar.setEnabled(False)
         self.capitulos.setEnabled(False)
+        self.recursos.setEnabled(False)
         n = len(self.seleccionadas())
         self.btn.setEnabled(2 <= n <= 20)
         self.resumen.setText(f"{tr('Ofertas seleccionadas')}: {n}. {tr('Compare para actualizar la matriz.')}")
@@ -317,6 +337,7 @@ class CompararOfertasDialog(QDialog):
         self.tabla.setRowCount(0)
         self.homogeneizar.setEnabled(False)
         self.capitulos.setEnabled(False)
+        self.recursos.setEnabled(False)
         ids = self.seleccionadas()
         try:
             self.resultado = comparar_ofertas(self.pid, ids, self.usuario,
@@ -326,6 +347,7 @@ class CompararOfertasDialog(QDialog):
             return
         self.homogeneizar.setEnabled(True)
         self.capitulos.setEnabled(True)
+        self.recursos.setEnabled(True)
         self.refrescar()
 
     @staticmethod
@@ -663,5 +685,108 @@ class CompararCapitulosDialog(QDialog):
                 estado = "Traslado entre capítulos"
             valores = [a.codigo if a else "",b.codigo if b else "",a.descripcion if a else "",
                 b.descripcion if b else "",fmt(x) if ia else "—",fmt(y) if ib else "—",fmt(y-x),tr(estado)]
+            for k,valor in enumerate(valores):
+                CompararOfertasDialog._celda(self.tabla,j,k,valor)
+
+
+def abrir_comparacion_recursos(parent,pid,ofertas,usuario):
+    try:
+        datos = comparar_recursos_proyectos(pid,ofertas,usuario)
+    except ComparacionInvalida as e:
+        QMessageBox.warning(parent,tr("Comparación de recursos"),str(e))
+        return
+    CompararRecursosDialog(datos,parent).exec()
+
+
+class CompararRecursosDialog(QDialog):
+    TIPOS = {"MO":"Mano de obra","MAT":"Materiales","EQ":"Maquinaria y equipos",
+             "SC":"Subcontratas","SIN_DESGLOSE":"Sin desglose"}
+
+    def __init__(self,resultados,parent=None):
+        super().__init__(parent)
+        self.resultados = tuple(resultados)
+        self.setWindowTitle(tr("Comparación de recursos del presupuesto"))
+        self.resize(1250,730)
+        v = QVBoxLayout(self)
+        nota = QLabel(tr("Lectura actual de los presupuestos. Costes atribuidos según el reparto del coste directo del núcleo; "
+            "no son precios de compra. Las cantidades de porcentajes y los costes sin desglose no se comparan como consumos físicos."))
+        nota.setWordWrap(True)
+        v.addWidget(nota)
+        self.resumen = QTableWidget()
+        self.tabla = QTableWidget()
+        for tabla in (self.resumen,self.tabla):
+            tabla.setEditTriggers(QAbstractItemView.NoEditTriggers)
+            tabla.setAlternatingRowColors(True)
+            tabla.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)
+        v.addWidget(self.resumen,1)
+        barra = QHBoxLayout()
+        self.selector = QComboBox()
+        for i,r in enumerate(self.resultados):
+            self.selector.addItem(f"{r.nombre_oferta} (#{r.proyecto_id})",i)
+        barra.addWidget(self.selector,1)
+        self.tipo = QComboBox()
+        self.tipo.addItem(tr("Todos los recursos"),"")
+        tipos = sorted({(f.oferta or f.base).tipo for r in self.resultados for f in r.filas})
+        for tipo in tipos:
+            self.tipo.addItem(tr(self.TIPOS.get(tipo,tipo)),tipo)
+        barra.addWidget(self.tipo)
+        self.filtro = QCheckBox(tr("Solo diferencias"))
+        barra.addWidget(self.filtro)
+        v.addLayout(barra)
+        v.addWidget(self.tabla,2)
+        cerrar = QPushButton(tr("Cerrar"))
+        cerrar.clicked.connect(self.reject)
+        v.addWidget(cerrar)
+        self.selector.currentIndexChanged.connect(self.detalle)
+        self.tipo.currentIndexChanged.connect(self.detalle)
+        self.filtro.toggled.connect(self.detalle)
+        self.cargar_resumen(tipos)
+        self.detalle()
+
+    @staticmethod
+    def _fmt(x,dec):
+        return "—" if x is None else format(x,f".{dec}f")
+
+    def cargar_resumen(self,tipos):
+        cab = [tr("Naturaleza")]
+        for r in self.resultados:
+            nombre = f"{r.nombre_oferta} (#{r.proyecto_id})"
+            cab.extend(nombre+" / "+tr(x) for x in ("Base","Oferta","Diferencia"))
+        self.resumen.setColumnCount(len(cab))
+        self.resumen.setHorizontalHeaderLabels(cab)
+        self.resumen.setRowCount(len(tipos)+1)
+        for i,tipo in enumerate([*tipos,None]):
+            CompararOfertasDialog._celda(self.resumen,i,0,tr(self.TIPOS.get(tipo,tipo) if tipo else "Coste directo total"))
+            for j,r in enumerate(self.resultados):
+                filas = [f for f in r.filas if tipo is None or (f.oferta or f.base).tipo==tipo]
+                a = sum((f.base.importe for f in filas if f.base),Decimal(0))
+                b = sum((f.oferta.importe for f in filas if f.oferta),Decimal(0))
+                for k,x in enumerate((a,b,b-a)):
+                    CompararOfertasDialog._celda(self.resumen,i,1+j*3+k,self._fmt(x,r.decimales))
+
+    def detalle(self,*_):
+        i = self.selector.currentData()
+        if i is None:
+            return
+        r = self.resultados[i]
+        tipo = self.tipo.currentData()
+        filas = [f for f in r.filas if (not tipo or (f.oferta or f.base).tipo==tipo)
+                 and (not self.filtro.isChecked() or f.estado!="Sin cambios")]
+        cab = ("Tipo","Código","Descripción","Ud.","Cantidad base","Cantidad oferta",
+               "Coste atribuido/u base","Coste atribuido/u oferta","Importe base","Importe oferta",
+               "Diferencia","Efecto cantidad","Efecto coste unitario","Estado")
+        self.tabla.setColumnCount(len(cab))
+        self.tabla.setHorizontalHeaderLabels([tr(x) for x in cab])
+        self.tabla.setRowCount(len(filas))
+        fmt = lambda x: self._fmt(x,r.decimales)
+        for j,f in enumerate(filas):
+            a,b = f.base,f.oferta
+            p = b or a
+            valores = [tr(self.TIPOS.get(p.tipo,p.tipo)),p.codigo,p.descripcion,p.unidad,
+                fmt(a.cantidad if a else None),fmt(b.cantidad if b else None),
+                self._fmt(a.coste_unitario_atribuido if a else None,6),
+                self._fmt(b.coste_unitario_atribuido if b else None,6),
+                fmt(a.importe if a else None),fmt(b.importe if b else None),fmt(f.diferencia),
+                fmt(f.efecto_cantidad),fmt(f.efecto_coste_unitario),tr(f.estado)]
             for k,valor in enumerate(valores):
                 CompararOfertasDialog._celda(self.tabla,j,k,valor)
