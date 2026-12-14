@@ -415,6 +415,18 @@ def init_db():
             huella TEXT NOT NULL,
             UNIQUE(proyecto_id, complemento, numero)
         );
+        -- Instantáneas privadas e inmutables de comparativos.
+        CREATE TABLE IF NOT EXISTS comparaciones_archivadas (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            propietario_id INTEGER NOT NULL,
+            proyecto_base_id INTEGER NOT NULL REFERENCES proyectos(id) ON DELETE CASCADE,
+            nombre TEXT NOT NULL,
+            version INTEGER NOT NULL CHECK(version > 0),
+            creada_utc TEXT NOT NULL,
+            contenido TEXT NOT NULL,
+            huella TEXT NOT NULL,
+            UNIQUE(propietario_id, proyecto_base_id, nombre, version)
+        );
         CREATE TABLE IF NOT EXISTS partidas (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             proyecto_id INTEGER NOT NULL REFERENCES proyectos(id) ON DELETE CASCADE,
