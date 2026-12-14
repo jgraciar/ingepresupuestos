@@ -269,11 +269,11 @@ def test_catalogo_activo_no_simula_gestion_contractual(modulo):
         "precios-2", "justificacion-precios", "estado-mediciones",
         "mediciones-presupuesto", "presupuesto-capitulos", "resumen-presupuesto",
         "certificacion-parcial", "certificacion-origen",
-        "certificacion-mediciones", "certificacion-economica", "registro-certificaciones", "certificacion-archivada", "seguimiento-contrato", "revision-precios", "catalogo-formulas-revision", "revision-excepcional", "abonos-cuenta", "retenciones-deducciones", "penalidades-garantias", "aprobaciones-pagos", "intereses-demora", "certificacion-final"}
+        "certificacion-mediciones", "certificacion-economica", "registro-certificaciones", "certificacion-archivada", "seguimiento-contrato", "revision-precios", "catalogo-formulas-revision", "revision-excepcional", "abonos-cuenta", "retenciones-deducciones", "penalidades-garantias", "aprobaciones-pagos", "intereses-demora", "certificacion-final", "tramites-finales"}
     assert {r.clave for r in app._registros if r.clase == "accion"} == {
         "configurar-presupuesto", "seleccionar-certificacion", "configurar-certificacion",
         "configurar-contrato", "registrar-certificacion", "seleccionar-archivo-certificacion",
-        "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion", "registrar-revision-precios", "revision-oficial-boe", "revision-unidades-nuevas", "simular-revision-excepcional", "actualizar-calendario-boe", "registrar-abono-cuenta", "amortizar-abono-cuenta", "plan-devolucion-abono", "liberar-garantia-abono", "revertir-abono-cuenta", "registrar-deduccion", "devolver-retencion", "revertir-deduccion", "calcular-penalidad-demora", "calcular-reajuste-garantia", "aprobar-certificacion", "registrar-factura-certificacion", "registrar-pago-certificacion", "revertir-tramite-certificacion", "regularizar-factura-certificacion", "registrar-reembolso-certificacion", "calcular-intereses-demora", "preparar-certificacion-final", "calcular-revision-final"}
+        "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion", "registrar-revision-precios", "revision-oficial-boe", "revision-unidades-nuevas", "simular-revision-excepcional", "actualizar-calendario-boe", "registrar-abono-cuenta", "amortizar-abono-cuenta", "plan-devolucion-abono", "liberar-garantia-abono", "revertir-abono-cuenta", "registrar-deduccion", "devolver-retencion", "revertir-deduccion", "calcular-penalidad-demora", "calcular-reajuste-garantia", "aprobar-certificacion", "registrar-factura-certificacion", "registrar-pago-certificacion", "revertir-tramite-certificacion", "regularizar-factura-certificacion", "registrar-reembolso-certificacion", "calcular-intereses-demora", "preparar-certificacion-final", "calcular-revision-final", "aprobar-certificacion-final", "facturar-certificacion-final", "cobrar-certificacion-final", "revertir-tramite-final"}
     assert not hasattr(modulo, "liquidacion_obra")
     assert all(r.extra["formatos"] == ("pdf", "xlsx") for r in registros)
 
@@ -2589,3 +2589,84 @@ def test_revision_final_modificada_registro_informe(modulo):
     sim["entrada"]["ambitos"][0]["base_revisable"]="9"
     p.ajustes[modulo._REV_FINAL]=modulo._json_cert(sim)
     assert any("Revisión final desactualizada" in b.texto for b in modulo.informe_certificacion_final(p).bloques if isinstance(b,api.Parrafo))
+
+
+def _contexto_final_tramite_prueba(modulo,p):
+    class Contexto:
+        presupuesto=p
+        def preguntar(self,texto): return True
+        def guardar_ajustes_obra(self,ajustes,*,esperados):
+            assert p.ajustes==esperados
+            p.ajustes=ajustes
+        def avisar(self,texto): pass
+    ctx=Contexto()
+    modulo._guardar_propuesta_final(ctx,p,_datos_final_prueba())
+    return ctx
+
+
+def _documento_final_prueba(ref,fecha,**kw):
+    return dict(referencia=ref,fecha=fecha,motivo="Prueba",confirmado=True,**kw)
+
+
+def _aprobacion_final_prueba(**kw):
+    return {**_documento_final_prueba("AP-F","2026-04-10",modo_revision="Sin revisión pendiente",
+        ref_revision="No procede revisión",deducciones=2,ref_deducciones="Retención final documentada",
+        conciliado=True,aprobada=True),**kw}
+
+
+def test_tramites_finales_cobros_parciales_y_reversion(modulo):
+    p=_obra_final_prueba(modulo)
+    ctx=_contexto_final_tramite_prueba(modulo,p)
+    original=dict(p.ajustes)
+    modulo._guardar_tramite_final(ctx,p,"aprobacion",_aprobacion_final_prueba())
+    a=modulo._tramites_finales(p)[0]
+    s=a["snapshot"]
+    assert s["base"]=="32.13"
+    assert modulo._decimal_cert(s["liquido"])==modulo._decimal_cert(s["bruto"])-2
+    assert modulo._snapshot_final_vigente(p,s)
+    assert all(p.ajustes[k]==v for k,v in original.items())
+    with pytest.raises(api.ErrorComplemento):
+        modulo._guardar_propuesta_final(ctx,p,_datos_final_prueba())
+    factura=_documento_final_prueba("FAC-F","2026-04-15",numero_factura="F-1",
+        entrega="2026-03-01",emision="2026-04-14",bruto_factura=s["bruto"],
+        correcta=True,importe_bruto_confirmado=True,vencimiento_confirmado="2026-05-15",calendario_confirmado=True)
+    with pytest.raises(api.ErrorComplemento):
+        modulo._guardar_tramite_final(ctx,p,"factura",{**factura,"bruto_factura":1})
+    modulo._guardar_tramite_final(ctx,p,"factura",factura)
+    f=modulo._tramites_finales(p)[1]
+    assert f["vencimiento_nominal"]=="2026-05-10" and f["presentacion_tardia"]
+    pago=_documento_final_prueba("P-1","2026-05-16",importe=10,cobro_acreditado=True)
+    modulo._guardar_tramite_final(ctx,p,"pago",pago)
+    with pytest.raises(api.ErrorComplemento):
+        modulo._guardar_tramite_final(ctx,p,"pago",{**pago,"referencia":"P-2","importe":100})
+    resto=modulo._decimal_cert(s["liquido"])-10
+    modulo._guardar_tramite_final(ctx,p,"pago",{**pago,"referencia":"P-2","importe":str(resto)})
+    assert modulo._cobro_neto(modulo._tramites_activos(modulo._tramites_finales(p)))==modulo._decimal_cert(s["liquido"])
+    with pytest.raises(api.ErrorComplemento,match="dependientes"):
+        modulo._guardar_tramite_final(ctx,p,"reversion",_documento_final_prueba("R-1","2026-05-17",anula=1))
+    for n in (4,3,2,1):
+        modulo._guardar_tramite_final(ctx,p,"reversion",_documento_final_prueba("R-"+str(n),"2026-05-18",anula=n))
+    assert not modulo._tramites_activos(modulo._tramites_finales(p))
+    assert len(modulo._tramites_finales(p))==8
+    modulo._guardar_propuesta_final(ctx,p,_datos_final_prueba())
+
+
+def test_tramites_finales_fuentes_cambiadas_y_revision(modulo):
+    p=_obra_final_prueba(modulo)
+    ctx=_contexto_final_tramite_prueba(modulo,p)
+    for cambio in (dict(fecha="2026-04-01"),dict(deducciones=100),dict(conciliado=False)):
+        with pytest.raises(api.ErrorComplemento):
+            modulo._guardar_tramite_final(ctx,p,"aprobacion",_aprobacion_final_prueba(**cambio))
+    modulo._guardar_tramite_final(ctx,p,"aprobacion",_aprobacion_final_prueba())
+    del p.ajustes[modulo._FINAL]
+    assert any("fuentes actuales difieren" in b.texto for b in modulo.informe_tramites_finales(p).bloques if isinstance(b,api.Parrafo))
+    with pytest.raises(api.ErrorComplemento,match="fuentes cambiadas"):
+        modulo._guardar_tramite_final(ctx,p,"factura",_documento_final_prueba("F","2026-04-20"))
+    p=_obra_final_prueba(modulo)
+    _anadir_mov(modulo,p,"revision",_datos_mov("ENE",certificacion=1,revision=_datos_revision(situacion="Definitiva")))
+    ctx=_contexto_final_tramite_prueba(modulo,p)
+    with pytest.raises(api.ErrorComplemento,match="revisiones registradas"):
+        modulo._guardar_tramite_final(ctx,p,"aprobacion",_aprobacion_final_prueba())
+    modulo._guardar_revision_final(ctx,p,_datos_revision_final_prueba(meses="2026-01"))
+    modulo._guardar_tramite_final(ctx,p,"aprobacion",_aprobacion_final_prueba(modo_revision="Revisión definitiva conciliada"))
+    assert modulo._tramites_finales(p)[0]["snapshot"]["revision_base"]=="1.50"
