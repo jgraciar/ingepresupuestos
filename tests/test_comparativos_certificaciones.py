@@ -1921,3 +1921,22 @@ def test_dialogo_financiero_ofertas(obra):
     assert dlg.calcular()[0].valor_actual==c.total_nuevo
     assert dlg.guardar().comparacion_id==cap.id
     dlg.close()
+
+
+def test_sensibilidad_ofertas_tasas_y_conciliacion(obra):
+    from datetime import date,timedelta
+    from core.finanzas_ofertas import Pago,Escenario
+    from core.sensibilidad_financiera import sensibilidad_ofertas
+    a,b,_,u=obra
+    c=C.comparar_proyectos(a,b,u)
+    cap=C.capturar_comparacion_vigente(a,[b],u,(c,))
+    inicio=date(2026,1,1)
+    escenarios=(Escenario(b,(Pago(inicio+timedelta(days=365),c.total_nuevo,"Pago"),)),)
+    filas=sensibilidad_ofertas(cap,escenarios,inicio,(D(0),D(".1")))
+    assert filas[0]["valor_actual"]==c.total_nuevo
+    assert filas[1]["valor_actual"]==(c.total_nuevo/D("1.1")).quantize(D(".01"))
+    assert all(f["menor_coste"] and f["diferencia_minimo"]==0 for f in filas)
+    for tasas in ((),(D(0),D(0)),(D("NaN"),)):
+        with pytest.raises(C.ComparacionInvalida):
+            sensibilidad_ofertas(cap,escenarios,inicio,tasas)
+    assert C.comparar_proyectos(a,b,u)==c
