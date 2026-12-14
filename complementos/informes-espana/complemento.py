@@ -29,6 +29,8 @@ def registrar(app):
     app.accion("seleccionar-certificacion", "Informes de España: seleccionar certificación…", seleccionar_certificacion)
     app.accion("configurar-certificacion", "Informes de España: condiciones de certificación…", configurar_certificacion)
     app.accion("configurar-contrato", "Informes de España: datos del contrato…", configurar_contrato)
+    app.accion("proponer-precio-contradictorio", "Informes de España: registrar propuesta de precio contradictorio…", proponer_precio_contradictorio)
+    app.accion("resolver-precio-contradictorio", "Informes de España: registrar resolución de precio contradictorio…", resolver_precio_contradictorio)
     app.accion("registrar-certificacion", "Informes de España: registrar resumen económico…", registrar_certificacion)
     app.accion("seleccionar-archivo-certificacion", "Informes de España: seleccionar certificación archivada…", seleccionar_archivo_certificacion)
     app.accion("registrar-modificacion-contrato", "Informes de España: registrar modificación contractual…", registrar_modificacion_contrato)
@@ -78,6 +80,7 @@ def registrar(app):
         ("precios-descompuestos", "Cuadro de precios descompuestos", precios_descompuestos),
         ("precios-1", "Cuadro de precios n.º 1", cuadro_precios_1),
         ("precios-2", "Cuadro de precios n.º 2", cuadro_precios_2),
+        ("precios-contradictorios", "Cuadro de precios contradictorios", precios_contradictorios),
         ("justificacion-precios", "Anejo de descomposición de precios", justificacion_precios),
         ("estado-mediciones", "Estado de mediciones", estado_mediciones),
         ("mediciones-presupuesto", "Mediciones y presupuesto", mediciones_presupuesto),
@@ -1020,7 +1023,7 @@ def configurar_contrato(ctx):
     a = dict(ctx.ajustes)
     if p.moneda.nombre not in ("Euro", "Euros") or p.decimales != 2:
         raise api.ErrorComplemento("El registro requiere euros y dos decimales monetarios.")
-    if any(k.startswith((_REGISTRO, _MOVIMIENTO, _ABONO, _DEDUCCION, _TRAMITE)) for k in a):
+    if any(k.startswith((_REGISTRO, _MOVIMIENTO, _ABONO, _DEDUCCION, _TRAMITE, _PC)) for k in a):
         raise api.ErrorComplemento("Ya hay certificaciones o movimientos registrados. Conserve el contrato inicial y registre una modificación contractual.")
     campos = [api.Dato(k, t, "texto", a.get(k, "")) for k, t in _CONTRATO_TEXTOS]
     campos.append(api.Dato(_CONTRATO_IMPORTE, "Adjudicación sin IVA (€)", "numero",
@@ -1264,6 +1267,208 @@ def certificacion_archivada(p):
     bloques.append(api.Parrafo("El saldo de obra se refiere al presupuesto existente al archivar, "
                               "no a una liquidación del contrato. No se incluyen ajustes contractuales adicionales."))
     return api.Documento(f"Certificación archivada n.º {n}: detalle y resumen", bloques, horizontal=True)
+
+
+
+# Cuadro auxiliar: las propuestas y resoluciones se conservan por separado.
+# No incorpora precios al presupuesto ni sustituye los trámites del contrato.
+_PC = "cert_precio_contradictorio_"
+
+
+def _pc_precio(x):
+    v = _decimal_cert(x)
+    if not 0 <= v <= Decimal("1000000000") or v != v.quantize(Decimal("0.000001")):
+        raise api.ErrorComplemento("Precio unitario no válido (máximo seis decimales).")
+    return str(v.quantize(Decimal("0.000001")))
+
+
+def _pc_propuesta(d, contrato, numero):
+    if not isinstance(d, dict) or type(numero) is not int or numero < 1:
+        raise api.ErrorComplemento("Propuesta de precio no válida.")
+    fecha = _fecha_cert(d.get("fecha"))
+    base = _fecha_cert(d.get("fecha_base"))
+    if base > fecha:
+        raise api.ErrorComplemento("La fecha de referencia del precio es posterior a la propuesta.")
+    sub = d.get("sub", "")
+    if not isinstance(sub, str) or len(sub.strip()) > 120:
+        raise api.ErrorComplemento("Subpresupuesto no válido.")
+    regimen = d.get("regimen")
+    if regimen not in ("Público", "Privado"):
+        raise api.ErrorComplemento("Indique el régimen del contrato.")
+    return dict(version=1, numero=numero, contrato=contrato, tipo="propuesta",
+                regimen=regimen, sub=sub.strip(),
+                codigo=_texto_mov(d.get("codigo"), "Código de unidad de obra", 80),
+                descripcion=_texto_mov(d.get("descripcion"), "Descripción de la unidad", 600),
+                unidad=_texto_mov(d.get("unidad"), "Unidad de medida", 24),
+                fecha=fecha.isoformat(), fecha_base=base.isoformat(),
+                referencia=_texto_mov(d.get("referencia"), "Referencia de propuesta", 160),
+                fundamento=_texto_mov(d.get("fundamento"), "Justificación y origen de costes", 1000),
+                precio=_pc_precio(d.get("precio")))
+
+
+def _pc_resolucion(d, propuesta, numero):
+    estado = d.get("estado")
+    if estado not in ("Aprobado", "Rechazado"):
+        raise api.ErrorComplemento("Resolución no válida.")
+    fecha = _fecha_cert(d.get("fecha"))
+    if fecha < _fecha_cert(propuesta["fecha"]):
+        raise api.ErrorComplemento("La resolución es anterior a la propuesta.")
+    audiencia = d.get("audiencia", "")
+    if not isinstance(audiencia, str) or len(audiencia.strip()) > 300:
+        raise api.ErrorComplemento("Referencia de audiencia no válida.")
+    if propuesta["regimen"] == "Público" and not audiencia.strip():
+        raise api.ErrorComplemento("Indique la referencia de audiencia o su justificación documental.")
+    return dict(version=1, numero=numero, contrato=propuesta["contrato"],
+                tipo="resolucion", propuesta=propuesta["numero"],
+                estado=estado, fecha=fecha.isoformat(),
+                referencia=_texto_mov(d.get("referencia"), "Referencia de resolución", 160),
+                audiencia=audiencia.strip(),
+                precio=_pc_precio(d.get("precio")) if estado == "Aprobado" else None)
+
+
+def _pc_registro(ajustes):
+    brutos = []
+    for k, valor in ajustes.items():
+        if not k.startswith(_PC):
+            continue
+        try:
+            n = int(k[len(_PC):])
+            if n < 1 or k != _PC + str(n):
+                raise ValueError()
+            d = json.loads(valor)
+            if not isinstance(d, dict) or type(d.get("numero")) is not int or d["numero"] != n:
+                raise ValueError()
+            brutos.append((n, d))
+        except (ValueError, TypeError, AttributeError):
+            raise api.ErrorComplemento("Registro de precios contradictorios ilegible.") from None
+    if not brutos:
+        return {}, {}
+    contrato = _contrato_cert(ajustes)
+    propuestas, resoluciones = {}, {}
+    for esperado, (n, d) in enumerate(sorted(brutos), 1):
+        if n != esperado:
+            raise api.ErrorComplemento("Registro de precios contradictorios no correlativo.")
+        if d.get("tipo") == "propuesta":
+            normal = _pc_propuesta(d, contrato, n)
+            clave = (normal["sub"].casefold(), normal["codigo"].casefold())
+            if any((p["sub"].casefold(), p["codigo"].casefold()) == clave
+                   and resoluciones.get(k, {}).get("estado") != "Rechazado"
+                   for k, p in propuestas.items()):
+                raise api.ErrorComplemento("Ya existe una propuesta pendiente o aprobada para ese código y subpresupuesto.")
+            propuestas[n] = normal
+        elif d.get("tipo") == "resolucion":
+            k = d.get("propuesta")
+            if type(k) is not int or k not in propuestas or k in resoluciones:
+                raise api.ErrorComplemento("La resolución no corresponde a una propuesta pendiente.")
+            normal = _pc_resolucion(d, propuestas[k], n)
+            resoluciones[k] = normal
+        else:
+            raise api.ErrorComplemento("Tipo de asiento de precio contradictorio no válido.")
+        if d != normal:
+            raise api.ErrorComplemento("Registro de precio contradictorio alterado o incompatible con el contrato.")
+    return propuestas, resoluciones
+
+
+def _pc_guardar(ctx, p, d):
+    a = dict(p.ajustes)
+    nuevos = {**a, _PC + str(d["numero"]): _json_cert(d)}
+    _pc_registro(nuevos)
+    if not ctx.preguntar("Registrar el documento de precio contradictorio sin cambiar el presupuesto ni las certificaciones. ¿Continuar?"):
+        return
+    q = ctx.presupuesto
+    if dict(q.ajustes) != a or q.estado != p.estado or q.moneda != p.moneda or q.decimales != p.decimales:
+        raise api.ErrorComplemento("Los datos han cambiado. Vuelva a abrir la acción.")
+    ctx.guardar_ajustes_obra(nuevos, esperados=a)
+    ctx.avisar("Documento interno registrado.")
+
+
+def _pc_obra(p):
+    if p.estado != "ejecutado" or p.moneda.nombre not in ("Euro", "Euros") or p.decimales != 2:
+        raise api.ErrorComplemento("El registro requiere obra en ejecución, euros y dos decimales monetarios.")
+    return _contrato_cert(p.ajustes)
+
+
+def proponer_precio_contradictorio(ctx):
+    p = ctx.presupuesto
+    contrato = _pc_obra(p)
+    propuestas, resoluciones = _pc_registro(p.ajustes)
+    r = ctx.pedir_datos("Propuesta de precio contradictorio", [
+        api.Dato("regimen", "Régimen del contrato", "opcion", "Público", opciones=("Público", "Privado")),
+        api.Dato("sub", "Subpresupuesto (vacío si principal)", "texto", ""),
+        api.Dato("codigo", "Código de la unidad nueva o modificada", "texto", ""),
+        api.Dato("descripcion", "Descripción", "parrafo", ""),
+        api.Dato("unidad", "Unidad de medida", "texto", ""),
+        api.Dato("precio", "Precio unitario de ejecución material (€)", "numero", 0, maximo=1e9, decimales=6),
+        api.Dato("fecha_base", "Fecha de referencia de los costes (AAAA-MM-DD)", "texto", ""),
+        api.Dato("fecha", "Fecha de propuesta (AAAA-MM-DD)", "texto", ""),
+        api.Dato("referencia", "Documento de propuesta", "texto", ""),
+        api.Dato("fundamento", "Justificación, costes elementales y fuente", "parrafo", ""),
+        api.Dato("confirmado", "Confirmo los datos documentados", "si_no", False)],
+        texto="Sin GG, BI, coeficiente de adjudicación ni IVA. En contratos públicos, arts. 242.2 LCSP y 158 RGLCAP: documente la base de costes y el procedimiento. No acredita aprobación.")
+    if r is None:
+        return
+    if r.get("confirmado") is not True:
+        raise api.ErrorComplemento("Confirme la propuesta documentada.")
+    _pc_guardar(ctx, p, _pc_propuesta(r, contrato, len(propuestas) + len(resoluciones) + 1))
+
+
+def resolver_precio_contradictorio(ctx):
+    p = ctx.presupuesto
+    _pc_obra(p)
+    propuestas, resoluciones = _pc_registro(p.ajustes)
+    pendientes = {str(n): d for n, d in propuestas.items() if n not in resoluciones}
+    if not pendientes:
+        raise api.ErrorComplemento("No existen propuestas pendientes.")
+    opciones = tuple(pendientes)
+    r = ctx.pedir_datos("Registrar resolución documentada", [
+        api.Dato("propuesta", "N.º propuesta (consulte el cuadro)", "opcion", opciones[0], opciones=opciones),
+        api.Dato("estado", "Resultado", "opcion", "Aprobado", opciones=("Aprobado", "Rechazado")),
+        api.Dato("precio", "Precio unitario aprobado (€; se ignora en rechazo)", "numero", 0, maximo=1e9, decimales=6),
+        api.Dato("fecha", "Fecha de resolución (AAAA-MM-DD)", "texto", ""),
+        api.Dato("referencia", "Acuerdo / documento de resolución", "texto", ""),
+        api.Dato("audiencia", "Audiencia del contratista / justificación documental", "parrafo", ""),
+        api.Dato("confirmado", "Confirmo que consta resolución expresa y el precio indicado", "si_no", False)],
+        texto="La acción registra una decisión existente; no la adopta ni comprueba automáticamente su legalidad.")
+    if r is None:
+        return
+    if r.get("confirmado") is not True or r.get("propuesta") not in pendientes:
+        raise api.ErrorComplemento("Confirme la resolución y la propuesta seleccionada.")
+    _pc_guardar(ctx, p, _pc_resolucion(r, pendientes[r["propuesta"]], len(propuestas) + len(resoluciones) + 1))
+
+
+def precios_contradictorios(p):
+    propuestas, resoluciones = _pc_registro(p.ajustes)
+    bloques = [_cabecera(p), api.Parrafo("REGISTRO DOCUMENTAL INTERNO. No modifica ni incorpora automáticamente unidades o precios al contrato. "
+                "Precios de ejecución material, sin gastos generales, beneficio industrial, coeficiente de adjudicación ni IVA.", negrita=True)]
+    if not propuestas:
+        return api.Documento("Cuadro de precios contradictorios", [*bloques, api.Parrafo("No existen propuestas registradas.")])
+    contrato = _contrato_cert(p.ajustes)
+    bloques.append(api.Campos([(t, contrato[k]) for k, t in _CONTRATO_TEXTOS]))
+    filas = []
+    for n, d in propuestas.items():
+        r = resoluciones.get(n, {})
+        filas.append([n, d["sub"] or "Principal", d["codigo"], d["descripcion"], d["unidad"],
+                      float(_decimal_cert(d["precio"])), r.get("estado", "Pendiente"),
+                      float(_decimal_cert(r["precio"])) if r.get("estado") == "Aprobado" else None])
+    bloques.append(api.Tabla([
+        api.Columna("N.º", 5, "derecha", 0), api.Columna("Subpresupuesto", 12),
+        api.Columna("Código", 11), api.Columna("Descripción", 30), api.Columna("Ud.", 6),
+        api.Columna("PU propuesto (€)", 13, "derecha", 6), api.Columna("Estado", 10),
+        api.Columna("PU aprobado (€)", 13, "derecha", 6)], filas))
+    for n, d in propuestas.items():
+        r = resoluciones.get(n)
+        bloques.extend([api.Titulo(f"Propuesta {n} — {d['codigo']}", 2),
+                        api.Campos([("Régimen", d["regimen"]), ("Fecha de referencia de costes", d["fecha_base"]),
+                                    ("Fecha de propuesta", d["fecha"]), ("Documento", d["referencia"])]),
+                        api.Parrafo(d["fundamento"])])
+        if r:
+            bloques.append(api.Campos([("Resolución", r["estado"]), ("Fecha", r["fecha"]),
+                                       ("Documento", r["referencia"]), ("Audiencia / justificación", r["audiencia"] or "No indicada")]))
+    bloques.append(api.Parrafo("Contratación pública: arts. 242.2 y 242.4.ii LCSP y 158 RGLCAP. "
+                               "El cuadro no determina si procede una modificación, ni comprueba el límite global del 3 %, "
+                               "ni acredita el cumplimiento de los plazos, la audiencia o la aprobación. "
+                               "No se incluyen precios unitarios pendientes o rechazados como aprobados."))
+    return api.Documento("Cuadro de precios contradictorios", bloques, horizontal=True)
 
 
 # Libro auxiliar de movimientos económicos. No modifica las mediciones,

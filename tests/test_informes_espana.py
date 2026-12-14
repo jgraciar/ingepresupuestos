@@ -43,7 +43,7 @@ def test_cuatro_cuadros_sin_mezclar_naturalezas(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == 'reporte']
-    assert len(registros) == 35
+    assert len(registros) == 36
     p = presupuesto()
     esperados = [(["M1", "M2"], 8.0), (["O1"], 40.0),
                  (["E1"], 30.0), (["S1"], 5.0)]
@@ -262,17 +262,17 @@ def test_catalogo_activo_no_simula_gestion_contractual(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == "reporte"]
-    assert len(registros) == 35
+    assert len(registros) == 36
     assert {r.clave for r in registros} == {
         "materiales", "mano-obra", "maquinaria", "subcontratas",
-        "precios-auxiliares", "precios-descompuestos", "precios-1",
+        "precios-auxiliares", "precios-descompuestos", "precios-1", "precios-contradictorios",
         "precios-2", "justificacion-precios", "estado-mediciones",
         "mediciones-presupuesto", "presupuesto-capitulos", "resumen-presupuesto",
         "certificacion-parcial", "certificacion-origen",
         "certificacion-mediciones", "certificacion-economica", "certificacion-capitulos", "hoja-economica-certificacion", "registro-certificaciones", "certificacion-archivada", "seguimiento-contrato", "revision-precios", "catalogo-formulas-revision", "revision-excepcional", "abonos-cuenta", "retenciones-deducciones", "penalidades-garantias", "aprobaciones-pagos", "intereses-demora", "certificacion-final", "tramites-finales", "garantia-obra", "liquidacion-obra", "cierre-contrato-obra"}
     assert {r.clave for r in app._registros if r.clase == "accion"} == {
         "configurar-presupuesto", "seleccionar-certificacion", "configurar-certificacion",
-        "configurar-contrato", "registrar-certificacion", "seleccionar-archivo-certificacion",
+        "configurar-contrato", "registrar-certificacion", "seleccionar-archivo-certificacion", "proponer-precio-contradictorio", "resolver-precio-contradictorio",
         "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion", "registrar-revision-precios", "revision-oficial-boe", "revision-unidades-nuevas", "simular-revision-excepcional", "actualizar-calendario-boe", "registrar-abono-cuenta", "amortizar-abono-cuenta", "plan-devolucion-abono", "liberar-garantia-abono", "revertir-abono-cuenta", "registrar-deduccion", "devolver-retencion", "revertir-deduccion", "calcular-penalidad-demora", "calcular-reajuste-garantia", "aprobar-certificacion", "registrar-factura-certificacion", "registrar-pago-certificacion", "revertir-tramite-certificacion", "regularizar-factura-certificacion", "registrar-reembolso-certificacion", "calcular-intereses-demora", "preparar-certificacion-final", "calcular-revision-final", "aprobar-certificacion-final", "facturar-certificacion-final", "cobrar-certificacion-final", "revertir-tramite-final", "configurar-garantia-obra", "registrar-actuacion-garantia", "preparar-liquidacion-obra", "aprobar-liquidacion-obra", "registrar-cobro-liquidacion", "registrar-cancelacion-garantia", "cerrar-contrato-obra"}
     assert not hasattr(modulo, "liquidacion_obra")
     assert all(r.extra["formatos"] == ("pdf", "xlsx") for r in registros)
@@ -2960,3 +2960,70 @@ def test_hoja_economica_certificacion_preserva_tasas_historicas(modulo):
 def test_hoja_economica_certificacion_sin_registro(modulo):
     with pytest.raises(api.ErrorComplemento, match="No existen"):
         modulo.hoja_economica_certificacion(_obra_certificada())
+
+
+def _datos_pc(**kw):
+    return dict(regimen="Público", sub="", codigo="PC-01", descripcion="Unidad nueva",
+                unidad="m", precio=12.345678, fecha_base="2025-01-01",
+                fecha="2026-02-01", referencia="PROP-1", fundamento="Costes documentados", **kw)
+
+
+def _agregar_pc(modulo, p, d):
+    p.ajustes[modulo._PC + str(d["numero"])] = modulo._json_cert(d)
+
+
+def test_precios_contradictorios_propuesta_y_resolucion(modulo):
+    p = _obra_registro()
+    contrato = modulo._contrato_cert(p.ajustes)
+    d = modulo._pc_propuesta(_datos_pc(), contrato, 1)
+    _agregar_pc(modulo, p, d)
+    tabla = next(b for b in modulo.precios_contradictorios(p).bloques if isinstance(b, api.Tabla))
+    assert tabla.filas[0][-3:] == [12.345678, "Pendiente", None]
+    r = modulo._pc_resolucion(dict(estado="Aprobado", fecha="2026-02-04",
+                  referencia="AC-1", audiencia="AUD-1", precio=11.125), d, 2)
+    _agregar_pc(modulo, p, r)
+    tabla = next(b for b in modulo.precios_contradictorios(p).bloques if isinstance(b, api.Tabla))
+    assert tabla.filas[0][-3:] == [12.345678, "Aprobado", 11.125]
+    p.certificacion = lambda n: pytest.fail("No debe leer certificaciones")
+    p.partidas = ()
+    assert next(b for b in modulo.precios_contradictorios(p).bloques if isinstance(b, api.Tabla)) == tabla
+    assert p.ajustes[modulo._PC + "1"] == modulo._json_cert(d)
+
+
+def test_precios_contradictorios_rechaza_duplicados_y_documentos_invalidos(modulo):
+    p = _obra_registro()
+    contrato = modulo._contrato_cert(p.ajustes)
+    d = modulo._pc_propuesta(_datos_pc(), contrato, 1)
+    _agregar_pc(modulo, p, d)
+    with pytest.raises(api.ErrorComplemento, match="posterior"):
+        modulo._pc_propuesta({**_datos_pc(), "fecha_base":"2027-01-01"}, contrato, 2)
+    with pytest.raises(api.ErrorComplemento, match="audiencia"):
+        modulo._pc_resolucion(dict(estado="Aprobado", fecha="2026-02-04",
+                    referencia="AC-1", audiencia="", precio=11), d, 2)
+    _agregar_pc(modulo, p, modulo._pc_propuesta(_datos_pc(), contrato, 2))
+    with pytest.raises(api.ErrorComplemento, match="Ya existe"):
+        modulo._pc_registro(p.ajustes)
+
+
+def test_precios_contradictorios_rechazo_y_nueva_propuesta(modulo):
+    p = _obra_registro()
+    contrato = modulo._contrato_cert(p.ajustes)
+    d = modulo._pc_propuesta(_datos_pc(), contrato, 1)
+    _agregar_pc(modulo, p, d)
+    r = modulo._pc_resolucion(dict(estado="Rechazado", fecha="2026-02-04",
+                    referencia="AC-1", audiencia="AUD-1", precio=99), d, 2)
+    assert r["precio"] is None
+    _agregar_pc(modulo, p, r)
+    nueva = modulo._pc_propuesta({**_datos_pc(), "fecha":"2026-02-05", "referencia":"PROP-2"}, contrato, 3)
+    _agregar_pc(modulo, p, nueva)
+    propuestas, resoluciones = modulo._pc_registro(p.ajustes)
+    assert list(propuestas) == [1,3] and list(resoluciones) == [1]
+    tabla = next(b for b in modulo.precios_contradictorios(p).bloques if isinstance(b, api.Tabla))
+    assert tabla.filas[0][-2:] == ["Rechazado", None]
+    assert tabla.filas[1][-2:] == ["Pendiente", None]
+
+
+@pytest.mark.parametrize("precio", [-1, "NaN", "Infinity", True, "0.0000001"])
+def test_precios_contradictorios_precio_invalido(modulo, precio):
+    with pytest.raises(api.ErrorComplemento):
+        modulo._pc_precio(precio)
