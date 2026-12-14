@@ -139,7 +139,7 @@ def agregar_controles_espana(wb,archivo,proyectos,datos,acu,pie,tramos,totales,d
             _f(ci,ur,15,f'IF(ISNUMBER(N{ur}),'+_red(f"G{ur}-N{ur}",d)+',"")',d)
             _v(ci,ur,16,"Uniforme",editable=True)
             _v(ci,ur,17,None,editable=True)
-            _f(ci,ur,18,f'IF(H{ur}>0,"Pendiente",IF(P{ur}="Partida propia",IF(LEN(TRIM(Q{ur}))>0,"Excepción documentada","Pendiente"),IF(NOT(ISNUMBER(O{ur})),"Pendiente",IF(O{ur}=0,"Conciliado","Revisar porcentaje"))))')
+            _f(ci,ur,18,f'IF(H{ur}>0,"Pendiente",IF(P{ur}="Partida propia",IF(LEN(TRIM(Q{ur}))>0,"Excepción documentada","Pendiente"),IF(OR(NOT(ISNUMBER(O{ur})),NOT(ISNUMBER({pct})),{pct}<0),"Pendiente",IF(O{ur}=0,"Conciliado","Revisar porcentaje"))))')
             ur+=1
         intervalos[pid]=(inicio,ur-1)
     if lr>4:
@@ -184,7 +184,7 @@ def agregar_controles_espana(wb,archivo,proyectos,datos,acu,pie,tramos,totales,d
         _f(ficha,r,26,no_concilian,0)
         _f(ficha,r,27,f'IF(D{r}<>"Pública art. 131","Revisar régimen",IF(AND(Q{r}=0,Z{r}=0,ISNUMBER(F{r}),F{r}>=0,LEN(TRIM(G{r}))>0,L{r}="Sí"),"Contraste CI OK","Pendiente / revisar"))')
         _f(ficha,r,28,f'IF(D{r}<>"Pública art. 131","No aplicado automáticamente",IF(AND(ISNUMBER(H{r}),H{r}>=13,H{r}<=17,ISNUMBER(I{r}),I{r}=6,ISNUMBER(J{r}),J{r}>=0,J{r}<=100,LEN(TRIM(K{r}))>0,LEN(TRIM(E{r}))>0),"Contraste porcentajes OK","Pendiente / revisar"))')
-        _f(ficha,r,32,f'IF(AND(D{r}<>"Sin definir",LEN(TRIM(E{r}))>0,L{r}="Sí",Q{r}=0,ISNUMBER(W{r}),LEN(TRIM(K{r}))>0,LEN(TRIM(AC{r}))>0,LEN(TRIM(AD{r}))>0,LEN(TRIM(AE{r}))>0,IF(D{r}="Pública art. 131",AND(AA{r}="Contraste CI OK",AB{r}="Contraste porcentajes OK"),TRUE)),"Referencias consignadas; revisión profesional","Pendiente / revisar")')
+        _f(ficha,r,32,f'IF(AND(D{r}<>"Sin definir",LEN(TRIM(E{r}))>0,L{r}="Sí",Q{r}=0,AH{r}=0,AI{r}=0,ISNUMBER(W{r}),LEN(TRIM(K{r}))>0,LEN(TRIM(AC{r}))>0,LEN(TRIM(AD{r}))>0,LEN(TRIM(AE{r}))>0,IF(D{r}="Pública art. 131",AND(AA{r}="Contraste CI OK",AB{r}="Contraste porcentajes OK"),TRUE)),"Referencias consignadas; revisión profesional","Pendiente / revisar")')
         _f(ficha,r,33,f'IF(AND(C{r}="Referencia",OR(D{r}="Pública art. 131",D{r}="Pública otro régimen"),ISNUMBER(W{r})),W{r},"")',d)
         _f(ficha,r,34,_red(f"M{r}-N{r}-O{r}-P{r}",d),d)
         no_salario="0" if sr<=4 else ("COUNTIFS("+_rango(salarios,"A",4,sr-1)+","+str(pid)+","+_rango(salarios,"M",4,sr-1)+',"Pendiente")+COUNTIFS('+_rango(salarios,"A",4,sr-1)+","+str(pid)+","+_rango(salarios,"M",4,sr-1)+',"Revisar*")')
