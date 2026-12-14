@@ -72,3 +72,8 @@ Revisión de unidades nuevas con precio referido a la aprobación del modificado
 ## Ampliación 0.16.0
 
 Revisión de la obra original y las unidades nuevas dentro de una misma certificación mediante reparto documentado y conciliado. La parte nueva no computa en el acumulado original. Control de asignaciones, histórico, regularizaciones y reversiones independientes. No se clasifican partidas automáticamente y no se automatizan todavía los supuestos excepcionales ni la demora y los períodos mixtos de unidades nuevas.
+
+
+## Ampliación 0.17.0
+
+Desglose temporal de unidades nuevas por mes y plazo mínimo propio, umbral económico sobre la ejecución de la unidad y demora imputable documentada del tramo mensual (art. 104 LCSP), con revisión provisional y regularización independiente. No admite varios meses previstos o situaciones de demora distintas dentro del mismo tramo mensual. No automatiza penalidades, certificaciones que comiencen antes de la aprobación del modificado ni régimen excepcional.
