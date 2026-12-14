@@ -14,6 +14,7 @@ INFORMES = {
     "recursos": "Comparación de recursos",
     "descompuestos": "Comparación de precios descompuestos",
     "completo": "Informe comparativo completo",
+    "diferencias": "Informe de diferencias y alertas",
 }
 
 
@@ -151,6 +152,154 @@ def _descompuestos(o):
             ("Desp. %",4),("Cant. efectiva",6),("Precio / base %",6),("Parcial",d)],detalle)]
 
 
+
+def _partida_alerta(f):
+    a,b=f.base,f.nueva
+    return (f.estado!="Sin cambios" or f.importe!=0 or not a or not b
+            or not a.unidad.strip() or a.capitulos!=b.capitulos)
+
+
+def _diferencias(o):
+    """Informe de revisión, no una sustitución del anexo completo.
+
+    No filtra por importe: una omisión a cero, un cambio compensado o una
+    discrepancia técnica también deben aparecer. Los totales son los de la
+    captura completa, nunca los de las filas visibles de una tabla parcial.
+    """
+    from collections import Counter
+    c,h=o.comparacion,o.homogeneizacion
+    d=c.decimales
+    bloques=[]
+    def tabla(titulo,cab,filas,vacio="Sin diferencias ni alertas en esta sección."):
+        bloques.append(api.Titulo(titulo,2))
+        if filas:
+            bloques.append(_tabla(cab,filas))
+        else:
+            bloques.append(api.Parrafo(vacio))
+
+    estados=Counter(f.estado for f in c.filas)
+    cambios=[f for f in c.filas if _partida_alerta(f)]
+    omitidas=len(c.filas)-len(cambios)
+    bloques.append(api.Parrafo(
+        f"Partidas comparadas: {len(c.filas)}. Filas mostradas: {len(cambios)}. "
+        f"Filas sin cambio ni alerta omitidas: {omitidas}. "
+        "El informe completo conserva todas las filas y los análisis originales."))
+    tabla("Estados de comparación",["Estado",("Partidas",0)],
+          [[k,v] for k,v in sorted(estados.items())])
+    tabla("Conciliación económica",["Concepto",("Importe",d)],[
+        ["Suma de unidades de obra base",_n(c.pem_base)],
+        ["Suma de unidades de obra oferta",_n(c.pem_nuevo)],
+        ["Diferencia total de partidas",_n(c.diferencia)],
+        ["Efecto medición",_n(sum((f.efecto_medicion or Decimal(0) for f in c.filas),Decimal(0)))],
+        ["Efecto precio",_n(sum((f.efecto_precio or Decimal(0) for f in c.filas),Decimal(0)))],
+        ["Otras diferencias",_n(sum((f.importe-(f.efecto_medicion or 0)-(f.efecto_precio or 0) for f in c.filas),Decimal(0)))],
+        ["Total con pie base",_n(c.total_base)],["Total con pie oferta",_n(c.total_nuevo)],
+        ["Variación del total con pie",_n(c.diferencia_total)]])
+    filas=[]
+    detalle=[]
+    for f in cambios:
+        a,b=f.base,f.nueva
+        estado=f.estado
+        if a and not a.unidad.strip() or b and not b.unidad.strip():
+            estado+="; unidad sin identificar"
+        if a and b and a.capitulos!=b.capitulos:
+            estado+="; cambio de capítulo"
+        # Una descripción idéntica no se imprime dos veces. Si cambia,
+        # se conservan ambos textos completos, sin abreviar.
+        da=a.descripcion if a else ""
+        db=b.descripcion if b else ""
+        filas.append([_ident(a),_ident(b),da or db,
+            db if a and b and da!=db else "",estado,
+            _n(a.importe if a else None),_n(b.importe if b else None),_n(f.importe)])
+        detalle.append([_ident(a),_ident(b),(b or a).unidad,
+            _n(a.medicion if a else None),_n(b.medicion if b else None),
+            _n(a.precio if a else None),_n(b.precio if b else None),
+            _n(f.efecto_medicion),_n(f.efecto_precio)])
+    tabla("Partidas modificadas y alertas",
+        ["Código base","Código oferta","Descripción","Descripción nueva si difiere","Estado",
+         ("Base",d),("Oferta",d),("Diferencia",d)],filas)
+    if detalle:
+        tabla("Mediciones y precios unitarios de las partidas seleccionadas",
+            ["Código base","Código oferta","Ud.",("Med. base",6),("Med. oferta",6),
+             ("PU base",6),("PU oferta",6),("Medición",d),("Precio",d)],detalle)
+    tabla("Homogeneización: puente económico completo",["Concepto",("Importe",d)],[
+        ["Suma original de unidades de obra oferta",_n(c.pem_nuevo)],
+        ["Adicionales excluidos",_n(-h.adicionales)],
+        ["Original pendiente de equivalencia",_n(-h.importe_pendiente_original)],
+        ["Ajuste de medición",_n(h.ajustes_medicion)],["Omisiones estimadas",_n(h.ajustes_omisiones)],
+        ["Subtotal valorado",_n(h.subtotal_valorado)],["Base pendiente",_n(h.base_pendiente)],
+        ["Total homogeneizado completo",_n(h.coste_homogeneizado)]])
+    bloques.append(api.Parrafo(f"Pendientes: {h.pendientes}. Estimaciones: {h.estimaciones}. "
+        "El importe completo queda vacío si hay pendientes. Las estimaciones no son precios de oferta."))
+    claves={f.base.clave for f in cambios if f.base}
+    hf=[f for f in h.filas if f.base.clave in claves or f.estado!="Precio ofertado" or f.referencia]
+    tabla("Partidas de alcance que requieren revisión",
+        ["Código base","Código oferta",("Med. común",6),("PU aplicado",6),("Importe",d),"Estado","Justificación"],
+        [[_ident(f.base),_ident(f.oferta),_n(f.base.medicion),_n(f.precio_aplicado),_n(f.importe),
+          f.estado,f.referencia] for f in hf])
+    for nombre,fs in (("Referencia",o.capitulos_referencia),("Original",o.capitulos_originales)):
+        visibles=[r for r in fs if r.diferencia or r.efecto_medicion or r.efecto_precio or r.otras_diferencias
+            or r.altas or r.bajas or r.revisiones or r.manuales or any(_partida_alerta(f) for f in r.detalle)]
+        tabla("Capítulos con cambios — "+nombre,
+            ["Capítulo",("Nivel",0),("Base",d),("Oferta",d),("Diferencia",d),
+             ("Medición",d),("Precio",d),("Otras",d)],
+            [["  "*r.nivel+r.nombre,r.nivel,_n(r.base),_n(r.oferta),_n(r.diferencia),
+              _n(r.efecto_medicion),_n(r.efecto_precio),_n(r.otras_diferencias)] for r in visibles])
+    bloques.append(api.Parrafo("No sumar capítulos padre e hijo. La agrupación original permite localizar traslados."))
+    recursos=[f for f in o.recursos.filas if f.estado!="Sin cambios" or f.diferencia]
+    tabla("Recursos con cambios o sin desglose",
+        ["Tipo","Código","Descripción","Ud.","Estado",("Cant. base",6),("Cant. oferta",6),
+         ("Base",d),("Oferta",d),("Diferencia",d)],[
+        [(f.oferta or f.base).tipo,(f.oferta or f.base).codigo,(f.oferta or f.base).descripcion,
+         (f.oferta or f.base).unidad,f.estado,_n(f.base.cantidad if f.base else None),
+         _n(f.oferta.cantidad if f.oferta else None),_n(f.base.importe if f.base else None),
+         _n(f.oferta.importe if f.oferta else None),_n(f.diferencia)] for f in recursos])
+    bloques.append(api.Parrafo(f"Recursos mostrados: {len(recursos)} de {len(o.recursos.filas)}. "
+        "Los importes atribuidos no equivalen a precios de compra."))
+    acu=[]
+    lineas=[]
+    for f in o.descompuestos.filas:
+        a,b=f.base,f.oferta
+        p,q=a.partida if a else None,b.partida if b else None
+        alertas=[l for l in f.lineas if l.estado!="Sin cambios" or l.diferencia]
+        if (f.estado_partida!="Sin cambios" or not a or not b or f.diferencia_pu
+                or f.diferencia_analisis or f.diferencia_residuo or alertas
+                or a.rendimiento!=b.rendimiento
+                or a.diferencia_pu or b.diferencia_pu
+                or (not a.lineas and a.partida.precio) or (not b.lineas and b.partida.precio)
+                or not p.unidad.strip()):
+            acu.append([_ident(p),_ident(q),f.estado_partida,
+                _n(a.rendimiento if a else None),_n(b.rendimiento if b else None),
+                _n(f.diferencia_pu),_n(a.diferencia_pu if a else None),
+                _n(b.diferencia_pu if b else None),_n(f.diferencia_analisis)])
+            for l in alertas:
+                z=(l.base or l.oferta)[0]
+                lineas.append([_ident(p),_ident(q),z.codigo,z.descripcion,l.estado,
+                    _n(l.diferencia),_n(l.efecto_consumo),_n(l.efecto_precio)])
+    tabla("Precios descompuestos: diferencias, residuos y alertas",
+        ["Código base","Código oferta","Estado partida",("Rend. base",6),("Rend. oferta",6),
+         ("Dif. PU",d),("Residuo base",d),("Residuo oferta",d),("Dif. análisis",d)],acu)
+    tabla("Líneas de análisis modificadas o ambiguas",
+        ["Código base","Código oferta","Recurso","Descripción","Estado",("Diferencia",d),
+         ("Consumo",d),("Precio",d)],lineas)
+    bloques.append(api.Parrafo(f"Análisis mostrados: {len(acu)} de {len(o.descompuestos.filas)}. "
+        "Para comprobar líneas originales o análisis sin correspondencia, consulte el informe completo."))
+    if o.pie_base is None or o.pie_oferta is None:
+        bloques.append(api.Parrafo("Pie de presupuesto histórico no capturado en uno o ambos proyectos."))
+    elif o.pie_base!=o.pie_oferta:
+        filas=[]
+        for lado,reglas in (("Base",o.pie_base),("Oferta",o.pie_oferta)):
+            for tipo,codigo,nombre,pct,fijo in reglas:
+                filas.append([lado,codigo,nombre,tipo,_n(pct) if tipo.startswith("pct_") else None,
+                              _n(fijo) if tipo=="fijo" else None])
+        tabla("Diferencias en reglas del pie de presupuesto",
+            ["Lado","Código","Concepto","Tipo",("Porcentaje",6),("Importe fijo",d)],filas)
+    else:
+        bloques.append(api.Parrafo("Reglas del pie de presupuesto: iguales en base y oferta. "
+            "Los porcentajes se aplican sobre sus respectivos importes."))
+    return bloques
+
+
 def documento_comparativo(archivo, informe="completo"):
     if informe not in INFORMES or not archivo.ofertas:
         raise ComparacionInvalida("Informe comparativo no válido.")
@@ -158,18 +307,21 @@ def documento_comparativo(archivo, informe="completo"):
     bloques=[api.Campos([("Presupuesto base",c.nombre_base),("Moneda",c.moneda),
         ("Serie",archivo.nombre),("Versión",str(archivo.version) if archivo.version else "Sin archivar"),
         ("Captura UTC",archivo.creada_utc),("Ofertas",str(len(archivo.ofertas)))])]
-    if informe in ("resumen","completo"):
+    if informe in ("resumen","completo","diferencias"):
         bloques.extend(_resumen(archivo))
     secciones={"partidas":_partidas,"alcance":_alcance,"capitulos":_capitulos,
                "recursos":_recursos,"descompuestos":_descompuestos}
     if informe!="resumen":
         for i,o in enumerate(archivo.ofertas):
-            if i or informe=="completo":
+            if i or informe in ("completo","diferencias"):
                 bloques.append(api.SaltoPagina())
             bloques.append(api.Titulo(o.comparacion.nombre_nuevo+" (#"+str(o.proyecto_id)+")",1))
-            for clave,fn in secciones.items():
-                if informe in (clave,"completo"):
-                    bloques.extend(fn(o))
+            if informe=="diferencias":
+                bloques.extend(_diferencias(o))
+            else:
+                for clave,fn in secciones.items():
+                    if informe in (clave,"completo"):
+                        bloques.extend(fn(o))
     doc=api.Documento(INFORMES[informe],bloques,horizontal=True)
     reportes.comprobar(doc)
     return doc
