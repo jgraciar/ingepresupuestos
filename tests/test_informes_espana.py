@@ -879,3 +879,15 @@ def test_flujo_oficial_provisional_y_definitivo_con_demora(modulo, monkeypatch):
     p.ajustes["cert_movimiento_2"] = modulo._json_cert(d)
     with pytest.raises(api.ErrorComplemento):
         modulo._movimientos_cert(p.ajustes,contrato,registros)
+
+
+def test_control_fecha_inicio_expediente_distinta_fin_ofertas(modulo):
+    p = _obra_movimientos(modulo)
+    contrato, registros = modulo._contrato_y_registros(p.ajustes)
+    d = {**_control_boe(), "inicio_expediente":"2023-05-01",
+         "fin_ofertas":"2023-06-01", "formalizacion":"2023-07-01",
+         "regimen":"LCSP: dos años"}
+    assert modulo._control_revision_ordinaria(d, registros[0], contrato, registros)["limite"] == "2025-07-01"
+    with pytest.raises(api.ErrorComplemento):
+        modulo._control_revision_ordinaria({**d,"inicio_expediente":"2023-05-12"},
+                                             registros[0], contrato, registros)
