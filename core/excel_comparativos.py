@@ -35,6 +35,7 @@ def _v(ws,r,c,x,*,formula=False,editable=False,dec=None):
         cel.protection = Protection(locked=False)
     elif formula:
         cel.font = Font(color="222222")
+        cel.protection = Protection(locked=True)
     if dec is not None:
         cel.number_format = "#,##0"+("."+"0"*dec if dec else "")+";[Red]-#,##0"+("."+"0"*dec if dec else "")
     return cel
