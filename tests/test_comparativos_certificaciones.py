@@ -1623,3 +1623,74 @@ def test_informe_diferencias_conserva_alertas_sin_variacion(obra,tmp_path):
         assert any("Filas sin cambio ni alerta omitidas:" in str(v) for v in valores)
     finally:
         wb.close()
+
+
+def test_estadistica_ofertas_cobertura_y_cero(obra,tmp_path):
+    from core.estadistica_ofertas import analizar_ofertas, describir
+    from core import reportes_comparativos as R
+    from openpyxl import load_workbook
+    a,b,_,u=obra
+    c=_tercera_oferta(b)
+    cb,cc=(C.comparar_proyectos(a,x,u) for x in (b,c))
+    baja=next(f.base for f in cb.filas if f.estado=="Baja")
+    ajuste=C.AjusteAlcance(baja.clave,"estimar_omision","Estimación",D(1))
+    cap=C.capturar_comparacion_vigente(a,[b,c],u,(cb,cc),{b:[ajuste]})
+    s=analizar_ofertas(cap)
+    assert s["series"][0][1]==describir((D(114),D(24)))
+    assert s["series"][0][1].media==69
+    assert s["series"][0][1].desviacion==45
+    assert s["series"][2][1]==describir((D(16),))
+    assert s["excluidas"]==((b,"Estimaciones"),)
+    assert s["minimo"]==16 and s["faltan"]==0
+    assert [x[1].minimo for x in s["detalle"]]==[0,16]
+    assert describir(()).media is None
+    assert describir((D(0),)).desviacion==0
+    incompleta=C.capturar_comparacion_vigente(a,[b],u,(cb,))
+    assert analizar_ofertas(incompleta)["minimo"] is None
+    for ext in ("pdf","xlsx"):
+        ruta=tmp_path/("estadistica."+ext)
+        R.exportar_comparacion(cap,ruta,"estadistica")
+        assert ruta.stat().st_size>1000
+        if ext=="xlsx":
+            wb=load_workbook(ruta)
+            assert any(row[:2]==("Mínimo teórico completo",16) for row in wb.active.values)
+            wb.close()
+    assert C.comparar_proyectos(a,b,u)==cb
+
+
+def test_estadistica_excel_dinamico_calc(obra,tmp_path):
+    from core.excel_comparativos import exportar_excel_dinamico
+    from openpyxl import load_workbook
+    a,b,_,u=obra
+    c=_tercera_oferta(b)
+    cb,cc=(C.comparar_proyectos(a,x,u) for x in (b,c))
+    baja=next(f.base for f in cb.filas if f.estado=="Baja")
+    ajuste=C.AjusteAlcance(baja.clave,"estimar_omision","Estimación",D(1))
+    cap=C.capturar_comparacion_vigente(a,[b,c],u,(cb,cc),{b:[ajuste]})
+    ruta=tmp_path/"estadistica-dinamica.xlsx"
+    exportar_excel_dinamico(cap,ruta)
+    wb=_recalcular_calc(ruta,tmp_path)
+    try:
+        s=wb["Estadística ofertas"]
+        assert [s.cell(4,j).value for j in range(2,7)]==[2,24,114,69,45]
+        assert [s.cell(8,j).value for j in range(2,7)]==[1,16,16,16,0]
+        assert [s[x].value for x in ("B10","B11","B12")]==[1,0,16]
+        assert all(cell.data_type!="e" for ws in wb for row in ws for cell in row)
+    finally:
+        wb.close()
+    wb=load_workbook(ruta)
+    datos=wb["Datos partidas"]
+    fila=next(j for j in range(4,datos.max_row+1)
+              if datos.cell(j,2).value==c and datos.cell(j,5).value=="01.02")
+    datos.cell(fila,12,30)
+    mod=tmp_path/"estadistica-modificada.xlsx"
+    wb.save(mod)
+    wb.close()
+    wb=_recalcular_calc(mod,tmp_path)
+    try:
+        s=wb["Estadística ofertas"]
+        assert s["B12"].value==30
+        assert s["C8"].value==30
+        assert all(cell.data_type!="e" for ws in wb for row in ws for cell in row)
+    finally:
+        wb.close()

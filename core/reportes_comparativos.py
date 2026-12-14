@@ -15,6 +15,7 @@ INFORMES = {
     "descompuestos": "Comparación de precios descompuestos",
     "completo": "Informe comparativo completo",
     "diferencias": "Informe de diferencias y alertas",
+    "estadistica": "Análisis estadístico de ofertas",
 }
 
 
@@ -300,6 +301,37 @@ def _diferencias(o):
     return bloques
 
 
+def _estadistica(archivo):
+    from core.estadistica_ofertas import analizar_ofertas
+    a = analizar_ofertas(archivo)
+    d = archivo.ofertas[0].comparacion.decimales
+    def vals(s):
+        return [s.n,_n(s.minimo),_n(s.maximo),_n(s.media),_n(s.desviacion)]
+    bloques = [api.Titulo("Estadística descriptiva",2),
+        api.Parrafo("Desviación típica poblacional sobre las ofertas observadas. Se excluye el presupuesto base. "
+                    "Los totales originales pueden tener alcances y pies distintos; no son necesariamente comparables. "
+                    "El total homogeneizado exige cobertura completa sin estimaciones. Un solo valor no acredita dispersión de mercado."),
+        _tabla(["Serie",("N.º",0),("Mínimo",d),("Máximo",d),("Media",d),("Desv. típica",d)],
+               [[nombre,*vals(s)] for nombre,s in a["series"]])]
+    if a["excluidas"]:
+        bloques.append(_tabla([("Oferta ID",0),"Motivo de exclusión del total comparable"],
+                              [list(x) for x in a["excluidas"]]))
+    bloques.extend([api.Titulo("Mínimo teórico a medición común",2),
+        api.Parrafo("Se selecciona el menor importe comparable de cada partida base, no el menor precio unitario "
+                    "cuando la medición es negativa. Incluye precios cero expresamente ofertados, excluye omisiones "
+                    "estimadas y equivalencias pendientes. Puede combinar ofertas incompletas. "
+                    "No incluye pie, no es una oferta real ni un criterio de adjudicación."),
+        _tabla(["Código","Descripción",("N.º",0),("Mínimo",d),("Máximo",d),("Media",d),
+                ("Desv. típica",d),"Ofertas mínimas"],
+               [[_ident(b),b.descripcion,*vals(s),", ".join(map(str,ids))] for b,s,ids in a["detalle"]]),
+        _tabla(["Concepto",("Valor",d)],[
+            ["Partidas sin precio comparable",a["faltan"]],
+            ["Mínimo teórico completo",_n(a["minimo"])]])])
+    if a["minimo"] is None:
+        bloques.append(api.Parrafo("No se calcula un mínimo teórico completo sin cobertura de todas las partidas base."))
+    return bloques
+
+
 def documento_comparativo(archivo, informe="completo"):
     if informe not in INFORMES or not archivo.ofertas:
         raise ComparacionInvalida("Informe comparativo no válido.")
@@ -311,7 +343,9 @@ def documento_comparativo(archivo, informe="completo"):
         bloques.extend(_resumen(archivo))
     secciones={"partidas":_partidas,"alcance":_alcance,"capitulos":_capitulos,
                "recursos":_recursos,"descompuestos":_descompuestos}
-    if informe!="resumen":
+    if informe in ("estadistica","completo"):
+        bloques.extend(_estadistica(archivo))
+    if informe not in ("resumen","estadistica"):
         for i,o in enumerate(archivo.ofertas):
             if i or informe in ("completo","diferencias"):
                 bloques.append(api.SaltoPagina())

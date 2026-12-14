@@ -386,6 +386,7 @@ def construir_excel_dinamico(archivo):
     # Comparación y alcance: una misma fila base alimenta todas las ofertas.
     tramos_par={}
     tramos_hom={}
+    filas_estadistica={}
     comparativas={}
     rr=hr=4
     for o in archivo.ofertas:
@@ -412,6 +413,7 @@ def construir_excel_dinamico(archivo):
             _f(par,rr,18,f"N{rr}-N(P{rr})-N(Q{rr})",d)
             if a:
                 h=hm[a.clave]
+                filas_estadistica[pid,a.clave]=hr
                 _fila(hom,hr,[pid,_ident(a),_ident(b)])
                 revisable=bool(a.clave[-1]) and (not b or f.estado=="Revisar descripción")
                 _v(hom,hr,4,h.referencia,editable=revisable)
@@ -578,10 +580,12 @@ def construir_excel_dinamico(archivo):
         _f(res,i,18,f'IF(COUNTIF({estados},"REVISAR")=0,"OK","REVISAR")')
         _f(res,i,19,f'COUNTIF({estados},"Modificado")',0)
         _f(res,i,20,f'IF(O{i}>0,"Pendiente",IF(P{i}>0,"Con estimaciones","Completa"))')
+    from core.estadistica_ofertas import agregar_excel_estadistico
+    hoja_estadistica=agregar_excel_estadistico(wb,archivo,res,hom,filas_estadistica,d)
     from core.excel_comparativos_espana import agregar_controles_espana
     agregar_controles_espana(wb,archivo,proyectos,datos,acu,pie,tramos,totales,d)
     for ws in wb:
-        if ws is not agr and ws.max_row>=4 and ws is not ayuda and ws.title!="España - criterios":
+        if ws is not agr and ws.max_row>=4 and ws is not ayuda and ws is not hoja_estadistica and ws.title!="España - criterios":
             ws.auto_filter.ref=f"A3:{get_column_letter(ws.max_column)}{ws.max_row}"
     for ws,col in ((par,"D"),(par,"E"),(datos,"F"),(acu,"E"),(cap,"C"),(hom,"D")):
         ws.column_dimensions[col].width=36

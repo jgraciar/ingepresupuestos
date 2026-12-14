@@ -24,6 +24,9 @@ def preparar_presentacion(wb):
     entrada.sheet_properties.tabColor="17365D"
     secciones={
         "Resumen":("Resultados","Importes originales, simulados, cobertura y conciliación."),
+        "Estadística ofertas":("Resultados","Estadística descriptiva y mínimo teórico, sin estimaciones."),
+        "Mínimo teórico":("Comparación","Estadística por partida a medición común."),
+        "Precios comparables":("Comparación","Importes por partida y oferta admitidos en el mínimo teórico."),
         "Partidas":("Comparación","Mediciones, precios, diferencias y efectos."),
         "Homogeneización":("Comparación","Justificación de omisiones y equivalencias; estimaciones."),
         "Capítulos":("Comparación","Subtotales jerárquicos en ambas agrupaciones."),
