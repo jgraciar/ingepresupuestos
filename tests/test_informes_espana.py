@@ -273,7 +273,7 @@ def test_catalogo_activo_no_simula_gestion_contractual(modulo):
     assert {r.clave for r in app._registros if r.clase == "accion"} == {
         "configurar-presupuesto", "seleccionar-certificacion", "configurar-certificacion",
         "configurar-contrato", "registrar-certificacion", "seleccionar-archivo-certificacion",
-        "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion", "registrar-revision-precios", "revision-oficial-boe", "revision-unidades-nuevas", "simular-revision-excepcional"}
+        "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion", "registrar-revision-precios", "revision-oficial-boe", "revision-unidades-nuevas", "simular-revision-excepcional", "actualizar-calendario-boe"}
     assert not hasattr(modulo, "liquidacion_obra")
     assert all(r.extra["formatos"] == ("pdf", "xlsx") for r in registros)
 
@@ -1563,7 +1563,7 @@ def test_calendario_historico_disponibilidad_y_plantas(modulo):
     assert modulo._plan_indices_historicos(f,"2024-10","2026-01","2026-09-17",provisional=True)["mes_indices_real"]=="2025-12"
     assert modulo._plan_indices_historicos(f,"2024-10","2026-01","2026-09-18")["mes_indices_real"]=="2026-01"
     for base,mes,corte,provisional in [
-        ("2023-12","2026-01","2026-02-10",True),
+        ("2020-12","2026-01","2026-02-10",True),
         ("2024-10","2026-01","2026-02-10",False),
         ("2025-01","2026-01","2025-10-01",True),
         ("2024-10","2026-01","2026-09-19",True)]:
@@ -1618,3 +1618,85 @@ def test_revision_historica_boe_provisional_y_definitiva(modulo,monkeypatch):
     p.ajustes["cert_movimiento_2"]=modulo._json_cert(d)
     with pytest.raises(api.ErrorComplemento,match="histórica"):
         modulo._movimientos_cert(p.ajustes,contrato,registros)
+
+
+def test_calendario_ampliado_2021_y_cabecera_abril(modulo):
+    from decimal import Decimal as D
+    f={"fijo":"0.5","pesos":{"A":"0.5"}}
+    p=modulo._plan_indices_historicos(f,"2021-01","2021-06","2022-03-15")
+    assert p["mes_indices_real"]=="2021-06"
+    assert {e["orden"] for e in p["indices"]}=={"BOE-A-2021-21595","BOE-A-2022-4118"}
+    assert len(modulo._CALENDARIO_BOE)==21
+    p=modulo._plan_indices_historicos(f,"2021-01","2021-06","2022-03-14",provisional=True)
+    assert p["mes_indices_real"]=="2021-03"
+    html="""<table><tr><th></th><th>Abril-21</th><th>May-21</th><th>Jun-21</th></tr>
+        <tr><td>A. Aluminio.</td><td>110,050</td><td>114,917</td><td>118,634</td></tr></table>"""
+    assert modulo._parsear_indices_boe(html)["2021-04","A"]==D("110.050")
+    assert modulo._publicacion_historica("2021-01","O")==("2026-04-17","BOE-A-2026-8464")
+
+
+def _sumario_prueba(fecha,items):
+    from xml.etree import ElementTree as ET
+    raiz=ET.Element("response")
+    ET.SubElement(ET.SubElement(raiz,"status"),"code").text="200"
+    sumario=ET.SubElement(ET.SubElement(raiz,"data"),"sumario")
+    metadatos=ET.SubElement(sumario,"metadatos")
+    ET.SubElement(metadatos,"publicacion").text="BOE"
+    ET.SubElement(metadatos,"fecha_publicacion").text=fecha.replace("-","")
+    departamento=ET.SubElement(ET.SubElement(ET.SubElement(sumario,"diario"),"seccion"),"departamento")
+    for orden,titulo in items:
+        item=ET.SubElement(departamento,"item")
+        ET.SubElement(item,"identificador").text=orden
+        ET.SubElement(item,"titulo").text=titulo
+    return ET.tostring(raiz,encoding="utf-8")
+
+
+def test_sumario_boe_fecha_y_filtro(modulo):
+    from datetime import date
+    fecha=date(2026,9,19)
+    titulo="Orden sobre los índices de precios de la mano de obra y materiales, aplicables a la revisión de precios de contratos."
+    xml=_sumario_prueba("2026-09-19",[("BOE-A-2026-99991",titulo),("BOE-A-2026-99992","Orden sobre becas")])
+    assert modulo._parsear_sumario_indices(xml,fecha)==[("BOE-A-2026-99991",titulo)]
+    with pytest.raises(api.ErrorComplemento):
+        modulo._parsear_sumario_indices(xml,date(2026,9,20))
+    with pytest.raises(api.ErrorComplemento):
+        modulo._parsear_sumario_indices(b"<error/>",fecha)
+
+
+def test_extension_calendario_correccion_y_conservacion(modulo,monkeypatch):
+    from datetime import date
+    titulo="Orden sobre índices de materiales generales aplicables a la revisión de precios"
+    # Documentos ficticios exclusivamente para comprobar el algoritmo.
+    ordenes={"BOE-A-2026-99991":("Abr-26","May-26","Jun-26","150"),
+             "BOE-A-2026-99992":("Ene-26","Feb-26","Mar-26","130")}
+    def sumario(fecha):
+        return {date(2026,9,20):[("BOE-A-2026-99991",titulo)],
+                date(2026,9,22):[("BOE-A-2026-99992","Corrección: "+titulo)]}.get(fecha,[])
+    def leer(ctx,orden):
+        a,b,c,v=ordenes[orden]
+        return ("<p>"+orden+"</p><table><tr><th></th><th>"+a+"</th><th>"+b+"</th><th>"+c+"</th></tr>"
+            "<tr><td>A. Aluminio.</td>"+("<td>"+v+"</td>")*3+"</tr></table>")
+    monkeypatch.setattr(modulo,"_leer_sumario_indices",sumario)
+    monkeypatch.setattr(modulo,"_leer_boe",leer)
+    ext1,_=modulo._ampliar_calendario_boe(None,None,"2026-09-20")
+    ext2,nuevas=modulo._ampliar_calendario_boe(None,ext1,"2026-09-22")
+    assert ext1["hasta"]=="2026-09-20" and len(ext1["ordenes"])==1
+    assert len(ext2["ordenes"])==2 and len(nuevas)==1
+    assert modulo._publicacion_historica("2026-01","A","2026-09-21",ext2)==("2026-09-18","BOE-A-2026-19466")
+    assert modulo._publicacion_historica("2026-01","A","2026-09-22",ext2)==("2026-09-22","BOE-A-2026-99992")
+    f={"fijo":"0.5","pesos":{"A":"0.5"}}
+    plan1=modulo._plan_indices_historicos(f,"2026-01","2026-06","2026-09-20",extension=ext1)
+    plan2=modulo._plan_indices_historicos(f,"2026-01","2026-06","2026-09-22",extension=ext2)
+    assert plan1["indices"][0]["orden"]=="BOE-A-2026-19466"
+    assert plan2["indices"][0]["orden"]=="BOE-A-2026-99992"
+    assert plan1["extension"]==ext1
+    b,a,pr,cal=modulo._fuentes_boe_historicas(None,f,"2026-01","2026-06","2026-09-22",extension=ext2)
+    assert b["2026-01","A"]==130 and a["2026-06","A"]==150
+    assert cal["extension"]==ext2
+    with pytest.raises(api.ErrorComplemento):
+        modulo._plan_indices_historicos(f,"2026-01","2026-06","2026-09-23",extension=ext2)
+    monkeypatch.setattr(modulo,"_leer_sumario_indices",lambda fecha:[("BOE-A-2026-99993",titulo)])
+    monkeypatch.setattr(modulo,"_leer_boe",lambda ctx,orden:orden)
+    with pytest.raises(api.ErrorComplemento,match="manualmente"):
+        modulo._ampliar_calendario_boe(None,ext2,"2026-09-23")
+    assert len(ext2["ordenes"])==2
