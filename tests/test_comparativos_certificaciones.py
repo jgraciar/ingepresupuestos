@@ -1015,3 +1015,86 @@ def test_excel_dinamico_cuadrilla_jornada_rendimiento_calc(obra,tmp_path):
         assert all(c.data_type!="e" for ws in wb for row in ws for c in row)
     finally:
         wb.close()
+
+
+def test_excel_dinamico_espana_cd_ci_pem_y_regimen_calc(obra,tmp_path):
+    from openpyxl import load_workbook
+    from core.excel_comparativos import exportar_excel_dinamico
+    a,b,_,u=obra
+    _recursos_comparativos_prueba(a,b)
+    conn=db.get_db()
+    try:
+        partida=conn.execute("SELECT id FROM partidas WHERE proyecto_id=? AND item='01.01'",(a,)).fetchone()["id"]
+        rid=conn.execute("INSERT INTO recursos (codigo,descripcion,tipo,unidad,precio) VALUES ('CI-01','Indirectos','EQ','%CI',0)").lastrowid
+        conn.execute("INSERT INTO acu_items (partida_id,recurso_id,cantidad,precio) VALUES (?,?,10,0)",(partida,rid))
+        conn.execute("UPDATE partidas SET precio_unitario=8.8 WHERE id=?",(partida,))
+        oferta=conn.execute("SELECT id FROM partidas WHERE proyecto_id=? AND item='01.01'",(b,)).fetchone()["id"]
+        rid=conn.execute("INSERT INTO recursos (codigo,descripcion,tipo,unidad,precio) VALUES ('MO-01','Oficial','MO','hora',3)").lastrowid
+        conn.execute("INSERT INTO acu_items (partida_id,recurso_id,cantidad,precio) VALUES (?,?,1,3)",(oferta,rid))
+        conn.execute("UPDATE partidas SET precio_unitario=12 WHERE id=?",(oferta,))
+        conn.commit()
+    finally:
+        conn.close()
+    c=C.comparar_proyectos(a,b,u)
+    cap=C.capturar_comparacion_vigente(a,[b],u,(c,))
+    ruta=tmp_path/"espana-inicial.xlsx"
+    exportar_excel_dinamico(cap,ruta)
+    wb=_recalcular_calc(ruta,tmp_path)
+    try:
+        f=wb["España - presupuesto"]
+        assert f["D4"].value=="Sin definir"
+        assert f["M4"].value==103
+        assert f["Q4"].value==2
+        assert f["R4"].value in (None,"")
+        assert f["AG4"].value in (None,"")
+        assert all(c.data_type!="e" for ws in wb for row in ws for c in row)
+    finally:
+        wb.close()
+    wb=load_workbook(ruta)
+    f=wb["España - presupuesto"]
+    for k,v in {"D4":"Pública art. 131","E4":"PCAP y régimen estatal", "F4":10,
+                "G4":"Anexo justificación de indirectos","K4":"Tipo general aplicable",
+                "L4":"Sí","AC4":"Estudio de mercado","AD4":"Anexo salarial","AE4":"Proyecto de obra",
+                "D5":"Privada","H5":9,"I5":4,"K5":"Fiscalidad aplicable"}.items():
+        f[k]=v
+    clas=wb["España - costes"]
+    for r in range(4,clas.max_row+1):
+        if clas.cell(r,4).value=="CI-01":
+            clas.cell(r,8,"Indirecto")
+            clas.cell(r,10,"Anexo CI")
+        if clas.cell(r,3).value=="01.02" and clas.cell(r,1).value==a:
+            clas.cell(r,8,"Directo")
+            clas.cell(r,10,"Precio documentado sin descomposición")
+        if clas.cell(r,3).value=="01.03" and clas.cell(r,1).value==b:
+            clas.cell(r,8,"Directo")
+            clas.cell(r,10,"Precio documentado")
+    ci=wb["España - indirectos"]
+    for r in range(4,ci.max_row+1):
+        if ci.cell(r,1).value==a and ci.cell(r,3).value=="01.02":
+            ci.cell(r,16,"Partida propia")
+            ci.cell(r,17,"Anexo: gasto indirecto valorado en partida propia; supuesto de prueba")
+    mo=wb["España - mano de obra"]
+    assert mo["C4"].value=="MO-01"
+    mo["G4"]="Convenio de prueba"
+    mo["H4"]="Oficial"
+    mo["J4"]=4
+    mo["K4"]="Coste horario comparable de prueba"
+    mod=tmp_path/"espana-clasificada.xlsx"
+    wb.save(mod)
+    wb.close()
+    wb=_recalcular_calc(mod,tmp_path)
+    try:
+        f=wb["España - presupuesto"]
+        assert [f[x].value for x in ("M4","N4","O4","P4","Q4","R4")]==[103,95,8,0,0,103]
+        assert [f[x].value for x in ("S4","T4","U4","V4","W4","AG4")]==pytest.approx(
+            [13.39,6.18,122.57,25.74,148.31,148.31])
+        assert f["AA4"].value=="Contraste CI OK"
+        assert f["AB4"].value=="Contraste porcentajes OK"
+        assert f["Y4"].value==pytest.approx(0)
+        assert f["AB5"].value=="No aplicado automáticamente"
+        assert f["AG5"].value in (None,"")
+        assert wb["España - mano de obra"]["L4"].value==-1
+        assert wb["España - mano de obra"]["M4"].value=="Revisar: inferior a referencia"
+        assert all(c.data_type!="e" for ws in wb for row in ws for c in row)
+    finally:
+        wb.close()
