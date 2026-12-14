@@ -1161,3 +1161,78 @@ def test_unidad_nueva_no_se_solapa_con_revision_global(modulo):
     movs = modulo._movimientos_cert(p.ajustes,contrato,registros)
     with pytest.raises(api.ErrorComplemento,match="revisión global activa"):
         modulo._control_nueva_unidad(_datos_unidad(),registros,movs,1,1,"2026-01")
+
+
+def test_reparto_original_excluye_todas_las_unidades_nuevas(modulo):
+    p = _obra_unidades_nuevas(modulo)
+    contrato,registros = modulo._contrato_y_registros(p.ajustes)
+    movs = modulo._movimientos_cert(p.ajustes,contrato,registros)
+    d = dict(referencia="Relación valorada separada",confirmado=True,criterio_inicial=True,
+             filas=[dict(certificacion=1,original=24.27,nuevas=10)])
+    r = modulo._reparto_original(d,contrato,registros,movs,1)
+    orig = modulo._registros_originales({"reparto_original":r},contrato,registros,movs,1)
+    control = modulo._control_revision_ordinaria({**_control_boe(),"revisable":2.85},orig[0],contrato,orig)
+    assert control["maximo"] == "2.85"
+    with pytest.raises(api.ErrorComplemento):
+        modulo._control_revision_ordinaria({**_control_boe(),"revisable":2.86},orig[0],contrato,orig)
+    with pytest.raises(api.ErrorComplemento,match="conciliar"):
+        modulo._reparto_original({**d,"filas":[dict(certificacion=1,original=24.28,nuevas=10)]},
+                                  contrato,registros,movs,1)
+
+
+def test_coexisten_revision_original_y_unidad_nueva(modulo,monkeypatch):
+    p = _obra_unidades_nuevas(modulo)
+    serie = ["Materiales;Periodo;Total\nMateriales electrónicos;2024M10;100\n"
+             "Materiales electrónicos;2025M12;110\n"]
+    monkeypatch.setattr(modulo,"_leer_ine",lambda ctx: serie[0])
+    def contexto(respuestas):
+        respuestas = iter(respuestas)
+        class Contexto:
+            presupuesto = p
+            def preguntar(self,texto): return True
+            def pedir_datos(self,*args,**kwargs): return next(respuestas)
+            def guardar_ajustes_obra(self,ajustes,*,esperados):
+                assert p.ajustes == esperados
+                p.ajustes = ajustes
+            def avisar(self,texto): pass
+        return Contexto()
+    def documento(ref,reconocido):
+        return dict(reconocido_base=reconocido,reconocido_iva=0,fecha="2026-02-10",
+                    referencia=ref,motivo="Prueba",confirmado=True)
+    def original(ref,reconocido,nuevas=10):
+        modulo.revision_oficial_boe(contexto([
+            {**_control_boe(),"certificacion":"1","revisable":2,
+             "formula":"272 — Telecomunicaciones móviles: instalaciones","orden_base":"","orden_mes":"",
+             "provisional":True,"separar_original":True},
+            dict(referencia="Relación valorada separada",confirmado=True,criterio_inicial=True,
+                 filas=[dict(certificacion=1,original=round(34.27-nuevas,2),nuevas=nuevas)]),
+            documento(ref,reconocido)]))
+    def unidad(ref,reconocido,ejecucion=10):
+        modulo.revision_unidades_nuevas(contexto([
+            {**_datos_unidad(importe_unidad=20),"modificacion":"1","certificacion":"1",
+             "revisable":5,"formula":"272 — Telecomunicaciones móviles: instalaciones",
+             "orden_base":"","orden_mes":"","provisional":True},
+            dict(ejecucion=[dict(certificacion=1,base=ejecucion)],desglose_confirmado=True),
+            documento(ref,reconocido)]))
+    original("ORIG-PROV",0.05)
+    with pytest.raises(api.ErrorComplemento,match="reparto documentado"):
+        unidad("N-EXCESO",0.12,11)
+    unidad("N-PROV",0.12)
+    assert _conciliacion(modulo,p)["Revisión de precios sin IVA"] == 0.17
+    serie[0] += "Materiales electrónicos;2026M01;120\n"
+    original("ORIG-DEF",0.10)
+    unidad("N-DEF",0.24)
+    assert _conciliacion(modulo,p)["Revisión de precios sin IVA"] == 0.34
+    contrato,registros = modulo._contrato_y_registros(p.ajustes)
+    movs = modulo._movimientos_cert(p.ajustes,contrato,registros)
+    assert movs[-2]["base"] == "0.05"
+    assert movs[-1]["base"] == "0.12"
+    assert movs[-2]["revision"]["control_ordinario"]["maximo"] == "2.85"
+    assert movs[-1]["revision"]["control_nueva_unidad"]["maximo"] == "6.00"
+    with pytest.raises(api.ErrorComplemento,match="reparto histórico"):
+        original("ALTERADO",0.10,9)
+    assert any("Revisión exclusiva de obra original" in b.texto for b in modulo.revision_precios(p).bloques
+               if isinstance(b,api.Parrafo))
+    _anadir_mov(modulo,p,"",{**_datos_mov("REV-ORIG-DEF"),"fecha":"2026-02-11"},anula=4)
+    assert _conciliacion(modulo,p)["Revisión de precios sin IVA"] == 0.29
+    assert _conciliacion(modulo,p)["Base sin IVA acumulada rectificada"] == 34.27
