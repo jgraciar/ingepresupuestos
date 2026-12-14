@@ -1429,3 +1429,65 @@ def test_excepcional_guardado_informe_y_conciliacion(modulo,monkeypatch):
     p.ajustes[modulo._EXCEPCIONAL]=modulo._json_cert(sim)
     with pytest.raises(api.ErrorComplemento,match="inconsistente"):
         modulo.informe_revision_excepcional(p)
+
+
+def _formula_pliego_prueba(**kw):
+    return {**dict(referencia="PCAP cláusula 25",documento="Cláusula 25 y justificación de aplicabilidad",
+                   fijo="0.5",terminos=[dict(codigo="T",peso="0.4"),dict(codigo="A",peso="0.1")],
+                   justificada=True),**kw}
+
+
+def test_formula_pliego_ponderaciones_y_catalogo_intacto(modulo):
+    original=modulo._catalogo_obras_boe()["272"]
+    datos=modulo._normalizar_formula_pliego(_formula_pliego_prueba(),"272")
+    f=modulo._formula_control_pliego({"formula":"272","formula_pliego":datos})
+    assert f["pesos"]=={"A":"0.1","T":"0.4"}
+    assert f["fijo"]=="0.5"
+    assert modulo._catalogo_obras_boe()["272"]==original
+    assert modulo._referencia_formula(f,"272")=="Pliego: PCAP cláusula 25"
+    for cambio in (dict(fijo="0.4"),dict(justificada=False),
+                   dict(terminos=[dict(codigo="Z",peso="0.5")]),
+                   dict(terminos=[dict(codigo="A",peso="0.2"),dict(codigo="A",peso="0.3")])):
+        with pytest.raises(api.ErrorComplemento):
+            modulo._normalizar_formula_pliego(_formula_pliego_prueba(**cambio),"272")
+
+
+def test_revision_oficial_formula_pliego_regularizacion(modulo,monkeypatch):
+    p=_obra_movimientos(modulo)
+    serie=["Materiales;Periodo;Total\nMateriales electrónicos;2024M10;100\nAluminio;2024M10;100\n"
+           "Materiales electrónicos;2025M12;110\nAluminio;2025M12;120\n"]
+    monkeypatch.setattr(modulo,"_leer_ine",lambda ctx:serie[0])
+    def registrar(ref,reconocido,formula=None):
+        d={**_control_boe(),"certificacion":"1",
+           "formula":"272 — Telecomunicaciones móviles: instalaciones",
+           "orden_base":"","orden_mes":"","provisional":True,
+           "personalizar_formula":formula is not None}
+        respuestas=iter([d]+([formula] if formula is not None else [])+[
+            dict(reconocido_base=reconocido,reconocido_iva=0,fecha="2026-02-10",
+                 referencia=ref,motivo="Prueba",confirmado=True)])
+        class Contexto:
+            presupuesto=p
+            def preguntar(self,texto): return True
+            def pedir_datos(self,*args,**kwargs): return next(respuestas)
+            def guardar_ajustes_obra(self,ajustes,*,esperados):
+                assert p.ajustes==esperados
+                p.ajustes=ajustes
+            def avisar(self,texto): pass
+        modulo.revision_oficial_boe(Contexto())
+    registrar("PCAP-PROV",0.60,_formula_pliego_prueba())
+    serie[0]+="Materiales electrónicos;2026M01;120\nAluminio;2026M01;130\n"
+    registrar("PCAP-DEF",1.10,_formula_pliego_prueba())
+    contrato,registros=modulo._contrato_y_registros(p.ajustes)
+    movs=modulo._movimientos_cert(p.ajustes,contrato,registros)
+    assert movs[0]["revision"]["kt"]=="1.060000000000"
+    assert movs[1]["revision"]["kt"]=="1.110000000000"
+    assert movs[1]["base"]=="0.50"
+    assert movs[1]["revision"]["formula"]=="Pliego: PCAP cláusula 25"
+    assert _conciliacion(modulo,p)["Revisión de precios sin IVA"]==1.10
+    with pytest.raises(api.ErrorComplemento):
+        registrar("PCAP-ALTERADA",1.10,_formula_pliego_prueba(fijo="0.6",
+            terminos=[dict(codigo="T",peso="0.3"),dict(codigo="A",peso="0.1")]))
+    with pytest.raises(api.ErrorComplemento):
+        registrar("TIPO",0.48)
+    assert any("Fórmula específica del pliego" in b.texto for b in modulo.revision_precios(p).bloques
+               if isinstance(b,api.Parrafo))
