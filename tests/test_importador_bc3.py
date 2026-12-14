@@ -17,7 +17,7 @@ y ñ, y un capítulo con rendimiento 0 (fuera del total, no se importa).
 Las cuentas se verifican con las funciones de la app (`_pu_desde_items`,
 `get_acu_items`, `calcular_totales`), NUNCA reimplementando la regla aquí.
 
-Si existe la muestra real CENZANO.bc3 (Presto 8.8, vivienda unifamiliar) en
+Si existe la muestra real CENZANO.bc3 (vivienda unifamiliar) en
 la ruta de `CENZANO`, se reconcilia también contra ella; si no, se salta.
 """
 import os
@@ -41,7 +41,7 @@ SEED = os.path.join(os.path.dirname(__file__), '..', 'presupuestos_seed.db')
 CENZANO = ('/tmp/claude-1000/-home-sumaritux-Proyectos-ingepresupuestos/'
            '39847725-e841-4801-9940-a7e93f3b75a8/scratchpad/muestras/bc3/CENZANO.bc3')
 
-# Precios esperados (cuentas a mano, redondeo a 2 por línea como Presto):
+# Precios esperados (cuentas a mano, redondeo a 2 decimales por línea):
 #   AUX1 = 2×15 + 0.3×100                                   = 60.00
 #   P01  = 0.5×20 + 40×0.15 + 0.03×60 + 0.1×3 = 18.10 ; 2 % → 0.36 → 18.46
 #   P02  = 2×16 + 10×0.15 = 33.50 ; 5 % de la MO (32) = 1.60 → 35.10
@@ -58,7 +58,7 @@ BC3 = (
     "~C|INF#||Estudio informativo|35.10|011026|0|\r\n"
     "~D|INF#|P02\\1\\1\\|\r\n"
     "~C|P01|m2|Fábrica de ladrillo|18.46|011026|0|\r\n"
-    # Registro partido en varias líneas (Presto lo hace con los ~D largos)
+    # Registro partido en varias líneas (registros ~D largos)
     "~D|P01|MO1\\1\\0.5\\\r\n"
     "      MAT1\\1\\40\\\r\n"
     "      AUX1\\1\\0.03\\\r\n"
@@ -314,7 +314,7 @@ def test_base_a_biblioteca_y_reimportacion():
 # ── Muestra real ─────────────────────────────────────────────────────────────
 
 def test_cenzano_reconcilia():
-    """CENZANO.bc3 (Presto 8.8): 160 partidas, raíz 132 806,15 €."""
+    """CENZANO.bc3: 160 partidas, raíz 132 806,15 €."""
     if not os.path.isfile(CENZANO):
         print("      (saltado: no está la muestra CENZANO.bc3)")
         return
