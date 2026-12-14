@@ -43,7 +43,7 @@ def test_cuatro_cuadros_sin_mezclar_naturalezas(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == 'reporte']
-    assert len(registros) == 32
+    assert len(registros) == 33
     p = presupuesto()
     esperados = [(["M1", "M2"], 8.0), (["O1"], 40.0),
                  (["E1"], 30.0), (["S1"], 5.0)]
@@ -262,18 +262,18 @@ def test_catalogo_activo_no_simula_gestion_contractual(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == "reporte"]
-    assert len(registros) == 32
+    assert len(registros) == 33
     assert {r.clave for r in registros} == {
         "materiales", "mano-obra", "maquinaria", "subcontratas",
         "precios-auxiliares", "precios-descompuestos", "precios-1",
         "precios-2", "justificacion-precios", "estado-mediciones",
         "mediciones-presupuesto", "presupuesto-capitulos", "resumen-presupuesto",
         "certificacion-parcial", "certificacion-origen",
-        "certificacion-mediciones", "certificacion-economica", "registro-certificaciones", "certificacion-archivada", "seguimiento-contrato", "revision-precios", "catalogo-formulas-revision", "revision-excepcional", "abonos-cuenta", "retenciones-deducciones", "penalidades-garantias", "aprobaciones-pagos", "intereses-demora", "certificacion-final", "tramites-finales", "garantia-obra", "liquidacion-obra"}
+        "certificacion-mediciones", "certificacion-economica", "registro-certificaciones", "certificacion-archivada", "seguimiento-contrato", "revision-precios", "catalogo-formulas-revision", "revision-excepcional", "abonos-cuenta", "retenciones-deducciones", "penalidades-garantias", "aprobaciones-pagos", "intereses-demora", "certificacion-final", "tramites-finales", "garantia-obra", "liquidacion-obra", "cierre-contrato-obra"}
     assert {r.clave for r in app._registros if r.clase == "accion"} == {
         "configurar-presupuesto", "seleccionar-certificacion", "configurar-certificacion",
         "configurar-contrato", "registrar-certificacion", "seleccionar-archivo-certificacion",
-        "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion", "registrar-revision-precios", "revision-oficial-boe", "revision-unidades-nuevas", "simular-revision-excepcional", "actualizar-calendario-boe", "registrar-abono-cuenta", "amortizar-abono-cuenta", "plan-devolucion-abono", "liberar-garantia-abono", "revertir-abono-cuenta", "registrar-deduccion", "devolver-retencion", "revertir-deduccion", "calcular-penalidad-demora", "calcular-reajuste-garantia", "aprobar-certificacion", "registrar-factura-certificacion", "registrar-pago-certificacion", "revertir-tramite-certificacion", "regularizar-factura-certificacion", "registrar-reembolso-certificacion", "calcular-intereses-demora", "preparar-certificacion-final", "calcular-revision-final", "aprobar-certificacion-final", "facturar-certificacion-final", "cobrar-certificacion-final", "revertir-tramite-final", "configurar-garantia-obra", "registrar-actuacion-garantia", "preparar-liquidacion-obra", "aprobar-liquidacion-obra"}
+        "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion", "registrar-revision-precios", "revision-oficial-boe", "revision-unidades-nuevas", "simular-revision-excepcional", "actualizar-calendario-boe", "registrar-abono-cuenta", "amortizar-abono-cuenta", "plan-devolucion-abono", "liberar-garantia-abono", "revertir-abono-cuenta", "registrar-deduccion", "devolver-retencion", "revertir-deduccion", "calcular-penalidad-demora", "calcular-reajuste-garantia", "aprobar-certificacion", "registrar-factura-certificacion", "registrar-pago-certificacion", "revertir-tramite-certificacion", "regularizar-factura-certificacion", "registrar-reembolso-certificacion", "calcular-intereses-demora", "preparar-certificacion-final", "calcular-revision-final", "aprobar-certificacion-final", "facturar-certificacion-final", "cobrar-certificacion-final", "revertir-tramite-final", "configurar-garantia-obra", "registrar-actuacion-garantia", "preparar-liquidacion-obra", "aprobar-liquidacion-obra", "registrar-cobro-liquidacion", "registrar-cancelacion-garantia", "cerrar-contrato-obra"}
     assert not hasattr(modulo, "liquidacion_obra")
     assert all(r.extra["formatos"] == ("pdf", "xlsx") for r in registros)
 
@@ -2816,3 +2816,78 @@ def test_liquidacion_rechaza_fuentes_y_ajustes_incompatibles(modulo):
     modulo._guardar_actuacion_garantia(ctx,p,_documento_final_prueba("REV","2027-03-21",clase="reversion",anula=1))
     doc=modulo.informe_liquidacion_obra(p)
     assert any("fuentes actuales difieren" in b.texto for b in doc.bloques if isinstance(b,api.Parrafo))
+
+
+def _datos_cancelacion_prueba(**kw):
+    return {**dict(tipo="Aval",importe=5,fecha="2027-03-15",efectividad="2027-03-16",
+        referencia="CANCEL-G",justificante="Justificante G",confirmado=True,
+        responsabilidades_depuradas=True,importe_confirmado=True,sin_duplicidad=True,
+        retencion_conciliada=False),**kw}
+
+
+def _contexto_cierre_prueba(modulo,p,base=10):
+    ctx=_contexto_liquidacion_prueba(modulo,p)
+    modulo._guardar_liquidacion(ctx,p,_datos_liquidacion_prueba(ajustes=[
+        dict(concepto="Diferencia",referencia="AJ",base=base,iva=0,deduccion=0)]))
+    modulo._guardar_aprobacion_liquidacion(ctx,p,_documento_final_prueba("AL","2027-03-10",aprobada=True))
+    return ctx
+
+
+@pytest.mark.parametrize("base,clase",[(10,"pago"),(-10,"reintegro")])
+def test_cierre_liquidacion_saldos_independientes(modulo,base,clase):
+    p=_obra_final_prueba(modulo)
+    ctx=_contexto_cierre_prueba(modulo,p,base)
+    d=_documento_final_prueba("P-LIQ","2027-03-12",clase=clase,importe=4,
+        documento_economico="Documento contable",cobro_acreditado=True)
+    with pytest.raises(api.ErrorComplemento):
+        modulo._guardar_cobro_liquidacion(ctx,p,{**d,"importe":11})
+    modulo._guardar_cobro_liquidacion(ctx,p,d)
+    modulo._guardar_cobro_liquidacion(ctx,p,{**d,"referencia":"P-LIQ2","importe":6})
+    assert modulo._fuentes_cierre(p)["pendiente_liquidacion"]=="0.00"
+    modulo._guardar_cobro_liquidacion(ctx,p,_documento_final_prueba("REV","2027-03-13",clase="reversion",anula=2))
+    assert modulo._decimal_cert(modulo._fuentes_cierre(p)["pendiente_liquidacion"])==(6 if base>0 else -6)
+    modulo._guardar_cobro_liquidacion(ctx,p,{**d,"fecha":"2027-03-14","referencia":"P-LIQ3","importe":6})
+    for cambio in (dict(fecha="2027-03-01"),dict(responsabilidades_depuradas=False),
+                   dict(tipo="Retención en precio")):
+        with pytest.raises(api.ErrorComplemento):
+            modulo._guardar_cancelacion_garantia(ctx,p,_datos_cancelacion_prueba(**cambio))
+    modulo._guardar_cancelacion_garantia(ctx,p,_datos_cancelacion_prueba())
+    f=modulo._fuentes_cierre(p)
+    assert f["pendiente_liquidacion"]=="0.00" and not f["apto"]
+    with pytest.raises(api.ErrorComplemento):
+        modulo._guardar_cierre_obra(ctx,p,_documento_final_prueba("CIERRE","2027-03-20",
+            expediente_completo=True,responsabilidades_depuradas=True))
+    assert any(isinstance(b,api.Campos) for b in modulo.informe_cierre_contrato(p).bloques)
+
+
+def test_cierre_historico_y_conciliacion_completa(modulo):
+    p=_obra_final_prueba(modulo)
+    ctx=_contexto_cierre_prueba(modulo,p)
+    for n in (1,2):
+        activos=modulo._tramites_activos(modulo._contexto_tramites(p)[5])
+        a=next(x for x in activos if x["clase"]=="aprobacion" and x["certificacion"]==n)
+        s=a["snapshot"]
+        bruto=modulo._decimal_cert(s["base"])+modulo._decimal_cert(s["iva"])
+        modulo._guardar_tramite(ctx,p,"factura",_documento_final_prueba("FAC-"+str(n),"2027-03-11",
+            certificacion=n,numero_factura="F-"+str(n),entrega="2026-03-01",emision="2027-03-11",
+            bruto_factura=str(bruto),correcta=True,importe_bruto_confirmado=True,
+            vencimiento_confirmado="",calendario_confirmado=False))
+        modulo._guardar_tramite(ctx,p,"pago",_documento_final_prueba("P-"+str(n),"2027-03-12",
+            certificacion=n,importe=s["liquido"],cobro_acreditado=True))
+    s=modulo._tramites_finales(p)[0]["snapshot"]
+    modulo._guardar_tramite_final(ctx,p,"factura",_documento_final_prueba("FAC-F","2027-03-11",
+        numero_factura="F-F",entrega="2026-03-01",emision="2027-03-11",bruto_factura=s["bruto"],
+        correcta=True,importe_bruto_confirmado=True,vencimiento_confirmado="",calendario_confirmado=False))
+    modulo._guardar_tramite_final(ctx,p,"pago",_documento_final_prueba("P-F","2027-03-12",importe=s["liquido"],cobro_acreditado=True))
+    modulo._guardar_cobro_liquidacion(ctx,p,_documento_final_prueba("P-LIQ","2027-03-12",clase="pago",
+        importe=10,documento_economico="Documento",cobro_acreditado=True))
+    modulo._guardar_cancelacion_garantia(ctx,p,_datos_cancelacion_prueba())
+    assert modulo._fuentes_cierre(p)["apto"]
+    d=_documento_final_prueba("CIERRE","2027-03-20",expediente_completo=True,responsabilidades_depuradas=True)
+    with pytest.raises(api.ErrorComplemento):
+        modulo._guardar_cierre_obra(ctx,p,{**d,"fecha":"2027-03-15"})
+    modulo._guardar_cierre_obra(ctx,p,d)
+    assert modulo._CIERRE_OBRA in p.ajustes
+    assert any(isinstance(b,api.Campos) for b in modulo.informe_cierre_contrato(p).bloques)
+    with pytest.raises(api.ErrorComplemento):
+        modulo._guardar_cobro_liquidacion(ctx,p,_documento_final_prueba("REV","2027-03-21",clase="reversion",anula=1))
