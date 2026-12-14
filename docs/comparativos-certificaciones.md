@@ -91,3 +91,8 @@ Fórmula específica del pliego editable a partir del catálogo oficial, con pon
 ## Ampliación 0.20.0
 
 Fórmulas específicas del pliego o proyecto en la simulación excepcional y selección histórica por fecha de publicación del BOE en los flujos ordinario y de unidades nuevas. Calendario inicial de nueve trimestres (enero 2024–marzo 2026); fecha de cálculo admitida 25/10/2024–18/09/2026. Tratamiento separado de la publicación de plantas de 17/04/2026. Conserva procedencia de los índices y huellas; rechaza cálculos fuera de cobertura en modo histórico. Pendiente ampliar períodos, actualizar automáticamente el catálogo y tratar correcciones posteriores.
+
+
+## Ampliación 0.21.0
+
+Calendario histórico incorporado de 21 trimestres (enero 2021–marzo 2026), fechas de cálculo de 28/12/2021 a 18/09/2026 inicialmente. Actualización incremental por proyecto mediante la API de sumarios BOE, con confirmación documental, períodos consecutivos de hasta 31 días, conservación de eventos de publicación por índice y copia de la extensión utilizada en cada revisión. No sobrescribe registros previos; las correcciones parciales no reconocidas y ambigüedades bloquean el avance. La detección por título no garantiza exhaustividad, y el contraste de red se distingue de las pruebas locales.
