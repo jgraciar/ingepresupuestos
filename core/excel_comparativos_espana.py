@@ -13,7 +13,6 @@ CLASES = ("Pendiente","Directo","Indirecto","Mixto")
 
 def agregar_controles_espana(wb,archivo,proyectos,datos,acu,pie,tramos,totales,d):
     from core.excel_comparativos import (_hoja,_v,_f,_fila,_ref,_rango,_sum,_red,_validar_numero)
-    from core.database import base_overhead
 
     def lista(ws,rango,opciones):
         dv=DataValidation(type="list",formula1='"'+",".join(opciones)+'"',allow_blank=False,
@@ -31,7 +30,8 @@ def agregar_controles_espana(wb,archivo,proyectos,datos,acu,pie,tramos,totales,d
          "Presupuesto sin IVA","IVA modelo","Total modelo con IVA","Total pie original simulado",
          "Dif. modelo − pie","Unidades CI no conciliadas","Control art. 130","Control art. 131",
          "Referencia estudio de mercado","Referencia costes salariales","Referencia desglose proyecto",
-         "Estado revisión documental","PBL modelo (solo base pública)"])
+         "Estado revisión documental","PBL modelo (solo base pública)","Descuadre clasificación",
+         "Contrastes salariales pendientes / inferiores"])
     cls=_hoja(wb,"España - costes",
         "Clasifique cada línea de ACU y el residuo del PU. Un indirecto ya incluido en el PU no se añade nuevamente. "
         "Las subpartidas y porcentajes requieren revisión; Mixto permite declarar su componente indirecto.",
@@ -168,9 +168,9 @@ def agregar_controles_espana(wb,archivo,proyectos,datos,acu,pie,tramos,totales,d
         _f(ficha,r,13,_ref(pie,"I",cdrow),d)
         for j,col in ((14,"J"),(15,"K"),(16,"L")):
             _f(ficha,r,j,_sum(ci,col,ini,fin),d)
-        pendientes="0" if fin<ini else "COUNTIF("+_rango(ci,"H",ini,fin)+'," >0")'.replace(" ","")
+        pendientes="0" if fin<ini else "COUNTIF("+_rango(ci,"H",ini,fin)+',">0")'
         _f(ficha,r,17,pendientes,0)
-        _f(ficha,r,18,f'IF(Q{r}=0,M{r},"")',d)
+        _f(ficha,r,18,f'IF(AND(Q{r}=0,L{r}="Sí"),M{r},"")',d)
         for j,p in ((19,"H"),(20,"I")):
             _f(ficha,r,j,f'IF(AND(ISNUMBER(R{r}),ISNUMBER({p}{r}),{p}{r}>=0),'+_red(f"R{r}*{p}{r}/100",d)+',"")',d)
         _f(ficha,r,21,f'IF(AND(ISNUMBER(S{r}),ISNUMBER(T{r})),R{r}+S{r}+T{r},"")',d)
@@ -186,6 +186,9 @@ def agregar_controles_espana(wb,archivo,proyectos,datos,acu,pie,tramos,totales,d
         _f(ficha,r,28,f'IF(D{r}<>"Pública art. 131","No aplicado automáticamente",IF(AND(ISNUMBER(H{r}),H{r}>=13,H{r}<=17,ISNUMBER(I{r}),I{r}=6,ISNUMBER(J{r}),J{r}>=0,J{r}<=100,LEN(TRIM(K{r}))>0,LEN(TRIM(E{r}))>0),"Contraste porcentajes OK","Pendiente / revisar"))')
         _f(ficha,r,32,f'IF(AND(D{r}<>"Sin definir",LEN(TRIM(E{r}))>0,L{r}="Sí",Q{r}=0,ISNUMBER(W{r}),LEN(TRIM(K{r}))>0,LEN(TRIM(AC{r}))>0,LEN(TRIM(AD{r}))>0,LEN(TRIM(AE{r}))>0,IF(D{r}="Pública art. 131",AND(AA{r}="Contraste CI OK",AB{r}="Contraste porcentajes OK"),TRUE)),"Referencias consignadas; revisión profesional","Pendiente / revisar")')
         _f(ficha,r,33,f'IF(AND(C{r}="Referencia",OR(D{r}="Pública art. 131",D{r}="Pública otro régimen"),ISNUMBER(W{r})),W{r},"")',d)
+        _f(ficha,r,34,_red(f"M{r}-N{r}-O{r}-P{r}",d),d)
+        no_salario="0" if sr<=4 else ("COUNTIFS("+_rango(salarios,"A",4,sr-1)+","+str(pid)+","+_rango(salarios,"M",4,sr-1)+',"Pendiente")+COUNTIFS('+_rango(salarios,"A",4,sr-1)+","+str(pid)+","+_rango(salarios,"M",4,sr-1)+',"Revisar*")')
+        _f(ficha,r,35,no_salario,0)
     ult=3+len(proyectos)
     lista(ficha,f"D4:D{ult}",REGIMENES)
     lista(ficha,f"L4:L{ult}",("No","Sí"))
