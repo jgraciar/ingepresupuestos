@@ -141,3 +141,8 @@ Intereses comerciales simples sobre principal exigible, tramos semestrales BOE 2
 ## Ampliación 0.30.0
 
 Medición general reconstruida desde el archivo completo, comparación por partida, excesos y defectos, límite global del 10 % para excesos documentados y diferencia de valoración a origen respecto a las certificaciones a cuenta. Plazos nominales de medición, expedición y aprobación, informe 29 y propuesta compacta reproducible. Limitado a contratos sin modificaciones/rectificaciones y precios y condiciones fijos. Pendientes revisión del adicional final, registro de aprobación/factura/cobro final y liquidación.
+
+
+## Ampliación 0.31.0
+
+Revisión auxiliar del adicional final por media aritmética de los coeficientes mensuales activos (art. 106 RGLCAP), una sola fórmula e índices base invariantes, sin ponderación por importes. Se contrasta la lista completa de meses documentados, se toma el último movimiento activo por certificación y mes y se rechazan coeficientes distintos para el mismo mes. Se separan revisión del adicional, diferencias respecto de revisión e IVA previamente reconocidos y total estimado; se identifican índices provisionales. La base revisable firmada se acredita y no puede superar el adicional en valor absoluto. El cálculo se guarda por separado con huella de la propuesta y de sus fuentes, sin registrar deuda. Integrado en el informe 29. No reconstruye meses ausentes ni automatiza la elegibilidad del adicional, la regularización aprobada o el pago; requiere recalcular si cambian las revisiones o la propuesta. Contratos modificados, ámbitos diferenciados, abonos revisables y revisión excepcional requieren conciliación independiente.
