@@ -273,7 +273,7 @@ def test_catalogo_activo_no_simula_gestion_contractual(modulo):
     assert {r.clave for r in app._registros if r.clase == "accion"} == {
         "configurar-presupuesto", "seleccionar-certificacion", "configurar-certificacion",
         "configurar-contrato", "registrar-certificacion", "seleccionar-archivo-certificacion",
-        "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion", "registrar-revision-precios", "revision-oficial-boe", "revision-unidades-nuevas", "simular-revision-excepcional", "actualizar-calendario-boe", "registrar-abono-cuenta", "amortizar-abono-cuenta", "plan-devolucion-abono", "liberar-garantia-abono", "revertir-abono-cuenta", "registrar-deduccion", "devolver-retencion", "revertir-deduccion", "calcular-penalidad-demora", "calcular-reajuste-garantia", "aprobar-certificacion", "registrar-factura-certificacion", "registrar-pago-certificacion", "revertir-tramite-certificacion"}
+        "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion", "registrar-revision-precios", "revision-oficial-boe", "revision-unidades-nuevas", "simular-revision-excepcional", "actualizar-calendario-boe", "registrar-abono-cuenta", "amortizar-abono-cuenta", "plan-devolucion-abono", "liberar-garantia-abono", "revertir-abono-cuenta", "registrar-deduccion", "devolver-retencion", "revertir-deduccion", "calcular-penalidad-demora", "calcular-reajuste-garantia", "aprobar-certificacion", "registrar-factura-certificacion", "registrar-pago-certificacion", "revertir-tramite-certificacion", "regularizar-factura-certificacion", "registrar-reembolso-certificacion"}
     assert not hasattr(modulo, "liquidacion_obra")
     assert all(r.extra["formatos"] == ("pdf", "xlsx") for r in registros)
 
@@ -2178,3 +2178,69 @@ def test_factura_tardia_vencimiento_y_snapshot(modulo):
     p.ajustes[modulo._TRAMITE+"1"]=modulo._json_cert(a)
     with pytest.raises(api.ErrorComplemento,match="aprobación vigente"):
         modulo.informe_aprobaciones_pagos(p)
+
+
+def test_regularizacion_despues_del_cobro_y_reembolso(modulo):
+    from decimal import Decimal as D
+    p=_obra_movimientos(modulo)
+    class Contexto:
+        presupuesto=p
+        def preguntar(self,texto): return True
+        def guardar_ajustes_obra(self,ajustes,*,esperados):
+            assert p.ajustes==esperados
+            p.ajustes=ajustes
+        def avisar(self,texto): pass
+    ctx=Contexto()
+    def registrar(clase,ref,fecha,**kw):
+        modulo._guardar_tramite(ctx,p,clase,dict(certificacion=1,fecha=fecha,referencia=ref,
+                    motivo="Documento de prueba",confirmado=True,**kw))
+    registrar("aprobacion","A1","2026-02-06",aprobada=True)
+    registrar("factura","F1","2026-02-07",numero_factura="F-1",entrega="2026-01-31",
+        emision="2026-02-07",bruto_factura=41.47,correcta=True,importe_bruto_confirmado=True)
+    registrar("pago","P1","2026-03-01",importe=41.47,cobro_acreditado=True)
+    antes=dict(p.ajustes)
+    d=dict(certificacion=1,fecha="2026-03-10",referencia="RF1",motivo="Rectificación acreditada",
+           confirmado=True,acuerdo="AC1",fecha_acuerdo="2026-03-08",
+           numero_factura="R-1",factura_rectificada="F-1",emision="2026-03-09",
+           delta_base=-10,delta_iva=-2.10,acuerdo_acreditado=True,rectificativa_acreditada=True)
+    for cambio in (dict(factura_rectificada="AJENA"),dict(rectificativa_acreditada=False),
+                   dict(delta_base=-100),dict(fecha="2026-02-28"),dict(numero_factura="F-1")):
+        with pytest.raises(api.ErrorComplemento):
+            modulo._guardar_regularizacion(ctx,p,{**d,**cambio})
+        assert p.ajustes==antes
+    modulo._guardar_regularizacion(ctx,p,d)
+    assert all(p.ajustes[k]==v for k,v in antes.items())
+    _,_,movs,_,_,filas=modulo._contexto_tramites(p)
+    assert len(movs)==1 and movs[0]["base"]=="-10.00"
+    assert filas[-1]["snapshot"]["liquido"]=="29.37"
+    resumen=modulo._resumen_tramites(filas)
+    assert resumen["Cobros acreditados"]==D("41.47")
+    assert resumen["Cobros en exceso pendientes de devolución"]==D("12.10")
+    assert resumen["Facturado pendiente de cobro"]==0
+    with pytest.raises(api.ErrorComplemento):
+        registrar("reembolso","RE0","2026-03-11",importe=12.11,cobro_acreditado=True)
+    registrar("reembolso","RE1","2026-03-11",importe=5,cobro_acreditado=True)
+    assert modulo._resumen_tramites(modulo._contexto_tramites(p)[-1])["Cobros en exceso pendientes de devolución"]==D("7.10")
+    registrar("reembolso","RE2","2026-03-12",importe=7.10,cobro_acreditado=True)
+    assert modulo._resumen_tramites(modulo._contexto_tramites(p)[-1])["Cobros netos"]==D("29.37")
+    d2={**d,"referencia":"RF2","acuerdo":"AC2","fecha_acuerdo":"2026-03-13",
+        "numero_factura":"R-2","factura_rectificada":"R-1","emision":"2026-03-14",
+        "fecha":"2026-03-15","delta_base":5,"delta_iva":1.05}
+    modulo._guardar_regularizacion(ctx,p,d2)
+    assert modulo._resumen_tramites(modulo._contexto_tramites(p)[-1])["Facturado pendiente de cobro"]==D("6.05")
+    registrar("pago","P2","2026-03-16",importe=6.05,cobro_acreditado=True)
+    *_,filas=modulo._contexto_tramites(p)
+    resumen=modulo._resumen_tramites(filas)
+    assert resumen["Cobros netos"]==D("35.42")
+    assert resumen["Facturado pendiente de cobro"]==0
+    assert resumen["Cobros en exceso pendientes de devolución"]==0
+    with pytest.raises(api.ErrorComplemento,match="rectificativas"):
+        registrar("reversion","X","2026-03-17",anula=3)
+    with pytest.raises(api.ErrorComplemento,match="aprobación vigente"):
+        modulo._crear_movimiento(p,"rectificacion",_datos_mov("RECT",certificacion=1,base=1,iva=0))
+    assert any("Facturas rectificativas" in b.texto for b in modulo.informe_aprobaciones_pagos(p).bloques if isinstance(b,api.Titulo))
+    r=json.loads(p.ajustes[modulo._TRAMITE+"4"])
+    r["snapshot"]["huella"]="a"*64
+    p.ajustes[modulo._TRAMITE+"4"]=modulo._json_cert(r)
+    with pytest.raises(api.ErrorComplemento,match="fuentes"):
+        modulo._contexto_tramites(p)
