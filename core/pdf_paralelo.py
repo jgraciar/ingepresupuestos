@@ -102,7 +102,10 @@ def registrar_fuente(ruta) -> int:
     from PySide6.QtGui import QFontDatabase
     ruta = str(ruta)
     fid = QFontDatabase.addApplicationFont(ruta)
-    if fid >= 0 and ruta not in FUENTES_APP:
+    if fid >= 0:
+        # Una ruta puede registrarse varias veces y Qt asigna un identificador
+        # a cada registro. Repetir las llamadas, no solo las rutas únicas,
+        # conserva la huella tipográfica del proceso que genera el reporte.
         FUENTES_APP.append(ruta)
     return fid
 
@@ -570,6 +573,15 @@ def _renderizar(renderer, partes, out_path) -> bool:
                 if pend and h.conectado() and h.ocupado is False:
                     if not h.con_trabajo:
                         h.conn.send(trabajo)
+                        # El hijo puede rechazar la huella o fallar al iniciar.
+                        # No enviar HTML hasta recibir su confirmación: de otro
+                        # modo se puede escribir sobre una conexión ya cerrada.
+                        r = h.recibir(limite)
+                        if not r.get('ok') or not r.get('listo'):
+                            if os.environ.get('INGEPPTO_PDF_DIAGNOSTICO') == '1':
+                                print('PDF paralelo: inicio rechazado:',
+                                      r.get('error', 'sin confirmación'), file=sys.stderr)
+                            return False
                         h.con_trabajo = True
                     i = pend.popleft()
                     h.conn.send({'tramo': i, 'prefijo': partes[i][0],
@@ -771,9 +783,19 @@ def _hijo(conn, ent) -> int:
         r.titulo_cover = t['titulo_cover']
         r._varios_subs = t['varios_subs']
         pr._familia(r.formato)
-        if huella(t['familia'], pr._base_css(r.formato)) != t['huella']:
-            conn.send({'ok': False, 'error': 'la tipografía no coincide'})
+        local = huella(t['familia'], pr._base_css(r.formato))
+        esperada = t['huella']
+        if local != esperada:
+            diferencias = [i for i, (a, b) in enumerate(zip(esperada, local))
+                           if a != b]
+            detalle = 'la tipografía no coincide'
+            if os.environ.get('INGEPPTO_PDF_DIAGNOSTICO') == '1':
+                detalle += (f'; familias padre={esperada[3]!r}, hijo={local[3]!r}; '
+                            f'longitudes={len(esperada)}/{len(local)}; '
+                            f'primeros índices distintos={diferencias[:12]}')
+            conn.send({'ok': False, 'error': detalle})
             return 1
+        conn.send({'ok': True, 'listo': True})
         lw, lh = r._pagina_logica()
         ph = int(lh * 64) / 64
         docs = {}

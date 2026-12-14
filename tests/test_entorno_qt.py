@@ -12,7 +12,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 sys.path.insert(0, os.path.dirname(__file__))
 
-from conftest import _FUENTES_APP, preparar_qpa  # noqa: E402
+from tests.conftest import _FUENTES_APP, preparar_qpa  # noqa: E402
 
 
 def test_windows_offscreen_usa_las_fuentes_de_la_app(tmp_path):

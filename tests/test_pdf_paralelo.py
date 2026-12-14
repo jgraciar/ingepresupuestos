@@ -174,6 +174,29 @@ def test_con_inter_de_la_app_el_hijo_la_registra(tmp_path, monkeypatch,
     assert _texto(uno) == _texto(varios)
 
 
+@pytest.mark.skipif((os.cpu_count() or 1) < 2, reason='un solo núcleo')
+def test_registros_repetidos_de_fuente_se_replican(tmp_path, monkeypatch):
+    # Registrar dos veces la misma ruta no equivale a registrar una vez:
+    # la huella contiene las familias de cada identificador de Qt.
+    from PySide6.QtGui import QFontDatabase
+    antes = list(pp.FUENTES_APP)
+    ids = []
+    try:
+        for _ in range(2):
+            fid = pp.registrar_fuente(_INTER[0])
+            assert fid >= 0
+            ids.append(fid)
+        assert pp.FUENTES_APP == antes + [_INTER[0], _INTER[0]]
+        uno, _ = _pdf(tmp_path, 'uno.pdf', monkeypatch, activo=False)
+        varios, usado = _pdf(tmp_path, 'varios.pdf', monkeypatch)
+        assert usado == [True]
+        assert _texto(uno) == _texto(varios)
+    finally:
+        for fid in reversed(ids):
+            QFontDatabase.removeApplicationFont(fid)
+        pp.FUENTES_APP[:] = antes
+
+
 # ── Cuándo compensa ──────────────────────────────────────────────────────────
 
 def test_solo_reparte_si_compensa_el_arranque(monkeypatch):
