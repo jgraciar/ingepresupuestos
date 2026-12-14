@@ -1775,8 +1775,8 @@ def revision_oficial_boe(ctx):
         raise api.ErrorComplemento("Registre primero una certificación económica.")
     if not ctx.preguntar("Consultar los documentos públicos del BOE por Internet. No se envían datos de la obra. ¿Continuar?"):
         return
-    catalogo = _parsear_formulas_boe(_descargar_boe(_BOE_FORMULAS))
-    opciones = [n + " — " + v["titulo"] for n,v in sorted(catalogo.items()) if set(v["pesos"]) <= _MATERIALES]
+    catalogo = _catalogo_obras_boe()
+    opciones = [n + " — " + v["titulo"] for n,v in sorted(catalogo.items())]
     numeros = [str(r["numero"]) for r,_,_ in registros]
     d = ctx.pedir_datos("Revisión ordinaria de contrato público de obras", [
         api.Dato("certificacion", "Certificación", "opcion", numeros[-1], opciones=numeros),
@@ -1821,3 +1821,101 @@ def revision_oficial_boe(ctx):
     if r is not None:
         _guardar_movimiento(ctx,p,"revision",{**r,"certificacion":n,"revision":{
             **calculo,**r,"situacion":"Definitiva","fuente_indices":fuente}})
+
+
+# RD 1359/2011 anexo II, apartados 1 a 8 (obras).
+# Coeficientes exactos en centésimas; descripciones abreviadas de las tipologías.
+_CATALOGO_OBRAS = """111|Hormigón armado y pretensado|35 A1 B5 C12 E9 F1 M1 P3 Q1 R8 S23 T1
+121|Iluminación de carreteras|30 A3 C4 E6 F9 P3 R3 S18 T2 U22
+131|Instalaciones en túneles|24 B1 C4 E2 F3 P3 Q1 R2 S30 T25 U5
+141|Construcción de firmes bituminosos|39 A1 B5 C9 E11 M1 O1 P2 Q1 R12 S17 U1
+151|Rehabilitación de firmes: betún medio, sin barreras|29 B33 C5 E14 F1 P1 Q1 R15 S1
+152|Rehabilitación de firmes: betún alto, sin barreras|24 B40 C7 E14 Q1 R14
+153|Rehabilitación de firmes: betún muy alto, sin barreras|20 B48 C7 E9 P1 R15
+154|Rehabilitación de firmes: betún medio, con barreras|24 B24 C7 E12 F1 P3 Q2 R12 S14 U1
+155|Rehabilitación de firmes: betún alto, con barreras|30 B34 C4 E13 Q2 R15 S2
+156|Rehabilitación de firmes: betún muy alto, con barreras|24 B41 C6 E9 P1 Q2 R13 S3 V1
+161|Señalización horizontal|44 E14 Q33 S1 V8
+171|Señalización vertical y balizamiento|29 A4 C2 E2 P12 R1 S50
+172|Barreras de seguridad metálicas|19 C2 E3 P2 R1 S73
+181|Túneles con tuneladora|49 B1 C8 E16 P2 Q2 R7 S12 T2 U1
+211|Electrificación ferroviaria, catenaria|25 A7 C1 E2 F1 L1 R1 S31 T4 U27
+221|Estación ferroviaria de estructura metálica|24 A2 B1 C6 E6 F2 L2 P2 Q2 R4 S25 T19 U1 V4
+222|Estación ferroviaria de estructura mixta|33 A7 B1 C5 E4 F1 L1 P4 R15 S18 T4 U5 V2
+231|Vía sobre balasto sin aportación de materiales|69 B2 C1 E20 R4 S4
+232|Vía sobre balasto con aportación de materiales|17 C8 E6 P1 R23 S45
+233|Vía en placa sin aportación de materiales|39 B6 C23 E2 P3 R11 S15 U1
+234|Vía en placa con aportación de materiales|26 B4 C22 E1 P2 R11 S34
+235|Bases de montaje de vía|31 A2 C5 E8 F1 M1 P2 R15 S25 T2 U8
+241|Plataformas ferroviarias con túneles y viaductos|40 A1 C10 E12 M1 P2 Q1 R9 S23 X1
+242|Plataformas ferroviarias: hormigón armado|42 B1 C9 E10 M1 P2 R5 S30
+243|Plataformas ferroviarias: hormigón pretensado|37 B1 C11 E10 M1 P2 R10 S28
+244|Plataformas ferroviarias: túneles|47 C11 E11 M1 P3 Q1 R6 S17 X3
+245|Plataformas ferroviarias sin elementos singulares|34 B1 C11 E15 M1 P2 R22 S13 X1
+246|Plataforma y vía|32 B1 C8 E8 M1 O1 P2 R18 S28 T1
+251|Señalización y telecomunicaciones|34 A3 C2 E2 P1 R1 S8 T35 U14
+261|Subestaciones eléctricas con equipamiento|25 A1 C2 E4 P1 R2 S7 T27 U31
+262|Subestaciones eléctricas sin equipamiento|37 C3 E6 F1 P1 R3 S11 T22 U16
+263|Telemando de energía ferroviario: media distancia|24 S3 T51 U22
+264|Telemando de energía ferroviario: gran distancia|56 P1 S6 T31 U6
+271|Telecomunicaciones móviles: obra civil|32 A4 C4 E3 P1 R2 S22 T31 U1
+272|Telecomunicaciones móviles: instalaciones|76 T24
+273|Telecomunicaciones fijas y protección civil|30 A1 C1 E2 P1 R1 S6 T57 U1
+281|Control de tráfico: seguridad y comunicaciones|25 A4 C3 E2 F1 P2 R2 S10 T44 U7
+282|Control de tráfico: afecciones|30 A2 C2 E1 P3 R1 S4 T36 U21
+311|Diques en talud: escollera|43 C4 E16 P2 R29 S6
+312|Diques en talud: bloques de hormigón|28 C21 E13 R37 S1
+321|Diques verticales|29 C19 E7 R30 S15
+331|Dragado en roca|79 E21
+332|Dragado sin roca|88 E12
+341|Edificación marina con predominio de acero|32 A3 B1 C5 E2 F2 L1 M3 P2 Q1 R5 S26 T5 U2 V10
+351|Rellenos portuarios con suministro externo|35 E34 P7 R24
+352|Rellenos portuarios sin suministro externo|44 E33 X23
+361|Muelles de gravedad|39 C8 E13 P1 R27 S12
+362|Muelles de pilotes|51 B1 C6 E12 P1 R10 S19
+363|Muelles de tablestacas|33 C3 E10 P3 Q3 R3 S45
+371|Pavimentos de hormigón sin armar|33 C18 E15 F1 M1 P1 Q2 R20 S7 T1 U1
+381|Urbanización y viales portuarios|39 B4 C11 E8 F1 L1 M1 O1 P5 R10 S16 T1 U2
+382|Urbanización y viales urbanos|32 B3 C12 E2 F8 M9 O3 P3 R14 S12 T1 U1
+411|Centrales eléctricas aeroportuarias|16 A7 C3 E1 F1 P1 R2 S13 T45 U11
+421|Pistas y calles de rodadura: terreno ondulado|38 A1 B7 C9 E23 F3 O2 P1 R7 S6 T2 U1
+422|Pistas y calles de rodadura: terreno llano|33 B3 C3 E27 F1 P5 Q1 R22 S4 U1
+431|Estacionamiento de aeronaves|42 B7 C13 E13 P1 Q2 R10 S7 T3 U2
+441|Recrecido de pistas y calles de rodadura|42 B15 C3 E16 O1 P3 Q7 R7 S3 T2 U1
+451|Terminales aeroportuarias|32 A8 B1 C7 E2 F1 M1 P3 Q1 R6 S26 T6 U4 V2
+461|Torres de control en ambiente normal|34 A2 C5 E2 F3 L2 M2 O1 P2 Q3 R4 S28 T7 U2 V3
+462|Torres de control en ambiente marino|29 A1 B1 C7 E3 F2 L1 M4 P13 Q1 R10 S18 T4 U5 V1
+511|Encauzamientos y restauración fluvial|57 B1 C6 E5 M1 O5 P5 R12 S8
+521|Presas de materiales sueltos y escollera|57 C6 E13 O2 R13 S8 X1
+522|Presas y canales con mucho hormigón|46 B3 C14 E9 O2 R15 S10 T1
+531|Automatismos: acero, electrónica y cemento|26 C7 E2 M3 P2 R5 S42 T13
+541|Regadíos y conducciones plásticas|51 C5 E8 P15 R6 S14 T1
+551|Control electrónico y automatización|52 C5 E3 R6 S10 T23 U1
+561|Abastecimiento y saneamiento|46 C10 E5 P2 R8 S28 T1
+611|Dragados para aporte de arena|84 E9 S7
+621|Playas con espigones de bloques|46 C26 E9 R19
+622|Playas con espigones de escollera|60 E15 R25
+631|Paseos marítimos sin madera|44 C14 E4 F5 L3 O3 P3 R15 S8 U1
+632|Paseos marítimos con madera|56 C7 E3 F4 M19 R8 S3
+641|Acondicionamiento litoral y senderos|54 C6 E3 L1 M13 O1 R16 S6
+711|Repoblación forestal|76 E4 O11 P9
+721|Obras forestales con madera y acero|66 E3 M10 O7 P5 S9
+811|Edificación general|42 A4 B1 C8 E1 F2 L3 M8 P4 Q1 R6 S15 T2 U2 V1
+812|Edificación general con instalaciones|42 A4 B1 C8 E1 F2 L3 M4 P4 Q1 R6 S15 T6 U2 V1
+813|Edificación general con vidrio|41 A4 B1 C8 E1 F2 L3 M8 P4 Q1 R6 S10 T2 U2 V7
+821|Edificación con metales e instalaciones; oficinas|42 A8 B1 C5 E1 F2 L1 M4 P3 Q1 R3 S18 T8 U1 V2
+831|Restauración de edificios|57 B1 C5 E1 F3 L2 M2 P2 Q1 R8 S11 T4 U1 V2
+832|Restauración de edificios con madera|52 B1 C2 E1 F3 L2 M10 P2 Q1 R8 S11 T4 U1 V2"""
+
+
+def _catalogo_obras_boe():
+    resultado = {}
+    for linea in _CATALOGO_OBRAS.splitlines():
+        n, titulo, coeficientes = linea.split("|")
+        fijo, *pesos = coeficientes.split()
+        valores = {x[0]: Decimal(x[1:]) / 100 for x in pesos}
+        constante = Decimal(fijo) / 100
+        if n in resultado or len(valores) != len(pesos) or not set(valores) <= _MATERIALES or sum(valores.values(), constante) != 1:
+            raise api.ErrorComplemento("Catálogo de fórmulas inconsistente: " + n)
+        resultado[n] = dict(titulo=titulo, fijo=str(constante), pesos={k:str(v) for k,v in valores.items()})
+    return resultado
