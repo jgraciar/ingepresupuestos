@@ -213,3 +213,93 @@ def test_correspondencia_manual_proyectos_y_vista(obra):
         assert antes==[tuple(r) for r in conn.execute("SELECT id,item,descripcion,metrado,precio_unitario FROM partidas ORDER BY id")]
     finally:
         conn.close()
+
+
+def _tercera_oferta(b):
+    conn=db.get_db()
+    try:
+        c=conn.execute("INSERT INTO proyectos (nombre, moneda, estado, gf_pct, utilidad_pct, igv_pct) VALUES ('Oferta 2','Euros','ejecutado',13,6,21)").lastrowid
+        for item,desc,ud,q,pu in (("01.01","Cable","m",10,0),
+            ("01.02","Equipo","ud",1,16),("01.03","Otro tubo","m",2,4)):
+            conn.execute("INSERT INTO partidas (proyecto_id,item,descripcion,unidad,metrado,precio_unitario,nivel,es_titulo) VALUES (?,?,?,?,?,?,2,0)",
+                         (c,item,desc,ud,q,pu))
+        conn.commit()
+        return c
+    finally:
+        conn.close()
+
+
+def test_matriz_ofertas_cero_bajas_y_adicionales(obra):
+    a,b,_,u=obra
+    c=_tercera_oferta(b)
+    r=C.comparar_ofertas(a,[b,c],u)
+    assert r.pem_base==D(95)
+    assert [o.comparacion.pem_nuevo for o in r.ofertas]==[D(114),D(24)]
+    assert [o.comparacion.diferencia for o in r.ofertas]==[D(19),D(-71)]
+    assert len(r.filas)==4
+    cable=next(f for f in r.filas if f.es_base and f.referencia.codigo=="01.01")
+    equipo=next(f for f in r.filas if f.es_base and f.referencia.codigo=="01.02")
+    assert cable.diferencias[1].nueva.importe==0
+    assert cable.diferencias[1].estado=="Modificada"
+    assert equipo.diferencias[0].estado=="Baja" and equipo.diferencias[0].nueva is None
+    extras=[f for f in r.filas if not f.es_base]
+    assert len(extras)==2  # Mismo código, descripción diferente: no se fusiona.
+    assert all(sum(x is None for x in f.diferencias)==1 for f in extras)
+    for i,o in enumerate(r.ofertas):
+        assert sum(f.diferencias[i].importe for f in r.filas if f.diferencias[i] is not None)==o.comparacion.diferencia
+    assert C.comparar_ofertas(a,[b,c],u)==r
+
+
+def test_matriz_ofertas_validacion_y_correspondencia(obra):
+    a,b,_,u=obra
+    c=_tercera_oferta(b)
+    for ids in ([b],[b,b],[a,b],[b,True],list(range(100,121))):
+        with pytest.raises(C.ComparacionInvalida):
+            C.comparar_ofertas(a,ids,u)
+    with pytest.raises(C.ComparacionInvalida):
+        C.comparar_ofertas(a,[b,c],u,{999:[]})
+    conn=db.get_db()
+    try:
+        conn.execute("UPDATE partidas SET item='E04' WHERE proyecto_id=? AND item='01.01'",(b,))
+        conn.commit()
+    finally:
+        conn.close()
+    r=C.comparar_ofertas(a,[b,c],u)
+    baja=next(f.base for f in r.ofertas[0].comparacion.filas if f.estado=="Baja" and f.base.codigo=="01.01")
+    alta=next(f.nueva for f in r.ofertas[0].comparacion.filas if f.estado=="Alta" and f.nueva.codigo=="E04")
+    r=C.comparar_ofertas(a,[b,c],u,{b:[(baja.clave,alta.clave)]})
+    assert next(f for f in r.filas if f.es_base and f.referencia.codigo=="01.01").diferencias[0].manual
+    assert r.ofertas[0].comparacion.diferencia==19
+    conn=db.get_db()
+    try:
+        conn.execute("UPDATE proyectos SET moneda='Soles' WHERE id=?",(c,))
+        conn.commit()
+    finally:
+        conn.close()
+    with pytest.raises(C.ComparacionInvalida,match="monedas"):
+        C.comparar_ofertas(a,[b,c],u)
+
+
+def test_dialogo_matriz_ofertas(obra):
+    from PySide6.QtWidgets import QApplication
+    from PySide6.QtCore import Qt
+    from views.comparar_presupuestos_dialog import CompararOfertasDialog
+    app=QApplication.instance() or QApplication([])
+    a,b,_,u=obra
+    c=_tercera_oferta(b)
+    dlg=CompararOfertasDialog(a,u)
+    try:
+        assert not dlg.btn.isEnabled()
+        for i in range(dlg.selector.count()):
+            dlg.selector.item(i).setCheckState(Qt.CheckState.Checked)
+        assert dlg.btn.isEnabled()
+        dlg.comparar()
+        assert dlg.resultado is not None
+        assert dlg.totales.rowCount()==3
+        assert dlg.tabla.rowCount()==4
+        assert dlg.tabla.columnCount()==21
+        assert any(dlg.tabla.item(i,j).text()=="No incluida" for i in range(4) for j in (13,20))
+        dlg.selector.item(0).setCheckState(Qt.CheckState.Unchecked)
+        assert dlg.resultado is None and dlg.tabla.rowCount()==0 and not dlg.btn.isEnabled()
+    finally:
+        dlg.close()
