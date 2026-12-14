@@ -3514,5 +3514,6 @@
   "Simular certificación económica…": "Simular certificação financeira…",
   "El enlace produciría un ciclo entre sub-partidas.": "O vínculo criaria um ciclo entre itens auxiliares.",
   "El análisis de origen contiene un ciclo entre sub-partidas.": "A composição de origem contém um ciclo entre itens auxiliares.",
-  "Falta una sub-partida del análisis de origen.": "Falta um item auxiliar na composição de origem."
+  "Falta una sub-partida del análisis de origen.": "Falta um item auxiliar na composição de origem.",
+  "Comparar presupuestos…": "Comparar orçamentos…"
 }

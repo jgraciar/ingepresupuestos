@@ -3515,5 +3515,6 @@
   "Simular certificación económica…": "Simulate payment certificate…",
   "El enlace produciría un ciclo entre sub-partidas.": "The link would create a cycle between subitems.",
   "El análisis de origen contiene un ciclo entre sub-partidas.": "The source analysis contains a cycle between subitems.",
-  "Falta una sub-partida del análisis de origen.": "A subitem is missing from the source analysis."
+  "Falta una sub-partida del análisis de origen.": "A subitem is missing from the source analysis.",
+  "Comparar presupuestos…": "Compare budgets…"
 }
