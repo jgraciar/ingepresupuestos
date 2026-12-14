@@ -793,3 +793,89 @@ def test_fuentes_oficiales_en_linea(modulo):
             assert modulo._planta_publicada(clave[0])[0] == v
         else:
             assert ine[clave] == v, clave
+
+
+def test_demora_compara_coeficientes_completos(modulo):
+    from decimal import Decimal as D
+    f = {"fijo": "0.2", "pesos": {"A": "0.4", "S": "0.4"}}
+    base = {("2024-10","A"):D(100), ("2024-10","S"):D(100)}
+    actual = {("2026-01","A"):D(150), ("2026-01","S"):D(90)}
+    previsto = {("2025-12","A"):D(110), ("2025-12","S"):D(120)}
+    c, d = modulo._resolver_indices_revision(f, "PRUEBA", "2024-10", "2026-01", 100,
+                        base, actual, mes_previsto="2025-12", previsto=previsto)
+    assert d["kt_real"] == "1.160000000000"
+    assert d["kt_previsto"] == "1.120000000000"
+    assert c["calculado"] == "12.00"
+    # No se mezclan los mínimos individuales de materiales.
+    assert {i["codigo"]:D(i["it"]) for i in c["indices"]} == {"A":D(110),"S":D(120)}
+    actual["2026-01","A"] = D(95)
+    c, d = modulo._resolver_indices_revision(f, "PRUEBA", "2024-10", "2026-01", 100,
+                        base, actual, mes_previsto="2025-12", previsto=previsto)
+    assert c["kt"] == "0.940000000000"
+    assert c["calculado"] == "-6.00"
+
+
+def test_provisional_usa_ultimo_mes_completo_anterior(modulo):
+    from decimal import Decimal as D
+    f = {"fijo": "0.2", "pesos": {"A": "0.4", "S": "0.4"}}
+    base = {("2024-10","A"):D(100), ("2024-10","S"):D(100)}
+    actual = {("2025-11","A"):D(110), ("2025-11","S"):D(120),
+              ("2025-12","A"):D(150), ("2026-01","A"):D(160),
+              ("2026-02","A"):D(200), ("2026-02","S"):D(200)}
+    with pytest.raises(api.ErrorComplemento):
+        modulo._resolver_indices_revision(f, "PRUEBA", "2024-10", "2026-01", 100, base, actual)
+    c,d = modulo._resolver_indices_revision(f, "PRUEBA", "2024-10", "2026-01", 100,
+                                base, actual, permitir_provisional=True)
+    assert d["mes_indices_real"] == "2025-11"
+    assert c["mes"] == "2026-01"
+    assert c["calculado"] == "12.00"
+    with pytest.raises(api.ErrorComplemento):
+        modulo._resolver_indices_revision(f, "PRUEBA", "2024-10", "2026-01", 100,
+                                {}, actual, permitir_provisional=True)
+    with pytest.raises(api.ErrorComplemento):
+        modulo._resolver_indices_revision(f, "PRUEBA", "2024-10", "2026-01", 100,
+                        base, actual, mes_previsto="2025-12", previsto=actual,
+                        permitir_provisional=True)
+
+
+def test_flujo_oficial_provisional_y_definitivo_con_demora(modulo, monkeypatch):
+    p = _obra_movimientos(modulo)
+    serie = ["Materiales;Periodo;Total\nMateriales electrónicos;2024M10;100\n"
+             "Materiales electrónicos;2025M11;110\nMateriales electrónicos;2025M12;120\n"]
+    monkeypatch.setattr(modulo, "_leer_ine", lambda ctx: serie[0])
+    def registrar(ref, reconocido, iva):
+        respuestas = iter([
+            {**_control_boe(), "certificacion":"1",
+             "formula":"272 — Telecomunicaciones móviles: instalaciones", "orden_base":"",
+             "orden_mes":"", "orden_previsto":"", "sin_demora":False, "demora_documentada":True,
+             "mes_previsto":"2025-11", "provisional":True},
+            dict(reconocido_base=reconocido,reconocido_iva=iva,fecha="2026-02-10",
+                 referencia=ref,motivo="Prueba de revisión",confirmado=True)
+        ])
+        class Contexto:
+            presupuesto = p
+            def preguntar(self, texto): return True
+            def pedir_datos(self, *args, **kwargs): return next(respuestas)
+            def guardar_ajustes_obra(self, ajustes, *, esperados):
+                assert p.ajustes == esperados
+                p.ajustes = ajustes
+            def avisar(self, texto): pass
+        modulo.revision_oficial_boe(Contexto())
+    registrar("PROV-BOE",0.24,0.05)
+    serie[0] += "Materiales electrónicos;2026M01;105\n"
+    registrar("DEF-BOE",0.12,0.03)
+    contrato, registros = modulo._contrato_y_registros(p.ajustes)
+    m1,m2 = modulo._movimientos_cert(p.ajustes,contrato,registros)
+    assert m1["revision"]["situacion"] == "Provisional"
+    assert m1["revision"]["control_ordinario"]["indices_aplicados"]["mes_indices_real"] == "2025-12"
+    assert m1["revision"]["kt"] == "1.024000000000"
+    assert m2["revision"]["situacion"] == "Definitiva"
+    assert m2["revision"]["kt"] == "1.012000000000"
+    assert m2["base"] == "-0.12" and m2["iva"] == "-0.02"
+    assert _conciliacion(modulo,p)["Revisión de precios sin IVA"] == 0.12
+    import json
+    d = json.loads(p.ajustes["cert_movimiento_2"])
+    d["revision"]["control_ordinario"]["indices_aplicados"]["kt_real"] = "9"
+    p.ajustes["cert_movimiento_2"] = modulo._json_cert(d)
+    with pytest.raises(api.ErrorComplemento):
+        modulo._movimientos_cert(p.ajustes,contrato,registros)
