@@ -2484,6 +2484,8 @@ def _bloquear_revision_solapada(previos, cert):
 
 def _control_nueva_unidad(datos, registros, previos, cert, revisable, mes):
     from decimal import ROUND_FLOOR
+    if type(cert) is not int or not 1 <= cert <= len(registros):
+        raise api.ErrorComplemento("Certificación no válida.")
     ambito = _ambito_revision({"control_nueva_unidad":datos})
     mod, _ = ambito
     if mod > len(previos):
@@ -2547,6 +2549,8 @@ def _control_nueva_unidad(datos, registros, previos, cert, revisable, mes):
                 if n <= cert and ejec[n] != _decimal_cert(e["base"]):
                     raise api.ErrorComplemento("No se puede alterar la ejecución histórica asignada a la unidad.")
         else:
+            if clave[1] == ambito[1]:
+                raise api.ErrorComplemento("El código de unidad ya está asignado a otra modificación activa.")
             if clave not in otros or len(u["ejecucion"]) > len(otros[clave]["ejecucion"]):
                 otros[clave] = u
     total_aprobado = importe + sum((_decimal_cert(u["importe_unidad"]) for k,u in otros.items() if k[0] == mod),Decimal(0))
@@ -2588,6 +2592,9 @@ def _validar_nueva_unidad(revision, contrato, registros, previos, cert):
         raise api.ErrorComplemento("La fórmula o fecha base no coincide con la unidad nueva.")
     if not all(isinstance(u.get(k),str) and re.fullmatch(r"[a-f0-9]{64}",u[k]) for k in ("sha_base","sha_mes")):
         raise api.ErrorComplemento("Falta trazabilidad de índices de la unidad nueva.")
+    for x in _unidades_revision_activas(previos):
+        if _ambito_revision(x["revision"]) == _ambito_revision(revision) and _firma_revision(x["revision"]) != _firma_revision(revision):
+            raise api.ErrorComplemento("La fórmula y sus índices base deben conservarse para la misma unidad.")
     _comprobar_indices_aplicados(revision,u,revision["situacion"])
 
 
@@ -2625,7 +2632,10 @@ def revision_unidades_nuevas(ctx):
         return
     cert = int(d["certificacion"])
     mod = int(d["modificacion"])
-    clave = (mod,d["unidad"].strip().casefold())
+    if not 1 <= cert <= len(registros) or str(mod) not in modificados:
+        raise api.ErrorComplemento("Certificación o modificación no válida.")
+    d["unidad"] = _texto_mov(d["unidad"],"Código de unidad nueva",80)
+    clave = (mod,d["unidad"].casefold())
     anteriores = [x["revision"]["control_nueva_unidad"] for x in _unidades_revision_activas(movimientos)
                   if _ambito_revision(x["revision"]) == clave]
     previo = max(anteriores,key=lambda u:len(u["ejecucion"])) if anteriores else None
