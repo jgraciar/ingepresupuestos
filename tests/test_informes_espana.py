@@ -43,7 +43,7 @@ def test_cuatro_cuadros_sin_mezclar_naturalezas(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == 'reporte']
-    assert len(registros) == 27
+    assert len(registros) == 28
     p = presupuesto()
     esperados = [(["M1", "M2"], 8.0), (["O1"], 40.0),
                  (["E1"], 30.0), (["S1"], 5.0)]
@@ -262,18 +262,18 @@ def test_catalogo_activo_no_simula_gestion_contractual(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == "reporte"]
-    assert len(registros) == 27
+    assert len(registros) == 28
     assert {r.clave for r in registros} == {
         "materiales", "mano-obra", "maquinaria", "subcontratas",
         "precios-auxiliares", "precios-descompuestos", "precios-1",
         "precios-2", "justificacion-precios", "estado-mediciones",
         "mediciones-presupuesto", "presupuesto-capitulos", "resumen-presupuesto",
         "certificacion-parcial", "certificacion-origen",
-        "certificacion-mediciones", "certificacion-economica", "registro-certificaciones", "certificacion-archivada", "seguimiento-contrato", "revision-precios", "catalogo-formulas-revision", "revision-excepcional", "abonos-cuenta", "retenciones-deducciones", "penalidades-garantias", "aprobaciones-pagos"}
+        "certificacion-mediciones", "certificacion-economica", "registro-certificaciones", "certificacion-archivada", "seguimiento-contrato", "revision-precios", "catalogo-formulas-revision", "revision-excepcional", "abonos-cuenta", "retenciones-deducciones", "penalidades-garantias", "aprobaciones-pagos", "intereses-demora"}
     assert {r.clave for r in app._registros if r.clase == "accion"} == {
         "configurar-presupuesto", "seleccionar-certificacion", "configurar-certificacion",
         "configurar-contrato", "registrar-certificacion", "seleccionar-archivo-certificacion",
-        "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion", "registrar-revision-precios", "revision-oficial-boe", "revision-unidades-nuevas", "simular-revision-excepcional", "actualizar-calendario-boe", "registrar-abono-cuenta", "amortizar-abono-cuenta", "plan-devolucion-abono", "liberar-garantia-abono", "revertir-abono-cuenta", "registrar-deduccion", "devolver-retencion", "revertir-deduccion", "calcular-penalidad-demora", "calcular-reajuste-garantia", "aprobar-certificacion", "registrar-factura-certificacion", "registrar-pago-certificacion", "revertir-tramite-certificacion", "regularizar-factura-certificacion", "registrar-reembolso-certificacion"}
+        "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion", "registrar-revision-precios", "revision-oficial-boe", "revision-unidades-nuevas", "simular-revision-excepcional", "actualizar-calendario-boe", "registrar-abono-cuenta", "amortizar-abono-cuenta", "plan-devolucion-abono", "liberar-garantia-abono", "revertir-abono-cuenta", "registrar-deduccion", "devolver-retencion", "revertir-deduccion", "calcular-penalidad-demora", "calcular-reajuste-garantia", "aprobar-certificacion", "registrar-factura-certificacion", "registrar-pago-certificacion", "revertir-tramite-certificacion", "regularizar-factura-certificacion", "registrar-reembolso-certificacion", "calcular-intereses-demora"}
     assert not hasattr(modulo, "liquidacion_obra")
     assert all(r.extra["formatos"] == ("pdf", "xlsx") for r in registros)
 
@@ -2244,3 +2244,69 @@ def test_regularizacion_despues_del_cobro_y_reembolso(modulo):
     p.ajustes[modulo._TRAMITE+"4"]=modulo._json_cert(r)
     with pytest.raises(api.ErrorComplemento,match="fuentes"):
         modulo._contexto_tramites(p)
+
+
+def test_interes_demora_semestres_y_cobros_parciales(modulo):
+    from decimal import Decimal as D
+    from datetime import date
+    r=modulo._tramos_interes_mora(D("1000"),date(2026,6,25),date(2026,7,20),
+        [dict(fecha="2026-07-10",importe="400")],"Actual/365")
+    assert [x["dias"] for x in r["tramos"]]==[5,10,10]
+    assert [x["tipo"] for x in r["tramos"]]==["10.15","10.40","10.40"]
+    assert [x["principal"] for x in r["tramos"]]==["1000.00","1000.00","600.00"]
+    assert r["interes"]=="5.95" and r["pendiente"]=="600.00"
+    assert r["dias_mora"]==25
+    r=modulo._tramos_interes_mora(D("1000"),date(2024,2,28),date(2024,3,1),[],"Actual/Actual")
+    assert r["tramos"][0]["divisor"]==366 and r["dias_mora"]==2
+    r=modulo._tramos_interes_mora(D("1000"),date(2026,6,25),date(2026,7,20),
+        [dict(fecha="2026-06-25",importe="1000")],"Actual/365")
+    assert r["dias_mora"]==0 and r["interes"]=="0.00"
+    with pytest.raises(api.ErrorComplemento):
+        modulo._tramos_interes_mora(D("1000"),date(2026,6,25),date(2027,1,1),[],"Actual/365")
+
+
+def test_intereses_demora_flujo_e_integridad(modulo):
+    p=_obra_movimientos(modulo)
+    class Contexto:
+        presupuesto=p
+        def preguntar(self,texto): return True
+        def guardar_ajustes_obra(self,ajustes,*,esperados):
+            assert p.ajustes==esperados
+            p.ajustes=ajustes
+        def avisar(self,texto): pass
+    ctx=Contexto()
+    def registrar(clase,ref,fecha,**kw):
+        modulo._guardar_tramite(ctx,p,clase,dict(certificacion=1,fecha=fecha,referencia=ref,
+                    motivo="Documento de prueba",confirmado=True,**kw))
+    registrar("aprobacion","A1","2026-02-06",aprobada=True)
+    registrar("factura","F1","2026-02-07",numero_factura="F-1",entrega="2026-01-31",
+        emision="2026-02-07",bruto_factura=41.47,correcta=True,importe_bruto_confirmado=True,
+        vencimiento_confirmado="2026-03-09",calendario_confirmado=True)
+    registrar("pago","P1","2026-03-19",importe=20,cobro_acreditado=True)
+    _,regs,_,_,_,filas=modulo._contexto_tramites(p)
+    d=dict(certificacion=1,fecha_control="2026-03-29",referencia="Expediente mora",
+        regimen_confirmado=True,mora_acreditada=True,base_confirmada=True,criterio_confirmado=True,
+        base_dias="Actual/365",costes_adicionales=5,costes_acreditados=True,
+        referencia_costes="Justificante adicional",ya_reconocido=10)
+    r=modulo._calculo_mora(d,regs,filas)
+    assert r["interes"]=="0.18"
+    assert r["indemnizacion_fija"]=="40.00"
+    assert r["total"]=="45.18" and r["diferencia"]=="35.18"
+    assert r["pendiente"]=="21.47"
+    assert modulo._calculo_mora(r,regs,filas)==r
+    with pytest.raises(api.ErrorComplemento):
+        modulo._calculo_mora({**d,"costes_acreditados":False},regs,filas)
+    original=dict(p.ajustes)
+    ctx.pedir_datos=lambda *args,**kw:{**d,"certificacion":"1"}
+    modulo.calcular_intereses_demora(ctx)
+    assert all(p.ajustes[k]==v for k,v in original.items())
+    clave=modulo._SIM_MORA+"_1"
+    assert any("Certificación 1" in b.texto for b in modulo.informe_intereses_demora(p).bloques if isinstance(b,api.Titulo))
+    registrar("pago","P2","2026-04-01",importe=21.47,cobro_acreditado=True)
+    # Un cobro posterior al corte no cambia el cálculo histórico.
+    assert modulo.informe_intereses_demora(p)
+    sim=json.loads(p.ajustes[clave])
+    sim["resultado"]["interes"]="500.00"
+    p.ajustes[clave]=modulo._json_cert(sim)
+    with pytest.raises(api.ErrorComplemento,match="inconsistente"):
+        modulo.informe_intereses_demora(p)
