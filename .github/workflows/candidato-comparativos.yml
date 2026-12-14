@@ -5,6 +5,14 @@ on:
     branches: [comparativos-certificaciones]
     paths:
       - '.github/workflows/candidato-comparativos.yml'
+      - 'resources/i18n/*.json'
+      - 'core/pdf_paralelo.py'
+      - 'core/pdf_reports.py'
+      - 'tests/conftest.py'
+      - 'tests/test_mcp_326.py'
+      - 'views/indices_inei_view.py'
+      - 'complementos/informes-espana/complemento.json'
+      - 'complementos/informes-espana/imagen.png'
 permissions:
   contents: read
 jobs:
