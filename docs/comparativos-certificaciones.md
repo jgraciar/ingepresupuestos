@@ -77,3 +77,7 @@ Revisión de la obra original y las unidades nuevas dentro de una misma certific
 ## Ampliación 0.17.0
 
 Desglose temporal de unidades nuevas por mes y plazo mínimo propio, umbral económico sobre la ejecución de la unidad y demora imputable documentada del tramo mensual (art. 104 LCSP), con revisión provisional y regularización independiente. No admite varios meses previstos o situaciones de demora distintas dentro del mismo tramo mensual. No automatiza penalidades, certificaciones que comiencen antes de la aprobación del modificado ni régimen excepcional.
+
+## Ampliación 0.18.0
+
+Simulación histórica del régimen excepcional RDL 3/2022: impacto de materiales admitidos superior al 5 %, fórmula de cuantía sin energía, límite del 20 % de adjudicación, índices definitivos y referencia territorial declarada. Informe independiente, sin reconocimiento de derecho ni registro de pago. No automatiza particularidades territoriales, contratos modificados, pagos a cuenta ni liquidación.
