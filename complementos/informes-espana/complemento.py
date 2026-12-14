@@ -58,6 +58,10 @@ def registrar(app):
     app.accion("calcular-intereses-demora", "Informes de España: calcular intereses de demora y costes de cobro…", calcular_intereses_demora)
     app.accion("preparar-certificacion-final", "Informes de España: preparar medición general y certificación final…", preparar_certificacion_final)
     app.accion("calcular-revision-final", "Informes de España: calcular revisión del adicional final…", calcular_revision_final)
+    app.accion("aprobar-certificacion-final", "Informes de España: registrar aprobación final…", aprobar_certificacion_final)
+    app.accion("facturar-certificacion-final", "Informes de España: registrar factura final…", facturar_certificacion_final)
+    app.accion("cobrar-certificacion-final", "Informes de España: registrar cobro final…", cobrar_certificacion_final)
+    app.accion("revertir-tramite-final", "Informes de España: revertir trámite final…", revertir_tramite_final)
     for clave, tipo, titulo in CUADROS:
         def reporte(p, tipo=tipo, titulo=titulo):
             return cuadro(p, tipo, titulo)
@@ -88,6 +92,7 @@ def registrar(app):
         ("aprobaciones-pagos", "Aprobaciones, facturas, vencimientos y pagos", informe_aprobaciones_pagos),
         ("intereses-demora", "Intereses de demora y costes de cobro", informe_intereses_demora),
         ("certificacion-final", "Medición general y propuesta de certificación final", informe_certificacion_final),
+        ("tramites-finales", "Certificación final: aprobación, factura y cobros", informe_tramites_finales),
     ):
         app.reporte(clave, titulo, fn, formatos=("pdf", "xlsx"))
 
@@ -5668,6 +5673,7 @@ def _calculo_final(p,d):
 
 
 def _guardar_propuesta_final(ctx,p,d):
+    _bloquear_edicion_final(p)
     a=dict(p.ajustes)
     if p.estado!="ejecutado" or p.moneda.nombre not in ("Euro","Euros") or p.decimales!=2:
         raise api.ErrorComplemento("La propuesta requiere obra en ejecución, euros y céntimos.")
@@ -5883,6 +5889,7 @@ def _calculo_revision_final_ambito(final,movimientos,d,ambito=None):
 
 
 def _guardar_revision_final(ctx,p,d):
+    _bloquear_edicion_final(p)
     a=dict(p.ajustes)
     final=_recuperar_propuesta_final(p)
     _,_,movs,_,_,_,_=_fuentes_final(p)
@@ -6084,3 +6091,297 @@ def _informe_revision_final_modificada(r):
         ("Regularización previa (€)",r["regularizacion_base"]),("IVA regularización (€)",r["regularizacion_iva"]),
         ("Adicional total estimado con diferencias (€)",r["total_estimado"])]))
     return bloques
+
+
+# Registro documental de la certificación final, independiente del registro
+# periódico. No es liquidación del contrato ni orden de pago.
+_TRAMITE_FINAL="cert_final_tramite_"
+
+
+def _snapshot_final(p,d):
+    f=_recuperar_propuesta_final(p)
+    movs=_fuentes_final(p)[2]
+    modo=d.get("modo_revision")
+    if modo not in ("Sin revisión pendiente","Revisión definitiva conciliada"):
+        raise api.ErrorComplemento("Declare el tratamiento de la revisión del adicional.")
+    referencia=_texto_mov(d.get("ref_revision"),"Justificación documental de revisión",200)
+    if d.get("conciliado") is not True:
+        raise api.ErrorComplemento("Acredite importes, revisión, deducciones y ausencia de duplicidades.")
+    b,i=map(_decimal_cert,f["diferencias"][5:7])
+    rb=ri=Decimal(0)
+    huella_revision=""
+    if modo=="Revisión definitiva conciliada":
+        try:
+            s=json.loads(p.ajustes[_REV_FINAL])
+            r=_calculo_revision_final(f,movs,s["entrada"])
+            huella_revision=hashlib.sha256(_json_cert(r).encode("utf-8")).hexdigest()
+            if s.get("version")!=1 or s["huella"]!=huella_revision or r["situacion"]!="Definitiva":
+                raise ValueError()
+        except (ValueError,TypeError,KeyError,AttributeError,api.ErrorComplemento) as e:
+            raise api.ErrorComplemento("Se exige un cálculo de revisión final definitivo, vigente y conciliado.") from e
+        rb=_decimal_cert(r["revision"])+_decimal_cert(r["regularizacion_base"])
+        ri=_decimal_cert(r["iva_revision"])+_decimal_cert(r["regularizacion_iva"])
+    elif _revisiones_activas(movs) or _REV_FINAL in p.ajustes:
+        raise api.ErrorComplemento("Hay revisiones registradas: concilie su cálculo definitivo antes de aprobar.")
+    bruto=b+i+rb+ri
+    ded=_positivo_abono(d.get("deducciones",0))
+    ref_ded=_texto_mov(d.get("ref_deducciones"),"Justificación de deducciones finales no contabilizadas antes",200) if ded else ""
+    if b+rb<0 or i+ri<0 or bruto<0 or ded>bruto:
+        raise api.ErrorComplemento("Saldo final negativo o deducciones superiores al bruto: requiere expediente individual.")
+    return dict(base_obra=str(_importe_mov(b)),iva_obra=str(_importe_mov(i)),revision_base=str(_importe_mov(rb)),
+        revision_iva=str(_importe_mov(ri)),base=str(_importe_mov(b+rb)),iva=str(_importe_mov(i+ri)),
+        bruto=str(_importe_mov(bruto)),deducciones=str(ded),liquido=str(_importe_mov(bruto-ded)),
+        modo_revision=modo,ref_revision=referencia,ref_deducciones=ref_ded,conciliado=True,
+        expedicion=f["expedicion"],limite_aprobacion=f["limite_aprobacion"],
+        fecha_fuentes=max([f["expedicion"],*[x["fecha"] for x in movs]]),
+        huella_propuesta=hashlib.sha256(_json_cert(f).encode("utf-8")).hexdigest(),huella_revision=huella_revision)
+
+
+def _validar_snapshot_final(s):
+    if not isinstance(s,dict):
+        raise api.ErrorComplemento("Falta instantánea de aprobación final.")
+    b,i,rb,ri,base,iva,bruto,ded,liq=(_importe_mov(s.get(k)) for k in
+        ("base_obra","iva_obra","revision_base","revision_iva","base","iva","bruto","deducciones","liquido"))
+    if base!=b+rb or iva!=i+ri or bruto!=base+iva or liq!=bruto-ded or min(base,iva,ded,liq)<0:
+        raise api.ErrorComplemento("Instantánea económica final no conciliada.")
+    if not re.fullmatch(r"[a-f0-9]{64}",str(s.get("huella_propuesta",""))) or s.get("conciliado") is not True:
+        raise api.ErrorComplemento("Fuentes de aprobación final no válidas.")
+    modo=s.get("modo_revision")
+    h=s.get("huella_revision")
+    if modo=="Sin revisión pendiente":
+        if rb or ri or h!="":
+            raise api.ErrorComplemento("Revisión incompatible con la aprobación.")
+    elif modo!="Revisión definitiva conciliada" or not re.fullmatch(r"[a-f0-9]{64}",str(h)):
+        raise api.ErrorComplemento("Huella de revisión final no válida.")
+    for k in ("expedicion","limite_aprobacion","fecha_fuentes"):
+        _fecha_cert(s.get(k))
+    _texto_mov(s.get("ref_revision"),"Justificación de revisión",200)
+    if ded:
+        _texto_mov(s.get("ref_deducciones"),"Justificación de deducciones",200)
+    return s
+
+
+def _validar_tramite_final(d,previos,contrato):
+    if not isinstance(d,dict) or d.get("version")!=1 or type(d.get("numero")) is not int or d["numero"]!=len(previos)+1 or d.get("contrato")!=contrato:
+        raise api.ErrorComplemento("Numeración o contrato del trámite final inconsistente.")
+    fecha=_fecha_cert(d.get("fecha"))
+    ref=_texto_mov(d.get("referencia"),"Referencia documental única",160)
+    motivo=_texto_mov(d.get("motivo"),"Motivo",600)
+    if d.get("confirmado") is not True or any(x["referencia"].casefold()==ref.casefold() for x in previos):
+        raise api.ErrorComplemento("Documento no acreditado o referencia duplicada.")
+    clase=d.get("clase")
+    activos=_tramites_activos(previos)
+    a=next((x for x in activos if x["clase"]=="aprobacion"),None)
+    f=next((x for x in activos if x["clase"]=="factura"),None)
+    comun=dict(version=1,numero=d["numero"],contrato=contrato,clase=clase,fecha=fecha.isoformat(),
+               referencia=ref,motivo=motivo,confirmado=True)
+    if clase=="reversion":
+        n=d.get("anula")
+        x=next((x for x in activos if x["numero"]==n),None)
+        if type(n) is not int or not x or fecha<_fecha_cert(x["fecha"]):
+            raise api.ErrorComplemento("Trámite final no vigente o fecha de reversión incompatible.")
+        if x["clase"]=="aprobacion" and any(y["clase"] in ("factura","pago") for y in activos) or x["clase"]=="factura" and any(y["clase"]=="pago" for y in activos):
+            raise api.ErrorComplemento("Revierta antes los trámites dependientes.")
+        return dict(**comun,anula=n)
+    if clase=="aprobacion":
+        if a or d.get("aprobada") is not True:
+            raise api.ErrorComplemento("Ya existe aprobación final vigente o no está acreditada.")
+        s=_validar_snapshot_final(d.get("snapshot"))
+        if fecha<_fecha_cert(s["fecha_fuentes"]):
+            raise api.ErrorComplemento("Aprobación anterior a la expedición o a sus fuentes.")
+        return dict(**comun,aprobada=True,snapshot=s)
+    if not a:
+        raise api.ErrorComplemento("Registre primero la aprobación final.")
+    s=a["snapshot"]
+    if clase=="factura":
+        if f or d.get("correcta") is not True or d.get("importe_bruto_confirmado") is not True:
+            raise api.ErrorComplemento("Factura final ya registrada o no acreditada.")
+        num=_texto_mov(d.get("numero_factura"),"Serie y número de factura",100)
+        emision,entrega=(_fecha_cert(d.get(k)) for k in ("emision","entrega"))
+        if not entrega<=emision<=fecha:
+            raise api.ErrorComplemento("Fechas de entrega, emisión y registro incompatibles.")
+        bruto=_positivo_abono(d.get("bruto_factura"))
+        if bruto!=_decimal_cert(s["bruto"]) or not bruto:
+            raise api.ErrorComplemento("Factura incompatible con el bruto aprobado o sin importe.")
+        nominal=_fecha_cert(a["fecha"])+timedelta(days=30)
+        limite=entrega+timedelta(days=30)
+        tardia=fecha>limite
+        venc=""
+        if d.get("vencimiento_confirmado"):
+            v=_fecha_cert(d["vencimiento_confirmado"])
+            minimo=max(nominal,fecha+timedelta(days=30)) if tardia else nominal
+            if d.get("calendario_confirmado") is not True or v<minimo:
+                raise api.ErrorComplemento("Vencimiento de control no acreditado o anterior al mínimo nominal.")
+            venc=v.isoformat()
+        return dict(**comun,aprobacion=a["numero"],numero_factura=num,emision=emision.isoformat(),
+            entrega=entrega.isoformat(),bruto_factura=str(bruto),correcta=True,importe_bruto_confirmado=True,
+            vencimiento_nominal=nominal.isoformat(),limite_presentacion=limite.isoformat(),presentacion_tardia=tardia,
+            vencimiento_confirmado=venc,calendario_confirmado=bool(venc))
+    if clase!="pago" or not f or d.get("cobro_acreditado") is not True:
+        raise api.ErrorComplemento("El cobro requiere aprobación, factura y justificante.")
+    if fecha<max(_fecha_cert(a["fecha"]),_fecha_cert(f["fecha"])):
+        raise api.ErrorComplemento("Cobro anterior a aprobación o presentación de factura.")
+    importe=_positivo_abono(d.get("importe"))
+    saldo=_decimal_cert(s["liquido"])-_cobro_neto(activos)
+    if not 0<importe<=saldo:
+        raise api.ErrorComplemento("Cobro no positivo o superior al saldo pendiente de la certificación final.")
+    return dict(**comun,factura=f["numero"],importe=str(importe),cobro_acreditado=True)
+
+
+def _tramites_finales(p):
+    contrato=_contrato_cert(p.ajustes) if any(k.startswith(_TRAMITE_FINAL) for k in p.ajustes) else None
+    datos=[]
+    for k,v in p.ajustes.items():
+        if k.startswith(_TRAMITE_FINAL):
+            try:
+                d=json.loads(v)
+                if type(d.get("numero")) is not int or k!=_TRAMITE_FINAL+str(d["numero"]):
+                    raise ValueError()
+                datos.append(d)
+            except (ValueError,TypeError,AttributeError) as e:
+                raise api.ErrorComplemento("Registro de trámites finales ilegible.") from e
+    filas=[]
+    for d in sorted(datos,key=lambda x:x["numero"]):
+        x=_validar_tramite_final(d,filas,contrato)
+        if x!=d:
+            raise api.ErrorComplemento("Registro de trámites finales inconsistente.")
+        filas.append(x)
+    return filas
+
+
+def _bloquear_edicion_final(p):
+    if any(x["clase"]=="aprobacion" for x in _tramites_activos(_tramites_finales(p))):
+        raise api.ErrorComplemento("Hay aprobación final vigente. No se sustituye su propuesta o revisión sin revertir los trámites dependientes.")
+
+
+def _snapshot_final_vigente(p,s):
+    try:
+        return _snapshot_final(p,s)==s
+    except (ValueError,TypeError,KeyError,AttributeError,api.ErrorComplemento):
+        return False
+
+
+def _guardar_tramite_final(ctx,p,clase,d):
+    a=dict(p.ajustes)
+    if p.estado!="ejecutado" or p.moneda.nombre not in ("Euro","Euros") or p.decimales!=2:
+        raise api.ErrorComplemento("Se exige obra en ejecución, euros y céntimos.")
+    filas=_tramites_finales(p)
+    activos=_tramites_activos(filas)
+    aprob=next((x for x in activos if x["clase"]=="aprobacion"),None)
+    contrato=_contrato_cert(a)
+    entrada=dict(d,version=1,numero=len(filas)+1,contrato=contrato,clase=clase)
+    if clase=="aprobacion":
+        entrada["snapshot"]=_snapshot_final(p,d)
+    elif clase!="reversion":
+        if not aprob or not _snapshot_final_vigente(p,aprob["snapshot"]):
+            raise api.ErrorComplemento("Aprobación final ausente o fuentes cambiadas: concilie el expediente antes de continuar.")
+    x=_validar_tramite_final(entrada,filas,contrato)
+    if clase=="factura":
+        previos=_tramites_activos(_contexto_tramites(p)[5])
+        if any(y["clase"] in ("factura","regularizacion") and y["numero_factura"].casefold()==x["numero_factura"].casefold() for y in previos):
+            raise api.ErrorComplemento("Número de factura ya utilizado en certificaciones a cuenta.")
+    if not ctx.preguntar("Registrar "+clase+" de certificación final: "+x["referencia"]+
+        ". No se transmite factura, ordena pago ni liquida el contrato. ¿Continuar?"):
+        return
+    if dict(ctx.presupuesto.ajustes)!=a:
+        raise api.ErrorComplemento("Los datos han cambiado; vuelva a abrir la acción.")
+    if clase=="aprobacion" and _snapshot_final(ctx.presupuesto,d)!=x["snapshot"]:
+        raise api.ErrorComplemento("La propuesta ha cambiado.")
+    ctx.guardar_ajustes_obra({**a,_TRAMITE_FINAL+str(x["numero"]):_json_cert(x)},esperados=a)
+    ctx.avisar("Trámite final registrado.")
+
+
+def aprobar_certificacion_final(ctx):
+    p=ctx.presupuesto
+    _bloquear_edicion_final(p)
+    d=ctx.pedir_datos("Registrar aprobación de certificación final",[
+        api.Dato("modo_revision","Tratamiento de revisión","opcion","Sin revisión pendiente",
+            opciones=("Sin revisión pendiente","Revisión definitiva conciliada")),
+        api.Dato("ref_revision","Justificación de revisión o de su improcedencia","texto",""),
+        api.Dato("deducciones","Deducciones finales no contabilizadas antes (€)","numero",0,decimales=2),
+        api.Dato("ref_deducciones","Justificación de deducciones","texto",""),
+        api.Dato("conciliado","Importes aprobados, IVA, revisión y deducciones conciliados","si_no",False),
+        api.Dato("aprobada","Acuerdo del órgano competente acreditado","si_no",False),
+        *_campos_documento_mov()],texto="La aprobación conserva una instantánea del saldo de valoración. "
+            "No se admiten saldos negativos ni revisión provisional en este flujo. No constituye liquidación.")
+    if d is not None:
+        _guardar_tramite_final(ctx,p,"aprobacion",d)
+
+
+def facturar_certificacion_final(ctx):
+    p=ctx.presupuesto
+    d=ctx.pedir_datos("Registrar factura final",[
+        api.Dato("numero_factura","Serie y número","texto",""),
+        api.Dato("entrega","Entrega efectiva acreditada (AAAA-MM-DD)","texto",""),
+        api.Dato("emision","Emisión (AAAA-MM-DD)","texto",""),
+        api.Dato("bruto_factura","Factura con IVA antes de deducciones (€)","numero",0,decimales=2),
+        api.Dato("correcta","Presentación correcta acreditada","si_no",False),
+        api.Dato("importe_bruto_confirmado","Factura y deducciones conciliadas","si_no",False),
+        api.Dato("vencimiento_confirmado","Vencimiento de control acreditado (opcional)","texto",""),
+        api.Dato("calendario_confirmado","Cómputo y calendario administrativo comprobados","si_no",False),
+        *_campos_documento_mov()],texto="Fecha del documento: presentación correcta de factura. "
+            "El vencimiento nominal se muestra separado de la presentación tardía y del cómputo acreditado (art. 198.4 LCSP).")
+    if d is not None:
+        _guardar_tramite_final(ctx,p,"factura",d)
+
+
+def cobrar_certificacion_final(ctx):
+    p=ctx.presupuesto
+    d=ctx.pedir_datos("Registrar cobro de certificación final",[
+        api.Dato("importe","Importe efectivamente cobrado (€)","numero",0,decimales=2),
+        api.Dato("cobro_acreditado","Justificante de cobro acreditado","si_no",False),
+        *_campos_documento_mov()],texto="Admite cobros parciales. No se computan aquí pagos de certificaciones a cuenta.")
+    if d is not None:
+        _guardar_tramite_final(ctx,p,"pago",d)
+
+
+def revertir_tramite_final(ctx):
+    p=ctx.presupuesto
+    activos=_tramites_activos(_tramites_finales(p))
+    if not activos:
+        raise api.ErrorComplemento("No existen trámites finales vigentes.")
+    opciones=[str(x["numero"])+" — "+x["clase"]+" / "+x["referencia"] for x in activos]
+    d=ctx.pedir_datos("Revertir trámite final",[
+        api.Dato("anula","Trámite a revertir","opcion",opciones[-1],opciones=opciones),
+        *_campos_documento_mov()],texto="Solo con documento de reversión acreditado. No elimina el historial.")
+    if d is not None:
+        _guardar_tramite_final(ctx,p,"reversion",{**d,"anula":int(d["anula"].split(" — ")[0])})
+
+
+def informe_tramites_finales(p):
+    titulo="Certificación final: aprobación, factura y cobros"
+    filas=_tramites_finales(p)
+    activos=_tramites_activos(filas)
+    a=next((x for x in activos if x["clase"]=="aprobacion"),None)
+    f=next((x for x in activos if x["clase"]=="factura"),None)
+    bloques=[_cabecera(p),api.Parrafo("REGISTRO DOCUMENTAL. Certificación final a cuenta de la liquidación (art. 243 LCSP).",negrita=True)]
+    if not a:
+        bloques.append(api.Parrafo("No hay aprobación final vigente."))
+    else:
+        s=a["snapshot"]
+        cobrado=_cobro_neto(activos)
+        bloques.extend([api.Campos([("Aprobación",a["fecha"]+" / "+a["referencia"]),
+            ("Límite nominal aprobación",s["limite_aprobacion"]),("Base de obra (€)",s["base_obra"]),
+            ("IVA de obra (€)",s["iva_obra"]),("Revisión y diferencias sin IVA (€)",s["revision_base"]),
+            ("IVA de revisión (€)",s["revision_iva"]),("Bruto aprobado (€)",s["bruto"]),
+            ("Deducciones finales (€)",s["deducciones"]),("Líquido aprobado (€)",s["liquido"]),
+            ("Cobrado (€)",str(_red_cert(cobrado))),("Pendiente (€)",str(_red_cert(_decimal_cert(s["liquido"])-cobrado))),
+            ("Justificación revisión",s["ref_revision"]),("Justificación deducciones",s["ref_deducciones"] or "Sin deducciones")])])
+        if a["fecha"]>s["limite_aprobacion"]:
+            bloques.append(api.Parrafo("Aprobación posterior al límite nominal; comprobar calendario y expediente.",negrita=True))
+        if not _snapshot_final_vigente(p,s):
+            bloques.append(api.Parrafo("Las fuentes actuales difieren de la aprobación histórica; conciliar antes de nuevos trámites.",negrita=True))
+        if f:
+            bloques.append(api.Campos([("Factura",f["numero_factura"]),("Presentación",f["fecha"]),
+                ("Límite nominal presentación",f["limite_presentacion"]),("Presentación tardía","Sí" if f["presentacion_tardia"] else "No"),
+                ("Vencimiento nominal",f["vencimiento_nominal"]),("Vencimiento acreditado",f["vencimiento_confirmado"] or "No acreditado")]))
+    if filas:
+        bloques.extend([api.Titulo("Historial de trámites finales",2),
+            api.Tabla([api.Columna("N.º",7),api.Columna("Fecha",15),api.Columna("Trámite",17),
+                api.Columna("Referencia",30),api.Columna("Importe cobrado (€)",16,"derecha",2),api.Columna("Estado",15)],
+                [[x["numero"],x["fecha"],x["clase"],x["referencia"],
+                  float(_decimal_cert(x.get("importe",0))),"Vigente" if x in activos else "Reversión" if x["clase"]=="reversion" else "Revertido"]
+                 for x in filas])])
+    bloques.append(api.Parrafo("Los plazos son nominales salvo fecha de control acreditada. "
+        "No equivale a devolución de garantías, cálculo de intereses, factura electrónica ni liquidación definitiva."))
+    return api.Documento(titulo,bloques,horizontal=True)
