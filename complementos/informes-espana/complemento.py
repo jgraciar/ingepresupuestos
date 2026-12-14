@@ -5821,6 +5821,51 @@ def _resumen_tramites(filas):
             "Aprobado pendiente de facturar":aprobado-facturado,"Facturado pendiente de cobro":pendiente,"Cobros en exceso pendientes de devolución":exceso}
 
 
+
+def datos_cobros_tesoreria(p):
+    """Instantánea de solo lectura de certificaciones ordinarias.
+
+    Reutiliza las validaciones documentales, el líquido vigente y los
+    trámites activos. No es una reconstrucción histórica a otra fecha ni
+    incluye cobros de certificación final, liquidación o garantías sueltas.
+    Los abonos, reintegros, deducciones y devoluciones incluidos en el
+    líquido no se vuelven a introducir como cobros independientes.
+    """
+    if not any(k.startswith(_REGISTRO) for k in p.ajustes):
+        return dict(version=1,moneda="EUR",corte=None,cuentas=(),efectivos=())
+    if p.decimales!=2 or p.moneda.nombre not in ("Euro","Euros"):
+        raise api.ErrorComplemento("La previsión documental requiere euros y céntimos.")
+    _,regs,movs,abonos,ded,filas=_contexto_tramites(p)
+    activos=_tramites_activos(filas)
+    fechas=[r["hasta"] for r,_,_ in regs]
+    fechas.extend(x["fecha"] for x in [*movs,*abonos,*ded,*filas])
+    cuentas=[]
+    efectivos=[]
+    for r,_,_ in regs:
+        n=r["numero"]
+        propios=[x for x in activos if x["certificacion"]==n]
+        a=next((x for x in propios if x["clase"]=="aprobacion"),None)
+        f=next((x for x in propios if x["clase"]=="factura"),None)
+        ultima=_ultima_regularizacion(propios)
+        s=_snapshot_vigente(a,propios) if a else _snapshot_liquido(regs,movs,abonos,ded,n)
+        liquido=_decimal_cert(s["liquido"])
+        neto=_cobro_neto(propios)
+        saldo=liquido-neto if a else None
+        cuentas.append(dict(certificacion=n,fecha_fuentes=s["fecha_fuentes"],
+            estado="Facturada" if f else ("Aprobada sin factura" if a else "Sin aprobar"),
+            factura=f["numero_factura"] if f else "",
+            rectificada=bool(ultima),vencimiento=f["vencimiento_confirmado"] if f and not ultima else "",
+            base=s["base"],iva=s["iva"],deducciones=s["deducciones"],devoluciones=s["devoluciones"],
+            liquido=str(liquido),cobrado_neto=str(neto),saldo=str(saldo) if saldo is not None else None,
+            huella=s["huella"]))
+        for x in propios:
+            if x["clase"] in ("pago","reembolso"):
+                efectivos.append(dict(certificacion=n,clase=x["clase"],fecha=x["fecha"],
+                    referencia=x["referencia"],importe=x["importe"],numero=x["numero"]))
+    return dict(version=1,moneda="EUR",corte=max(fechas),cuentas=tuple(cuentas),
+        efectivos=tuple(sorted(efectivos,key=lambda x:(x["fecha"],x["numero"]))))
+
+
 def informe_aprobaciones_pagos(p):
     titulo="Aprobaciones, facturas, vencimientos y pagos"
     if not any(k.startswith(_TRAMITE) for k in p.ajustes):

@@ -2133,6 +2133,29 @@ def test_tramites_certificacion_aprobacion_factura_y_cobros(modulo):
         registrar("factura","F0","2026-02-07",**{**f,"bruto_factura":38.47})
     registrar("factura","F1","2026-02-07",**f)
     registrar("pago","P1","2026-02-10",importe=20,cobro_acreditado=True)
+
+    from datetime import date
+    from core.prevision_cobros import preparar_cobros
+    from core.tesoreria_obra import analizar_tesoreria
+    antes=dict(p.ajustes)
+    datos=modulo.datos_cobros_tesoreria(p)
+    cuenta=datos["cuentas"][0]
+    assert cuenta["liquido"]=="38.47" and cuenta["saldo"]=="18.47"
+    assert cuenta["deducciones"]=="3.00"
+    plan=preparar_cobros(datos,date(2026,2,10))
+    assert len(plan["efectivos"])==1 and plan["efectivos"][0].importe==D(20)
+    assert plan["pendientes_sin_fecha"]==((1,D("18.47"),"Facturada"),)
+    assert not plan["previstos"] and not plan["completa"]
+    plan=preparar_cobros(datos,date(2026,2,10),usar_vencimientos=True)
+    assert plan["completa"] and plan["previstos"][0].fecha==date(2026,3,9)
+    assert plan["previstos"][0].importe==D("18.47")
+    r=analizar_tesoreria(plan["previstos"],date(2026,2,11),D(20),D(0))
+    assert r["saldo_final"]==D("38.47")
+    plan=preparar_cobros(datos,date(2026,3,10),usar_vencimientos=True)
+    assert not plan["previstos"] and not plan["completa"]
+    plan=preparar_cobros(datos,date(2026,3,10),{1:date(2026,3,12)})
+    assert plan["previstos"][0].fecha==date(2026,3,12)
+    assert p.ajustes==antes
     with pytest.raises(api.ErrorComplemento,match="saldo aprobado"):
         registrar("pago","P2","2026-02-11",importe=18.48,cobro_acreditado=True)
     registrar("pago","P2","2026-03-12",importe=18.47,cobro_acreditado=True)
@@ -2216,6 +2239,13 @@ def test_regularizacion_despues_del_cobro_y_reembolso(modulo):
     resumen=modulo._resumen_tramites(filas)
     assert resumen["Cobros acreditados"]==D("41.47")
     assert resumen["Cobros en exceso pendientes de devolución"]==D("12.10")
+    from datetime import date
+    from core.prevision_cobros import preparar_cobros
+    datos=modulo.datos_cobros_tesoreria(p)
+    plan=preparar_cobros(datos,date(2026,3,10),{1:date(2026,3,11)},usar_vencimientos=True)
+    assert plan["previstos"][0].clase=="Pago operativo"
+    assert plan["previstos"][0].importe==D("12.10")
+    assert len(plan["efectivos"])==1 and plan["efectivos"][0].importe==D("41.47")
     assert resumen["Facturado pendiente de cobro"]==0
     with pytest.raises(api.ErrorComplemento):
         registrar("reembolso","RE0","2026-03-11",importe=12.11,cobro_acreditado=True)
