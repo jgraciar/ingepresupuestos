@@ -2458,3 +2458,69 @@ def test_revision_final_guardada_informe_y_huella(modulo):
     p.ajustes[modulo._REV_FINAL]=modulo._json_cert(sim)
     doc=modulo.informe_certificacion_final(p)
     assert any("Revisión final desactualizada" in b.texto for b in doc.bloques if isinstance(b,api.Parrafo))
+
+
+def _obra_final_modificada_prueba(modulo,base=42.84,fecha="2026-02-01"):
+    from dataclasses import replace
+    p=_obra_final_prueba(modulo)
+    primero,segundo=p.certificacion(1),p.certificacion(2)
+    existente=replace(segundo.lineas[0],medicion_base=12,importe_base=120,
+        medicion_saldo=5,importe_saldo=50)
+    nueva=replace(existente,partida_id=2,codigo="01.02",descripcion="Nueva unidad",
+        precio_unitario=4,medicion_base=5,importe_base=20,medicion_anterior=0,importe_anterior=0,
+        medicion_periodo=2,importe_periodo=8,medicion_origen=2,importe_origen=8,
+        medicion_saldo=3,importe_saldo=12)
+    nuevo=api.Certificacion(segundo.periodo,(existente,nueva),140,40,38,78,62)
+    archivo1=p.archivo_certificacion(1)
+    p.certificacion=lambda n: primero if n==1 else nuevo
+    del p.ajustes["cert_registro_2"]
+    p.ajustes["certificacion_numero"]=2
+    r=modulo._crear_registro_cert(p)
+    resumen=modulo._json_cert(r)
+    p.ajustes["cert_registro_2"]=resumen
+    archivo2=api.CertificacionArchivada(nuevo,"Obra prueba",2,2,"2026-03-01T10:00:00Z",resumen,"2"*64)
+    p.archivo_certificacion=lambda n: archivo1 if n==1 else archivo2
+    _anadir_mov(modulo,p,"modificacion",{**_datos_mov("MOD-1",base=base),"fecha":fecha})
+    return p
+
+
+def test_certificacion_final_modificada_con_unidad_nueva(modulo):
+    p=_obra_final_modificada_prueba(modulo)
+    d=_datos_final_prueba(mediciones=[dict(linea=1,final=12),dict(linea=2,final=5)])
+    r=modulo._calculo_final(p,d)
+    assert r["contrato_vigente"]=="149.94"
+    assert r["exceso_sobre_vigente"]=="0.00"
+    assert r["importe_final"][0]=="140.00"
+    assert r["importe_anterior"][0]=="78.00"
+    assert r["diferencias"][5]=="66.40"
+    assert r["filas"][0]["inicial"]=="1E+1"
+    assert r["filas"][1]["modificacion_alta"]==1
+    assert r["filas"][1]["inicial"]=="0"
+    assert r["modificaciones"][0]["referencia"]=="MOD-1"
+    with pytest.raises(api.ErrorComplemento,match="contrato modificado"):
+        modulo._calculo_revision_final(r,[],{})
+    class Contexto:
+        presupuesto=p
+        def preguntar(self,texto): return True
+        def guardar_ajustes_obra(self,ajustes,*,esperados):
+            assert p.ajustes==esperados
+            p.ajustes=ajustes
+        def avisar(self,texto): pass
+    original=dict(p.ajustes)
+    modulo._guardar_propuesta_final(Contexto(),p,d)
+    assert all(p.ajustes[k]==v for k,v in original.items())
+    doc=modulo.informe_certificacion_final(p)
+    assert any("Conciliación de modificaciones contractuales" in b.texto for b in doc.bloques if isinstance(b,api.Titulo))
+    # Un exceso posterior no confunde el modificado ya aprobado con el límite.
+    e={**d,"solo_mediciones":True,"ref_excesos":"Informe DF",
+       "mediciones":[dict(linea=1,final=13),dict(linea=2,final=5)]}
+    assert modulo._calculo_final(p,e)["exceso_sobre_vigente"]=="10.71"
+    with pytest.raises(api.ErrorComplemento,match="10 %"):
+        modulo._calculo_final(p,{**e,"mediciones":[dict(linea=1,final=14),dict(linea=2,final=5)]})
+
+
+@pytest.mark.parametrize("base,fecha",[(40,"2026-02-01"),(42.84,"2026-02-15"),(42.84,"2026-01-15")])
+def test_certificacion_final_modificada_rechaza_desajustes(modulo,base,fecha):
+    p=_obra_final_modificada_prueba(modulo,base,fecha)
+    with pytest.raises(api.ErrorComplemento):
+        modulo._fuentes_final(p)
