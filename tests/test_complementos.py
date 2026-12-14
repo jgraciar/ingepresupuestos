@@ -1172,6 +1172,29 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
         with pytest.raises(api.ErrorComplemento):
             ctx.archivar_certificacion(archivada.certificacion, archivada.resumen,
                                        ajustes=p.ajustes, esperados=p.ajustes)
+        # Propuesta final con datos reales de archivo y generación no vacía.
+        datos_previos=dict(p.ajustes)
+        formularios_final=iter([
+            dict(recepcion="2026-02-01",medicion="2026-02-15",expedicion="2026-03-05",
+                 ref_recepcion="Acta de recepción",ref_medicion="Acta de medición",ref_audiencia="Conformidad",
+                 ref_expedicion="CF-1",recepcion_confirmada=True,medicion_confirmada=True,
+                 audiencia_confirmada=True,archivo_completo=True,criterio_confirmado=True,
+                 plazo_medicion=1,plazo_aprobacion=3,valor_estimado=0),
+            dict(mediciones=[dict(linea=1,final=10)])])
+        ctx._ui.pedir_datos=lambda *args: next(formularios_final)
+        next(r for r in c.de("accion") if r.clave=="preparar-certificacion-final").funcion(ctx)
+        p=ctx.presupuesto
+        assert "cert_propuesta_final" in p.ajustes
+        informe_final=next(r for r in c.de("reporte") if r.clave=="certificacion-final")
+        reportes.comprobar(informe_final.funcion(p))
+        for ext in ("pdf","xlsx"):
+            ruta=tmp_path/("medicion-final-real."+ext)
+            reportes.generar(informe_final,p,ruta)
+            assert ruta.stat().st_size>0
+        # Restaurar el escenario anterior a la propuesta para probar el
+        # circuito de modificaciones y revisiones por separado.
+        ctx.guardar_ajustes_obra(datos_previos,esperados=p.ajustes)
+        p=ctx.presupuesto
         movimientos = {
             "registrar-modificacion-contrato": dict(base=100, fecha="2026-02-05", referencia="MOD-1",
                 motivo="Modificado de prueba", confirmado=True),
