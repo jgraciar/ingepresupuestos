@@ -5683,6 +5683,9 @@ def _guardar_propuesta_final(ctx,p,d):
     if p.estado!="ejecutado" or p.moneda.nombre not in ("Euro","Euros") or p.decimales!=2:
         raise api.ErrorComplemento("La propuesta requiere obra en ejecución, euros y céntimos.")
     r=_calculo_final(p,d)
+    g=_garantia_obra(p)
+    if g and (g["recepcion"]!=r["recepcion"] or g["ref_recepcion"]!=r["ref_recepcion"]):
+        raise api.ErrorComplemento("La recepción de la propuesta no coincide con la garantía registrada.")
     if not ctx.preguntar("Diferencia de valoración de obra con IVA: "+r["diferencias"][7]+
         " €. Guardar propuesta de certificación final (sustituye la anterior, no aprueba ni registra pago)?"):
         return
@@ -6439,6 +6442,14 @@ def _estado_garantia(filas):
     return pendientes,cerradas,ultimo
 
 
+def _garantia_apta_para_liquidar(filas):
+    pendientes,_,ultimo=_estado_garantia(filas)
+    if not ultimo or ultimo["resultado"]!="Favorable" or pendientes:
+        return False
+    return not any(x["numero"]>ultimo["numero"] and x["clase"] in ("incidencia","subsanacion")
+                   for x in _tramites_activos(filas))
+
+
 def _validar_actuacion_garantia(d,g,previos):
     if not isinstance(d,dict) or d.get("version")!=1 or type(d.get("numero")) is not int or d["numero"]!=len(previos)+1:
         raise api.ErrorComplemento("Numeración de actuaciones de garantía inconsistente.")
@@ -6462,7 +6473,7 @@ def _validar_actuacion_garantia(d,g,previos):
         if type(n) is not int or not activos or activos[-1]["numero"]!=n:
             raise api.ErrorComplemento("Solo se revierte la última actuación vigente; conserve el orden de dependencias.")
         return dict(**comun,anula=n)
-    if ultimo and ultimo["resultado"]=="Favorable" and fecha>_fecha_cert(g["vencimiento"]):
+    if _garantia_apta_para_liquidar(previos) and fecha>_fecha_cert(g["vencimiento"]):
         raise api.ErrorComplemento("Existe informe favorable y plazo vencido; las responsabilidades posteriores requieren expediente independiente.")
     if clase=="incidencia":
         causa=d.get("causa")
@@ -6651,9 +6662,11 @@ def informe_garantia_obra(p):
         _comprobar_recepcion_garantia(p,g)
     except api.ErrorComplemento:
         bloques.append(api.Parrafo("Recepción de garantía y propuesta final no conciliadas; revise el expediente.",negrita=True))
-    if ultimo and ultimo["resultado"]=="Favorable" and not pendientes:
+    if _garantia_apta_para_liquidar(filas):
         bloques.append(api.Campos([("Fecha nominal de disponibilidad para liquidar",
             max(g["vencimiento"],ultimo["fecha"]))]))
+    elif ultimo and ultimo["resultado"]=="Favorable":
+        bloques.append(api.Parrafo("El informe favorable precede a actuaciones posteriores; se exige nuevo informe antes de liquidar.",negrita=True))
     if ultimo and ultimo["informe_tardio"]:
         bloques.append(api.Parrafo("Informe inicial registrado después del vencimiento nominal.",negrita=True))
     if any(x["causa"]=="Deficiencia de ejecución" for x in pendientes.values()):
