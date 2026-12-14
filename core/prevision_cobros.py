@@ -60,7 +60,7 @@ def preparar_cobros(datos,corte,fechas_previstas=None,*,usar_vencimientos=False)
     referencias=set()
     for c in datos["cuentas"]:
         n=c["certificacion"]
-        if type(n) is not int or n<1 or n in cuentas:
+        if not ((type(n) is int and n>=1) or n in ("Final","Liquidación")) or n in cuentas:
             raise ComparacionInvalida("Certificación duplicada o no válida.")
         cuentas[n]=c
         netos[n]=D(0)
@@ -76,7 +76,18 @@ def preparar_cobros(datos,corte,fechas_previstas=None,*,usar_vencimientos=False)
         cobro=x["clase"]=="pago"
         netos[n]+=v if cobro else -v
         efectivos.append(Flujo(f,"Cobro contractual" if cobro else "Pago operativo",v,
-                         f"Certificación {n}: {ref}" if cobro else f"Reembolso certificación {n}: {ref}"))
+                         f"Certificación {n}: {ref}" if cobro and type(n) is int else (f"{n}: {ref}" if cobro else f"Reembolso {n}: {ref}")))
+    otros=[]
+    for x in datos.get("otros_efectivos",()):
+        f=_fecha(x["fecha"])
+        v=_dinero(x["importe"])
+        ref=x["referencia"]
+        if (x["clase"]!="Devolución de garantía en efectivo" or v<=0 or f>corte
+                or not isinstance(ref,str) or not ref.strip() or ref.casefold() in referencias):
+            raise ComparacionInvalida("Devolución efectiva no conciliada o duplicada.")
+        referencias.add(ref.casefold())
+        # Recuperación de efectivo inmovilizado, no ingreso operativo de obra.
+        otros.append(dict(fecha=f,importe=v,referencia=ref,clase=x["clase"]))
     for n,c in cuentas.items():
         bruto=_dinero(c["base"])+_dinero(c["iva"])
         liquido=_dinero(c["liquido"])
@@ -87,7 +98,7 @@ def preparar_cobros(datos,corte,fechas_previstas=None,*,usar_vencimientos=False)
                 raise ComparacionInvalida("No se puede proyectar como aprobada una certificación provisional.")
             sin_aprobar.append((n,liquido))
             continue
-        if c["estado"] not in ("Facturada","Aprobada sin factura"):
+        if c["estado"] not in ("Facturada","Aprobada sin factura","Liquidación aprobada"):
             raise ComparacionInvalida("Estado documental no válido.")
         saldo=_dinero(c["saldo"])
         if saldo!=liquido-netos[n]:
@@ -110,9 +121,11 @@ def preparar_cobros(datos,corte,fechas_previstas=None,*,usar_vencimientos=False)
             raise ComparacionInvalida("La previsión debe ser posterior al corte y a sus fuentes.")
         cobro=saldo>0
         previstos.append(Flujo(f,"Cobro contractual" if cobro else "Pago operativo",abs(saldo),
-            ("Cobro previsto" if cobro else "Reembolso previsto")+f" certificación {n} · {origen}"))
+            ("Cobro previsto" if cobro else "Reembolso previsto")+(f" certificación {n}" if type(n) is int else f" {n}")+f" · {origen}"))
     if fechas:
         raise ComparacionInvalida("Fecha prevista para una certificación inexistente.")
+    conciliacion=tuple(datos.get("pendientes_conciliacion",()))
     return dict(corte=corte,efectivos=tuple(efectivos),previstos=tuple(sorted(previstos,key=lambda f:f.fecha)),
-        pendientes_sin_fecha=tuple(pendientes),sin_aprobar=tuple(sin_aprobar),completa=not pendientes,
-        alcance="Certificaciones ordinarias; no incluye trámites finales, liquidación ni devoluciones independientes.")
+        otros_efectivos=tuple(otros),pendientes_conciliacion=conciliacion,
+        pendientes_sin_fecha=tuple(pendientes),sin_aprobar=tuple(sin_aprobar),completa=not pendientes and not conciliacion,
+        alcance="Certificaciones ordinarias, final y adicional de liquidación aprobados. Garantía en efectivo acreditada separada de flujos operativos; no incluye devoluciones sin conciliar.")

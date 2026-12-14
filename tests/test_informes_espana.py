@@ -2670,6 +2670,14 @@ def test_tramites_finales_cobros_parciales_y_reversion(modulo):
     with pytest.raises(api.ErrorComplemento):
         modulo._guardar_tramite_final(ctx,p,"pago",{**pago,"referencia":"P-2","importe":100})
     resto=modulo._decimal_cert(s["liquido"])-10
+    from datetime import date
+    from core.prevision_cobros import preparar_cobros
+    datos=modulo.datos_cobros_tesoreria(p)
+    cuenta=next(x for x in datos["cuentas"] if x["certificacion"]=="Final")
+    assert cuenta["saldo"]==str(resto)
+    plan=preparar_cobros(datos,date(2026,5,16),{"Final":"2026-05-30"})
+    assert len(plan["previstos"])==1 and plan["previstos"][0].importe==resto
+    assert len(plan["efectivos"])==1 and plan["efectivos"][0].importe==10
     modulo._guardar_tramite_final(ctx,p,"pago",{**pago,"referencia":"P-2","importe":str(resto)})
     assert modulo._cobro_neto(modulo._tramites_activos(modulo._tramites_finales(p)))==modulo._decimal_cert(s["liquido"])
     with pytest.raises(api.ErrorComplemento,match="dependientes"):
@@ -2876,6 +2884,17 @@ def test_cierre_liquidacion_saldos_independientes(modulo,base,clase):
     assert modulo._fuentes_cierre(p)["pendiente_liquidacion"]=="0.00"
     modulo._guardar_cobro_liquidacion(ctx,p,_documento_final_prueba("REV","2027-03-13",clase="reversion",anula=2))
     assert modulo._decimal_cert(modulo._fuentes_cierre(p)["pendiente_liquidacion"])==(6 if base>0 else -6)
+    from datetime import date
+    from core.prevision_cobros import preparar_cobros
+    datos=modulo.datos_cobros_tesoreria(p)
+    cuenta=next(x for x in datos["cuentas"] if x["certificacion"]=="Liquidación")
+    assert modulo._decimal_cert(cuenta["liquido"])==base
+    assert modulo._decimal_cert(cuenta["saldo"])==(6 if base>0 else -6)
+    plan=preparar_cobros(datos,date(2027,3,13),{"Liquidación":"2027-03-20"})
+    assert len(plan["previstos"])==1
+    assert plan["previstos"][0].importe==6
+    assert plan["previstos"][0].clase==("Cobro contractual" if base>0 else "Pago operativo")
+    assert len(plan["efectivos"])==1 and plan["efectivos"][0].importe==4
     modulo._guardar_cobro_liquidacion(ctx,p,{**d,"fecha":"2027-03-14","referencia":"P-LIQ3","importe":6})
     for cambio in (dict(fecha="2027-03-01"),dict(responsabilidades_depuradas=False),
                    dict(tipo="Retención en precio")):
@@ -3176,3 +3195,24 @@ def test_justificacion_indirectos_detecta_registro_inconsistente(modulo):
     p.ajustes[modulo._CI_JUST] = modulo._json_cert(d)
     with pytest.raises(api.ErrorComplemento,match="inconsistente"):
         modulo.justificacion_indirectos(p)
+
+
+@pytest.mark.parametrize("tipo,retencion,esperados",[("Efectivo",False,1),("Aval",False,0),
+    ("Seguro de caución",False,0),("Retención en precio",True,0)])
+def test_prevision_garantia_efectiva_sin_duplicar(modulo,tipo,retencion,esperados):
+    from datetime import date
+    from decimal import Decimal as D
+    from core.prevision_cobros import preparar_cobros
+    p=_obra_final_prueba(modulo)
+    ctx=_contexto_cierre_prueba(modulo,p)
+    modulo._guardar_cancelacion_garantia(ctx,p,_datos_cancelacion_prueba(tipo=tipo,
+        retencion_conciliada=retencion))
+    antes=dict(p.ajustes)
+    datos=modulo.datos_cobros_tesoreria(p)
+    plan=preparar_cobros(datos,date(2027,3,16))
+    assert len(plan["otros_efectivos"])==esperados
+    assert not plan["efectivos"]
+    if esperados:
+        assert plan["otros_efectivos"][0]["importe"]==D(5)
+        assert plan["otros_efectivos"][0]["fecha"]==date(2027,3,16)
+    assert p.ajustes==antes

@@ -5823,11 +5823,11 @@ def _resumen_tramites(filas):
 
 
 def datos_cobros_tesoreria(p):
-    """Instantánea de solo lectura de certificaciones ordinarias.
+    """Instantánea de solo lectura de certificaciones y cierre de obra.
 
     Reutiliza las validaciones documentales, el líquido vigente y los
     trámites activos. No es una reconstrucción histórica a otra fecha ni
-    incluye cobros de certificación final, liquidación o garantías sueltas.
+    incluye reconstrucciones de fechas anteriores ni cobros no acreditados.
     Los abonos, reintegros, deducciones y devoluciones incluidos en el
     líquido no se vuelven a introducir como cobros independientes.
     """
@@ -5862,8 +5862,66 @@ def datos_cobros_tesoreria(p):
             if x["clase"] in ("pago","reembolso"):
                 efectivos.append(dict(certificacion=n,clase=x["clase"],fecha=x["fecha"],
                     referencia=x["referencia"],importe=x["importe"],numero=x["numero"]))
+    # La certificación final es adicional a las ordinarias, no su acumulado.
+    finales=_tramites_finales(p)
+    fechas.extend(x["fecha"] for x in finales)
+    activos_final=_tramites_activos(finales)
+    af=next((x for x in activos_final if x["clase"]=="aprobacion"),None)
+    ff=next((x for x in activos_final if x["clase"]=="factura"),None)
+    if af:
+        s=af["snapshot"]
+        if not _snapshot_final_vigente(p,s):
+            raise api.ErrorComplemento("Concilie las fuentes de la certificación final antes de prever sus cobros.")
+        neto=_cobro_neto(activos_final)
+        cuentas.append(dict(certificacion="Final",fecha_fuentes=max(s["fecha_fuentes"],af["fecha"]),
+            estado="Facturada" if ff else "Aprobada sin factura",
+            factura=ff["numero_factura"] if ff else "",rectificada=False,
+            vencimiento=ff["vencimiento_confirmado"] if ff else "",
+            base=s["base"],iva=s["iva"],deducciones=s["deducciones"],devoluciones="0.00",
+            liquido=s["liquido"],cobrado_neto=str(neto),
+            saldo=str(_decimal_cert(s["liquido"])-neto),huella=s["huella_propuesta"]))
+        for x in activos_final:
+            if x["clase"]=="pago":
+                efectivos.append(dict(certificacion="Final",clase="pago",fecha=x["fecha"],
+                    referencia=x["referencia"],importe=x["importe"],numero=x["numero"]))
+    otros=[]
+    revisiones=[]
+    # No convertir acuerdos de devolución sueltos en cobros sin conciliación
+    # de su tratamiento en liquidación y justificante de transferencia.
+    for x in _deducciones_activas(ded):
+        if x["clase"]=="devolucion" and x["certificacion"]==0:
+            revisiones.append(dict(clase="Devolución independiente de retención",
+                referencia=x["referencia"],fecha=x["fecha"],importe=x["importe"],
+                motivo="Comprobar si ya está incluida en la liquidación y acreditar el cobro efectivo."))
+    if _LIQ_APROB in p.ajustes:
+        al=_aprobacion_liquidacion_vigente(p)
+        s=al["snapshot"]
+        cobros=_cobros_liquidacion(p,al)
+        fechas.extend([al["fecha"],*[x["fecha"] for x in cobros]])
+        neto=_saldo_cobros_liquidacion(cobros)
+        cuentas.append(dict(certificacion="Liquidación",fecha_fuentes=al["fecha"],
+            estado="Liquidación aprobada",factura="",rectificada=False,vencimiento="",
+            base=s["adicional_base"],iva=s["adicional_iva"],deducciones=s["adicional_deduccion"],
+            devoluciones="0.00",liquido=s["adicional_liquido"],cobrado_neto=str(neto),
+            saldo=str(_decimal_cert(s["adicional_liquido"])-neto),huella=al["huella"]))
+        for x in _tramites_activos(cobros):
+            efectivos.append(dict(certificacion="Liquidación",
+                clase="pago" if x["clase"]=="pago" else "reembolso",fecha=x["fecha"],
+                referencia=x["referencia"],importe=x["importe"],numero=x["numero"]))
+        cancel=_cancelacion_garantia(p,al)
+        if cancel:
+            fechas.extend([cancel["fecha"],cancel["efectividad"]])
+            # Solo efectivo devuelto y acreditado. Aval y caución no son
+            # entradas de caja por su nominal; la retención ya se concilió.
+            if cancel["tipo"]=="Efectivo":
+                otros.append(dict(clase="Devolución de garantía en efectivo",
+                    fecha=cancel["efectividad"],referencia=cancel["justificante"],
+                    importe=cancel["importe"]))
+    elif any(k.startswith(_COBRO_LIQ) for k in p.ajustes) or _CANCEL_GAR in p.ajustes:
+        raise api.ErrorComplemento("Hay trámites de cierre sin liquidación aprobada.")
     return dict(version=1,moneda="EUR",corte=max(fechas),cuentas=tuple(cuentas),
-        efectivos=tuple(sorted(efectivos,key=lambda x:(x["fecha"],x["numero"]))))
+        efectivos=tuple(sorted(efectivos,key=lambda x:(x["fecha"],x["numero"]))),
+        otros_efectivos=tuple(otros),pendientes_conciliacion=tuple(revisiones))
 
 
 def informe_aprobaciones_pagos(p):
