@@ -161,3 +161,8 @@ Revisión auxiliar diferenciada del adicional de contratos modificados: ámbito 
 ## Ampliación 0.33.0
 
 Registro histórico independiente de aprobación de la certificación final, factura y cobros parciales, con reversión documentada en orden de dependencias. La aprobación conserva base de obra, IVA, revisión definitiva conciliada o justificación de ausencia, deducciones finales no contabilizadas previamente y líquido; las huellas vinculan propuesta, revisión y fuentes económicas anteriores. Se bloquea sustituir la propuesta o revisión aprobada. El informe 30 conserva la aprobación histórica aun si cambian las fuentes, advierte de la discrepancia y distingue vencimientos nominales y acreditados. No admite revisión provisional, saldos negativos, rectificativas finales ni cálculo de intereses de la certificación final; no realiza pagos ni liquidación.
+
+
+## Ampliación 0.34.0
+
+Registro de plazo de garantía de obra (recepción total conforme y PCAP), ventana nominal de informe facultativo, incidencias, instrucciones y plazo de reparación, subsanación verificada, informe favorable o desfavorable y reversión documentada de la última actuación. Se exige informe favorable posterior a las últimas incidencias y ausencia de pendientes para identificar la fecha nominal de disponibilidad para liquidar. El informe 31 se exporta en PDF y XLSX. No devuelve garantías económicas, no reconoce pagos ni extingue responsabilidades por vicios ocultos. Ámbito: plazos de garantía expresados en meses de 1 a 120, con caso especial justificado si son inferiores a un año; no recepción parcial, ocupación anticipada o contratos sin garantía.
