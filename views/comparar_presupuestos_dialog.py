@@ -2,12 +2,13 @@
 """Vista de solo lectura para comparar presupuestos existentes."""
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel,
     QComboBox, QPushButton, QTableWidget, QTableWidgetItem, QAbstractItemView,
-    QHeaderView, QCheckBox, QMessageBox, QDialogButtonBox, QListWidget, QListWidgetItem, QTabWidget, QLineEdit, QTreeWidget, QTreeWidgetItem, QInputDialog)
+    QHeaderView, QCheckBox, QMessageBox, QDialogButtonBox, QListWidget, QListWidgetItem, QTabWidget, QLineEdit, QTreeWidget, QTreeWidgetItem, QInputDialog, QFileDialog)
 from PySide6.QtCore import Qt
 from decimal import Decimal, InvalidOperation
 from core.comparar_presupuestos import (proyectos_visibles, comparar_proyectos,
     comparar_ofertas, ComparacionInvalida, AjusteAlcance, homogeneizar_oferta, homogeneizar_ofertas, comparar_capitulos, _ruta_capitulo, comparar_recursos_proyectos, comparar_descompuestos_proyectos,
-    guardar_comparacion_archivada, listar_comparaciones_archivadas, recuperar_comparacion_archivada)
+    guardar_comparacion_archivada, listar_comparaciones_archivadas, recuperar_comparacion_archivada,
+    capturar_comparacion_vigente)
 from utils.i18n import tr
 
 
@@ -105,6 +106,10 @@ class CompararPresupuestosDialog(QDialog):
         if self.resultado is not None:
             guardar_version_dialogo(self,[self.selector.currentData()],(self.resultado,))
 
+    def exportar_version(self):
+        if self.resultado is not None:
+            exportar_vigente_dialogo(self,[self.selector.currentData()],(self.resultado,))
+
     def homogeneizar_alcance(self):
         if self.resultado is not None:
             pid = self.selector.currentData()
@@ -131,6 +136,7 @@ class CompararPresupuestosDialog(QDialog):
         self.recursos.setEnabled(False)
         self.descompuestos.setEnabled(False)
         self.archivar.setEnabled(False)
+        self.exportar.setEnabled(False)
         self.resumen.setText(tr("Seleccione Comparar para cargar el presupuesto."))
 
     def comparar(self):
@@ -147,6 +153,7 @@ class CompararPresupuestosDialog(QDialog):
         self.recursos.setEnabled(False)
         self.descompuestos.setEnabled(False)
         self.archivar.setEnabled(False)
+        self.exportar.setEnabled(False)
         try:
             self.resultado = comparar_proyectos(self.pid, pid, self.usuario, self.correspondencias)
         except ComparacionInvalida as e:
@@ -254,6 +261,7 @@ class CompararPresupuestosDialog(QDialog):
         self.recursos.setEnabled(True)
         self.descompuestos.setEnabled(True)
         self.archivar.setEnabled(not self.usuario.es_invitado)
+        self.exportar.setEnabled(True)
         filas = [f for f in c.filas if not self.filtro.isChecked() or f.estado != "Sin cambios"]
         self.tabla.setRowCount(len(filas))
         for r, f in enumerate(filas):
@@ -357,6 +365,11 @@ class CompararOfertasDialog(QDialog):
             guardar_version_dialogo(self,[o.proyecto_id for o in self.resultado.ofertas],
                 tuple(o.comparacion for o in self.resultado.ofertas))
 
+    def exportar_version(self):
+        if self.resultado is not None:
+            exportar_vigente_dialogo(self,[o.proyecto_id for o in self.resultado.ofertas],
+                tuple(o.comparacion for o in self.resultado.ofertas))
+
     def homogeneizar_alcance(self):
         if self.resultado is not None:
             ofertas = self.resultado.ofertas
@@ -380,6 +393,7 @@ class CompararOfertasDialog(QDialog):
         self.recursos.setEnabled(False)
         self.descompuestos.setEnabled(False)
         self.archivar.setEnabled(False)
+        self.exportar.setEnabled(False)
         n = len(self.seleccionadas())
         self.btn.setEnabled(2 <= n <= 20)
         self.resumen.setText(f"{tr('Ofertas seleccionadas')}: {n}. {tr('Compare para actualizar la matriz.')}")
@@ -394,6 +408,7 @@ class CompararOfertasDialog(QDialog):
         self.recursos.setEnabled(False)
         self.descompuestos.setEnabled(False)
         self.archivar.setEnabled(False)
+        self.exportar.setEnabled(False)
         ids = self.seleccionadas()
         try:
             self.resultado = comparar_ofertas(self.pid, ids, self.usuario,
@@ -406,6 +421,7 @@ class CompararOfertasDialog(QDialog):
         self.recursos.setEnabled(True)
         self.descompuestos.setEnabled(True)
         self.archivar.setEnabled(not self.usuario.es_invitado)
+        self.exportar.setEnabled(True)
         self.refrescar()
 
     @staticmethod
@@ -982,6 +998,10 @@ def agregar_barra_archivo(parent,layout):
     parent.archivar.setEnabled(False)
     parent.archivar.clicked.connect(parent.guardar_version)
     barra.addWidget(parent.archivar)
+    parent.exportar = QPushButton(tr("Exportar informe…"))
+    parent.exportar.setEnabled(False)
+    parent.exportar.clicked.connect(parent.exportar_version)
+    barra.addWidget(parent.exportar)
     historico = QPushButton(tr("Versiones guardadas…"))
     historico.clicked.connect(lambda: VersionesComparativasDialog(parent.pid,parent.usuario,parent).exec())
     barra.addWidget(historico)
@@ -1062,7 +1082,8 @@ class ComparacionHistoricaDialog(QDialog):
             self.selector.addItem(f"{o.comparacion.nombre_nuevo} (#{o.proyecto_id})",i)
         barra.addWidget(self.selector,1)
         for nombre,accion in (("Homogeneización",self.homogeneizacion),
-                ("Capítulos",self.capitulos),("Recursos",self.recursos),("Descompuestos",self.descompuestos)):
+                ("Capítulos",self.capitulos),("Recursos",self.recursos),("Descompuestos",self.descompuestos),
+                ("Exportar informe…",self.exportar_informe)):
             boton = QPushButton(tr(nombre))
             boton.clicked.connect(accion)
             barra.addWidget(boton)
@@ -1102,6 +1123,9 @@ class ComparacionHistoricaDialog(QDialog):
             for j,valor in enumerate(valores):
                 CompararOfertasDialog._celda(self.tabla,i,j,valor)
 
+    def exportar_informe(self):
+        exportar_informe_dialogo(self,self.archivo)
+
     def homogeneizacion(self):
         ofertas = self.archivo.ofertas
         HomogeneizarOfertasDialog(tuple(o.comparacion for o in ofertas),self,
@@ -1118,3 +1142,46 @@ class ComparacionHistoricaDialog(QDialog):
 
     def descompuestos(self):
         CompararDescompuestosDialog(tuple(o.descompuestos for o in self.archivo.ofertas),self).exec()
+
+
+def exportar_vigente_dialogo(parent,ids,comparaciones):
+    try:
+        archivo = capturar_comparacion_vigente(parent.pid,ids,parent.usuario,comparaciones,
+            {k:v for k,v in parent.ajustes_alcance.items() if k in ids})
+    except ComparacionInvalida as e:
+        QMessageBox.warning(parent,tr("Exportar informe"),str(e))
+        return
+    exportar_informe_dialogo(parent,archivo)
+
+
+def exportar_informe_dialogo(parent,archivo):
+    from pathlib import Path
+    from core.reportes_comparativos import INFORMES, exportar_comparacion
+    from ingepresupuestos.api import ErrorComplemento
+    claves = list(INFORMES)
+    etiquetas = [tr(INFORMES[k]) for k in claves]
+    elegido,ok = QInputDialog.getItem(parent,tr("Exportar informe comparativo"),
+        tr("Contenido del informe"),etiquetas,len(etiquetas)-1,False)
+    if not ok:
+        return
+    clave = claves[etiquetas.index(elegido)]
+    pdf,excel = "PDF (*.pdf)","Excel (*.xlsx)"
+    destino,filtro = QFileDialog.getSaveFileName(parent,tr("Guardar informe"),"comparativo",pdf+";;"+excel)
+    if not destino:
+        return
+    ruta = Path(destino)
+    ext = ".xlsx" if filtro==excel else ".pdf"
+    if not ruta.suffix:
+        ruta = ruta.with_suffix(ext)
+        if ruta.exists() and QMessageBox.question(parent,tr("Sobrescribir"),
+                tr("El archivo existe. ¿Desea sustituirlo?"))!=QMessageBox.Yes:
+            return
+    if ruta.suffix.lower() not in (".pdf",".xlsx"):
+        QMessageBox.warning(parent,tr("Exportar informe"),tr("Utilice una extensión PDF o XLSX."))
+        return
+    try:
+        exportar_comparacion(archivo,ruta,clave)
+    except (ComparacionInvalida,ErrorComplemento,OSError,ValueError) as e:
+        QMessageBox.warning(parent,tr("Exportar informe"),str(e))
+        return
+    QMessageBox.information(parent,tr("Informe exportado"),str(ruta))
