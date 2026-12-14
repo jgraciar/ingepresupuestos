@@ -1,0 +1,279 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Edición explícita y consulta histórica de escenarios financieros."""
+from datetime import date
+from decimal import Decimal, InvalidOperation
+from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QFormLayout,QLabel,QLineEdit,
+    QComboBox,QTableWidget,QTableWidgetItem,QPushButton,QCheckBox,QMessageBox,
+    QAbstractItemView,QFileDialog,QInputDialog)
+from PySide6.QtCore import Qt
+from core.comparar_presupuestos import (ComparacionInvalida,listar_comparaciones_archivadas,
+    recuperar_comparacion_archivada)
+from core.archivo_financiero import (guardar_escenario_ofertas,guardar_escenario_tesoreria,
+    recuperar_escenario,listar_escenarios)
+from core.finanzas_ofertas import Pago,Escenario,analizar_finanzas
+from core.tesoreria_obra import Flujo,CLASES,analizar_tesoreria
+from core.financiacion_obra import LineaCredito,simular_linea_credito
+from utils.i18n import tr
+
+def _fecha(s):
+    f=date.fromisoformat(s.strip())
+    if f.isoformat()!=s.strip():
+        raise ValueError("Fecha: utilice AAAA-MM-DD.")
+    return f
+
+def _num(s):
+    x=Decimal(s.strip().replace(",","."))
+    if not x.is_finite():
+        raise ValueError("Importe o tasa no finitos.")
+    return x
+
+def _tabla(tabla,cab,filas):
+    tabla.setColumnCount(len(cab))
+    tabla.setHorizontalHeaderLabels([tr(x) for x in cab])
+    tabla.setRowCount(len(filas))
+    for i,f in enumerate(filas):
+        for j,x in enumerate(f):
+            tabla.setItem(i,j,QTableWidgetItem("—" if x is None else str(x)))
+
+def _resultado(tabla,clase,r):
+    if clase=="ofertas":
+        _tabla(tabla,("Oferta ID","Contrato","Adicionales","Nominal","Valor actual","Máximo diario"),
+            [[x.oferta_id,x.total_oferta,x.adicionales,x.total_nominal,x.valor_actual,
+              x.desembolso_maximo_diario] for x in r])
+    else:
+        x=r.get("resultado",r)
+        _tabla(tabla,("Mes","Cobros","Pagos","Crédito dispuesto","Amortización","Intereses y comisiones",
+            "Saldo sin financiación","Saldo final","Mínimo diario"),
+            [[p.mes,p.cobros,p.pagos,p.disposiciones,p.amortizaciones,p.costes_financieros,
+              p.saldo_operativo,p.saldo_final,p.saldo_minimo] for p in x["periodos"]])
+
+def _resumen(clase,r):
+    if clase=="ofertas":
+        return tr("Valor actual del coste; los alcances originales pueden diferir.")
+    x=r.get("resultado",r)
+    tir=x["tir_operativa"]
+    s=(f"Saldo final: {x['saldo_final']} | Necesidad máxima: {x['financiacion_necesaria']} | "
+       f"Déficit residual: {x['deficit_residual']} | VAN operativo: {x['van_operativo']} | "
+       f"TIR operativa: {tir*100 if tir is not None else x['estado_tir']}"
+       +(" %" if tir is not None else ""))
+    if "deuda_final" in r:
+        s+=f" | Deuda pendiente: {r['deuda_final']} | Costes financieros: {r['costes_financieros']}"
+    return s
+
+class EditorFinancieroDialog(QDialog):
+    def __init__(self,pid,usuario,clase,archivo=None,parent=None):
+        super().__init__(parent)
+        if clase not in ("ofertas","tesoreria") or (clase=="ofertas" and archivo is None):
+            raise ComparacionInvalida("Origen de escenario no válido.")
+        self.pid,self.usuario,self.clase,self.archivo=pid,usuario,clase,archivo
+        self.setWindowTitle(tr("Análisis financiero de ofertas" if clase=="ofertas" else "Tesorería de obra"))
+        self.resize(1100,750)
+        v=QVBoxLayout(self)
+        nota=QLabel(tr("Introduzca fechas e importes expresos. No se modifican los presupuestos ni se efectúan pagos."))
+        nota.setWordWrap(True)
+        v.addWidget(nota)
+        form=QFormLayout()
+        self.nombre=QLineEdit()
+        self.inicio=QLineEdit(date.today().isoformat())
+        self.tasa=QLineEdit("0")
+        form.addRow(tr("Nombre de serie"),self.nombre)
+        form.addRow(tr("Fecha base (AAAA-MM-DD)"),self.inicio)
+        form.addRow(tr("Tasa efectiva anual (%)"),self.tasa)
+        if clase=="tesoreria":
+            self.saldo=QLineEdit("0")
+            self.credito=QCheckBox(tr("Simular línea de crédito renovable"))
+            self.limite=QLineEdit("0")
+            self.tin=QLineEdit("0")
+            self.comision=QLineEdit("0")
+            self.fin=QLineEdit(date.today().isoformat())
+            form.addRow(tr("Saldo inicial"),self.saldo)
+            form.addRow(self.credito)
+            for nombre,widget in (("Límite",self.limite),("TIN anual (%)",self.tin),
+                ("Comisión de apertura (importe)",self.comision),("Fin del horizonte",self.fin)):
+                form.addRow(tr(nombre),widget)
+                widget.setEnabled(False)
+                self.credito.toggled.connect(widget.setEnabled)
+        else:
+            c=archivo.ofertas[0].comparacion
+            info=QLabel(" | ".join(f"#{o.proyecto_id} {o.comparacion.nombre_nuevo}: {o.comparacion.total_nuevo} {c.moneda}" for o in archivo.ofertas))
+            info.setWordWrap(True)
+            info.setTextFormat(Qt.TextFormat.PlainText)
+            v.addWidget(info)
+        v.addLayout(form)
+        self.mov=QTableWidget(0,5 if clase=="ofertas" else 4)
+        self.mov.setHorizontalHeaderLabels([tr(x) for x in
+            (("Oferta","Fecha","Clase","Importe","Concepto") if clase=="ofertas"
+                else ("Fecha","Clase","Importe","Concepto"))])
+        self.mov.horizontalHeader().setStretchLastSection(True)
+        v.addWidget(self.mov,2)
+        barra=QHBoxLayout()
+        for nombre,fn in (("Añadir movimiento",self.agregar),("Quitar movimiento",self.quitar),
+                           ("Calcular",self.calcular),("Guardar versión",self.guardar)):
+            btn=QPushButton(tr(nombre))
+            btn.clicked.connect(fn)
+            if nombre=="Guardar versión":
+                btn.setEnabled(not usuario.es_invitado)
+            barra.addWidget(btn)
+        v.addLayout(barra)
+        self.resumen=QLabel()
+        self.resumen.setTextFormat(Qt.TextFormat.PlainText)
+        self.resumen.setWordWrap(True)
+        v.addWidget(self.resumen)
+        self.resultados=QTableWidget()
+        self.resultados.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        v.addWidget(self.resultados,2)
+        cerrar=QPushButton(tr("Cerrar"))
+        cerrar.clicked.connect(self.reject)
+        v.addWidget(cerrar)
+        self.agregar()
+
+    def agregar(self):
+        r=self.mov.rowCount()
+        self.mov.insertRow(r)
+        offset=1 if self.clase=="ofertas" else 0
+        if offset:
+            sel=QComboBox()
+            for o in self.archivo.ofertas:
+                sel.addItem(f"#{o.proyecto_id} {o.comparacion.nombre_nuevo}",o.proyecto_id)
+            self.mov.setCellWidget(r,0,sel)
+        self.mov.setItem(r,offset,QTableWidgetItem(self.inicio.text()))
+        sel=QComboBox()
+        for x in (("Contractual","Adicional") if offset else CLASES):
+            sel.addItem(tr(x),x)
+        self.mov.setCellWidget(r,offset+1,sel)
+        self.mov.setItem(r,offset+2,QTableWidgetItem(""))
+        self.mov.setItem(r,offset+3,QTableWidgetItem(""))
+
+    def quitar(self):
+        r=self.mov.currentRow()
+        if r>=0:
+            self.mov.removeRow(r)
+
+    def entradas(self):
+        inicio=_fecha(self.inicio.text())
+        tasa=_num(self.tasa.text())/100
+        offset=1 if self.clase=="ofertas" else 0
+        pagos={o.proyecto_id:[] for o in self.archivo.ofertas} if offset else {}
+        flujos=[]
+        def txt(i,j):
+            x=self.mov.item(i,j)
+            return x.text() if x else ""
+        for i in range(self.mov.rowCount()):
+            f=_fecha(txt(i,offset))
+            clase=self.mov.cellWidget(i,offset+1).currentData()
+            importe=_num(txt(i,offset+2))
+            concepto=txt(i,offset+3)
+            if offset:
+                pid=self.mov.cellWidget(i,0).currentData()
+                pagos[pid].append(Pago(f,importe,concepto,clase=="Adicional"))
+            else:
+                flujos.append(Flujo(f,clase,importe,concepto))
+        if offset:
+            return dict(escenarios=tuple(Escenario(pid,tuple(p)) for pid,p in pagos.items()),
+                fecha_base=inicio,tasa_anual=tasa)
+        linea=(LineaCredito(_num(self.limite.text()),_num(self.tin.text())/100,
+                _num(self.comision.text()),_fecha(self.fin.text())) if self.credito.isChecked() else None)
+        return dict(flujos=tuple(flujos),fecha_base=inicio,saldo_inicial=_num(self.saldo.text()),
+                    tasa_anual=tasa,linea=linea)
+
+    def evaluar(self,e):
+        if self.clase=="ofertas":
+            return analizar_finanzas(self.archivo,**e)
+        if e["linea"] is not None:
+            return simular_linea_credito(e["flujos"],e["fecha_base"],e["saldo_inicial"],e["tasa_anual"],e["linea"])
+        return analizar_tesoreria(**{k:v for k,v in e.items() if k!="linea"})
+
+    def calcular(self):
+        try:
+            r=self.evaluar(self.entradas())
+        except (ValueError,ArithmeticError) as e:
+            self.resultados.setRowCount(0)
+            self.resumen.setText(str(e))
+            return
+        _resultado(self.resultados,self.clase,r)
+        self.resumen.setText(_resumen(self.clase,r))
+        return r
+
+    def guardar(self):
+        try:
+            e=self.entradas()
+            if self.clase=="ofertas":
+                v=guardar_escenario_ofertas(self.archivo.id,self.usuario,self.nombre.text(),**e)
+            else:
+                v=guardar_escenario_tesoreria(self.pid,self.usuario,self.nombre.text(),**e)
+        except (ValueError,ArithmeticError) as e:
+            self.resumen.setText(str(e))
+            return
+        _resultado(self.resultados,self.clase,v.resultado)
+        self.resumen.setText(f"{v.nombre} — v{v.version}\n"+_resumen(self.clase,v.resultado))
+        return v
+
+class EscenariosFinancierosDialog(QDialog):
+    def __init__(self,pid,usuario,parent=None):
+        super().__init__(parent)
+        self.pid,self.usuario=pid,usuario
+        self.setWindowTitle(tr("Escenarios financieros"))
+        self.resize(1100,620)
+        v=QVBoxLayout(self)
+        barra=QHBoxLayout()
+        for nombre,fn in (("Nueva tesorería…",self.nueva_tesoreria),("Nuevo análisis de ofertas…",self.nuevas_ofertas),
+                           ("Consultar versión",self.consultar),("Actualizar",self.refrescar)):
+            b=QPushButton(tr(nombre))
+            b.clicked.connect(fn)
+            barra.addWidget(b)
+        v.addLayout(barra)
+        self.lista=QComboBox()
+        v.addWidget(self.lista)
+        self.resumen=QLabel()
+        self.resumen.setTextFormat(Qt.TextFormat.PlainText)
+        self.resumen.setWordWrap(True)
+        v.addWidget(self.resumen)
+        self.tabla=QTableWidget()
+        self.tabla.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        v.addWidget(self.tabla,1)
+        cerrar=QPushButton(tr("Cerrar"))
+        cerrar.clicked.connect(self.reject)
+        v.addWidget(cerrar)
+        self.refrescar()
+
+    def refrescar(self):
+        self.lista.clear()
+        self.tabla.setRowCount(0)
+        self.resumen.clear()
+        try:
+            for r in listar_escenarios(self.pid,self.usuario):
+                self.lista.addItem(f"{r['nombre']} — {r['clase']} — v{r['version']} — {r['creada_utc']}",r["id"])
+        except ComparacionInvalida as e:
+            self.resumen.setText(str(e))
+
+    def consultar(self):
+        if self.lista.currentData() is None:
+            return
+        try:
+            v=recuperar_escenario(self.lista.currentData(),self.usuario)
+        except ComparacionInvalida as e:
+            self.tabla.setRowCount(0)
+            self.resumen.setText(str(e))
+            return
+        _resultado(self.tabla,v.clase,v.resultado)
+        self.resumen.setText(f"{v.nombre} — v{v.version} — {v.moneda}\n"+_resumen(v.clase,v.resultado))
+        return v
+
+    def nueva_tesoreria(self):
+        EditorFinancieroDialog(self.pid,self.usuario,"tesoreria",parent=self).exec()
+        self.refrescar()
+
+    def nuevas_ofertas(self):
+        try:
+            registros=listar_comparaciones_archivadas(self.pid,self.usuario)
+            if not registros:
+                raise ComparacionInvalida("Guarde primero una versión de comparación de ofertas.")
+            nombres=[f"{r['nombre']} — v{r['version']} (#{r['id']})" for r in registros]
+            elegido,ok=QInputDialog.getItem(self,tr("Comparación archivada"),tr("Origen de ofertas"),nombres,0,False)
+            if not ok:
+                return
+            archivo=recuperar_comparacion_archivada(registros[nombres.index(elegido)]["id"],self.usuario)
+            EditorFinancieroDialog(self.pid,self.usuario,"ofertas",archivo,self).exec()
+            self.refrescar()
+        except ComparacionInvalida as e:
+            self.resumen.setText(str(e))

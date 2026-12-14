@@ -1005,6 +1005,12 @@ def agregar_barra_archivo(parent,layout):
     historico = QPushButton(tr("Versiones guardadas…"))
     historico.clicked.connect(lambda: VersionesComparativasDialog(parent.pid,parent.usuario,parent).exec())
     barra.addWidget(historico)
+    financiero = QPushButton(tr("Escenarios financieros…"))
+    def abrir_finanzas():
+        from views.escenarios_financieros_dialog import EscenariosFinancierosDialog
+        EscenariosFinancierosDialog(parent.pid,parent.usuario,parent).exec()
+    financiero.clicked.connect(abrir_finanzas)
+    barra.addWidget(financiero)
     barra.addStretch()
     layout.addLayout(barra)
 
