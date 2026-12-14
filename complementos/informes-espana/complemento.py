@@ -39,6 +39,8 @@ def registrar(app):
     app.accion("revision-unidades-nuevas", "Informes de España: revisión diferenciada de unidades nuevas…", revision_unidades_nuevas)
     app.accion("simular-revision-excepcional", "Informes de España: simulación de revisión excepcional RDL 3/2022…", simular_revision_excepcional)
     app.accion("actualizar-calendario-boe", "Informes de España: actualizar calendario histórico BOE…", actualizar_calendario_boe)
+    app.accion("registrar-abono-cuenta", "Informes de España: registrar abono a cuenta por operación preparatoria…", registrar_abono_cuenta)
+    app.accion("amortizar-abono-cuenta", "Informes de España: registrar reintegro de abono a cuenta…", amortizar_abono_cuenta)
     for clave, tipo, titulo in CUADROS:
         def reporte(p, tipo=tipo, titulo=titulo):
             return cuadro(p, tipo, titulo)
@@ -63,6 +65,7 @@ def registrar(app):
         ("revision-precios", "Revisión de precios: cálculo y registro", revision_precios),
         ("catalogo-formulas-revision", "Catálogo español de fórmulas-tipo de revisión", catalogo_formulas_revision),
         ("revision-excepcional", "Revisión excepcional de precios: simulación RDL 3/2022", informe_revision_excepcional),
+        ("abonos-cuenta", "Abonos a cuenta, acopios y reintegros", informe_abonos_cuenta),
     ):
         app.reporte(clave, titulo, fn, formatos=("pdf", "xlsx"))
 
@@ -865,7 +868,7 @@ def configurar_contrato(ctx):
     a = dict(ctx.ajustes)
     if p.moneda.nombre not in ("Euro", "Euros") or p.decimales != 2:
         raise api.ErrorComplemento("El registro requiere euros y dos decimales monetarios.")
-    if any(k.startswith((_REGISTRO, _MOVIMIENTO)) for k in a):
+    if any(k.startswith((_REGISTRO, _MOVIMIENTO, _ABONO)) for k in a):
         raise api.ErrorComplemento("Ya hay certificaciones o movimientos registrados. Conserve el contrato inicial y registre una modificación contractual.")
     campos = [api.Dato(k, t, "texto", a.get(k, "")) for k, t in _CONTRATO_TEXTOS]
     campos.append(api.Dato(_CONTRATO_IMPORTE, "Adjudicación sin IVA (€)", "numero",
@@ -1410,11 +1413,19 @@ def seguimiento_contrato(p):
                               for i, (t, v) in enumerate(conceptos)])])
     if vigente - base < 0:
         bloques.append(api.Parrafo("La base acumulada rectificada supera el importe contractual actualizado. Revise el alcance y la documentación.", negrita=True))
+    abonos = _abonos_cuenta(a,contrato,registros)
+    if abonos:
+        neto,iva_abonos = _totales_abonos(abonos)
+        bloques.extend([api.Titulo("Conciliación auxiliar de abonos a cuenta",2),
+            api.Tabla([api.Columna("Concepto",75),api.Columna("Importe (€)",25,"derecha",2)],
+                [["Abonos menos reintegros sin IVA",float(neto)],["IVA documentado neto de abonos",float(iva_abonos)],
+                 ["Total económico con revisión, IVA y saldo de abonos",float(base+iva+rev_base+rev_iva+neto+iva_abonos)]]),
+            api.Parrafo("El saldo de abonos es independiente de la obra ejecutada y del importe contractual. No equivale a pagos realizados.")])
     bloques.append(api.Parrafo("Las modificaciones cambian el importe contractual, no la obra ejecutada. "
                               "Las rectificaciones son diferencias económicas, no cambios de mediciones. "
                               "La revisión se muestra separada y no incrementa el importe contractual por modificación. "
                               "La diferencia contractual excluye revisión de precios; no es una liquidación. "
-                              "No se incluyen acopios, anticipos, retenciones, deducciones ni pagos."))
+                              "Los abonos a cuenta se muestran separadamente si existen. No se incluyen retenciones, otras deducciones ni pagos."))
     return api.Documento("Seguimiento económico del contrato y rectificaciones", bloques, horizontal=True)
 
 
@@ -3679,3 +3690,263 @@ def actualizar_calendario_boe(ctx):
         raise api.ErrorComplemento("Los ajustes han cambiado. Vuelva a abrir la acción.")
     ctx.guardar_ajustes_obra({**a,_EXTENSION_BOE:_json_cert(extension)},esperados=a)
     ctx.avisar("Calendario BOE actualizado hasta "+extension["hasta"]+".")
+
+
+# Abonos a cuenta de operaciones preparatorias (LCSP art. 240.2;
+# RGLCAP arts. 155–157). Registro auxiliar, no contabilización de pagos.
+_ABONO = "cert_abono_"
+_TIPOS_ABONO = ("Materiales acopiados","Instalaciones","Equipos")
+
+
+def _positivo_abono(v):
+    x = _importe_mov(v)
+    if x < 0:
+        raise api.ErrorComplemento("Los importes del abono deben ser no negativos.")
+    return x
+
+
+def _limite_abono(datos):
+    from decimal import ROUND_FLOOR
+    tipo = datos.get("tipo")
+    if tipo not in _TIPOS_ABONO:
+        raise api.ErrorComplemento("Tipo de operación preparatoria no válido.")
+    referencia = _texto_mov(datos.get("valoracion_ref"),"Referencia de valoración o memoria",200)
+    if tipo == _TIPOS_ABONO[0]:
+        coste = _positivo_abono(datos.get("coste_inicial"))
+        coef = _numero_revision(datos.get("coef"),Decimal("0.00000001"),10)
+        gg = _numero_revision(datos.get("gg"),0,100)
+        bi = _numero_revision(datos.get("bi"),0,100)
+        modo = datos.get("modo_coste")
+        info = dict(coste_inicial=str(coste),coef=str(coef.normalize()),gg=str(gg.normalize()),bi=str(bi.normalize()),modo_coste=modo)
+        if modo == "Dirección de obra":
+            precio = _positivo_abono(datos.get("precio_unidades"))
+            if coste > precio*Decimal("0.50"):
+                raise api.ErrorComplemento("Coste fijado por dirección superior al 50 % del precio de las unidades correspondientes.")
+            info["precio_unidades"]=str(precio)
+        elif modo != "Coste inicial de proyecto":
+            raise api.ErrorComplemento("Indique el origen documentado del coste inicial.")
+        valor=coste*coef*(1+(gg+bi)/100)
+        maximo=valor*Decimal("0.75")
+        info["valor_material"]=str(_red_cert(valor))
+    else:
+        # Importe proporcional de amortización fiscal acreditado por memoria,
+        # no se presupone una tasa de amortización de un equipo.
+        amortizacion=_positivo_abono(datos.get("amortizacion_fiscal"))
+        pendiente=_positivo_abono(datos.get("pendiente"))
+        tope=pendiente*(Decimal("0.50") if tipo==_TIPOS_ABONO[1] else Decimal("0.20"))
+        maximo=min(amortizacion,tope)
+        info=dict(amortizacion_fiscal=str(amortizacion),pendiente=str(pendiente))
+    credito=_positivo_abono(datos.get("credito_base"))
+    maximo=min(maximo,credito).quantize(Decimal("0.01"),rounding=ROUND_FLOOR)
+    return dict(**info,valoracion_ref=referencia,credito_base=str(credito),maximo=str(maximo))
+
+
+def _saldo_abono(previos,numero):
+    original=previos[numero-1]
+    reintegros=[x for x in previos if x["clase"]=="reintegro" and x["abono"]==numero]
+    return tuple(_decimal_cert(original[k])-sum((_decimal_cert(x[k]) for x in reintegros),Decimal(0)) for k in ("base","iva"))
+
+
+def _validar_abono(datos,contrato,registros,previos):
+    if not isinstance(datos,dict) or datos.get("version")!=1 or type(datos.get("numero")) is not int or datos["numero"]!=len(previos)+1 or datos.get("contrato")!=contrato:
+        raise api.ErrorComplemento("Numeración o contrato del abono inconsistente.")
+    clase=datos.get("clase")
+    fecha=_fecha_cert(datos.get("fecha"))
+    referencia=_texto_mov(datos.get("referencia"),"Documento único",160)
+    motivo=_texto_mov(datos.get("motivo"),"Motivo",600)
+    if datos.get("confirmado") is not True:
+        raise api.ErrorComplemento("Confirme la documentación justificativa.")
+    if any(x["referencia"].casefold()==referencia.casefold() for x in previos):
+        raise api.ErrorComplemento("Documento de abono o reintegro duplicado.")
+    base,iva=(_positivo_abono(datos.get(k)) for k in ("base","iva"))
+    if base<=0:
+        raise api.ErrorComplemento("La base debe ser positiva.")
+    cert=datos.get("certificacion",0)
+    if type(cert) is not int or not 0<=cert<=len(registros):
+        raise api.ErrorComplemento("Certificación no válida.")
+    huella=registros[cert-1][0]["huella"] if cert else ""
+    if cert and fecha<_fecha_cert(registros[cert-1][0]["hasta"]):
+        raise api.ErrorComplemento("Documento anterior al cierre de su certificación.")
+    comun=dict(version=1,numero=datos["numero"],contrato=contrato,clase=clase,fecha=fecha.isoformat(),
+               referencia=referencia,motivo=motivo,base=str(base),iva=str(iva),certificacion=cert,huella_cert=huella,confirmado=True)
+    if clase=="abono":
+        tipo=datos.get("tipo")
+        lote=_texto_mov(datos.get("lote"),"Lote u operación inequívoca",100)
+        if any(x["clase"]=="abono" and x["lote"].casefold()==lote.casefold() for x in previos):
+            raise api.ErrorComplemento("La operación ya tiene un abono; no se admite duplicar su valoración.")
+        for k in ("pliego","autorizacion","posesion","recepcion","conservacion","plan_confirmado","no_solapado"):
+            if datos.get(k) is not True:
+                raise api.ErrorComplemento("Falta acreditar las condiciones del pliego, autorización, posesión, recepción, conservación, devolución o ausencia de solapamiento.")
+        plan=_texto_mov(datos.get("plan"),"Plan de devolución conforme por el contratista",200)
+        garantia_ref=_texto_mov(datos.get("garantia_ref"),"Garantía constituida",160)
+        if any(x["clase"]=="abono" and x["garantia_ref"].casefold()==garantia_ref.casefold() for x in previos):
+            raise api.ErrorComplemento("La garantía ya está asignada a otro abono; requiere reparto documentado independiente.")
+        garantia=_positivo_abono(datos.get("garantia"))
+        credito_total=_positivo_abono(datos.get("credito_total"))
+        if garantia<base+iva or credito_total<base+iva:
+            raise api.ErrorComplemento("La garantía y el crédito disponible deben cubrir el total documentado, incluido el IVA consignado.")
+        calculo=_limite_abono(datos)
+        maximo=_decimal_cert(calculo["maximo"])
+        if tipo=="Instalaciones":
+            # Los gastos generales pendientes son un fondo común. Criterio
+            # conservador: no volver a utilizarlo mientras haya saldo.
+            if any(x["clase"]=="abono" and x["tipo"]==tipo and any(_saldo_abono(previos,x["numero"])) for x in previos):
+                raise api.ErrorComplemento("Existe un abono de instalaciones pendiente: requiere valoración conjunta del fondo común.")
+        if base>maximo:
+            raise api.ErrorComplemento("El abono supera el máximo reglamentario o el crédito disponible.")
+        recuperable=datos.get("recuperable")
+        if type(recuperable) is not bool or (tipo=="Materiales acopiados" and recuperable):
+            raise api.ErrorComplemento("Clasificación de recuperabilidad no válida.")
+        return dict(**comun,**calculo,tipo=tipo,lote=lote,plan=plan,garantia_ref=garantia_ref,
+                    garantia=str(garantia),credito_total=str(credito_total),recuperable=recuperable,
+                    **{k:True for k in ("pliego","autorizacion","posesion","recepcion","conservacion","plan_confirmado","no_solapado")})
+    if clase!="reintegro":
+        raise api.ErrorComplemento("Clase de movimiento de abonos no válida.")
+    n=datos.get("abono")
+    if type(n) is not int or not 1<=n<=len(previos) or previos[n-1]["clase"]!="abono":
+        raise api.ErrorComplemento("Abono de origen no válido.")
+    original=previos[n-1]
+    if not cert or fecha<_fecha_cert(original["fecha"]):
+        raise api.ErrorComplemento("El reintegro exige certificación registrada y fecha posterior o igual al abono.")
+    if any(x["clase"]=="reintegro" and x["abono"]==n and (x["certificacion"]>cert or x["fecha"]>fecha) for x in previos):
+        raise api.ErrorComplemento("Registre los reintegros en orden cronológico por abono.")
+    if original["certificacion"]>cert:
+        raise api.ErrorComplemento("La certificación de reintegro precede a la de abono.")
+    saldo, saldo_iva=_saldo_abono(previos,n)
+    if base>saldo or iva>saldo_iva or (base==saldo and iva!=saldo_iva):
+        raise api.ErrorComplemento("El reintegro supera el saldo o deja IVA sin base pendiente.")
+    disponible=registros[cert-1][2]
+    otros=[x for x in previos if x["clase"]=="reintegro" and x["certificacion"]==cert]
+    if base+sum((_decimal_cert(x["base"]) for x in otros),Decimal(0))>disponible[5] or iva+sum((_decimal_cert(x["iva"]) for x in otros),Decimal(0))>disponible[6]:
+        raise api.ErrorComplemento("Los reintegros superan la base o IVA de la certificación original.")
+    if datos.get("plan_aplicado") is not True:
+        raise api.ErrorComplemento("Acredite el reintegro conforme al plan o su modificación autorizada.")
+    return dict(**comun,abono=n,plan_aplicado=True)
+
+
+def _abonos_cuenta(ajustes,contrato,registros):
+    filas=[]
+    for k,v in ajustes.items():
+        if not k.startswith(_ABONO):
+            continue
+        try:
+            d=json.loads(v)
+            if type(d.get("numero")) is not int or k!=_ABONO+str(d["numero"]):
+                raise ValueError()
+            filas.append(d)
+        except (ValueError,TypeError,AttributeError) as e:
+            raise api.ErrorComplemento("Registro de abonos ilegible.") from e
+    resultado=[]
+    for d in sorted(filas,key=lambda x:x["numero"]):
+        validado=_validar_abono(d,contrato,registros,resultado)
+        if validado!=d:
+            raise api.ErrorComplemento("Registro de abono o reintegro inconsistente.")
+        resultado.append(validado)
+    return resultado
+
+
+def _totales_abonos(abonos):
+    return tuple(sum((_decimal_cert(x[k])*(1 if x["clase"]=="abono" else -1) for x in abonos),Decimal(0)) for k in ("base","iva"))
+
+
+def _guardar_abono(ctx,p,clase,datos):
+    a=dict(p.ajustes)
+    if p.estado!="ejecutado" or p.moneda.nombre not in ("Euro","Euros") or p.decimales!=2:
+        raise api.ErrorComplemento("El registro exige obra en ejecución, euros y céntimos.")
+    contrato,registros=_contrato_y_registros(a)
+    previos=_abonos_cuenta(a,contrato,registros)
+    d=_validar_abono({**datos,"clase":clase,"version":1,"numero":len(previos)+1,"contrato":contrato},contrato,registros,previos)
+    if not ctx.preguntar(("Máximo comprobado: "+d["maximo"]+" €. " if clase=="abono" else "")+
+            "Registrar "+clase+" de "+d["base"]+" € sin IVA e IVA "+d["iva"]+" €. No registra pagos. ¿Continuar?"):
+        return
+    if dict(ctx.presupuesto.ajustes)!=a:
+        raise api.ErrorComplemento("Los datos han cambiado; vuelva a abrir la acción.")
+    ctx.guardar_ajustes_obra({**a,_ABONO+str(d["numero"]):_json_cert(d)},esperados=a)
+    ctx.avisar("Movimiento auxiliar de abonos registrado.")
+
+
+def registrar_abono_cuenta(ctx):
+    p=ctx.presupuesto
+    contrato,registros=_contrato_y_registros(p.ajustes)
+    nums=["0"]+[str(r["numero"]) for r,_,_ in registros]
+    d=ctx.pedir_datos("Abono a cuenta por operación preparatoria",[
+        api.Dato("tipo","Tipo","opcion",_TIPOS_ABONO[0],opciones=_TIPOS_ABONO),
+        api.Dato("lote","Lote u operación única","texto",""),
+        api.Dato("certificacion","Certificación (0: relación independiente)","opcion","0",opciones=nums),
+        api.Dato("valoracion_ref","Referencia de valoración o memoria explicativa","texto",""),
+        api.Dato("recuperable","Instalación o equipo recuperable","si_no",False)])
+    if d is None:
+        return
+    if d["tipo"]==_TIPOS_ABONO[0]:
+        campos=[api.Dato("modo_coste","Origen del coste","opcion","Coste inicial de proyecto",opciones=("Coste inicial de proyecto","Dirección de obra")),
+            api.Dato("coste_inicial","Coste inicial total del lote (€)","numero",0),
+            api.Dato("precio_unidades","Precio total unidades (si fija dirección) (€)","numero",0),
+            api.Dato("coef","Coeficiente de adjudicación","numero",1,decimales=8),
+            api.Dato("gg","Gastos generales (%)","numero",13),api.Dato("bi","Beneficio industrial (%)","numero",6)]
+    else:
+        campos=[api.Dato("amortizacion_fiscal","Amortización proporcional según memoria (€)","numero",0),
+            api.Dato("pendiente","GG pendientes si instalaciones; unidades pendientes necesarias si equipos (€)","numero",0)]
+    campos += [api.Dato("credito_base","Crédito disponible aplicable sin IVA (€)","numero",0),
+        api.Dato("credito_total","Crédito total disponible para el abono (€)","numero",0),
+        api.Dato("base","Abono reconocido sin IVA (€)","numero",0),
+        api.Dato("iva","IVA consignado en documento (€)","numero",0),
+        api.Dato("garantia_ref","Referencia única de garantía constituida","texto",""),
+        api.Dato("garantia","Garantía constituida (€)","numero",0),
+        api.Dato("plan","Referencia del plan de devolución","texto",""),
+        *[api.Dato(k,t,"si_no",False) for k,t in (
+            ("pliego","Conforme al pliego"),("autorizacion","Autorización acreditada"),("posesion","Petición y propiedad/posesión acreditadas"),
+            ("recepcion","Recepción útil y ubicación autorizada"),("conservacion","Conservación y custodia acreditadas"),
+            ("plan_confirmado","Plan de devolución conforme por el contratista"),("no_solapado","Valoración y crédito no duplicados con otros abonos"))],
+        *_campos_documento_mov()]
+    r=ctx.pedir_datos("Valoración y garantía del abono",campos,texto="Arts. 155–157 RGLCAP. Importe e IVA reconocidos documentalmente. No es un pago ni obra ejecutada.")
+    if r is not None:
+        _guardar_abono(ctx,p,"abono",{**d,**r,"certificacion":int(d["certificacion"])})
+
+
+def amortizar_abono_cuenta(ctx):
+    p=ctx.presupuesto
+    contrato,registros=_contrato_y_registros(p.ajustes)
+    abonos=_abonos_cuenta(p.ajustes,contrato,registros)
+    opciones=[str(x["numero"])+" — "+x["lote"]+"; saldo "+str(_saldo_abono(abonos,x["numero"])[0])+" €"
+              for x in abonos if x["clase"]=="abono" and any(_saldo_abono(abonos,x["numero"]))]
+    nums=[str(r["numero"]) for r,_,_ in registros]
+    if not opciones or not nums:
+        raise api.ErrorComplemento("Se necesita un abono pendiente y una certificación registrada.")
+    r=ctx.pedir_datos("Reintegro de abono a cuenta",[
+        api.Dato("abono","Abono de origen","opcion",opciones[0],opciones=opciones),
+        api.Dato("certificacion","Certificación que contiene la deducción","opcion",nums[-1],opciones=nums),
+        api.Dato("base","Reintegro sin IVA (€)","numero",0),api.Dato("iva","IVA del reintegro según documento (€)","numero",0),
+        api.Dato("plan_aplicado","Conforme al plan de devolución o cambio autorizado","si_no",False),
+        *_campos_documento_mov()],texto="No modifica mediciones, no cancela garantías y no registra pagos.")
+    if r is not None:
+        _guardar_abono(ctx,p,"reintegro",{**r,"abono":int(r["abono"].split(" — ",1)[0]),"certificacion":int(r["certificacion"])})
+
+
+def informe_abonos_cuenta(p):
+    titulo="Abonos a cuenta, acopios y reintegros"
+    a=p.ajustes
+    if not any(k.startswith(_ABONO) for k in a):
+        return api.Documento(titulo,[_cabecera(p),api.Parrafo("No hay abonos a cuenta registrados.")])
+    contrato,registros=_contrato_y_registros(a)
+    abonos=_abonos_cuenta(a,contrato,registros)
+    bloques=[_cabecera(p),api.Parrafo("Registro auxiliar de abonos y reintegros; no acredita pagos, cancelaciones de garantía ni recepción de obra.")]
+    for x in abonos:
+        if x["clase"]!="abono":
+            continue
+        n=x["numero"]
+        saldo,iva=_saldo_abono(abonos,n)
+        bloques.extend([api.Titulo(str(n)+" — "+x["lote"]+" ("+x["tipo"]+")",2),
+            api.Campos([("Documento",x["referencia"]),("Fecha",x["fecha"]),("Valoración",x["valoracion_ref"]),
+                ("Máximo calculado sin IVA (€)",x["maximo"]),("Abono sin IVA (€)",x["base"]),("IVA (€)",x["iva"]),
+                ("Garantía constituida (€)",x["garantia"]),("Referencia garantía",x["garantia_ref"]),("Plan devolución",x["plan"]),
+                ("Recuperable","Sí" if x["recuperable"] else "No"),("Saldo sin IVA (€)",str(saldo)),("Saldo IVA (€)",str(iva)),
+                ("Reintegro acumulado con IVA (€)",str(_decimal_cert(x["base"])+_decimal_cert(x["iva"])-saldo-iva))]),
+            api.Tabla([api.Columna("Fecha",20),api.Columna("Certificación",15),api.Columna("Documento",35),
+                api.Columna("Reintegro base (€)",15,"derecha",2),api.Columna("IVA (€)",15,"derecha",2)],
+                [[y["fecha"],y["certificacion"],y["referencia"],float(_decimal_cert(y["base"])),float(_decimal_cert(y["iva"]))]
+                 for y in abonos if y["clase"]=="reintegro" and y["abono"]==n])])
+    b,i=_totales_abonos(abonos)
+    bloques.extend([api.Titulo("Saldo conjunto",2),api.Campos([("Pendiente sin IVA (€)",str(b)),("IVA pendiente (€)",str(i)),("Total pendiente (€)",str(b+i))]),
+        api.Parrafo("El reintegro permite solicitar cancelación proporcional de garantía (art. 157.2 RGLCAP); el informe no acredita su cancelación. "
+                    "La revisión de precios de acopios y operaciones no recuperables requiere conciliación específica; no se calcula automáticamente.")])
+    return api.Documento(titulo,bloques,horizontal=True)
