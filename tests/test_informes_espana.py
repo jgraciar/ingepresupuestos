@@ -1700,3 +1700,33 @@ def test_extension_calendario_correccion_y_conservacion(modulo,monkeypatch):
     with pytest.raises(api.ErrorComplemento,match="manualmente"):
         modulo._ampliar_calendario_boe(None,ext2,"2026-09-23")
     assert len(ext2["ordenes"])==2
+
+
+def test_fuentes_oficiales_en_linea_sumario_y_orden_2021(modulo):
+    import os
+    from datetime import date
+    from decimal import Decimal as D
+    from urllib.request import Request, urlopen
+    if os.environ.get("VALIDAR_FUENTES_ESPANA")!="1":
+        pytest.skip("Validación externa opcional en CI")
+    try:
+        req=Request("https://www.boe.es/datosabiertos/api/boe/sumario/20220315",
+                    headers={"Accept":"application/xml"})
+        with urlopen(req,timeout=15) as respuesta:
+            xml=respuesta.read(8_000_001)
+        html=modulo._descargar_boe("BOE-A-2022-4118")
+    except (OSError,api.ErrorComplemento):
+        pytest.skip("Fuentes públicas no accesibles desde el ejecutor")
+    assert len(xml)<=8_000_000
+    items=modulo._parsear_sumario_indices(xml,date(2022,3,15))
+    assert "BOE-A-2022-4118" in dict(items)
+    indices=modulo._parsear_indices_boe(html)
+    assert indices["2021-04","A"]==D("110.050")
+    assert indices["2021-06","A"]==D("118.634")
+
+
+def test_extension_rechaza_dos_ordenes_mismo_dia(modulo):
+    a=dict(orden="BOE-A-2026-99991",publicacion="2026-09-20",sha256="a"*64,claves=["2026-01:A"])
+    b={**a,"orden":"BOE-A-2026-99992"}
+    with pytest.raises(api.ErrorComplemento,match="mismo día"):
+        modulo._validar_extension_boe(dict(version=1,hasta="2026-09-20",ordenes=[a,b]))
