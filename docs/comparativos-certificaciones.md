@@ -39,3 +39,7 @@ API 6: registro transaccional de instantáneas completas por partida, archivo in
 ## Ampliación 0.9.0
 
 Movimientos documentados de modificación contractual y rectificación económica, reversión enlazada e informe de conciliación. Se conserva el contrato inicial y las instantáneas de certificación. Las rectificaciones se refieren a diferencias de base e IVA, no a cambios en las mediciones del núcleo. Pendientes: rectificación física, tramitación de modificaciones, revisión de precios, acopios, anticipos, retenciones, aprobación y pagos.
+
+## Ampliación 0.10.0
+
+Revisión polinómica documentada por certificación y mes, regularización de importes provisionales y definitivos, reversión enlazada, informe de revisión y conciliación con el seguimiento económico. No automatiza el derecho a revisión ni sustituye las fórmulas del expediente. Se conservan los importes originales y se evita duplicar el total reconocido.
