@@ -984,3 +984,88 @@ def test_flujo_revision_varios_meses_conserva_desglose(modulo,monkeypatch):
     assert _conciliacion(modulo,p)["Revisión de precios sin IVA"] == 0.38
     assert any("Desglose de ejecución" in b.texto for b in modulo.revision_precios(p).bloques
                if isinstance(b,api.Parrafo))
+
+
+def _confirmacion_modificado(**cambios):
+    return {**dict(referencia_modificaciones="Informe de dirección facultativa MOD-1",
+                   unidades_existentes=True, sin_unidades_nuevas=True,
+                   criterio_precio_inicial=True), **cambios}
+
+
+def test_revision_modificado_conserva_umbral_inicial_y_contexto(modulo,monkeypatch):
+    p = _obra_movimientos(modulo)
+    original = p.ajustes["cert_registro_1"]
+    _anadir_mov(modulo,p,"modificacion",_datos_mov("MOD-1",base=20))
+    serie = ["Materiales;Periodo;Total\nMateriales electrónicos;2024M10;100\n"
+             "Materiales electrónicos;2025M12;110\n"]
+    monkeypatch.setattr(modulo,"_leer_ine",lambda ctx: serie[0])
+    def registrar(ref,reconocido,confirmacion):
+        respuestas = iter([
+            {**_control_boe(),"certificacion":"1",
+             "formula":"272 — Telecomunicaciones móviles: instalaciones",
+             "orden_base":"","orden_mes":"","provisional":True},
+            confirmacion,
+            dict(reconocido_base=reconocido,reconocido_iva=0,fecha="2026-02-10",
+                 referencia=ref,motivo="Prueba de revisión",confirmado=True)
+        ])
+        class Contexto:
+            presupuesto = p
+            def preguntar(self,texto): return True
+            def pedir_datos(self,*args,**kwargs): return next(respuestas)
+            def guardar_ajustes_obra(self,ajustes,*,esperados):
+                assert p.ajustes == esperados
+                p.ajustes = ajustes
+            def avisar(self,texto): pass
+        modulo.revision_oficial_boe(Contexto())
+    with pytest.raises(api.ErrorComplemento,match="unidades existentes"):
+        registrar("NUEVAS",0.24,_confirmacion_modificado(sin_unidades_nuevas=False))
+    registrar("PROV-MOD",0.24,_confirmacion_modificado())
+    contrato,registros = modulo._contrato_y_registros(p.ajustes)
+    movs = modulo._movimientos_cert(p.ajustes,contrato,registros)
+    co = movs[-1]["revision"]["control_ordinario"]
+    assert co["maximo"] == "12.85"
+    assert co["contexto_modificado"]["importe_inicial"] == "107.10"
+    assert co["contexto_modificado"]["importe_actualizado"] == "127.10"
+    assert co["contexto_modificado"]["modificaciones_netas"] == "20.00"
+    assert len(co["contexto_modificado"]["movimientos"]) == 1
+    assert movs[-1]["revision"]["calculado"] == "0.24"
+    # Una reducción posterior no altera la revisión provisional archivada.
+    _anadir_mov(modulo,p,"modificacion",_datos_mov("MOD-2",base=-30))
+    serie[0] += "Materiales electrónicos;2026M01;120\n"
+    registrar("DEF-MOD",0.48,_confirmacion_modificado())
+    movs = modulo._movimientos_cert(p.ajustes,contrato,registros)
+    assert movs[1]["revision"]["control_ordinario"] == co
+    nuevo = movs[-1]["revision"]["control_ordinario"]
+    assert nuevo["maximo"] == "12.85"
+    assert nuevo["contexto_modificado"]["importe_actualizado"] == "97.10"
+    assert nuevo["contexto_modificado"]["modificaciones_netas"] == "-10.00"
+    assert movs[-1]["base"] == "0.24"
+    assert _conciliacion(modulo,p)["Revisión de precios sin IVA"] == 0.48
+    assert p.ajustes["cert_registro_1"] == original
+    assert any("Contrato modificado: variaciones" in b.texto for b in modulo.revision_precios(p).bloques
+               if isinstance(b,api.Parrafo))
+    # No se acepta un contexto importado que reescriba el presupuesto original.
+    d = json.loads(p.ajustes["cert_movimiento_4"])
+    d["revision"]["control_ordinario"]["contexto_modificado"]["importe_inicial"] = "97.10"
+    p.ajustes["cert_movimiento_4"] = modulo._json_cert(d)
+    with pytest.raises(api.ErrorComplemento,match="contexto de modificaciones"):
+        modulo._movimientos_cert(p.ajustes,contrato,registros)
+
+
+def test_control_modificado_reversion_y_bloqueo_rectificacion(modulo):
+    p = _obra_movimientos(modulo)
+    m = _anadir_mov(modulo,p,"modificacion",_datos_mov("MOD",base=20))
+    _anadir_mov(modulo,p,"",_datos_mov("REV-MOD"),anula=m["numero"])
+    contrato,registros = modulo._contrato_y_registros(p.ajustes)
+    movs = modulo._movimientos_cert(p.ajustes,contrato,registros)
+    contexto = modulo._contexto_modificado(_confirmacion_modificado(),contrato,movs)
+    assert contexto["importe_actualizado"] == "107.10"
+    assert contexto["modificaciones_netas"] == "0.00"
+    assert len(contexto["movimientos"]) == 2
+    modulo._validar_contexto_modificado({"contexto_modificado":contexto},contrato,movs)
+    with pytest.raises(api.ErrorComplemento):
+        modulo._validar_contexto_modificado({},contrato,movs)
+    _anadir_mov(modulo,p,"rectificacion",_datos_mov("RECT",certificacion=1,base=2))
+    movs = modulo._movimientos_cert(p.ajustes,contrato,registros)
+    with pytest.raises(api.ErrorComplemento,match="rectificadas"):
+        modulo._validar_contexto_modificado({"contexto_modificado":contexto},contrato,movs)
