@@ -2,10 +2,10 @@
   "esquema": 1,
   "id": "informes-espana",
   "nombre": "Informes de España",
-  "version": "0.26.0",
+  "version": "0.27.0",
   "autor": "Jesús Gracia",
   "licencia": "GPL-3.0-or-later",
-  "descripcion": "Informes españoles de presupuesto y ejecución, certificaciones archivadas, seguimiento contractual, revisiones, abonos, deducciones y cálculos auxiliares de penalidades y garantías. Experimental.",
+  "descripcion": "Informes españoles de presupuesto y ejecución, certificaciones archivadas, seguimiento contractual, revisiones, abonos, deducciones, aprobaciones y cobros documentados. Experimental.",
   "api_version": 6,
   "codigo": "complemento.py",
   "categorias": [
