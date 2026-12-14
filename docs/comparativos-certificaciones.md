@@ -96,3 +96,8 @@ Fórmulas específicas del pliego o proyecto en la simulación excepcional y sel
 ## Ampliación 0.21.0
 
 Calendario histórico incorporado de 21 trimestres (enero 2021–marzo 2026), fechas de cálculo de 28/12/2021 a 18/09/2026 inicialmente. Actualización incremental por proyecto mediante la API de sumarios BOE, con confirmación documental, períodos consecutivos de hasta 31 días, conservación de eventos de publicación por índice y copia de la extensión utilizada en cada revisión. No sobrescribe registros previos; las correcciones parciales no reconocidas y ambigüedades bloquean el avance. La detección por título no garantiza exhaustividad, y el contraste de red se distingue de las pruebas locales.
+
+
+## Ampliación 0.22.0
+
+Abonos a cuenta por operaciones preparatorias y reintegros vinculados a certificaciones, con límites reglamentarios, crédito y garantía documentados, saldo por lote y conciliación auxiliar. Informe 24 (PDF/XLSX). No acredita pagos ni cancelación de garantía; revisión de precios sobre acopios/no recuperables, reversiones y plan de devolución estructurado quedan pendientes.
