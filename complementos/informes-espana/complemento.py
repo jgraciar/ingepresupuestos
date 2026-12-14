@@ -3365,6 +3365,18 @@ def _validar_formula_pliego_invariable(revision,previos):
 # Calendario cerrado: no extrapola fechas de publicación ni considera que
 # la serie INE actual fuera conocida en una fecha anterior.
 _CALENDARIO_BOE = (
+    ("2021-01","2021-03","2021-12-28","BOE-A-2021-21595"),
+    ("2021-04","2021-06","2022-03-15","BOE-A-2022-4118"),
+    ("2021-07","2021-09","2022-03-29","BOE-A-2022-4957"),
+    ("2021-10","2021-12","2022-04-19","BOE-A-2022-6427"),
+    ("2022-01","2022-03","2022-10-04","BOE-A-2022-16158"),
+    ("2022-04","2022-06","2023-01-05","BOE-A-2023-338"),
+    ("2022-07","2022-09","2023-03-24","BOE-A-2023-7637"),
+    ("2022-10","2022-12","2023-10-02","BOE-A-2023-20480"),
+    ("2023-01","2023-03","2023-10-25","BOE-A-2023-21908"),
+    ("2023-04","2023-06","2023-12-20","BOE-A-2023-25867"),
+    ("2023-07","2023-09","2024-06-04","BOE-A-2024-11353"),
+    ("2023-10","2023-12","2024-07-15","BOE-A-2024-14495"),
     ("2024-01","2024-03","2024-10-25","BOE-A-2024-22041"),
     ("2024-04","2024-06","2025-03-14","BOE-A-2025-5093"),
     ("2024-07","2024-09","2025-07-29","BOE-A-2025-15716"),
@@ -3375,12 +3387,12 @@ _CALENDARIO_BOE = (
     ("2025-10","2025-12","2026-07-14","BOE-A-2026-15367"),
     ("2026-01","2026-03","2026-09-18","BOE-A-2026-19466"),
 )
-_CALENDARIO_DESDE = "2024-10-25"
+_CALENDARIO_DESDE = "2021-12-28"
 _CALENDARIO_HASTA = "2026-09-18"
 
 
 def _publicacion_historica(mes,codigo):
-    if codigo == "O" and "2024-01"<=mes<="2025-03":
+    if codigo == "O" and "2021-01"<=mes<="2025-03":
         return ("2026-04-17","BOE-A-2026-8464")
     return next(((publicacion,orden) for inicio,fin,publicacion,orden in _CALENDARIO_BOE
                  if inicio<=mes<=fin),None)
@@ -3389,9 +3401,9 @@ def _publicacion_historica(mes,codigo):
 def _plan_indices_historicos(f,mes_base,mes,corte,mes_previsto=None,provisional=False):
     fecha = _fecha_cert(corte)
     if not _CALENDARIO_DESDE<=corte<=_CALENDARIO_HASTA:
-        raise api.ErrorComplemento("Fecha fuera del calendario histórico contrastado (25/10/2024–18/09/2026).")
-    if not "2024-01"<=mes_base<=mes or mes>corte[:7]:
-        raise api.ErrorComplemento("Mes base fuera de la cobertura histórica desde enero de 2024 o mes de ejecución posterior al cálculo.")
+        raise api.ErrorComplemento("Fecha fuera del calendario histórico contrastado (28/12/2021–18/09/2026).")
+    if not "2021-01"<=mes_base<=mes or mes>corte[:7]:
+        raise api.ErrorComplemento("Mes base fuera de la cobertura histórica desde enero de 2021 o mes de ejecución posterior al cálculo.")
     codigos = sorted(f["pesos"])
     def disponibles(m):
         return all((p:=_publicacion_historica(m,k)) is not None and p[0]<=corte for k in codigos)
