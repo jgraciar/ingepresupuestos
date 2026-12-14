@@ -1236,3 +1236,88 @@ def test_coexisten_revision_original_y_unidad_nueva(modulo,monkeypatch):
     _anadir_mov(modulo,p,"",{**_datos_mov("REV-ORIG-DEF"),"fecha":"2026-02-11"},anula=4)
     assert _conciliacion(modulo,p)["Revisión de precios sin IVA"] == 0.29
     assert _conciliacion(modulo,p)["Base sin IVA acumulada rectificada"] == 34.27
+
+
+def _obra_unidad_mixta(modulo):
+    p = _obra_mixta(modulo)
+    _anadir_mov(modulo,p,"modificacion",{**_datos_mov("MOD-MIX",base=40),"fecha":"2024-12-15"})
+    return p
+
+
+def _tramos_nueva():
+    return [dict(mes="2025-12",antes=2,despues=1),
+            dict(mes="2026-01",antes=0,despues=8),
+            dict(mes="2026-02",antes=0,despues=4)]
+
+
+def test_unidad_nueva_periodo_mixto_y_demora(modulo):
+    p = _obra_unidad_mixta(modulo)
+    contrato,registros = modulo._contrato_y_registros(p.ajustes)
+    movs = modulo._movimientos_cert(p.ajustes,contrato,registros)
+    d = _datos_unidad(tramos_confirmados=True,referencia_tramos="Mediciones N01",
+                      tramos_unidad=_tramos_nueva(),sin_demora=False,
+                      demora_documentada=True,mes_previsto="2025-12")
+    u = modulo._control_nueva_unidad(d,registros,movs,1,7,"2026-01")
+    assert u["maximo"] == "7.00"
+    assert u["anterior_tramo"] == "3.00"
+    assert u["importe_tramo"] == "8.00"
+    assert u["limite"] == "2025-12-15"
+    assert u["mes_previsto"] == "2025-12"
+    for cambio,base,mes in [(dict(),7.01,"2026-01"),
+            (dict(tramos_confirmados=False),1,"2026-01"),
+            (dict(demora_documentada=False),1,"2026-01"),
+            (dict(mes_previsto="2026-01"),1,"2026-01"),
+            (dict(sin_demora=True),0.01,"2025-12"),
+            (dict(sin_demora=True,tramos_unidad=[dict(mes="2025-12",antes=2,despues=1),
+                dict(mes="2026-01",antes=1,despues=7),dict(mes="2026-02",antes=0,despues=4)]),1,"2026-01")]:
+        with pytest.raises(api.ErrorComplemento):
+            modulo._control_nueva_unidad({**d,**cambio},registros,movs,1,base,mes)
+    assert modulo._control_nueva_unidad({**d,"sin_demora":True},registros,movs,1,4,"2026-02")["maximo"] == "4.00"
+
+
+def test_flujo_unidad_mixta_demora_provisional_y_definitiva(modulo,monkeypatch):
+    p = _obra_unidad_mixta(modulo)
+    serie = ["Materiales;Periodo;Total\nMateriales electrónicos;2024M12;100\n"
+             "Materiales electrónicos;2025M12;110\n"]
+    monkeypatch.setattr(modulo,"_leer_ine",lambda ctx: serie[0])
+    def registrar(ref,reconocido,tramos,mes="2026-01",base=5,demora=True):
+        respuestas = iter([
+            {**_datos_unidad(),"modificacion":"1","certificacion":"1","revisable":base,
+             "formula":"272 — Telecomunicaciones móviles: instalaciones","orden_base":"","orden_mes":"",
+             "provisional":True,"sin_demora":not demora,"demora_documentada":demora,
+             "mes_previsto":"2025-12","orden_previsto":""},
+            dict(ejecucion=[dict(certificacion=1,base=15)],desglose_confirmado=True),
+            dict(mes=mes,referencia_tramos="Mediciones N01",tramos_unidad=tramos,tramos_confirmados=True),
+            dict(reconocido_base=reconocido,reconocido_iva=0,fecha="2026-03-10",
+                 referencia=ref,motivo="Prueba",confirmado=True)
+        ])
+        class Contexto:
+            presupuesto = p
+            def preguntar(self,texto): return True
+            def pedir_datos(self,*args,**kwargs): return next(respuestas)
+            def guardar_ajustes_obra(self,ajustes,*,esperados):
+                assert p.ajustes == esperados
+                p.ajustes = ajustes
+            def avisar(self,texto): pass
+        modulo.revision_unidades_nuevas(Contexto())
+    registrar("N-PROV",0.12,_tramos_nueva())
+    serie[0] += "Materiales electrónicos;2026M01;105\nMateriales electrónicos;2026M02;120\n"
+    registrar("N-DEF",0.06,_tramos_nueva())
+    registrar("FEB",0.19,_tramos_nueva(),mes="2026-02",base=4,demora=False)
+    contrato,registros = modulo._contrato_y_registros(p.ajustes)
+    movs = modulo._movimientos_cert(p.ajustes,contrato,registros)
+    assert movs[1]["revision"]["situacion"] == "Provisional"
+    assert movs[2]["revision"]["situacion"] == "Definitiva"
+    assert movs[2]["base"] == "-0.06"
+    assert movs[2]["revision"]["kt"] == "1.012000000000"
+    assert movs[3]["revision"]["control_nueva_unidad"]["maximo"] == "4.00"
+    assert _conciliacion(modulo,p)["Revisión de precios sin IVA"] == 0.25
+    cambiado = _tramos_nueva()
+    cambiado[0]["despues"] = 2
+    cambiado[1]["despues"] = 7
+    with pytest.raises(api.ErrorComplemento,match="desglose temporal histórico"):
+        registrar("ALTERADO",0.06,cambiado)
+    assert any("Demora imputable de la unidad" in b.texto for b in modulo.revision_precios(p).bloques
+               if isinstance(b,api.Parrafo))
+    assert any("Desglose temporal de la unidad" in b.texto for b in modulo.revision_precios(p).bloques
+               if isinstance(b,api.Parrafo))
