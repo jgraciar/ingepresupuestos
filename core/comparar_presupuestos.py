@@ -652,6 +652,8 @@ class LineaDescompuesto:
     precio: Decimal
     parcial: Decimal
     subpartida: bool
+    cantidad_bruta: Decimal | None = None
+    orden: int | None = None
 
 
 @dataclass(frozen=True)
@@ -709,6 +711,8 @@ def _descompuestos_proyecto(conn, pid, partidas):
             raise ComparacionInvalida("No se identifica unívocamente la partida de su descompuesto.")
         partida = index[clave]
         items,_ = get_acu_items(conn,meta["id"])
+        cantidades = {r["id"]:_d(r["cantidad"]) for r in conn.execute(
+            "SELECT id,cantidad FROM acu_items WHERE partida_id=?",(meta["id"],))}
         lineas = []
         for it in items:
             codigo = it.get("codigo") or ""
@@ -723,7 +727,8 @@ def _descompuestos_proyecto(conn, pid, partidas):
             k = (sub,tipo,_norm(unidad),identidad,_norm(descripcion))
             lineas.append(LineaDescompuesto(k,codigo,descripcion,tipo,unidad,
                 _d(it["cuadrilla"]),_d(it["cantidad_neta"]),_d(it["cantidad"]),
-                _d(it["desperdicio"]),_d(it["precio"]),_d(it["parcial"]),sub))
+                _d(it["desperdicio"]),_d(it["precio"]),_d(it["parcial"]),sub,
+                cantidades.get(it["id"]),int(it["id"])))
         suma = sum((x.parcial for x in lineas),Decimal(0))
         salida[clave] = Descompuesto(partida,_d(meta["rendimiento"]),tuple(lineas),
                                     suma,partida.precio-suma)
@@ -754,7 +759,8 @@ def _comparar_lineas_descompuesto(a,b,dec):
         elif len(x)!=1 or len(y)!=1:
             estado = "Varias líneas; revisar"
         else:
-            estado = "Sin cambios" if x==y else "Modificada"
+            from dataclasses import replace
+            estado = "Sin cambios" if replace(x[0],orden=None)==replace(y[0],orden=None) else "Modificada"
             if x[0].unidad.strip() and not x[0].unidad.strip().startswith("%"):
                 intermedio = (y[0].cantidad_efectiva*x[0].precio).quantize(quantum,rounding=ROUND_HALF_UP)
                 ec = intermedio-v0
