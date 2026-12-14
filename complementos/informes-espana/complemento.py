@@ -1171,6 +1171,11 @@ def _validar_movimiento(d, contrato, registros, previos):
     if tipo == "revision":
         revision = _validar_revision(d.get("revision"), registros[cert - 1], previos, cert, anula)
         if not anula:
+            co_hist = revision.get("control_ordinario") or revision.get("control_nueva_unidad") or {}
+            if co_hist.get("calendario_boe"):
+                corte = _fecha_cert(co_hist["calendario_boe"]["fecha_calculo"])
+                if not _fecha_cert(r["hasta"]) <= corte <= fecha:
+                    raise api.ErrorComplemento("La fecha histórica de cálculo debe estar entre el fin del período y la fecha del documento.")
             _validar_coherencia_desglose(revision, previos, cert)
             if revision.get("control_nueva_unidad") is not None:
                 _validar_nueva_unidad(revision, contrato, registros, previos, cert)
@@ -1624,6 +1629,12 @@ def revision_precios(p):
         return api.Documento("Revisión de precios: cálculo y registro", bloques)
     for x in revisiones:
         r = x["revision"]
+        co_hist = (r.get("control_ordinario") or r.get("control_nueva_unidad") or {}).get("calendario_boe")
+        if co_hist:
+            bloques.append(api.Parrafo("Disponibilidad histórica de índices a "+co_hist["fecha_calculo"]+
+                ". Calendario BOE acotado y contrastado por orden."))
+            bloques.append(api.Tabla([api.Columna("Mes",20),api.Columna("Material",15),api.Columna("Orden BOE",40),api.Columna("Publicación",25)],
+                [[e["mes"],e["codigo"],e["orden"],e["publicacion"]] for e in co_hist["indices"]]))
         fp = (r.get("control_ordinario") or r.get("control_nueva_unidad") or {}).get("formula_pliego")
         if fp:
             bloques.append(api.Parrafo("Fórmula específica del pliego: " + fp["referencia"] +
@@ -1988,6 +1999,7 @@ def revision_oficial_boe(ctx):
         api.Dato("provisional", "Permitir cálculo provisional con últimos índices publicados", "si_no", False),
         api.Dato("regimen_confirmado", "Confirmo régimen ordinario aplicable al expediente", "si_no", False),
         api.Dato("separar_original", "Revisar solo unidades originales: hay ejecución de unidades nuevas", "si_no", False),
+        api.Dato("fecha_calculo_boe", "Fecha histórica de cálculo (AAAA-MM-DD; opcional)", "texto", ""),
         api.Dato("orden_base", "BOE-A de índices base (opcional)", "texto", ""),
         api.Dato("orden_mes", "BOE-A de índices del mes real (opcional)", "texto", ""),
         api.Dato("orden_previsto", "BOE-A de índices del mes previsto (opcional)", "texto", "")],
@@ -2062,32 +2074,43 @@ def revision_oficial_boe(ctx):
         if formula_pliego is None:
             return
         f = _formula_control_pliego({"formula":codigo,"formula_pliego":formula_pliego})
-    id_base, id_mes = d["orden_base"].strip(), d["orden_mes"].strip()
-    id_previsto = d.get("orden_previsto", "").strip()
+    calendario = None
     demora = d.get("sin_demora") is False
-    serie = _leer_ine(ctx) if not id_base or not id_mes or (demora and not id_previsto) else None
-    html_base = _leer_boe(ctx, id_base) if id_base else serie
-    html_mes = html_base if id_base == id_mes else (_leer_boe(ctx, id_mes) if id_mes else serie)
-    base = _parsear_indices_boe(html_base) if id_base else _parsear_indices_ine(html_base)
-    actual = _parsear_indices_boe(html_mes) if id_mes else _parsear_indices_ine(html_mes)
-    html_previsto = (_leer_boe(ctx, id_previsto) if id_previsto else serie) if demora else None
-    previsto = (_parsear_indices_boe(html_previsto) if id_previsto else _parsear_indices_ine(html_previsto)) if demora else None
-    plantas = []
-    if "O" in f["pesos"]:
-        series = [(base, control["mes_base"]), (actual, mes)]
-        if d.get("provisional") is True:
-            series.extend((actual, m) for m in sorted({m for m,k in actual})
-                           if control["mes_base"] <= m < mes
-                           and all((m,k) in actual for k in set(f["pesos"]) - {"O"}))
-        if demora:
-            series.append((previsto, d["mes_previsto"]))
-        for serie_ind, fecha_ind in series:
-            if (fecha_ind,"O") not in serie_ind:
-                valor = _planta_publicada(fecha_ind)
-                if valor is not None:
-                    indice, orden = valor
-                    serie_ind[fecha_ind,"O"] = indice
-                    plantas.append(orden)
+    if d.get("fecha_calculo_boe"):
+        base,actual,previsto,calendario = _fuentes_boe_historicas(ctx,f,control["mes_base"],mes,
+            d["fecha_calculo_boe"],d.get("mes_previsto") if demora else None,
+            d.get("provisional") is True)
+        html_base = html_mes = html_previsto = _json_cert(calendario)
+        id_base = id_mes = "BOE histórico"
+        id_previsto = "BOE histórico" if demora else ""
+        plantas = []
+    else:
+        id_base, id_mes = d["orden_base"].strip(), d["orden_mes"].strip()
+        id_previsto = d.get("orden_previsto", "").strip()
+        demora = d.get("sin_demora") is False
+        serie = _leer_ine(ctx) if not id_base or not id_mes or (demora and not id_previsto) else None
+        html_base = _leer_boe(ctx, id_base) if id_base else serie
+        html_mes = html_base if id_base == id_mes else (_leer_boe(ctx, id_mes) if id_mes else serie)
+        base = _parsear_indices_boe(html_base) if id_base else _parsear_indices_ine(html_base)
+        actual = _parsear_indices_boe(html_mes) if id_mes else _parsear_indices_ine(html_mes)
+        html_previsto = (_leer_boe(ctx, id_previsto) if id_previsto else serie) if demora else None
+        previsto = (_parsear_indices_boe(html_previsto) if id_previsto else _parsear_indices_ine(html_previsto)) if demora else None
+        plantas = []
+        if "O" in f["pesos"]:
+            series = [(base, control["mes_base"]), (actual, mes)]
+            if d.get("provisional") is True:
+                series.extend((actual, m) for m in sorted({m for m,k in actual})
+                               if control["mes_base"] <= m < mes
+                               and all((m,k) in actual for k in set(f["pesos"]) - {"O"}))
+            if demora:
+                series.append((previsto, d["mes_previsto"]))
+            for serie_ind, fecha_ind in series:
+                if (fecha_ind,"O") not in serie_ind:
+                    valor = _planta_publicada(fecha_ind)
+                    if valor is not None:
+                        indice, orden = valor
+                        serie_ind[fecha_ind,"O"] = indice
+                        plantas.append(orden)
     calculo, detalle = _resolver_indices_revision(f, d["formula"].split(" — ",1)[0],
         control["mes_base"], mes, d["revisable"], base, actual,
         mes_previsto=d.get("mes_previsto") if demora else None, previsto=previsto,
@@ -2113,6 +2136,7 @@ def revision_oficial_boe(ctx):
                    "sha_previsto": hashlib.sha256(html_previsto.encode("utf-8")).hexdigest()} if demora else {}),
                **({"contexto_modificado": contexto_modificado} if contexto_modificado is not None else {}),
                **({"reparto_original": reparto_original} if reparto_original is not None else {}),
+               **({"calendario_boe":calendario} if calendario is not None else {}),
                "sha_base": hashlib.sha256(html_base.encode("utf-8")).hexdigest(),
                "sha_mes": hashlib.sha256(html_mes.encode("utf-8")).hexdigest()}
     r = ctx.pedir_datos("Confirmación documental de revisión BOE", [
@@ -2399,6 +2423,8 @@ def _comprobar_indices_aplicados(calculo, control, situacion):
         raise api.ErrorComplemento("Situación de demora no definida.")
     if elegido["indices"] != calculo["indices"] or elegido["kt"] != calculo["kt"]:
         raise api.ErrorComplemento("El coeficiente aplicado no concilia con el régimen declarado.")
+    if control.get("calendario_boe") is not None:
+        _validar_calendario_boe(calculo,control)
 
 
 def _meses_periodo_revision(inicio, fin):
@@ -2723,6 +2749,7 @@ def revision_unidades_nuevas(ctx):
         api.Dato("demora_documentada","Si hay demora, consta el mes previsto contractual de la unidad","si_no",False),
         api.Dato("mes_previsto","Mes previsto contractual (AAAA-MM)","texto",""),
         api.Dato("provisional","Permitir últimos índices publicados si falta el mes real","si_no",False),
+        api.Dato("fecha_calculo_boe","Fecha histórica de cálculo (AAAA-MM-DD; opcional)","texto",""),
         api.Dato("orden_base","BOE-A de índices base (opcional)","texto",""),
         api.Dato("orden_mes","BOE-A de índices del mes real (opcional)","texto",""),
         api.Dato("orden_previsto","BOE-A de índices del mes previsto (opcional)","texto","")],
@@ -2778,16 +2805,6 @@ def revision_unidades_nuevas(ctx):
     u = _control_nueva_unidad({**d,**desglose,**datos_tramos,"modificacion":mod},registros,movimientos,cert,d["revisable"],mes)
     if not ctx.preguntar("Consultar índices públicos del INE y BOE. No se envían datos de la obra. ¿Continuar?"):
         return
-    id_base,id_mes = d["orden_base"].strip(),d["orden_mes"].strip()
-    demora = u["sin_demora"] is False
-    id_previsto = d.get("orden_previsto","").strip()
-    serie = _leer_ine(ctx) if not id_base or not id_mes or (demora and not id_previsto) else None
-    html_base = _leer_boe(ctx,id_base) if id_base else serie
-    html_mes = html_base if id_base == id_mes else (_leer_boe(ctx,id_mes) if id_mes else serie)
-    base = _parsear_indices_boe(html_base) if id_base else _parsear_indices_ine(html_base)
-    actual = _parsear_indices_boe(html_mes) if id_mes else _parsear_indices_ine(html_mes)
-    html_previsto = (_leer_boe(ctx,id_previsto) if id_previsto else serie) if demora else None
-    previsto = (_parsear_indices_boe(html_previsto) if id_previsto else _parsear_indices_ine(html_previsto)) if demora else None
     codigo = d["formula"].split(" — ",1)[0]
     f = catalogo[codigo]
     if d.get("personalizar_formula") is True:
@@ -2797,15 +2814,36 @@ def revision_unidades_nuevas(ctx):
         u["formula_pliego"] = formula_pliego
         f = _formula_control_pliego({"formula":codigo,"formula_pliego":formula_pliego})
     mes_base = u["fecha_base"][:7]
-    plantas = []
-    if "O" in f["pesos"]:
-        for serie_ind,fecha_ind in [(base,mes_base),(actual,mes)] + ([(previsto,u["mes_previsto"])] if demora else []) + (
-                [(actual,m) for m in sorted({m for m,k in actual}) if mes_base <= m < mes] if d.get("provisional") is True else []):
-            if (fecha_ind,"O") not in serie_ind:
-                valor = _planta_publicada(fecha_ind)
-                if valor:
-                    serie_ind[fecha_ind,"O"],orden = valor
-                    plantas.append(orden)
+    calendario = None
+    demora = u["sin_demora"] is False
+    if d.get("fecha_calculo_boe"):
+        base,actual,previsto,calendario = _fuentes_boe_historicas(ctx,f,mes_base,mes,
+            d["fecha_calculo_boe"],u.get("mes_previsto"),d.get("provisional") is True)
+        html_base = html_mes = html_previsto = _json_cert(calendario)
+        id_base = id_mes = "BOE histórico"
+        id_previsto = "BOE histórico" if demora else ""
+        plantas = []
+        u["calendario_boe"] = calendario
+    else:
+        id_base,id_mes = d["orden_base"].strip(),d["orden_mes"].strip()
+        demora = u["sin_demora"] is False
+        id_previsto = d.get("orden_previsto","").strip()
+        serie = _leer_ine(ctx) if not id_base or not id_mes or (demora and not id_previsto) else None
+        html_base = _leer_boe(ctx,id_base) if id_base else serie
+        html_mes = html_base if id_base == id_mes else (_leer_boe(ctx,id_mes) if id_mes else serie)
+        base = _parsear_indices_boe(html_base) if id_base else _parsear_indices_ine(html_base)
+        actual = _parsear_indices_boe(html_mes) if id_mes else _parsear_indices_ine(html_mes)
+        html_previsto = (_leer_boe(ctx,id_previsto) if id_previsto else serie) if demora else None
+        previsto = (_parsear_indices_boe(html_previsto) if id_previsto else _parsear_indices_ine(html_previsto)) if demora else None
+        plantas = []
+        if "O" in f["pesos"]:
+            for serie_ind,fecha_ind in [(base,mes_base),(actual,mes)] + ([(previsto,u["mes_previsto"])] if demora else []) + (
+                    [(actual,m) for m in sorted({m for m,k in actual}) if mes_base <= m < mes] if d.get("provisional") is True else []):
+                if (fecha_ind,"O") not in serie_ind:
+                    valor = _planta_publicada(fecha_ind)
+                    if valor:
+                        serie_ind[fecha_ind,"O"],orden = valor
+                        plantas.append(orden)
     calculo, detalle = _resolver_indices_revision(f,codigo,mes_base,mes,d["revisable"],base,actual,
                                       mes_previsto=u.get("mes_previsto"),previsto=previsto,
                                       permitir_provisional=d.get("provisional") is True)
@@ -3322,3 +3360,120 @@ def _validar_formula_pliego_invariable(revision,previos):
             if nueva != anterior or _firma_revision(r) != _firma_revision(revision):
                 raise api.ErrorComplemento("La fórmula del pliego debe permanecer invariable en su ámbito. "
                                           "Corrija el dato documental y revierta antes los registros incompatibles.")
+
+
+# Calendario cerrado: no extrapola fechas de publicación ni considera que
+# la serie INE actual fuera conocida en una fecha anterior.
+_CALENDARIO_BOE = (
+    ("2024-01","2024-03","2024-10-25","BOE-A-2024-22041"),
+    ("2024-04","2024-06","2025-03-14","BOE-A-2025-5093"),
+    ("2024-07","2024-09","2025-07-29","BOE-A-2025-15716"),
+    ("2024-10","2024-12","2025-09-26","BOE-A-2025-19087"),
+    ("2025-01","2025-03","2025-12-26","BOE-A-2025-26654"),
+    ("2025-04","2025-06","2026-05-04","BOE-A-2026-9676"),
+    ("2025-07","2025-09","2026-06-19","BOE-A-2026-13351"),
+    ("2025-10","2025-12","2026-07-14","BOE-A-2026-15367"),
+    ("2026-01","2026-03","2026-09-18","BOE-A-2026-19466"),
+)
+_CALENDARIO_DESDE = "2024-10-25"
+_CALENDARIO_HASTA = "2026-09-18"
+
+
+def _publicacion_historica(mes,codigo):
+    if codigo == "O" and "2024-01"<=mes<="2025-03":
+        return ("2026-04-17","BOE-A-2026-8464")
+    return next(((publicacion,orden) for inicio,fin,publicacion,orden in _CALENDARIO_BOE
+                 if inicio<=mes<=fin),None)
+
+
+def _plan_indices_historicos(f,mes_base,mes,corte,mes_previsto=None,provisional=False):
+    fecha = _fecha_cert(corte)
+    if not _CALENDARIO_DESDE<=corte<=_CALENDARIO_HASTA:
+        raise api.ErrorComplemento("Fecha fuera del calendario histórico contrastado (25/10/2024–18/09/2026).")
+    if not "2024-01"<=mes_base<=mes or mes>corte[:7]:
+        raise api.ErrorComplemento("Mes base fuera de la cobertura histórica desde enero de 2024 o mes de ejecución posterior al cálculo.")
+    codigos = sorted(f["pesos"])
+    def disponibles(m):
+        return all((p:=_publicacion_historica(m,k)) is not None and p[0]<=corte for k in codigos)
+    if not disponibles(mes_base):
+        raise api.ErrorComplemento("Los índices base aún no estaban publicados en la fecha de cálculo.")
+    real = mes
+    if not disponibles(real):
+        if not provisional:
+            raise api.ErrorComplemento("Los índices reales aún no estaban publicados. Active la revisión provisional.")
+        cursor = _fecha_cert(mes+"-01")
+        while cursor.strftime("%Y-%m")>=mes_base and not disponibles(cursor.strftime("%Y-%m")):
+            cursor = _anadir_meses(cursor,-1)
+        real = cursor.strftime("%Y-%m")
+        if real<mes_base:
+            raise api.ErrorComplemento("No existe un mes completo publicado en el calendario.")
+    if mes_previsto is not None and (not mes_base<=mes_previsto<mes or not disponibles(mes_previsto)):
+        raise api.ErrorComplemento("Los índices del mes previsto aún no estaban publicados o la fecha no es válida.")
+    filas=[]
+    for m in sorted({mes_base,real}|({mes_previsto} if mes_previsto else set())):
+        for k in codigos:
+            publicacion,orden=_publicacion_historica(m,k)
+            filas.append(dict(mes=m,codigo=k,publicacion=publicacion,orden=orden))
+    return dict(fecha_calculo=fecha.isoformat(),mes_indices_real=real,indices=filas)
+
+
+def _fuentes_boe_historicas(ctx,f,mes_base,mes,corte,mes_previsto=None,provisional=False):
+    plan=_plan_indices_historicos(f,mes_base,mes,corte,mes_previsto,provisional)
+    documentos={}
+    valores={}
+    filas=[]
+    for e in plan["indices"]:
+        orden=e["orden"]
+        if orden not in documentos:
+            html=_leer_boe(ctx,orden)
+            if orden not in html:
+                raise api.ErrorComplemento("El documento no corresponde a la orden solicitada.")
+            documentos[orden]=(hashlib.sha256(html.encode("utf-8")).hexdigest(),
+                {} if orden=="BOE-A-2026-8464" else _parsear_indices_boe(html))
+        huella,serie=documentos[orden]
+        clave=(e["mes"],e["codigo"])
+        valor=serie.get(clave)
+        if valor is None and e["codigo"]=="O":
+            planta=_planta_publicada(e["mes"])
+            if planta and planta[1]==orden:
+                valor=planta[0]
+        if valor is None:
+            raise api.ErrorComplemento("No se encuentra el índice publicado de "+str(clave)+" en "+orden+".")
+        valores[clave]=valor
+        filas.append({**e,"valor":str(_decimal_cert(valor).normalize()),"sha256":huella})
+    # Solo se entregan a la resolución los meses efectivamente acreditados.
+    return valores,valores,valores,{**plan,"indices":filas}
+
+
+def _validar_calendario_boe(revision,control):
+    cal=control["calendario_boe"]
+    if not isinstance(cal,dict):
+        raise api.ErrorComplemento("Calendario BOE no válido.")
+    f=_formula_control_pliego(control)
+    plan=_plan_indices_historicos(f,revision["mes_base"],revision["mes"],cal.get("fecha_calculo"),
+                                 control.get("mes_previsto") if control.get("sin_demora") is False else None,
+                                 revision["situacion"]=="Provisional")
+    detalle=control["indices_aplicados"]
+    if cal.get("mes_indices_real")!=plan["mes_indices_real"] or detalle["mes_indices_real"]!=plan["mes_indices_real"]:
+        raise api.ErrorComplemento("Mes histórico de índices no conciliado.")
+    filas=cal.get("indices")
+    if not isinstance(filas,list) or len(filas)!=len(plan["indices"]):
+        raise api.ErrorComplemento("Fuentes históricas incompletas.")
+    valores={}
+    huellas={}
+    for e,p in zip(filas,plan["indices"]):
+        if not isinstance(e,dict) or any(e.get(k)!=v for k,v in p.items()) or not re.fullmatch(r"[a-f0-9]{64}",str(e.get("sha256",""))):
+            raise api.ErrorComplemento("Orden, fecha o huella histórica no conciliada.")
+        if e["orden"] in huellas and huellas[e["orden"]]!=e["sha256"]:
+            raise api.ErrorComplemento("Huellas distintas para la misma orden.")
+        huellas[e["orden"]]=e["sha256"]
+        valores[e["mes"],e["codigo"]]=_decimal_cert(e.get("valor"))
+    for grupo,mes in (("indices_reales",plan["mes_indices_real"]),("indices_previstos",control.get("mes_previsto"))):
+        for i in detalle.get(grupo,[]):
+            if (valores.get((revision["mes_base"],i["codigo"]))!=_decimal_cert(i["i0"])
+                    or valores.get((mes,i["codigo"]))!=_decimal_cert(i["it"])):
+                raise api.ErrorComplemento("El valor del índice no concilia con la fuente histórica.")
+    huella=hashlib.sha256(_json_cert(cal).encode("utf-8")).hexdigest()
+    if any(control.get(k)!=huella for k in ("sha_base","sha_mes")) or (
+            control.get("sin_demora") is False and control.get("sha_previsto")!=huella):
+        raise api.ErrorComplemento("Huella del calendario histórico no conciliada.")
