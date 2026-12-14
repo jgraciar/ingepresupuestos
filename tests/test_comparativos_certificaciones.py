@@ -764,3 +764,131 @@ def test_exportacion_comparativos_multiples_y_botones(obra,tmp_path):
         assert not dlg.exportar.isEnabled()
     finally:
         dlg.close()
+
+
+def _recalcular_calc(ruta,tmp_path):
+    import os,shutil,subprocess
+    from openpyxl import load_workbook
+    exe=shutil.which("libreoffice") or shutil.which("soffice")
+    if not exe:
+        if os.environ.get("VALIDAR_CALC")=="1":
+            pytest.fail("No se encuentra LibreOffice Calc")
+        pytest.skip("LibreOffice Calc no instalado")
+    salida=tmp_path/("recalc-"+ruta.stem)
+    salida.mkdir()
+    perfil=(salida/"perfil").resolve().as_uri()
+    proc=subprocess.run([exe,"-env:UserInstallation="+perfil,"--headless",
+        "--convert-to","xlsx:Calc MS Excel 2007 XML","--outdir",str(salida),str(ruta.resolve())],
+        capture_output=True,text=True,timeout=120)
+    destino=salida/ruta.name
+    assert proc.returncode==0 and destino.exists(),proc.stdout+proc.stderr
+    return load_workbook(destino,data_only=True)
+
+
+def test_excel_dinamico_estructura_y_fuentes(obra,tmp_path):
+    from openpyxl import load_workbook
+    from core.excel_comparativos import exportar_excel_dinamico
+    a,b,_,u=obra
+    _recursos_comparativos_prueba(a,b)
+    c=C.comparar_proyectos(a,b,u)
+    baja=next(f.base for f in c.filas if f.estado=="Baja")
+    ajuste=C.AjusteAlcance(baja.clave,"estimar_omision","=Referencia técnica",D(20))
+    v=C.guardar_comparacion_archivada(a,[b],u,"Comparación",(c,),{b:[ajuste]})
+    assert v.ofertas[0].pie_base and v.ofertas[0].pie_oferta
+    assert C.recuperar_comparacion_archivada(v.id,u)==v
+    ruta=tmp_path/"simulacion.xlsx"
+    exportar_excel_dinamico(v,ruta)
+    wb=load_workbook(ruta)
+    try:
+        assert {"Resumen","Partidas","Homogeneización","Capítulos","Materiales","Mano de obra",
+                "Maquinaria","Subcontratas","Descompuestos","Parámetros económicos",
+                "Datos partidas","Comprobaciones","Recursos originales"}<=set(wb.sheetnames)
+        assert wb.calculation.fullCalcOnLoad and wb.calculation.calcMode=="auto"
+        assert wb["Asignaciones"].sheet_state=="hidden"
+        assert wb["Resumen"]["N4"].data_type=="f"
+        assert wb["Datos partidas"]["H4"].data_type=="n"
+        assert wb["Datos partidas"]["N4"].data_type=="f"
+        assert wb["Descompuestos"]["N4"].data_type=="f"
+        assert any(c.value=="=Referencia técnica" and c.data_type=="s" for row in wb["Homogeneización"] for c in row)
+        assert not wb._external_links
+        assert all("#REF!" not in str(c.value) for ws in wb for row in ws for c in row if c.data_type=="f")
+    finally:
+        wb.close()
+    assert C.comparar_proyectos(a,b,u)==c
+
+
+def test_excel_dinamico_recalculo_calc(obra,tmp_path):
+    from openpyxl import load_workbook
+    from core.excel_comparativos import exportar_excel_dinamico
+    a,b,_,u=obra
+    _recursos_comparativos_prueba(a,b)
+    c=C.comparar_proyectos(a,b,u)
+    baja=next(f.base for f in c.filas if f.estado=="Baja")
+    ajuste=C.AjusteAlcance(baja.clave,"estimar_omision","Presupuesto de contraste",D(20))
+    cap=C.capturar_comparacion_vigente(a,[b],u,(c,),{b:[ajuste]})
+    ruta=tmp_path/"inicial.xlsx"
+    exportar_excel_dinamico(cap,ruta)
+    wb=_recalcular_calc(ruta,tmp_path)
+    try:
+        s=wb["Resumen"]
+        assert [s[x].value for x in ("D4","E4","F4","N4","O4","P4")]==[95,114,19,110,0,1]
+        assert s["J4"].value==pytest.approx(float(c.total_base))
+        assert s["K4"].value==pytest.approx(float(c.total_nuevo))
+        assert all(row[2]==pytest.approx(0) for row in list(wb["Comprobaciones"].values)[3:])
+        assert all(c.data_type!="e" for ws in wb for row in ws for c in row)
+    finally:
+        wb.close()
+    wb=load_workbook(ruta)
+    datos=wb["Datos partidas"]
+    r=next(i for i in range(4,datos.max_row+1) if datos.cell(i,2).value==a and datos.cell(i,5).value=="01.01")
+    datos.cell(r,8,11)
+    acu=wb["Descompuestos"]
+    r=next(i for i in range(4,acu.max_row+1) if acu.cell(i,2).value==b and acu.cell(i,4).value=="MAT-01")
+    acu.cell(r,11,5)
+    mod=tmp_path/"modificado.xlsx"
+    wb.save(mod)
+    wb.close()
+    wb=_recalcular_calc(mod,tmp_path)
+    try:
+        s=wb["Resumen"]
+        assert [s[x].value for x in ("D4","E4","F4","N4")]==[103,126,23,130]
+        assert s["K4"].value==pytest.approx(181.43)
+        controles=list(wb["Comprobaciones"].values)[3:]
+        assert all(row[2]==pytest.approx(0) for row in controles if not row[1].startswith("Variación"))
+        assert all(c.data_type!="e" for ws in wb for row in ws for c in row)
+        assert wb["Materiales"]["H4"].value==120
+    finally:
+        wb.close()
+    assert C.comparar_proyectos(a,b,u)==c
+
+
+def test_excel_dinamico_pie_personalizado_y_omisiones_calc(obra,tmp_path):
+    from core.excel_comparativos import exportar_excel_dinamico
+    a,b,_,u=obra
+    conn=db.get_db()
+    try:
+        reglas=[("GG","Fijo",0,"rubro"),("UTIL","Beneficio",10,"pct_cd"),
+                ("SUB","Subtotal",0,"subtotal"),("IGV","IVA utilidad",21,"pct_util"),
+                ("RET","Descuento",-5,"pct_sub")]
+        for i,(codigo,nombre,pct,tipo) in enumerate(reglas):
+            conn.execute("INSERT INTO pie_rubros (proyecto_id,codigo,nombre,pct,activo,orden,tipo) VALUES (?,?,?,?,1,?,?)",
+                         (b,codigo,nombre,pct,i,tipo))
+        conn.execute("INSERT INTO gastos_generales (proyecto_id,rubro,tipo,precio) VALUES (?,'GG','manual',7)",(b,))
+        conn.commit()
+    finally:
+        conn.close()
+    c=C.comparar_proyectos(a,b,u)
+    cap=C.capturar_comparacion_vigente(a,[b],u,(c,))
+    assert cap.ofertas[0].pie_oferta[0][0]=="fijo"
+    ruta=tmp_path/"pie-personalizado.xlsx"
+    exportar_excel_dinamico(cap,ruta)
+    wb=_recalcular_calc(ruta,tmp_path)
+    try:
+        s=wb["Resumen"]
+        assert s["K4"].value==pytest.approx(float(c.total_nuevo))
+        assert s["M4"].value==90
+        assert s["N4"].value in (None,"")
+        assert s["O4"].value==1
+        assert all(c.data_type!="e" for ws in wb for row in ws for c in row)
+    finally:
+        wb.close()
