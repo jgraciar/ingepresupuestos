@@ -271,3 +271,122 @@ def comparar_ofertas(pid_base, proyectos, usuario, correspondencias=None):
         return ComparacionOfertas(a["nombre"], moneda, dec, pema, ta, tuple(ofertas), salida)
     finally:
         conn.close()
+
+
+@dataclass(frozen=True)
+class AjusteAlcance:
+    """Precio de referencia explícito para una partida omitida, o confirmación técnica."""
+    clave: tuple
+    tipo: str
+    referencia: str
+    precio: Decimal | None = None
+
+
+@dataclass(frozen=True)
+class FilaHomogeneizada:
+    base: PartidaComparada
+    oferta: PartidaComparada | None
+    precio_aplicado: Decimal | None
+    importe: Decimal | None
+    estado: str
+    referencia: str = ""
+
+
+@dataclass(frozen=True)
+class OfertaHomogeneizada:
+    comparacion: Comparacion
+    filas: tuple[FilaHomogeneizada, ...]
+    subtotal_valorado: Decimal
+    base_cubierta: Decimal
+    base_pendiente: Decimal
+    adicionales: Decimal
+    ajustes_medicion: Decimal
+    ajustes_omisiones: Decimal
+    importe_pendiente_original: Decimal
+    pendientes: int
+    estimaciones: int
+
+    @property
+    def coste_homogeneizado(self):
+        return None if self.pendientes else self.subtotal_valorado
+
+
+def homogeneizar_oferta(comparacion, ajustes=()):
+    """Misma medición base; solo coste directo, sin modificar los originales.
+
+    Las bajas sin valoración y las descripciones no verificadas impiden
+    obtener un total completo. El precio de una baja es una estimación
+    explícita y nunca se presenta como precio ofertado.
+    """
+    c = comparacion
+    por_clave = {f.base.clave: f for f in c.filas if f.base is not None}
+    decisiones = {}
+    for a in ajustes:
+        if not isinstance(a, AjusteAlcance) or not isinstance(a.clave, tuple):
+            raise ComparacionInvalida("Ajuste de alcance no válido.")
+        if a.clave not in por_clave or a.clave in decisiones:
+            raise ComparacionInvalida("Ajuste de alcance obsoleto o duplicado.")
+        if not isinstance(a.referencia, str) or not a.referencia.strip():
+            raise ComparacionInvalida("Documente la procedencia o equivalencia del ajuste.")
+        f = por_clave[a.clave]
+        if a.tipo == "estimar_omision":
+            if f.estado != "Baja" or not isinstance(a.precio, Decimal) or not a.precio.is_finite() or a.precio < 0:
+                raise ComparacionInvalida("Solo se admite un precio estimado no negativo para una partida omitida.")
+        elif a.tipo == "confirmar_equivalencia":
+            if f.estado != "Revisar descripción" or a.precio is not None:
+                raise ComparacionInvalida("Solo se confirma una descripción discrepante, sin alterar su precio.")
+        else:
+            raise ComparacionInvalida("Tipo de ajuste de alcance no válido.")
+        decisiones[a.clave] = a
+    filas = []
+    subtotal = cubierta = pendiente_base = adicionales = medicion = omisiones = pendiente_original = Decimal(0)
+    pendientes = estimaciones = 0
+    for f in c.filas:
+        if f.base is None:
+            adicionales += f.nueva.importe
+            continue
+        p, q = f.base, f.nueva
+        a = decisiones.get(p.clave)
+        if q is None and a is None:
+            estado = "Omitida sin valorar"
+        elif f.estado == "Revisar descripción" and a is None:
+            estado = "Equivalencia pendiente"
+        elif not p.clave[-1]:
+            estado = "Unidad sin identificar"
+        else:
+            estado = None
+        if estado:
+            pendientes += 1
+            pendiente_base += p.importe
+            if q is not None:
+                pendiente_original += q.importe
+            filas.append(FilaHomogeneizada(p, q, None, None, estado))
+            continue
+        precio = a.precio if q is None else q.precio
+        importe = _d(parcial_wysiwyg(float(p.medicion), float(precio), c.decimales))
+        if not importe.is_finite():
+            raise ComparacionInvalida("Importe homogeneizado no finito.")
+        subtotal += importe
+        cubierta += p.importe
+        if q is None:
+            estimaciones += 1
+            omisiones += importe
+            estado = "Omisión estimada"
+        else:
+            medicion += importe - q.importe
+            estado = "Equivalencia confirmada" if a else "Precio ofertado"
+        filas.append(FilaHomogeneizada(p, q, precio, importe, estado, a.referencia.strip() if a else ""))
+    if cubierta + pendiente_base != c.pem_base:
+        raise ComparacionInvalida("No concilia la cobertura del presupuesto base.")
+    if c.pem_nuevo - adicionales - pendiente_original + medicion + omisiones != subtotal:
+        raise ComparacionInvalida("No concilia el puente de homogeneización.")
+    return OfertaHomogeneizada(c, tuple(filas), subtotal, cubierta, pendiente_base, adicionales,
+        medicion, omisiones, pendiente_original, pendientes, estimaciones)
+
+
+def homogeneizar_ofertas(comparacion, ajustes=None):
+    decisiones = {} if ajustes is None else ajustes
+    if not isinstance(decisiones, dict) or set(decisiones) - {o.proyecto_id for o in comparacion.ofertas}:
+        raise ComparacionInvalida("Ajustes de ofertas no seleccionadas.")
+    return tuple(homogeneizar_oferta(o.comparacion, decisiones.get(o.proyecto_id, ()))
+        for o in comparacion.ofertas)
