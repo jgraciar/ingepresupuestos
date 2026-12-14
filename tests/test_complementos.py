@@ -1109,7 +1109,7 @@ def test_api_certificaciones_lee_precios_cerrados_y_limita_proyecto(admin):
 
 
 def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
-    """Proyecto eléctrico aislado: carga real del complemento y 42 archivos."""
+    """Proyecto eléctrico aislado: carga real del complemento y 44 archivos."""
     from core import valorizacion as v
     from core import temas, paises
     from openpyxl import load_workbook
@@ -1149,7 +1149,7 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
         assert p.total == 86.39
         assert any(l.es_impuesto and 'IVA' in l.nombre for l in p.pie)
         assert p.certificacion(1).importe_periodo == 24
-        assert len(c.de('reporte')) == 21
+        assert len(c.de('reporte')) == 22
         from dataclasses import replace
         p = replace(p, ajustes=dict(cert_gg=13, cert_bi=6, cert_coef=0.9,
                                     cert_iva=21, cert_precios_proyecto=True,
@@ -1220,7 +1220,7 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
                     wb = load_workbook(ruta)
                     assert any(c.value is not None for fila in wb.active.iter_rows() for c in fila)
                     wb.close()
-        assert len(list(carpeta.iterdir())) == 42
+        assert len(list(carpeta.iterdir())) == 44
         assert contexto.presupuesto(pid, admin, c.id).total == p.total
         from core import exporter
         from core.ingepresupuestos_db_importer import importar_proyecto_db_directo
