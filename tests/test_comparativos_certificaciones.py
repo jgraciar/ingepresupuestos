@@ -1331,7 +1331,7 @@ def test_excel_dinamico_alicante_bc3_integro(obra,tmp_path,monkeypatch):
     try:
         s=wb["Resumen"]
         assert [s[x].value for x in ("D4","E4","F4","J4","K4","L4")]==pytest.approx(
-            [float(c.pem_base),float(c.pem_base),0,float(c.total_base),float(c.total_base),0])
+            [float(c.pem_base),float(c.pem_base),0,float(c.total_base),float(c.total_base),0], rel=0, abs=0.0049)
         assert all(row[2]==pytest.approx(0) for row in list(wb["Comprobaciones"].values)[3:])
         assert all(c.data_type!="e" for ws in wb for row in ws for c in row)
     finally:
@@ -1365,9 +1365,9 @@ def test_excel_dinamico_alicante_bc3_integro(obra,tmp_path,monkeypatch):
     wb=_recalcular_calc(destino2,tmp_path)
     try:
         s=wb["Resumen"]
-        assert s["D4"].value==pytest.approx(float(c.pem_base))
-        assert s["E4"].value==pytest.approx(float(mod.pem_nuevo))
-        assert s["K4"].value==pytest.approx(float(mod.total_nuevo))
+        assert s["D4"].value==pytest.approx(float(c.pem_base),rel=0,abs=0.0049)
+        assert s["E4"].value==pytest.approx(float(mod.pem_nuevo),rel=0,abs=0.0049)
+        assert s["K4"].value==pytest.approx(float(mod.total_nuevo),rel=0,abs=0.0049)
         assert all(row[2]==pytest.approx(0) for row in list(wb["Comprobaciones"].values)[3:]
                    if not row[1].startswith("Variación"))
         assert all(c.data_type!="e" for ws in wb for row in ws for c in row)
