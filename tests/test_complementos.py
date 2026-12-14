@@ -1149,7 +1149,7 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
         assert p.total == 86.39
         assert any(l.es_impuesto and 'IVA' in l.nombre for l in p.pie)
         assert p.certificacion(1).importe_periodo == 24
-        assert len(c.de('reporte')) == 29
+        assert len(c.de('reporte')) == 30
         from dataclasses import replace
         p = replace(p, ajustes=dict(cert_gg=13, cert_bi=6, cert_coef=0.9,
                                     cert_iva=21, cert_precios_proyecto=True,
@@ -1191,6 +1191,30 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
         for ext in ("pdf","xlsx"):
             ruta=tmp_path/("medicion-final-real."+ext)
             reportes.generar(informe_final,p,ruta)
+            assert ruta.stat().st_size>0
+        # Aprobación y cobro final en el contexto real, con exportación.
+        import json
+        ctx._ui.pedir_datos=lambda *args: dict(modo_revision="Sin revisión pendiente",
+            ref_revision="No procede revisión",deducciones=0,ref_deducciones="",conciliado=True,
+            aprobada=True,fecha="2026-03-10",referencia="AP-FINAL",motivo="Acuerdo",confirmado=True)
+        next(r for r in c.de("accion") if r.clave=="aprobar-certificacion-final").funcion(ctx)
+        p=ctx.presupuesto
+        s=json.loads(p.ajustes["cert_final_tramite_1"])["snapshot"]
+        ctx._ui.pedir_datos=lambda *args: dict(numero_factura="F-FINAL",entrega="2026-02-01",
+            emision="2026-03-11",bruto_factura=float(s["bruto"]),correcta=True,importe_bruto_confirmado=True,
+            vencimiento_confirmado="",calendario_confirmado=False,fecha="2026-03-11",
+            referencia="FAC-FINAL",motivo="Factura",confirmado=True)
+        next(r for r in c.de("accion") if r.clave=="facturar-certificacion-final").funcion(ctx)
+        ctx._ui.pedir_datos=lambda *args: dict(importe=float(s["liquido"]),cobro_acreditado=True,
+            fecha="2026-03-12",referencia="COBRO-FINAL",motivo="Justificante",confirmado=True)
+        next(r for r in c.de("accion") if r.clave=="cobrar-certificacion-final").funcion(ctx)
+        p=ctx.presupuesto
+        assert "cert_final_tramite_3" in p.ajustes
+        informe_tramites=next(r for r in c.de("reporte") if r.clave=="tramites-finales")
+        reportes.comprobar(informe_tramites.funcion(p))
+        for ext in ("pdf","xlsx"):
+            ruta=tmp_path/("tramites-finales-reales."+ext)
+            reportes.generar(informe_tramites,p,ruta)
             assert ruta.stat().st_size>0
         # Restaurar el escenario anterior a la propuesta para probar el
         # circuito de modificaciones y revisiones por separado.
@@ -1244,7 +1268,7 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
                     wb = load_workbook(ruta)
                     assert any(c.value is not None for fila in wb.active.iter_rows() for c in fila)
                     wb.close()
-        assert len(list(carpeta.iterdir())) == 58
+        assert len(list(carpeta.iterdir())) == 60
         assert contexto.presupuesto(pid, admin, c.id).total == p.total
         from core import exporter
         from core.ingepresupuestos_db_importer import importar_proyecto_db_directo
