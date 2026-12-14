@@ -66,6 +66,9 @@ def registrar(app):
     app.accion("registrar-actuacion-garantia", "Informes de España: registrar actuación durante garantía…", registrar_actuacion_garantia)
     app.accion("preparar-liquidacion-obra", "Informes de España: preparar propuesta de liquidación…", preparar_liquidacion_obra)
     app.accion("aprobar-liquidacion-obra", "Informes de España: registrar aprobación de liquidación…", aprobar_liquidacion_obra)
+    app.accion("registrar-cobro-liquidacion", "Informes de España: registrar cobro o reintegro de liquidación…", registrar_cobro_liquidacion)
+    app.accion("registrar-cancelacion-garantia", "Informes de España: registrar devolución o cancelación de garantía definitiva…", registrar_cancelacion_garantia)
+    app.accion("cerrar-contrato-obra", "Informes de España: registrar cierre contractual…", cerrar_contrato_obra)
     for clave, tipo, titulo in CUADROS:
         def reporte(p, tipo=tipo, titulo=titulo):
             return cuadro(p, tipo, titulo)
@@ -99,6 +102,7 @@ def registrar(app):
         ("tramites-finales", "Certificación final: aprobación, factura y cobros", informe_tramites_finales),
         ("garantia-obra", "Período de garantía y estado de las obras", informe_garantia_obra),
         ("liquidacion-obra", "Liquidación del contrato de obras", informe_liquidacion_obra),
+        ("cierre-contrato-obra", "Conciliación y cierre contractual", informe_cierre_contrato),
     ):
         app.reporte(clave, titulo, fn, formatos=("pdf", "xlsx"))
 
@@ -6954,4 +6958,289 @@ def informe_liquidacion_obra(p):
     bloques.append(api.Parrafo("El adicional no repite cantidades ya reconocidas. El saldo global es informativo; "
         "no compensa automáticamente deudas, no emite facturas, no registra pagos de liquidación y no devuelve garantías. "
         "Los plazos son referencias nominales; prevalece el régimen legal aplicable."))
+    return api.Documento(titulo,bloques,horizontal=True)
+
+
+# Cierre ordinario documentado. Las garantías económicas no se confunden
+# con el líquido de certificaciones ni con el plazo de garantía de obra.
+_COBRO_LIQ="cert_liquidacion_cobro_"
+_CANCEL_GAR="cert_garantia_cancelacion"
+_CIERRE_OBRA="cert_cierre_obra"
+
+
+def _aprobacion_liquidacion_vigente(p):
+    try:
+        a=json.loads(p.ajustes[_LIQ_APROB])
+        r=a["snapshot"]
+        if (a.get("version")!=1 or a.get("aprobada") is not True or a.get("confirmado") is not True
+                or hashlib.sha256(_json_cert(r).encode("utf-8")).hexdigest()!=a["huella"]
+                or _recuperar_liquidacion(p)!=r):
+            raise ValueError()
+        if _fecha_cert(a["fecha"])<_fecha_cert(r["fecha_cierre_audiencia"]):
+            raise ValueError()
+        _texto_mov(a["referencia"],"Acuerdo de liquidación",160)
+    except (ValueError,TypeError,KeyError,AttributeError,api.ErrorComplemento) as e:
+        raise api.ErrorComplemento("Se exige liquidación aprobada, vigente y conciliada.") from e
+    return a
+
+
+def _validar_cobro_liquidacion(d,a,previos):
+    if not isinstance(d,dict) or d.get("version")!=1 or type(d.get("numero")) is not int or d["numero"]!=len(previos)+1:
+        raise api.ErrorComplemento("Numeración de cobros de liquidación inconsistente.")
+    if d.get("huella_liquidacion")!=a["huella"] or d.get("confirmado") is not True:
+        raise api.ErrorComplemento("Cobro no acreditado o ajeno a la liquidación.")
+    fecha=_fecha_cert(d.get("fecha"))
+    if fecha<_fecha_cert(a["fecha"]) or (previos and fecha<_fecha_cert(previos[-1]["fecha"])):
+        raise api.ErrorComplemento("Fecha anterior a aprobación o al último trámite.")
+    ref=_texto_mov(d.get("referencia"),"Justificante único",160)
+    if any(x["referencia"].casefold()==ref.casefold() for x in previos):
+        raise api.ErrorComplemento("Justificante ya registrado.")
+    comun=dict(version=1,numero=d["numero"],huella_liquidacion=a["huella"],fecha=fecha.isoformat(),
+        referencia=ref,motivo=_texto_mov(d.get("motivo"),"Motivo",600),confirmado=True)
+    clase=d.get("clase")
+    activos=_tramites_activos(previos)
+    if clase=="reversion":
+        n=d.get("anula")
+        if type(n) is not int or not activos or activos[-1]["numero"]!=n:
+            raise api.ErrorComplemento("Solo se revierte el último movimiento de liquidación vigente.")
+        return dict(**comun,clase=clase,anula=n)
+    importe=_positivo_abono(d.get("importe"))
+    saldo=_decimal_cert(a["snapshot"]["adicional_liquido"])-_saldo_cobros_liquidacion(previos)
+    if d.get("cobro_acreditado") is not True or not importe:
+        raise api.ErrorComplemento("Acredite el movimiento efectivo y su importe positivo.")
+    if (clase=="pago" and importe<=saldo) or (clase=="reintegro" and importe<=-saldo):
+        return dict(**comun,clase=clase,importe=str(importe),cobro_acreditado=True,
+            documento_economico=_texto_mov(d.get("documento_economico"),"Factura, documento contable o carta de pago",160))
+    raise api.ErrorComplemento("Sentido o importe incompatible con el saldo pendiente de liquidación.")
+
+
+def _saldo_cobros_liquidacion(filas):
+    return sum((_decimal_cert(x["importe"])*(1 if x["clase"]=="pago" else -1)
+        for x in _tramites_activos(filas)),Decimal(0))
+
+
+def _cobros_liquidacion(p,a):
+    datos=[]
+    for k,v in p.ajustes.items():
+        if k.startswith(_COBRO_LIQ):
+            try:
+                d=json.loads(v)
+                if type(d.get("numero")) is not int or k!=_COBRO_LIQ+str(d["numero"]):
+                    raise ValueError()
+                datos.append(d)
+            except (ValueError,TypeError,AttributeError) as e:
+                raise api.ErrorComplemento("Registro de cobros de liquidación ilegible.") from e
+    filas=[]
+    for d in sorted(datos,key=lambda x:x["numero"]):
+        x=_validar_cobro_liquidacion(d,a,filas)
+        if x!=d:
+            raise api.ErrorComplemento("Registro de cobros de liquidación inconsistente.")
+        filas.append(x)
+    return filas
+
+
+def _validar_cancelacion_garantia(d,a,g):
+    if not isinstance(d,dict) or not all(d.get(k) is True for k in
+            ("confirmado","responsabilidades_depuradas","importe_confirmado","sin_duplicidad")):
+        raise api.ErrorComplemento("Acredite acuerdo, responsabilidades depuradas, garantía y ausencia de duplicidades.")
+    fecha=_fecha_cert(d.get("fecha"))
+    if fecha<max(_fecha_cert(a["fecha"]),_fecha_cert(g["vencimiento"])):
+        raise api.ErrorComplemento("La cancelación ordinaria exige liquidación aprobada y garantía vencida.")
+    tipo=d.get("tipo")
+    if tipo not in ("Efectivo","Aval","Seguro de caución","Retención en precio","Sin garantía constituida"):
+        raise api.ErrorComplemento("Tipo de garantía no admitido.")
+    importe=_positivo_abono(d.get("importe"))
+    if (tipo=="Sin garantía constituida")!= (importe==0):
+        raise api.ErrorComplemento("Importe incompatible con la garantía declarada.")
+    ref=_texto_mov(d.get("referencia"),"Acuerdo o justificación de ausencia de garantía",160)
+    efectividad=_fecha_cert(d.get("efectividad"))
+    if efectividad<fecha:
+        raise api.ErrorComplemento("La devolución efectiva no puede preceder al acuerdo.")
+    # La retención en precio debe estar ya conciliada como devolución
+    # económica en la liquidación o en los registros de certificación.
+    if tipo=="Retención en precio" and d.get("retencion_conciliada") is not True:
+        raise api.ErrorComplemento("Concilie previamente la devolución económica de la retención en precio.")
+    return dict(version=1,huella_liquidacion=a["huella"],tipo=tipo,importe=str(importe),
+        fecha=fecha.isoformat(),efectividad=efectividad.isoformat(),referencia=ref,
+        justificante=_texto_mov(d.get("justificante"),"Justificante de efectividad o ausencia",160),
+        confirmado=True,responsabilidades_depuradas=True,importe_confirmado=True,sin_duplicidad=True,
+        retencion_conciliada=tipo=="Retención en precio")
+
+
+def _cancelacion_garantia(p,a):
+    if _CANCEL_GAR not in p.ajustes:
+        return None
+    try:
+        d=json.loads(p.ajustes[_CANCEL_GAR])
+        if _validar_cancelacion_garantia(d,a,_garantia_obra(p))!=d:
+            raise ValueError()
+    except (ValueError,TypeError,KeyError,AttributeError,api.ErrorComplemento) as e:
+        raise api.ErrorComplemento("Cancelación de garantía inconsistente.") from e
+    return d
+
+
+def _fuentes_cierre(p):
+    a=_aprobacion_liquidacion_vigente(p)
+    f=_fuentes_liquidacion(p)
+    cobros=_cobros_liquidacion(p,a)
+    cancel=_cancelacion_garantia(p,a)
+    adicional=_decimal_cert(a["snapshot"]["adicional_liquido"])
+    cobrado=_saldo_cobros_liquidacion(cobros)
+    saldo=adicional-cobrado
+    anterior=_decimal_cert(f["totales"]["pendiente"])
+    return dict(liquidacion=a,fuentes=f,cobros=cobros,cancelacion=cancel,
+        adicional=str(_importe_mov(adicional)),cobrado_liquidacion=str(_importe_mov(cobrado)),
+        pendiente_liquidacion=str(_importe_mov(saldo)),pendiente_previo=str(_importe_mov(anterior)),
+        saldo_global=str(_importe_mov(anterior+saldo)),
+        apto=bool(cancel and saldo==0 and anterior==0))
+
+
+def _guardar_cobro_liquidacion(ctx,p,d):
+    ajustes=dict(p.ajustes)
+    if _CIERRE_OBRA in ajustes:
+        raise api.ErrorComplemento("Expediente cerrado; requiere rectificación documental individual.")
+    a=_aprobacion_liquidacion_vigente(p)
+    filas=_cobros_liquidacion(p,a)
+    x=_validar_cobro_liquidacion(dict(d,version=1,numero=len(filas)+1,huella_liquidacion=a["huella"]),a,filas)
+    if not ctx.preguntar("Registrar "+x["clase"]+" de liquidación? No ejecuta movimientos bancarios."):
+        return
+    if dict(ctx.presupuesto.ajustes)!=ajustes or _aprobacion_liquidacion_vigente(ctx.presupuesto)!=a:
+        raise api.ErrorComplemento("Las fuentes han cambiado.")
+    ctx.guardar_ajustes_obra({**ajustes,_COBRO_LIQ+str(x["numero"]):_json_cert(x)},esperados=ajustes)
+    ctx.avisar("Movimiento de liquidación registrado.")
+
+
+def _guardar_cancelacion_garantia(ctx,p,d):
+    ajustes=dict(p.ajustes)
+    if _CIERRE_OBRA in ajustes or _CANCEL_GAR in ajustes:
+        raise api.ErrorComplemento("Cancelación ya registrada o expediente cerrado; requiere rectificación individual.")
+    a=_aprobacion_liquidacion_vigente(p)
+    x=_validar_cancelacion_garantia(d,a,_garantia_obra(p))
+    if not ctx.preguntar("Registrar devolución o cancelación ya acreditada de garantía? No genera un pago."):
+        return
+    if dict(ctx.presupuesto.ajustes)!=ajustes or _aprobacion_liquidacion_vigente(ctx.presupuesto)!=a:
+        raise api.ErrorComplemento("Las fuentes han cambiado.")
+    ctx.guardar_ajustes_obra({**ajustes,_CANCEL_GAR:_json_cert(x)},esperados=ajustes)
+    ctx.avisar("Cancelación de garantía registrada.")
+
+
+def _guardar_cierre_obra(ctx,p,d):
+    ajustes=dict(p.ajustes)
+    if _CIERRE_OBRA in ajustes:
+        raise api.ErrorComplemento("Ya existe cierre contractual registrado.")
+    f=_fuentes_cierre(p)
+    if not f["apto"] or not all(d.get(k) is True for k in ("confirmado","expediente_completo","responsabilidades_depuradas")):
+        raise api.ErrorComplemento("Se exigen saldos individuales a cero, garantía resuelta y expediente completo acreditado.")
+    fecha=_fecha_cert(d.get("fecha"))
+    _,_,_,_,_,previos=_contexto_tramites(p)
+    fechas=[f["liquidacion"]["fecha"],f["cancelacion"]["efectividad"]]+[
+        x["fecha"] for x in previos+_tramites_finales(p)+f["cobros"]]
+    if fecha<_fecha_cert(max(fechas)):
+        raise api.ErrorComplemento("El cierre no puede preceder a los documentos conciliados.")
+    x=dict(version=1,fecha=fecha.isoformat(),referencia=_texto_mov(d.get("referencia"),"Documento de cierre",160),
+        motivo=_texto_mov(d.get("motivo"),"Alcance del cierre",600),confirmado=True,expediente_completo=True,
+        responsabilidades_depuradas=True,snapshot=f,
+        huella=hashlib.sha256(_json_cert(f).encode("utf-8")).hexdigest())
+    if not ctx.preguntar("Registrar cierre documental? No extingue la responsabilidad por vicios ocultos."):
+        return
+    if dict(ctx.presupuesto.ajustes)!=ajustes or _fuentes_cierre(ctx.presupuesto)!=f:
+        raise api.ErrorComplemento("Las fuentes han cambiado.")
+    ctx.guardar_ajustes_obra({**ajustes,_CIERRE_OBRA:_json_cert(x)},esperados=ajustes)
+    ctx.avisar("Cierre contractual registrado.")
+
+
+def registrar_cobro_liquidacion(ctx):
+    p=ctx.presupuesto
+    a=_aprobacion_liquidacion_vigente(p)
+    filas=_cobros_liquidacion(p,a)
+    activos=_tramites_activos(filas)
+    tipos=["pago","reintegro"]
+    if activos:
+        tipos.append("reversion")
+    d=ctx.pedir_datos("Cobros o reintegros de liquidación",[
+        api.Dato("clase","Movimiento","opcion","pago",opciones=tipos),
+        api.Dato("importe","Importe positivo (€)","numero",0,decimales=2),
+        api.Dato("documento_economico","Factura, documento contable o carta de pago","texto",""),
+        api.Dato("cobro_acreditado","Movimiento efectivo acreditado","si_no",False),
+        *_campos_documento_mov()],texto="Solo el adicional de liquidación. Los saldos de certificaciones se tramitan en sus registros.")
+    if d is not None:
+        if d["clase"]=="reversion" and activos:
+            d["anula"]=activos[-1]["numero"]
+        _guardar_cobro_liquidacion(ctx,p,d)
+
+
+def registrar_cancelacion_garantia(ctx):
+    p=ctx.presupuesto
+    _aprobacion_liquidacion_vigente(p)
+    d=ctx.pedir_datos("Devolución o cancelación de garantía definitiva",[
+        api.Dato("tipo","Forma","opcion","Aval",opciones=("Efectivo","Aval","Seguro de caución","Retención en precio","Sin garantía constituida")),
+        api.Dato("importe","Importe total de garantía vigente (€)","numero",0,decimales=2),
+        api.Dato("fecha","Fecha de acuerdo (AAAA-MM-DD)","texto",""),
+        api.Dato("efectividad","Fecha efectiva de devolución/cancelación (AAAA-MM-DD)","texto",""),
+        api.Dato("referencia","Acuerdo o justificación de ausencia","texto",""),
+        api.Dato("justificante","Justificante de devolución o cancelación efectiva","texto",""),
+        api.Dato("responsabilidades_depuradas","Responsabilidades del art. 110 depuradas","si_no",False),
+        api.Dato("importe_confirmado","Importe total vigente y situación de todas las garantías comprobados","si_no",False),
+        api.Dato("sin_duplicidad","No se duplica un reintegro económico en certificaciones o liquidación","si_no",False),
+        api.Dato("retencion_conciliada","Si retención en precio, devolución ya conciliada económicamente","si_no",False),
+        api.Dato("confirmado","Documentos y efectividad acreditados","si_no",False)],
+        texto="Art. 111 LCSP: supuesto ordinario tras liquidación y garantía. No calcula intereses ni excepciones legales.")
+    if d is not None:
+        _guardar_cancelacion_garantia(ctx,p,d)
+
+
+def cerrar_contrato_obra(ctx):
+    p=ctx.presupuesto
+    f=_fuentes_cierre(p)
+    if not f["apto"]:
+        raise api.ErrorComplemento("Persisten saldos pendientes o falta devolución/cancelación documentada de garantía.")
+    d=ctx.pedir_datos("Cierre contractual",[
+        api.Dato("expediente_completo","Expediente, facturas, pagos y reintegros completos","si_no",False),
+        api.Dato("responsabilidades_depuradas","Responsabilidades y reclamaciones pendientes comprobadas","si_no",False),
+        *_campos_documento_mov()],texto="No modifica el estado del proyecto ni elimina responsabilidades por vicios ocultos.")
+    if d is not None:
+        _guardar_cierre_obra(ctx,p,d)
+
+
+def informe_cierre_contrato(p):
+    titulo="Conciliación y cierre contractual"
+    bloques=[_cabecera(p),api.Parrafo("REGISTRO DOCUMENTAL. Arts. 110, 111, 243 y 244 LCSP.",negrita=True)]
+    cierre=None
+    if _CIERRE_OBRA in p.ajustes:
+        try:
+            cierre=json.loads(p.ajustes[_CIERRE_OBRA])
+            if cierre.get("version")!=1 or hashlib.sha256(_json_cert(cierre["snapshot"]).encode("utf-8")).hexdigest()!=cierre["huella"]:
+                raise ValueError()
+        except (ValueError,TypeError,KeyError,AttributeError) as e:
+            raise api.ErrorComplemento("Cierre documental ilegible.") from e
+    try:
+        f=_fuentes_cierre(p)
+    except api.ErrorComplemento as e:
+        if not cierre:
+            bloques.append(api.Parrafo("Cierre no disponible: "+str(e)))
+            return api.Documento(titulo,bloques)
+        f=cierre["snapshot"]
+        bloques.append(api.Parrafo("Fuentes actuales inconsistentes; se muestra la instantánea histórica.",negrita=True))
+    if cierre:
+        bloques.append(api.Campos([("Cierre registrado",cierre["fecha"]+" / "+cierre["referencia"])]))
+        if f!=cierre["snapshot"]:
+            bloques.append(api.Parrafo("Fuentes actuales diferentes del cierre histórico: requiere conciliación individual.",negrita=True))
+    bloques.append(api.Campos([("Liquidación aprobada",f["liquidacion"]["fecha"]+" / "+f["liquidacion"]["referencia"]),
+        ("Pendiente certificaciones (€)",f["pendiente_previo"]),("Adicional de liquidación (€)",f["adicional"]),
+        ("Cobros/reintegros netos (€)",f["cobrado_liquidacion"]),("Pendiente liquidación (€)",f["pendiente_liquidacion"]),
+        ("Saldo global informativo (€)",f["saldo_global"]),("Conciliación económica", "Completa" if f["apto"] else "Pendiente")]))
+    if f["cancelacion"]:
+        g=f["cancelacion"]
+        bloques.append(api.Campos([("Garantía",g["tipo"]),("Importe garantía (€)",g["importe"]),
+            ("Acuerdo",g["fecha"]+" / "+g["referencia"]),("Efectividad",g["efectividad"]+" / "+g["justificante"])]))
+    else:
+        bloques.append(api.Parrafo("Pendiente justificación de devolución, cancelación o ausencia de garantía."))
+    if f["cobros"]:
+        activos=_tramites_activos(f["cobros"])
+        bloques.append(api.Tabla([api.Columna("N.º",8),api.Columna("Fecha",15),api.Columna("Movimiento",17),
+            api.Columna("Documento",30),api.Columna("Importe (€)",15,"derecha",2),api.Columna("Estado",15)],
+            [[x["numero"],x["fecha"],x["clase"],x["referencia"],float(_decimal_cert(x.get("importe",0))),
+                "Vigente" if x in activos else "Reversión" if x["clase"]=="reversion" else "Revertido"] for x in f["cobros"]]))
+    bloques.append(api.Parrafo("El saldo global no compensa automáticamente partidas de signo contrario. "
+        "La garantía económica se muestra separada para no duplicar cobros. El cierre no extingue la responsabilidad por vicios ocultos."))
     return api.Documento(titulo,bloques,horizontal=True)
