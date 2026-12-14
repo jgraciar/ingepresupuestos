@@ -81,3 +81,8 @@ Desglose temporal de unidades nuevas por mes y plazo mínimo propio, umbral econ
 ## Ampliación 0.18.0
 
 Simulación histórica del régimen excepcional RDL 3/2022: impacto de materiales admitidos superior al 5 %, fórmula de cuantía sin energía, límite del 20 % de adjudicación, índices definitivos y referencia territorial declarada. Informe independiente, sin reconocimiento de derecho ni registro de pago. No automatiza particularidades territoriales, contratos modificados, pagos a cuenta ni liquidación.
+
+
+## Ampliación 0.19.0
+
+Fórmula específica del pliego editable a partir del catálogo oficial, con ponderaciones, término fijo, identificación documental, consulta de índices oficiales y conservación en regularizaciones y revisiones del mismo ámbito. No se altera el catálogo ni se presume la legalidad de una fórmula distinta de la fórmula-tipo aplicable. La simulación excepcional sigue limitada al catálogo; calendario histórico pendiente.
