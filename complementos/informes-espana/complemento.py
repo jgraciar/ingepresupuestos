@@ -9,7 +9,7 @@ from html.parser import HTMLParser
 from urllib.request import urlopen
 from urllib.error import URLError
 import json
-from datetime import date
+from datetime import date, timedelta
 from math import fsum
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
@@ -1167,6 +1167,8 @@ def _validar_movimiento(d, contrato, registros, previos):
     revision = None
     if tipo == "revision":
         revision = _validar_revision(d.get("revision"), registros[cert - 1], previos, cert, anula)
+        if not anula:
+            _validar_coherencia_desglose(revision, previos, cert)
         if revision.get("control_ordinario") and not anula:
             if any(x["tipo"] in ("modificacion", "rectificacion") for x in previos):
                 raise api.ErrorComplemento("El control automático no abarca contratos modificados o rectificados.")
@@ -1604,6 +1606,13 @@ def revision_precios(p):
             bloques.append(api.Parrafo("Control ordinario declarado: " + co["regimen"] +
                 ". Formalización: " + co["formalizacion"] + ". Fin ofertas: " + co["fin_ofertas"] +
                 ". Fecha mínima: " + co["limite"] + ". Base máxima: " + co["maximo"] + " €."))
+            if co.get("desglose"):
+                bloques.append(api.Parrafo("Desglose de ejecución: " + co["referencia_desglose"] +
+                    ". Acumulado anterior al tramo revisable: " + co["ejecutado_anterior_tramo"] +
+                    " €. Ejecución del tramo posterior al plazo mínimo: " + co["importe_tramo"] + " €."))
+                bloques.append(api.Tabla([api.Columna("Mes",24),api.Columna("Antes del plazo mínimo (€)",38,"derecha",2),
+                    api.Columna("Desde el plazo mínimo (€)",38,"derecha",2)],
+                    [[x["mes"],float(_decimal_cert(x["antes"])),float(_decimal_cert(x["despues"]))] for x in co["desglose"]]))
             if co.get("indices_aplicados"):
                 di = co["indices_aplicados"]
                 bloques.append(api.Parrafo("Mes de índices reales aplicado al cálculo: " + di["mes_indices_real"] +
@@ -1817,23 +1826,46 @@ def _control_revision_ordinaria(datos, registro, contrato, registros):
             raise api.ErrorComplemento("El mes contractual previsto debe preceder al mes real.")
     limite = _anadir_meses(formal, 12 if regimen == "LCSP: un año" else 24)
     inicio, fin = _fecha_cert(r["desde"]), _fecha_cert(r["hasta"])
-    if inicio < limite:
-        raise api.ErrorComplemento("El período comienza antes de cumplir el plazo mínimo. Los períodos mixtos necesitan desglose documentado.")
-    if inicio.strftime("%Y-%m") != fin.strftime("%Y-%m") or datos.get("mes") != inicio.strftime("%Y-%m"):
-        raise api.ErrorComplemento("La comprobación automática exige una certificación de un solo mes.")
     previos = registros[:r["numero"] - 1]
     if any(m[5] < 0 for _, _, m in previos) or montos[5] <= 0:
         raise api.ErrorComplemento("Importes de ejecución negativos o nulos: requiere revisión individual.")
     acumulado_anterior = sum((m[5] for _, _, m in previos), Decimal(0))
     importe = _decimal_cert(contrato[_CONTRATO_IMPORTE])
-    maximo = max(Decimal(0), min(montos[5], acumulado_anterior + montos[5] - importe * Decimal("0.20")))
+    mes = _mes_revision(datos.get("mes"))
+    mixto = inicio < limite or inicio.strftime("%Y-%m") != fin.strftime("%Y-%m")
+    detalle = {}
+    if mixto:
+        if datos.get("desglose_confirmado") is not True:
+            raise api.ErrorComplemento("El período comienza antes de cumplir el plazo mínimo o comprende varios meses. Requiere desglose documentado.")
+        referencia = _texto_mov(datos.get("referencia_desglose"), "Referencia del desglose", 160)
+        filas = _desglose_revision_periodo(datos.get("desglose"), inicio, fin, limite, montos[5])
+        if mes not in {x["mes"] for x in filas}:
+            raise api.ErrorComplemento("El mes solicitado no pertenece al período certificado.")
+        anterior_mes = acumulado_anterior
+        for fila in filas:
+            antes, despues = _decimal_cert(fila["antes"]), _decimal_cert(fila["despues"])
+            if fila["mes"] == mes:
+                anterior_tramo = anterior_mes + antes
+                importe_tramo = despues
+                break
+            anterior_mes += antes + despues
+        detalle = dict(desglose=filas, desglose_confirmado=True, referencia_desglose=referencia,
+                       ejecutado_anterior_tramo=str(_red_cert(anterior_tramo)),
+                       importe_tramo=str(_red_cert(importe_tramo)))
+    else:
+        if mes != inicio.strftime("%Y-%m"):
+            raise api.ErrorComplemento("El mes solicitado no coincide con la certificación.")
+        anterior_tramo, importe_tramo = acumulado_anterior, montos[5]
+        if datos.get("desglose"):
+            raise api.ErrorComplemento("No se necesita desglose para este período de un solo mes posterior al plazo mínimo.")
+    maximo = max(Decimal(0), min(importe_tramo, anterior_tramo + importe_tramo - importe * Decimal("0.20")))
     maximo = maximo.quantize(Decimal("0.01"), rounding=ROUND_FLOOR)
     base = _importe_mov(datos.get("revisable"))
     if not 0 < base <= maximo:
         raise api.ErrorComplemento("La base revisable supera el máximo tras excluir el primer 20 % ejecutado.")
     base_fecha = min(formal, _anadir_meses(oferta, 3))
     return dict(mes_base=base_fecha.isoformat()[:7], limite=limite.isoformat(),
-                ejecutado_anterior=str(_red_cert(acumulado_anterior)), maximo=str(maximo), regimen=regimen)
+                ejecutado_anterior=str(_red_cert(acumulado_anterior)), maximo=str(maximo), regimen=regimen, **detalle)
 
 
 def _leer_boe(ctx, id_boe):
@@ -1890,12 +1922,38 @@ def revision_oficial_boe(ctx):
         api.Dato("orden_mes", "BOE-A de índices del mes real (opcional)", "texto", ""),
         api.Dato("orden_previsto", "BOE-A de índices del mes previsto (opcional)", "texto", "")],
         texto="Art. 103 LCSP y RD 55/2017. Seleccione el régimen temporal aplicable al expediente. "
-              "Aplica el art. 104 si se acredita demora. No automatiza supuestos excepcionales, contratos modificados ni períodos mixtos.")
+              "Aplica el art. 104 si se acredita demora. Permite períodos mixtos con desglose documentado. No automatiza supuestos excepcionales ni contratos modificados.")
     if d is None:
         return
     if any(x["tipo"] in ("modificacion", "rectificacion") for x in _movimientos_cert(p.ajustes, contrato, registros)):
         raise api.ErrorComplemento("Contrato modificado o rectificado: requiere comprobación individual del importe de referencia.")
     n = int(d["certificacion"])
+    reg = registros[n-1][0]
+    inicio, fin = _fecha_cert(reg["desde"]), _fecha_cert(reg["hasta"])
+    if d["regimen"] in ("LCSP: un año", "LCSP: dos años"):
+        limite = _anadir_meses(_fecha_cert(d["formalizacion"]), 12 if d["regimen"] == "LCSP: un año" else 24)
+        if inicio < limite or inicio.strftime("%Y-%m") != fin.strftime("%Y-%m"):
+            # Reutilizar el desglose documentado del mismo período si existe.
+            previo = next((x["revision"]["control_ordinario"] for x in
+                _movimientos_cert(p.ajustes, contrato, registros)
+                if x["tipo"] == "revision" and x["certificacion"] == n
+                and x["revision"].get("control_ordinario", {}).get("desglose")), None)
+            filas = _meses_periodo_revision(inicio, fin)
+            datos_desglose = ctx.pedir_datos("Desglose documentado de ejecución", [
+                api.Dato("referencia_desglose", "Referencia de mediciones o relación valorada", "texto",
+                         previo["referencia_desglose"] if previo else ""),
+                api.Dato("desglose", "Importes sin IVA por mes y tramo temporal", "tabla",
+                         previo["desglose"] if previo else [dict(mes=m, antes=0, despues=0) for m in filas],
+                         columnas=[
+                             api.Dato("mes", "Mes AAAA-MM", "texto"),
+                             api.Dato("antes", "Antes de fecha mínima (€)", "numero", 0, decimales=2),
+                             api.Dato("despues", "Desde fecha mínima (€)", "numero", 0, decimales=2)]),
+                api.Dato("desglose_confirmado", "Confirmo que son importes de ejecución documentados, no prorrateos por días", "si_no", False)],
+                texto=f"Fecha mínima: {limite.isoformat()}. El total de todos los meses debe coincidir con la base sin IVA "
+                      f"original de la certificación ({registros[n-1][2][5]} €). Introduzca el importe de cada tramo, incluso si es cero.")
+            if datos_desglose is None:
+                return
+            d = {**d, **datos_desglose}
     control = _control_revision_ordinaria(d, registros[n-1], contrato, registros)
     mes = _mes_revision(d["mes"])
     f = catalogo[d["formula"].split(" — ",1)[0]]
@@ -2233,3 +2291,56 @@ def _comprobar_indices_aplicados(calculo, control, situacion):
         raise api.ErrorComplemento("Situación de demora no definida.")
     if elegido["indices"] != calculo["indices"] or elegido["kt"] != calculo["kt"]:
         raise api.ErrorComplemento("El coeficiente aplicado no concilia con el régimen declarado.")
+
+
+def _meses_periodo_revision(inicio, fin):
+    meses = []
+    actual = inicio.replace(day=1)
+    while actual <= fin:
+        meses.append(actual.strftime("%Y-%m"))
+        if len(meses) > 36:
+            raise api.ErrorComplemento("El desglose automático admite un máximo de 36 meses por certificación.")
+        actual = _anadir_meses(actual, 1)
+    return meses
+
+
+def _desglose_revision_periodo(datos, inicio, fin, limite, total):
+    meses = _meses_periodo_revision(inicio, fin)
+    if not isinstance(datos, list) or len(datos) != len(meses):
+        raise api.ErrorComplemento("Debe desglosar todos los meses del período, incluso los de importe cero.")
+    vistos = {}
+    for fila in datos:
+        if not isinstance(fila, dict):
+            raise api.ErrorComplemento("Fila de desglose no válida.")
+        mes = _mes_revision(fila.get("mes"))
+        if mes not in meses or mes in vistos:
+            raise api.ErrorComplemento("Mes de desglose repetido o ajeno al período.")
+        antes, despues = _importe_mov(fila.get("antes")), _importe_mov(fila.get("despues"))
+        if antes < 0 or despues < 0:
+            raise api.ErrorComplemento("El desglose ordinario no admite importes negativos.")
+        inicio_mes = max(inicio, _fecha_cert(mes + "-01"))
+        fin_mes = min(fin, _anadir_meses(_fecha_cert(mes + "-01"), 1) - timedelta(days=1))
+        if (fin_mes < limite and despues) or (inicio_mes >= limite and antes):
+            raise api.ErrorComplemento("El desglose atribuye ejecución a un tramo temporal inexistente.")
+        vistos[mes] = dict(mes=mes, antes=str(antes), despues=str(despues))
+    if sum((_decimal_cert(x["antes"])+_decimal_cert(x["despues"]) for x in vistos.values()), Decimal(0)) != total:
+        raise api.ErrorComplemento("La suma del desglose no coincide con la certificación original sin IVA.")
+    return [vistos[m] for m in meses]
+
+
+def _validar_coherencia_desglose(revision, previos, cert):
+    control = revision.get("control_ordinario", {})
+    nuevo = control.get("desglose")
+    anteriores = [x for x in previos if x["tipo"] == "revision" and x["certificacion"] == cert]
+    revertidos = {x["anula"] for x in anteriores if x["anula"]}
+    activos = [x for x in anteriores if not x["anula"] and x["numero"] not in revertidos]
+    for x in activos:
+        previo = x["revision"].get("control_ordinario", {})
+        viejo = previo.get("desglose")
+        if nuevo is None and viejo is None:
+            continue
+        if nuevo is None or viejo is None or nuevo != viejo or any(
+                control.get(k) != previo.get(k) for k in ("regimen", "formalizacion", "fin_ofertas",
+                "inicio_expediente", "mes_base", "limite", "formula", "referencia_desglose")):
+            raise api.ErrorComplemento("Las revisiones de una certificación mixta deben conservar el mismo desglose y régimen. "
+                                      "Revierta antes los movimientos incompatibles.")
