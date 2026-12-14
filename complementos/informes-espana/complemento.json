@@ -2,10 +2,10 @@
   "esquema": 1,
   "id": "informes-espana",
   "nombre": "Informes de España",
-  "version": "0.20.0",
+  "version": "0.21.0",
   "autor": "Jesús Gracia",
   "licencia": "GPL-3.0-or-later",
-  "descripcion": "Informes españoles de presupuesto y ejecución, certificaciones archivadas, seguimiento contractual y revisión de precios con fórmulas específicas y calendario histórico BOE acotado. Experimental.",
+  "descripcion": "Informes españoles de presupuesto y ejecución, certificaciones archivadas, seguimiento contractual y revisión de precios con calendario histórico BOE ampliable. Experimental.",
   "api_version": 6,
   "codigo": "complemento.py",
   "categorias": [
