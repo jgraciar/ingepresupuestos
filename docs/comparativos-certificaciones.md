@@ -231,3 +231,23 @@ El recálculo conserva los decimales capturados de montos, mediciones y cantidad
 El pie se captura por proyecto conservando el orden, bases sobre CD/subtotal/utilidad e importes fijos; estos últimos son editables, pero no se reconstruye el detalle de gastos generales. Las versiones anteriores sin reglas de pie conservan sus totales originales sin simular un total no documentado. En archivos antiguos sin orden del ACU que contiene %PREV se conservan las bases porcentuales capturadas; las precisiones no archivadas utilizan los valores por defecto. Los rendimientos y cuadrillas se muestran como datos informativos: no se reconstruyen automáticamente los consumos a partir de ellos. El resumen de recursos simulados utiliza las líneas directas de ACU y el residuo de PU y redondeo, sin expandir subpartidas; el reparto proporcional original del núcleo se conserva en una hoja separada. No se presupone que ambos repartos sean idénticos.
 
 Se incluyen controles de conciliación de partidas, diferencias, homogeneización, capítulos, recursos y variaciones respecto al original. El libro no permite importar cambios ni modificar los proyectos de origen. Se mantiene la exportación estática como documento de referencia. Se han añadido pruebas de estructura XLSX y recálculo real con LibreOffice Calc en CI, incluyendo cambios de medición/precios, pie personalizado, omisiones y porcentajes BC3 encadenados; la compatibilidad con Microsoft Excel se basa en fórmulas estándar y todavía no se ha probado con una instalación real de Excel.
+
+
+## Simulación de rendimientos y alcance normativo español
+
+La versión ampliada captura la jornada laboral de cada presupuesto y conserva rendimientos y cuadrillas originales. Los recursos elegibles se recalculan conforme a las funciones de clasificación del núcleo: consumo horario = cuadrilla × jornada / rendimiento; consumo diario = cuadrilla / rendimiento. Partidas globales/alzadas, subpartidas y porcentajes permanecen en modo directo. Se conserva el consumo original mientras no cambien sus parámetros; si el rendimiento cambia y no hay cuadrilla positiva, no se presume una cuadrilla. Cuando se cambian parámetros sin disponer de rendimiento/jornada válidos, se conserva la cantidad directa y se registra una alerta. La jornada desconocida de una versión antigua debe introducirse explícitamente. La edición de desperdicios respeta la clasificación de recursos del núcleo.
+
+El cálculo de rendimientos no es una fórmula impuesta por la legislación española. En obra pública, [art. 130 RGLCAP](https://www.boe.es/buscar/act.php?id=BOE-A-2001-19995#a130) distingue costes directos e indirectos, sin IVA, y exige justificar el porcentaje uniforme de indirectos salvo gastos valorados en partidas propias. [Art. 131 RGLCAP](https://www.boe.es/buscar/act.php?id=BOE-A-2001-19995#a131) define el PEM, gastos generales de estructura, beneficio e IVA del régimen aplicable. La suma de unidades de obra es PEM si contiene todos los costes pertinentes, no necesariamente coste directo. El simulador reproduce el pie capturado; no certifica el cumplimiento de los porcentajes, la justificación de indirectos, los precios de mercado, los costes salariales ni el contenido exigible del proyecto por los [arts. 100, 102 y 233 LCSP](https://www.boe.es/buscar/act.php?id=BOE-A-2017-12902). Las estimaciones de omisiones no son ofertas contractuales.
+
+### Comprobación nativa en Microsoft Excel
+
+Las pruebas de recálculo se ejecutan normalmente con Calc. En una sesión interactiva de Windows con Microsoft Excel de escritorio instalado y activado, instalar las dependencias del repositorio y pywin32, y ejecutar en PowerShell desde la raíz de la rama:
+
+```powershell
+python -m pip install -r requirements.txt pytest pywin32
+$env:QT_QPA_PLATFORM = "offscreen"
+$env:VALIDAR_EXCEL = "1"
+python -m pytest tests/test_comparativos_certificaciones.py -k excel_dinamico -v -s
+```
+
+La prueba abre cada libro generado en una instancia independiente de Excel COM, deshabilita macros y actualización de vínculos, fuerza CalculateFullRebuild, guarda una copia y comprueba sus valores calculados con openpyxl. Si no hay Excel real disponible no se sustituye por Calc bajo VALIDAR_EXCEL. Se imprime versión y compilación. No se recomienda automatizar Office como servicio desatendido; esta prueba es para una sesión de escritorio autorizada. Hasta ejecutar estas pruebas en Excel no se puede afirmar validación nativa de Microsoft.
