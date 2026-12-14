@@ -316,3 +316,19 @@ Para facilitar una revisión operativa se añade «Informe de diferencias y aler
 Ejecución [49343652798](https://github.com/jgraciar/ingepresupuestos/actions/runs/49343652798): dos pruebas reales de Alicante superadas; el informe completo tiene 394 páginas y el informe de diferencias 7 (reducción del 98,2 % en ese escenario, no una garantía de tamaño en cualquier obra). Se mantiene la exportación completa para consultar los datos omitidos en el informe compacto.
 
 El XLSX dinámico incorpora una hoja Inicio con enlaces internos a las hojas visibles y retorno al índice desde el título de cada hoja. Las entradas de simulación se identifican en azul y se desbloquean; las fórmulas, datos congelados e identificadores se bloquean. La protección de hoja y estructura es sin contraseña, únicamente para evitar modificaciones accidentales. Se permite filtrar y consultar celdas, no ordenar, insertar o eliminar filas/columnas: los enlaces entre hojas utilizan posiciones. No constituye protección criptográfica ni impide que alguien desproteja el libro. Los controles de identidad tienen estado OK/REVISAR; las variaciones frente al original se identifican como modificaciones, no errores. El resumen incluye estado de conciliación, número de controles de variación afectados y cobertura del alcance (completa, estimada o pendiente). Se añaden formatos condicionales para alertas y pendientes, y pruebas de enlaces, protección, fórmulas y recálculo. Las hojas muy anchas no se comprimen en una sola página de impresión: se recomienda el PDF estático para imprimir. La validación interactiva en Microsoft Excel sigue pendiente.
+
+
+## Cierre de la fase de exportación: candidato integrado y Excel nativo
+
+El candidato integrado de la revisión `4a58c9d1e6c83ea7699f031fc1fd0da4acc15c5b` ([ejecución 49345894423](https://github.com/jgraciar/ingepresupuestos/actions/runs/49345894423)) ha superado las pruebas de Windows (351 aprobadas, 12 omitidas: 7 recálculos Calc sin Calc instalado, 3 pruebas con ficheros externos no suministrados y 2 contrastes externos opcionales) y los dos contrastes íntegros de Alicante con Calc en Linux. La regresión completa del núcleo aún debe terminar antes de dar el candidato por validado. La prueba Windows no ejecuta Microsoft Excel.
+
+Se añade `scripts/validar_excel_comparativos.ps1` para la ejecución de escritorio de las 10 pruebas del Excel dinámico (incluido BC3 real de Alicante individual y múltiple; excluye Landaben íntegro, cuyo fichero no está disponible). Descarga o acepta el ZIP original de Alicante, comprueba su SHA256 fijo, fuerza VALIDAR_EXCEL=1 sin fallback a Calc, exige ausencia de pruebas omitidas y conserva JUnit, registro con versión/build de Excel y documentos de evidencia. En PowerShell, con el entorno Python del proyecto ya preparado:
+
+```powershell
+python -m pip install pytest pywin32 pypdfium2
+& .\scripts\validar_excel_comparativos.ps1
+```
+
+Puede suministrarse `-AlicanteBC3` con el ZIP original y `-Python` con la ruta del intérprete del entorno virtual. El directorio de evidencias se indica al finalizar y puede especificarse con `-EvidenceDirectory`. El script no instala Office, no necesita una base de producción ni cambia los presupuestos del usuario: las pruebas usan bases temporales. No se ha ejecutado todavía en una instalación autorizada de Microsoft Excel. No considerar cerrada esa validación por aprobar Windows o Calc.
+
+La futura reimportación de los XLSX modificados queda expresamente fuera del candidato de exportación; se estudiará como fase posterior, con identidad y validación de cambios, sin aplicar alteraciones al presupuesto original de forma implícita.
