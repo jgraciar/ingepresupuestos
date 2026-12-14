@@ -2394,3 +2394,67 @@ def test_propuesta_final_guardado_integridad_y_archivo(modulo):
     p.certificaciones_archivadas=(1,)
     with pytest.raises(api.ErrorComplemento,match="archivo completo"):
         modulo._calculo_final(p,_datos_final_prueba())
+
+
+def _datos_revision_final_prueba(**kw):
+    return {**dict(meses="2026-01,2026-02",base_revisable=30,referencia="PCAP y relación mensual",
+          meses_confirmados=True,base_confirmada=True,criterio_confirmado=True,iva_confirmado=True),**kw}
+
+
+def test_revision_final_media_y_regularizacion(modulo):
+    p=_obra_final_prueba(modulo)
+    _anadir_mov(modulo,p,"revision",_datos_mov("ENE",certificacion=1,
+          revision=_datos_revision(reconocido_base=0.8,reconocido_iva=0.17)))
+    _anadir_mov(modulo,p,"revision",{**_datos_mov("FEB",certificacion=2,
+          revision=_datos_revision(mes="2026-02",indices=[dict(codigo="A",peso=0.5,i0=100,it=120)],
+          reconocido_base=2,reconocido_iva=0.42,situacion="Definitiva")),"fecha":"2026-03-02"})
+    final=modulo._calculo_final(p,_datos_final_prueba())
+    movs=modulo._fuentes_final(p)[2]
+    d=_datos_revision_final_prueba()
+    r=modulo._calculo_revision_final(final,movs,d)
+    assert r["media"]=="1.075000000000"
+    assert r["revision"]=="2.25" and r["iva_revision"]=="0.47"
+    assert r["regularizacion_base"]=="0.20" and r["regularizacion_iva"]=="0.04"
+    assert r["situacion"]=="Provisional"
+    # Dos certificados en el mismo mes no alteran la media.
+    extra={**movs[0],"certificacion":3,"numero":3}
+    assert modulo._calculo_revision_final(final,[*movs,extra],d)["media"]==r["media"]
+    for cambio in (dict(meses="2026-01"),dict(meses="2026-01,2026-01,2026-02"),
+                   dict(base_revisable=33),dict(base_revisable=-1),dict(meses_confirmados=False)):
+        with pytest.raises(api.ErrorComplemento):
+            modulo._calculo_revision_final(final,movs,{**d,**cambio})
+    negativo=modulo._calculo_final(p,_datos_final_prueba(mediciones=[dict(linea=1,final=6)]))
+    assert modulo._calculo_revision_final(negativo,movs,{**d,"base_revisable":-10})["revision"]=="-0.75"
+    # Regularización posterior: no sumar otra vez el coeficiente provisional.
+    _anadir_mov(modulo,p,"revision",{**_datos_mov("ENE-DEF",certificacion=1,
+          revision=_datos_revision(indices=[dict(codigo="A",peso=0.5,i0=100,it=130)],
+          reconocido_base=3,reconocido_iva=0.63,situacion="Definitiva")),"fecha":"2026-03-03"})
+    nuevo=modulo._calculo_revision_final(modulo._calculo_final(p,_datos_final_prueba()),
+          modulo._fuentes_final(p)[2],d)
+    assert nuevo["media"]=="1.125000000000"
+    assert nuevo["revision"]=="3.75" and nuevo["regularizacion_base"]=="0.00"
+    assert nuevo["situacion"]=="Definitiva"
+
+
+def test_revision_final_guardada_informe_y_huella(modulo):
+    p=_obra_final_prueba(modulo)
+    _anadir_mov(modulo,p,"revision",_datos_mov("ENE",certificacion=1,revision=_datos_revision()))
+    class Contexto:
+        presupuesto=p
+        def preguntar(self,texto): return True
+        def guardar_ajustes_obra(self,ajustes,*,esperados):
+            assert p.ajustes==esperados
+            p.ajustes=ajustes
+        def avisar(self,texto): pass
+    ctx=Contexto()
+    modulo._guardar_propuesta_final(ctx,p,_datos_final_prueba())
+    original=dict(p.ajustes)
+    modulo._guardar_revision_final(ctx,p,_datos_revision_final_prueba(meses="2026-01"))
+    assert all(p.ajustes[k]==v for k,v in original.items())
+    doc=modulo.informe_certificacion_final(p)
+    assert any("Revisión de precios del adicional" in b.texto for b in doc.bloques if isinstance(b,api.Titulo))
+    sim=json.loads(p.ajustes[modulo._REV_FINAL])
+    sim["entrada"]["base_revisable"]="29"
+    p.ajustes[modulo._REV_FINAL]=modulo._json_cert(sim)
+    doc=modulo.informe_certificacion_final(p)
+    assert any("Revisión final desactualizada" in b.texto for b in doc.bloques if isinstance(b,api.Parrafo))
