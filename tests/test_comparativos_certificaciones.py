@@ -1098,3 +1098,74 @@ def test_excel_dinamico_espana_cd_ci_pem_y_regimen_calc(obra,tmp_path):
         assert all(c.data_type!="e" for ws in wb for row in ws for c in row)
     finally:
         wb.close()
+
+
+def test_catalogo_minimos_construccion():
+    from core.salarios_espana import minimos_construccion
+    filas=minimos_construccion()
+    assert len(filas)==55 and len({f[0] for f in filas})==55
+    por_id={f[0]:f for f in filas}
+    assert por_id["2026-XII"][4]==D("20298.22")
+    assert por_id["2026-II"][4]==D("23556.82")
+    assert por_id["2022-XII"][4]==D("17919.57")
+    assert all(f[1]=="99005585011900" and "BOE-A-2025-25234" in f[6] for f in filas)
+    assert "2027-XII" not in por_id
+
+
+def test_excel_dinamico_coste_salarial_anual_calc(obra,tmp_path):
+    from openpyxl import load_workbook
+    from core.excel_comparativos import exportar_excel_dinamico
+    a,b,_,u=obra
+    conn=db.get_db()
+    try:
+        partida=conn.execute("SELECT id FROM partidas WHERE proyecto_id=? AND item='01.01'",(b,)).fetchone()["id"]
+        rid=conn.execute("INSERT INTO recursos (codigo,descripcion,tipo,unidad,precio) VALUES ('MO-01','Oficial','MO','hora',18)").lastrowid
+        conn.execute("INSERT INTO acu_items (partida_id,recurso_id,cantidad,precio) VALUES (?,?,0.5,18)",(partida,rid))
+        conn.commit()
+    finally:
+        conn.close()
+    c=C.comparar_proyectos(a,b,u)
+    cap=C.capturar_comparacion_vigente(a,[b],u,(c,))
+    ruta=tmp_path/"salarios.xlsx"
+    exportar_excel_dinamico(cap,ruta)
+    wb=load_workbook(ruta)
+    try:
+        ws=wb["España - coste horario"]
+        # Importes y referencias inventados SOLO como caso matemático,
+        # no como tablas oficiales ni tipos legales de cotización.
+        for k,v in {"D4":"Provincia de prueba","E4":"Convenio de prueba","F4":"Nivel XII",
+                    "G4":2026,"H4":"Tabla territorial de prueba","I4":"2026-XII",
+                    "J4":21000,"K4":1000,"O4":6000,"P4":300,"Q4":200,
+                    "R4":"Cálculo empresarial de prueba","S4":1736,"V4":"Sí"}.items():
+            ws[k]=v
+        wb["España - mano de obra"]["N4"]="Anual"
+        mod=tmp_path/"salarios-documentados.xlsx"
+        wb.save(mod)
+    finally:
+        wb.close()
+    wb=_recalcular_calc(mod,tmp_path)
+    try:
+        ws=wb["España - coste horario"]
+        assert ws["L4"].value==22000
+        assert ws["M4"].value==pytest.approx(20298.22)
+        assert ws["T4"].value==28500
+        assert ws["U4"].value==pytest.approx(28500/1736)
+        assert ws["W4"].value=="Referencia documentada"
+        assert wb["España - mano de obra"]["L4"].value==pytest.approx(18-28500/1736)
+        assert all(c.data_type!="e" for ws in wb for row in ws for c in row)
+    finally:
+        wb.close()
+    wb=load_workbook(mod)
+    try:
+        wb["España - coste horario"]["G4"]=2027
+        invalido=tmp_path/"salarios-no-vigentes.xlsx"
+        wb.save(invalido)
+    finally:
+        wb.close()
+    wb=_recalcular_calc(invalido,tmp_path)
+    try:
+        assert wb["España - coste horario"]["W4"].value=="Pendiente / revisar"
+        assert wb["España - mano de obra"]["M4"].value=="Pendiente"
+        assert wb["España - presupuesto"]["AI5"].value==1
+    finally:
+        wb.close()
