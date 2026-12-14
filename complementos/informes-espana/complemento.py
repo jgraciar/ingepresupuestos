@@ -44,6 +44,9 @@ def registrar(app):
     app.accion("plan-devolucion-abono", "Informes de España: plan de devolución de abono…", plan_devolucion_abono)
     app.accion("liberar-garantia-abono", "Informes de España: registrar cancelación de garantía de abono…", liberar_garantia_abono)
     app.accion("revertir-abono-cuenta", "Informes de España: revertir abono o reintegro…", revertir_abono_cuenta)
+    app.accion("registrar-deduccion", "Informes de España: registrar retención o deducción…", registrar_deduccion)
+    app.accion("devolver-retencion", "Informes de España: devolver retención…", devolver_retencion)
+    app.accion("revertir-deduccion", "Informes de España: revertir deducción…", revertir_deduccion)
     for clave, tipo, titulo in CUADROS:
         def reporte(p, tipo=tipo, titulo=titulo):
             return cuadro(p, tipo, titulo)
@@ -69,6 +72,7 @@ def registrar(app):
         ("catalogo-formulas-revision", "Catálogo español de fórmulas-tipo de revisión", catalogo_formulas_revision),
         ("revision-excepcional", "Revisión excepcional de precios: simulación RDL 3/2022", informe_revision_excepcional),
         ("abonos-cuenta", "Abonos a cuenta, acopios y reintegros", informe_abonos_cuenta),
+        ("retenciones-deducciones", "Retenciones, penalidades y deducciones", informe_deducciones),
     ):
         app.reporte(clave, titulo, fn, formatos=("pdf", "xlsx"))
 
@@ -871,7 +875,7 @@ def configurar_contrato(ctx):
     a = dict(ctx.ajustes)
     if p.moneda.nombre not in ("Euro", "Euros") or p.decimales != 2:
         raise api.ErrorComplemento("El registro requiere euros y dos decimales monetarios.")
-    if any(k.startswith((_REGISTRO, _MOVIMIENTO, _ABONO)) for k in a):
+    if any(k.startswith((_REGISTRO, _MOVIMIENTO, _ABONO, _DEDUCCION)) for k in a):
         raise api.ErrorComplemento("Ya hay certificaciones o movimientos registrados. Conserve el contrato inicial y registre una modificación contractual.")
     campos = [api.Dato(k, t, "texto", a.get(k, "")) for k, t in _CONTRATO_TEXTOS]
     campos.append(api.Dato(_CONTRATO_IMPORTE, "Adjudicación sin IVA (€)", "numero",
@@ -1290,6 +1294,7 @@ def _crear_movimiento(p, tipo, datos, *, anula=0):
     if tipo=="revision" and not anula:
         abonos=_abonos_cuenta(p.ajustes,contrato,registros)
         _comprobar_abonos_revision([validado],abonos,registros,exigir=True)
+    _deducciones_cert(p.ajustes,contrato,registros,[*previos,validado],_abonos_cuenta(p.ajustes,contrato,registros))
     return validado
 
 
@@ -1436,11 +1441,20 @@ def seguimiento_contrato(p):
                 [["Abonos menos reintegros sin IVA",float(neto)],["IVA documentado neto de abonos",float(iva_abonos)],
                  ["Total económico con revisión, IVA y saldo de abonos",float(base+iva+rev_base+rev_iva+neto+iva_abonos)]]),
             api.Parrafo("El saldo de abonos es independiente de la obra ejecutada y del importe contractual. No equivale a pagos realizados.")])
+    deducciones=_deducciones_cert(a,contrato,registros,movimientos,abonos)
+    if deducciones:
+        tot=_totales_deducciones(deducciones)
+        na,ia=_totales_abonos(abonos)
+        bruto=base+iva+rev_base+rev_iva+na+ia
+        bloques.extend([api.Titulo("Conciliación de importes líquidos",2),api.Tabla(
+            [api.Columna("Concepto",75),api.Columna("Importe (€)",25,"derecha",2)],
+            [["Total económico con IVA y abonos",float(bruto)]]+
+            [[k,float(-v)] for k,v in tot.items()]+[["Líquido documental, no saldo bancario",float(bruto-sum(tot.values(),Decimal(0)))]] )])
     bloques.append(api.Parrafo("Las modificaciones cambian el importe contractual, no la obra ejecutada. "
                               "Las rectificaciones son diferencias económicas, no cambios de mediciones. "
                               "La revisión se muestra separada y no incrementa el importe contractual por modificación. "
                               "La diferencia contractual excluye revisión de precios; no es una liquidación. "
-                              "Los abonos a cuenta se muestran separadamente si existen. No se incluyen retenciones, otras deducciones ni pagos."))
+                              "Los abonos, retenciones y deducciones se muestran separadamente si existen. No se incluyen pagos."))
     return api.Documento("Seguimiento económico del contrato y rectificaciones", bloques, horizontal=True)
 
 
@@ -3935,6 +3949,7 @@ def _guardar_abono(ctx,p,clase,datos):
         n=x["certificacion"]
         if _abonos_relevantes(previos,n)!=_abonos_relevantes([*previos,d],n):
             raise api.ErrorComplemento("El abono/reintegro altera una base de revisión activa o su acumulado. Revierta primero las revisiones incompatibles.")
+    _deducciones_cert(a,contrato,registros,movimientos,[*previos,d])
     if not ctx.preguntar(("Máximo comprobado: "+d["maximo"]+" €. " if clase=="abono" else "")+
             "Registrar "+clase+"; documento "+d["referencia"]+". No registra pagos. ¿Continuar?"):
         return
@@ -4258,3 +4273,241 @@ def _comprobar_abonos_revision(movimientos,abonos,registros,*,exigir=False):
                 raise api.ErrorComplemento("La base líquida de abonos ha cambiado; no concilia con la revisión registrada.")
         elif relevantes and exigir:
             raise api.ErrorComplemento("La revisión requiere conciliar los abonos revisables y su acumulado. Revierta antes revisiones incompatibles.")
+
+
+# Retenciones y deducciones de pago, separadas de rectificaciones de precio/IVA.
+_DEDUCCION="cert_deduccion_"
+_TIPOS_DEDUCCION=("Garantía definitiva por retención","Otra retención contractual","Penalidad","Otra deducción de pago")
+
+
+def _deducciones_activas(filas):
+    anuladas={x["anula"] for x in filas if x["clase"]=="reversion"}
+    return [x for x in filas if x["clase"]!="reversion" and x["numero"] not in anuladas]
+
+
+def _totales_deducciones(filas):
+    return {tipo:sum((_decimal_cert(x["importe"])*(1 if x["clase"]=="deduccion" else -1)
+                     for x in _deducciones_activas(filas) if x["tipo"]==tipo),Decimal(0))
+            for tipo in _TIPOS_DEDUCCION}
+
+
+def _saldo_retencion(filas,n):
+    return _decimal_cert(filas[n-1]["importe"])-sum((_decimal_cert(y["importe"]) for y in _deducciones_activas(filas)
+                                             if y["clase"]=="devolucion" and y["origen"]==n),Decimal(0))
+
+
+def _bruto_cert_deducciones(registros,movimientos,abonos,n):
+    m=registros[n-1][2]
+    ajuste=sum((_decimal_cert(x["base"])+_decimal_cert(x["iva"]) for x in movimientos if x["certificacion"]==n),Decimal(0))
+    anticipo=sum(((_decimal_cert(x["base"])+_decimal_cert(x["iva"]))*(1 if x["clase"]=="abono" else -1)
+                   for x in _abonos_activos(abonos) if x["certificacion"]==n),Decimal(0))
+    return m[5]+m[6]+ajuste+anticipo
+
+
+def _validar_deduccion(d,contrato,registros,previos):
+    if (not isinstance(d,dict) or d.get("version")!=1 or type(d.get("numero")) is not int
+            or d["numero"]!=len(previos)+1 or d.get("contrato")!=contrato):
+        raise api.ErrorComplemento("Numeración o contrato de deducción inconsistente.")
+    clase=d.get("clase")
+    fecha=_fecha_cert(d.get("fecha"))
+    ref=_texto_mov(d.get("referencia"),"Documento de aplicación",160)
+    motivo=_texto_mov(d.get("motivo"),"Motivo",600)
+    if d.get("confirmado") is not True or any(x["referencia"].casefold()==ref.casefold() for x in previos):
+        raise api.ErrorComplemento("Documento no confirmado o referencia repetida.")
+    cert=d.get("certificacion",0)
+    if type(cert) is not int or not 0<=cert<=len(registros):
+        raise api.ErrorComplemento("Certificación no válida.")
+    huella=registros[cert-1][0]["huella"] if cert else ""
+    if cert and fecha<_fecha_cert(registros[cert-1][0]["hasta"]):
+        raise api.ErrorComplemento("Documento anterior al cierre de certificación.")
+    comun=dict(version=1,numero=d["numero"],contrato=contrato,clase=clase,fecha=fecha.isoformat(),
+               referencia=ref,motivo=motivo,certificacion=cert,huella_cert=huella,confirmado=True)
+    activos=_deducciones_activas(previos)
+    if clase=="reversion":
+        n=d.get("anula")
+        if type(n) is not int or not 1<=n<=len(previos) or previos[n-1] not in activos:
+            raise api.ErrorComplemento("Movimiento a revertir inexistente o ya revertido.")
+        x=previos[n-1]
+        if cert!=x["certificacion"] or fecha<_fecha_cert(x["fecha"]):
+            raise api.ErrorComplemento("La reversión debe conservar certificación y respetar cronología.")
+        if x["clase"]=="deduccion" and any(y.get("origen")==n for y in activos):
+            raise api.ErrorComplemento("Revierta primero las devoluciones dependientes.")
+        return dict(**comun,anula=n,tipo=x["tipo"],importe=x["importe"])
+    importe=_positivo_abono(d.get("importe"))
+    if importe<=0:
+        raise api.ErrorComplemento("Importe positivo requerido.")
+    if clase=="devolucion":
+        n=d.get("origen")
+        if type(n) is not int or not 1<=n<=len(previos) or previos[n-1] not in activos:
+            raise api.ErrorComplemento("Retención de origen no vigente.")
+        x=previos[n-1]
+        if x["clase"]!="deduccion" or x["tipo"] not in _TIPOS_DEDUCCION[:2] or fecha<_fecha_cert(x["fecha"]):
+            raise api.ErrorComplemento("Solo se devuelven retenciones vigentes con fecha posterior.")
+        if cert and cert<x["certificacion"]:
+            raise api.ErrorComplemento("La devolución precede a la certificación de retención.")
+        if importe>_saldo_retencion(previos,n) or d.get("devolucion_acreditada") is not True:
+            raise api.ErrorComplemento("Devolución no acreditada o superior al saldo retenido.")
+        return dict(**comun,origen=n,tipo=x["tipo"],importe=str(importe),devolucion_acreditada=True)
+    if clase!="deduccion" or not cert or d.get("tipo") not in _TIPOS_DEDUCCION:
+        raise api.ErrorComplemento("Deducción requiere tipo y certificación registrados.")
+    tipo=d["tipo"]
+    if d.get("sin_cambio_iva") is not True or d.get("autorizada") is not True:
+        raise api.ErrorComplemento("Confirme autorización y que no se modifica la base imponible ni el IVA.")
+    acuerdo=_texto_mov(d.get("acuerdo"),"Cláusula o resolución que autoriza",160)
+    limite=_positivo_abono(d.get("limite"))
+    if limite<=0:
+        raise api.ErrorComplemento("Importe total autorizado positivo requerido.")
+    grupo=[x for x in activos if x["clase"]=="deduccion" and x["tipo"]==tipo and x["acuerdo"].casefold()==acuerdo.casefold()]
+    if any(_decimal_cert(x["limite"])!=limite for x in grupo):
+        raise api.ErrorComplemento("El importe autorizado del mismo acuerdo debe conservarse.")
+    if importe+sum((_decimal_cert(x["importe"]) for x in grupo),Decimal(0))>limite:
+        raise api.ErrorComplemento("La deducción supera el importe autorizado acumulado.")
+    detalle={}
+    if tipo==_TIPOS_DEDUCCION[0]:
+        tasa=_numero_revision(d.get("tasa_garantia"),5,10)
+        if tasa!=5 and d.get("complementaria") is not True:
+            raise api.ErrorComplemento("La garantía superior al 5 % requiere complementaria documentada.")
+        maximo=_red_cert(_decimal_cert(contrato[_CONTRATO_IMPORTE])*tasa/100)
+        if limite>maximo or d.get("pcap_retencion") is not True:
+            raise api.ErrorComplemento("Retención de garantía sin previsión de pliego o superior al máximo inicial.")
+        total=sum((_decimal_cert(x["importe"]) for x in activos if x["clase"]=="deduccion" and x["tipo"]==tipo),Decimal(0))
+        if total+importe>maximo:
+            raise api.ErrorComplemento("El total de garantías retenidas supera el límite inicial.")
+        detalle=dict(tasa_garantia=str(tasa.normalize()),complementaria=tasa!=5,pcap_retencion=True)
+    return dict(**comun,tipo=tipo,importe=str(importe),acuerdo=acuerdo,limite=str(limite),
+                sin_cambio_iva=True,autorizada=True,**detalle)
+
+
+def _deducciones_cert(ajustes,contrato,registros,movimientos,abonos):
+    filas=[]
+    for k,v in ajustes.items():
+        if not k.startswith(_DEDUCCION):
+            continue
+        try:
+            d=json.loads(v)
+            if type(d.get("numero")) is not int or k!=_DEDUCCION+str(d["numero"]):
+                raise ValueError()
+            filas.append(d)
+        except (ValueError,TypeError,AttributeError) as e:
+            raise api.ErrorComplemento("Registro de deducciones ilegible.") from e
+    resultado=[]
+    for d in sorted(filas,key=lambda x:x["numero"]):
+        x=_validar_deduccion(d,contrato,registros,resultado)
+        if x!=d:
+            raise api.ErrorComplemento("Registro de deducción inconsistente.")
+        resultado.append(x)
+    activos=_deducciones_activas(resultado)
+    for n in {x["certificacion"] for x in activos if x["clase"]=="deduccion"}:
+        total=sum((_decimal_cert(x["importe"]) for x in activos if x["clase"]=="deduccion" and x["certificacion"]==n),Decimal(0))
+        if total>_bruto_cert_deducciones(registros,movimientos,abonos,n):
+            raise api.ErrorComplemento("Las deducciones superan el líquido disponible de la certificación; revise o revierta movimientos incompatibles.")
+    return resultado
+
+
+def _guardar_deduccion(ctx,p,clase,datos):
+    a=dict(p.ajustes)
+    if p.estado!="ejecutado" or p.moneda.nombre not in ("Euro","Euros") or p.decimales!=2:
+        raise api.ErrorComplemento("El registro exige obra en ejecución, euros y céntimos.")
+    contrato,registros=_contrato_y_registros(a)
+    movs=_movimientos_cert(a,contrato,registros)
+    abonos=_abonos_cuenta(a,contrato,registros)
+    previos=_deducciones_cert(a,contrato,registros,movs,abonos)
+    if clase=="deduccion" and datos.get("tipo")==_TIPOS_DEDUCCION[0] and any(x["tipo"]=="modificacion" for x in movs):
+        raise api.ErrorComplemento("Garantía en contrato modificado: requiere conciliar el reajuste documentado fuera de este flujo.")
+    d=_validar_deduccion({**datos,"clase":clase,"version":1,"numero":len(previos)+1,"contrato":contrato},contrato,registros,previos)
+    nuevo={**a,_DEDUCCION+str(d["numero"]):_json_cert(d)}
+    _deducciones_cert(nuevo,contrato,registros,movs,abonos)
+    if not ctx.preguntar("Registrar "+clase+" de "+d["importe"]+" € sin modificar base ni IVA. No acredita pago. ¿Continuar?"):
+        return
+    if dict(ctx.presupuesto.ajustes)!=a:
+        raise api.ErrorComplemento("Los datos han cambiado; vuelva a abrir la acción.")
+    ctx.guardar_ajustes_obra(nuevo,esperados=a)
+    ctx.avisar("Movimiento documental de deducción registrado.")
+
+
+def registrar_deduccion(ctx):
+    p=ctx.presupuesto
+    _,registros=_contrato_y_registros(p.ajustes)
+    nums=[str(r["numero"]) for r,_,_ in registros]
+    if not nums:
+        raise api.ErrorComplemento("Registre primero una certificación.")
+    d=ctx.pedir_datos("Retención o deducción de pago",[
+        api.Dato("certificacion","Certificación","opcion",nums[-1],opciones=nums),
+        api.Dato("tipo","Naturaleza","opcion",_TIPOS_DEDUCCION[0],opciones=_TIPOS_DEDUCCION),
+        api.Dato("acuerdo","Cláusula o acuerdo de imposición","texto",""),
+        api.Dato("limite","Importe total autorizado (€)","numero",0),
+        api.Dato("importe","Deducción de esta certificación (€)","numero",0),
+        api.Dato("tasa_garantia","Garantía total sobre adjudicación inicial (%)","numero",5,decimales=2),
+        api.Dato("complementaria","Garantía complementaria prevista en el pliego","si_no",False),
+        api.Dato("pcap_retencion","Pliego permite constitución por retención en precio","si_no",False),
+        api.Dato("autorizada","Consta autorización o acuerdo ejecutivo aplicable","si_no",False),
+        api.Dato("sin_cambio_iva","Confirmo que es una minoración de pago sin rectificar base imponible ni IVA","si_no",False),
+        *_campos_documento_mov()],texto="Arts. 107–109 y 192–194 LCSP. No impone penalidades, calcula impuestos ni ejecuta pagos. "
+          "Si la minoración modifica el precio o IVA, utilice rectificación económica documentada.")
+    if d is not None:
+        _guardar_deduccion(ctx,p,"deduccion",{**d,"certificacion":int(d["certificacion"])})
+
+
+def _contexto_deducciones(p):
+    contrato,registros=_contrato_y_registros(p.ajustes)
+    movs=_movimientos_cert(p.ajustes,contrato,registros)
+    return registros,_deducciones_cert(p.ajustes,contrato,registros,movs,_abonos_cuenta(p.ajustes,contrato,registros))
+
+
+def devolver_retencion(ctx):
+    p=ctx.presupuesto
+    regs,filas=_contexto_deducciones(p)
+    opciones=[str(x["numero"])+" — "+x["referencia"] for x in _deducciones_activas(filas)
+              if x["clase"]=="deduccion" and x["tipo"] in _TIPOS_DEDUCCION[:2] and _saldo_retencion(filas,x["numero"])>0]
+    if not opciones:
+        raise api.ErrorComplemento("No hay retenciones pendientes de devolución.")
+    nums=["0"]+[str(r["numero"]) for r,_,_ in regs]
+    d=ctx.pedir_datos("Devolución documentada de retención",[
+        api.Dato("origen","Retención original","opcion",opciones[0],opciones=opciones),
+        api.Dato("certificacion","Certificación (0: devolución independiente)","opcion","0",opciones=nums),
+        api.Dato("importe","Importe reconocido a devolver (€)","numero",0),
+        api.Dato("devolucion_acreditada","Consta acuerdo de devolución aplicable","si_no",False),
+        *_campos_documento_mov()],texto="No implica transferencia ni cancelación automática de garantía.")
+    if d is not None:
+        _guardar_deduccion(ctx,p,"devolucion",{**d,"origen":int(d["origen"].split(" — ",1)[0]),"certificacion":int(d["certificacion"])})
+
+
+def revertir_deduccion(ctx):
+    p=ctx.presupuesto
+    _,filas=_contexto_deducciones(p)
+    opciones=[str(x["numero"])+" — "+x["referencia"] for x in _deducciones_activas(filas)]
+    if not opciones:
+        raise api.ErrorComplemento("No hay movimientos vigentes.")
+    d=ctx.pedir_datos("Reversión documental",[
+        api.Dato("anula","Movimiento original","opcion",opciones[-1],opciones=opciones),*_campos_documento_mov()])
+    if d is not None:
+        n=int(d["anula"].split(" — ",1)[0])
+        _guardar_deduccion(ctx,p,"reversion",{**d,"anula":n,"certificacion":filas[n-1]["certificacion"]})
+
+
+def informe_deducciones(p):
+    titulo="Retenciones, penalidades y deducciones"
+    if not any(k.startswith(_DEDUCCION) for k in p.ajustes):
+        return api.Documento(titulo,[_cabecera(p),api.Parrafo("No hay deducciones registradas.")])
+    regs,filas=_contexto_deducciones(p)
+    contrato,_=_contrato_y_registros(p.ajustes)
+    movs=_movimientos_cert(p.ajustes,contrato,regs)
+    abonos=_abonos_cuenta(p.ajustes,contrato,regs)
+    activos=_deducciones_activas(filas)
+    bloques=[_cabecera(p),api.Parrafo("Registro de minoraciones de pago y devoluciones documentadas. No modifica la base imponible ni acredita pagos."),
+        api.Tabla([api.Columna("N.º",6),api.Columna("Fecha",13),api.Columna("Cert.",7),api.Columna("Concepto",26),
+                   api.Columna("Documento",25),api.Columna("Importe (€)",13,"derecha",2),api.Columna("Estado",10)],
+            [[x["numero"],x["fecha"],str(x["certificacion"] or "Indep."),x["clase"]+" / "+x["tipo"],
+              x["referencia"],float(_decimal_cert(x["importe"])),"Reversión" if x["clase"]=="reversion" else ("Vigente" if x in activos else "Revertido")] for x in filas]),
+        api.Titulo("Líquido por certificación",2),
+        api.Tabla([api.Columna("Cert.",10),api.Columna("Importe con IVA y ajustes (€)",30,"derecha",2),
+                   api.Columna("Deducciones (€)",20,"derecha",2),api.Columna("Devoluciones (€)",20,"derecha",2),api.Columna("Líquido (€)",20,"derecha",2)],
+            [[n,float(bruto),float(d),float(v),float(bruto-d+v)]
+             for n in range(1,len(regs)+1)
+             for bruto in [_bruto_cert_deducciones(regs,movs,abonos,n)]
+             for d in [sum((_decimal_cert(x["importe"]) for x in activos if x["certificacion"]==n and x["clase"]=="deduccion"),Decimal(0))]
+             for v in [sum((_decimal_cert(x["importe"]) for x in activos if x["certificacion"]==n and x["clase"]=="devolucion"),Decimal(0))]]),
+        api.Campos([(k+" (€)",str(v)) for k,v in _totales_deducciones(filas).items()]),
+        api.Parrafo("Las devoluciones independientes (certificación 0) se incluyen en el saldo conjunto, no en las filas por certificación. "
+                    "Las retenciones de garantía no se reajustan automáticamente por modificaciones; no se calcula el devengo del IVA ni la procedencia de penalidades.")]
+    return api.Documento(titulo,bloques,horizontal=True)
