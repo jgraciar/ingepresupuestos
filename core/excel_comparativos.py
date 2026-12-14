@@ -143,7 +143,7 @@ def construir_excel_dinamico(archivo):
     res=_hoja(wb,"Resumen","SIMULACIÓN independiente. Azul claro: editable. Originales: datos capturados. "
         "No se modifica IngePresupuestos. "+archivo.nombre+" / "+("v"+str(archivo.version) if archivo.version else "vigente")+
         " / "+archivo.creada_utc+" / "+c.moneda,
-        ["Oferta","CD base original","CD oferta original","CD base simulado","CD oferta simulada","Diferencia CD",
+        ["Oferta","Suma PU base original","Suma PU oferta original","Suma PU base simulada","Suma PU oferta simulada","Diferencia suma PU",
          "Desviación %","Total base original","Total oferta original","Total base simulado","Total oferta simulado",
          "Diferencia total","Subtotal homog.","CD homog. completo","Pendientes","Estimaciones","Base pendiente"])
     par=_hoja(wb,"Partidas","Comparación de partidas. Las cantidades y precios se modifican en Datos partidas y Descompuestos.",
@@ -197,7 +197,7 @@ def construir_excel_dinamico(archivo):
         ("Homogeneización","Las estimaciones requieren justificación y no se convierten en ofertas. Sin cobertura completa, el total queda vacío."),
         ("Recursos","Las hojas de simulación suman análisis directos; las subpartidas no se desarrollan. Recursos originales conserva el reparto proporcional."),
         ("Pie","Se conservan porcentajes sobre la suma de las unidades de obra (PEM si incluye costes indirectos), subtotal y utilidad, y montos fijos. No se reconstruye el detalle de gastos generales."),
-        ("España","Arts. 130 y 131 RGLCAP: el PEM incluye costes indirectos; CD y PEM no son necesariamente iguales. El pie del proyecto se reproduce, no se presume legalmente correcto. Las estimaciones no modifican ofertas ni acreditan la adecuación al mercado."),
+        ("España","Hojas España - presupuesto, costes, indirectos, mano de obra y criterios: revisión documentada de CD/CI, PEM y modelo GG/BI/IVA, independiente del pie capturado. Las estimaciones no modifican ofertas ni acreditan la adecuación al mercado."),
         ("Redondeos",f"Montos: {d}; mediciones: {dm}; cantidades ACU: {da}. Excel/Calc pueden diferir en empates binarios extremos."),
         ("Archivos antiguos","Si no se archivó el pie, no se supone; las precisiones anteriores usan los valores por defecto. En ACU con %PREV sin orden, se conservan las bases porcentuales originales."),
         ("Integridad","Libro de simulación editable, no certificación, firma ni documento de adjudicación."),
@@ -566,8 +566,10 @@ def construir_excel_dinamico(archivo):
             r=check.max_row+1
             _fila(check,r,[cp.nombre_nuevo,nombre])
             _f(check,r,3,_red(expr,d),d)
+    from core.excel_comparativos_espana import agregar_controles_espana
+    agregar_controles_espana(wb,archivo,proyectos,datos,acu,pie,tramos,totales,d)
     for ws in wb:
-        if ws is not agr and ws.max_row>=4 and ws is not ayuda:
+        if ws is not agr and ws.max_row>=4 and ws is not ayuda and ws.title!="España - criterios":
             ws.auto_filter.ref=f"A3:{get_column_letter(ws.max_column)}{ws.max_row}"
     for ws,col in ((par,"D"),(par,"E"),(datos,"F"),(acu,"E"),(cap,"C"),(hom,"D")):
         ws.column_dimensions[col].width=36
