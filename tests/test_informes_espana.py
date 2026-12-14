@@ -273,7 +273,7 @@ def test_catalogo_activo_no_simula_gestion_contractual(modulo):
     assert {r.clave for r in app._registros if r.clase == "accion"} == {
         "configurar-presupuesto", "seleccionar-certificacion", "configurar-certificacion",
         "configurar-contrato", "registrar-certificacion", "seleccionar-archivo-certificacion",
-        "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion", "registrar-revision-precios", "revision-oficial-boe", "revision-unidades-nuevas", "simular-revision-excepcional", "actualizar-calendario-boe", "registrar-abono-cuenta", "amortizar-abono-cuenta"}
+        "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion", "registrar-revision-precios", "revision-oficial-boe", "revision-unidades-nuevas", "simular-revision-excepcional", "actualizar-calendario-boe", "registrar-abono-cuenta", "amortizar-abono-cuenta", "plan-devolucion-abono", "liberar-garantia-abono", "revertir-abono-cuenta"}
     assert not hasattr(modulo, "liquidacion_obra")
     assert all(r.extra["formatos"] == ("pdf", "xlsx") for r in registros)
 
@@ -1811,4 +1811,68 @@ def test_abonos_flujo_acciones_y_conciliacion(modulo):
     doc=modulo.seguimiento_contrato(p)
     assert any("Conciliación auxiliar de abonos" in x.texto for x in doc.bloques if isinstance(x,api.Titulo))
     tablas=[b for b in doc.bloques if isinstance(b,api.Tabla)]
-    assert tablas[-1].filas[-1].celdas[1]==51.15
+    assert tablas[-1].filas[-1][1]==51.15
+
+
+def test_plan_y_garantia_abono(modulo):
+    from decimal import Decimal as D
+    p=_obra_movimientos(modulo)
+    contrato,registros=modulo._contrato_y_registros(p.ajustes)
+    movs=[]
+    def registrar(clase,d):
+        x=modulo._validar_abono({**d,"numero":len(movs)+1,"version":1,"contrato":contrato,"clase":clase},contrato,registros,movs)
+        movs.append(x)
+        return x
+    def doc(ref,fecha,**kw):
+        return dict(referencia=ref,fecha=fecha,motivo="Prueba",confirmado=True,abono=1,**kw)
+    registrar("abono",_datos_abono())
+    plazos=[dict(fecha="2026-02-05",base=12,iva=2.52),dict(fecha="2026-03-05",base=8,iva=1.68)]
+    with pytest.raises(api.ErrorComplemento,match="suma del plan"):
+        registrar("plan",doc("P0","2025-12-02",acuerdo_plan=True,plazos=plazos[:1]))
+    registrar("plan",doc("P1","2025-12-02",acuerdo_plan=True,plazos=plazos))
+    r=doc("R1","2026-02-05",certificacion=1,base=12,iva=2.52,plan_aplicado=True)
+    with pytest.raises(api.ErrorComplemento,match="anticipado"):
+        registrar("reintegro",{**r,"base":20,"iva":4.2})
+    with pytest.raises(api.ErrorComplemento,match="liberable"):
+        registrar("liberacion",doc("G0","2026-02-05",importe=1,cancelacion_acreditada=True))
+    registrar("reintegro",r)
+    assert modulo._saldo_abono(movs,1)==(D("8"),D("1.68"))
+    assert modulo._totales_abonos(movs)==(D("8"),D("1.68"))
+    with pytest.raises(api.ErrorComplemento,match="liberable"):
+        registrar("liberacion",doc("G0","2026-02-06",importe=14.53,cancelacion_acreditada=True))
+    registrar("liberacion",doc("G1","2026-02-06",importe=14.52,cancelacion_acreditada=True))
+    assert modulo._garantia_cancelada(movs,1)==D("14.52")
+    with pytest.raises(api.ErrorComplemento,match="dependientes"):
+        registrar("reversion",doc("X1","2026-02-07",anula=3))
+    registrar("plan",doc("P2","2026-02-07",acuerdo_plan=True,plazos=[dict(fecha="2026-03-10",base=8,iva=1.68)]))
+    registrar("reintegro",doc("R2","2026-02-08",certificacion=1,base=8,iva=1.68,plan_aplicado=True,
+                              anticipo_autorizado=True,acuerdo_anticipo="Acuerdo órgano contratación"))
+    registrar("liberacion",doc("G2","2026-02-09",importe=9.68,cancelacion_acreditada=True))
+    assert modulo._totales_abonos(movs)==(D(0),D(0))
+    assert modulo._garantia_cancelada(movs,1)==D("24.2")
+    p.ajustes.update({modulo._ABONO+str(x["numero"]):modulo._json_cert(x) for x in movs})
+    assert modulo._abonos_cuenta(p.ajustes,contrato,registros)==movs
+    informe=modulo.informe_abonos_cuenta(p)
+    assert any("Plan vigente" in b.texto for b in informe.bloques if isinstance(b,api.Titulo))
+
+
+def test_reversion_abono_reintegro_sin_dependencias(modulo):
+    from decimal import Decimal as D
+    p=_obra_movimientos(modulo)
+    contrato,registros=modulo._contrato_y_registros(p.ajustes)
+    movs=[]
+    def registrar(clase,d):
+        x=modulo._validar_abono({**d,"numero":len(movs)+1,"version":1,"contrato":contrato,"clase":clase},contrato,registros,movs)
+        movs.append(x)
+    registrar("abono",_datos_abono())
+    registrar("reintegro",dict(abono=1,certificacion=1,base=12,iva=2.52,plan_aplicado=True,
+         fecha="2026-02-05",referencia="R1",motivo="Deducción",confirmado=True))
+    registrar("reversion",dict(abono=1,anula=2,fecha="2026-02-06",referencia="X1",motivo="Rectificación",confirmado=True))
+    assert modulo._saldo_abono(movs,1)==(D(20),D("4.20"))
+    assert modulo._totales_abonos(movs)==(D(20),D("4.20"))
+    registrar("reversion",dict(abono=1,anula=1,fecha="2026-02-07",referencia="X2",motivo="Rectificación",confirmado=True))
+    assert modulo._totales_abonos(movs)==(D(0),D(0))
+    assert modulo._saldo_abono(movs,1)==(D(0),D(0))
+    assert len(movs)==4
+    p.ajustes.update({modulo._ABONO+str(x["numero"]):modulo._json_cert(x) for x in movs})
+    assert modulo._abonos_cuenta(p.ajustes,contrato,registros)==movs
