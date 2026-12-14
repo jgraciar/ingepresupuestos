@@ -832,6 +832,20 @@ def test_excel_dinamico_estructura_y_fuentes(obra,tmp_path):
                 "Datos partidas","Comprobaciones","Recursos originales"}<=set(wb.sheetnames)
         assert wb.calculation.fullCalcOnLoad and wb.calculation.calcMode=="auto"
         assert wb["Asignaciones"].sheet_state=="hidden"
+        assert wb.active.title=="Inicio"
+        assert wb.security.lockStructure
+        assert all(ws.protection.sheet and not ws.protection.autoFilter and ws.protection.sort for ws in wb)
+        assert not wb["Datos partidas"]["H4"].protection.locked
+        assert not wb["Datos partidas"]["L4"].protection.locked
+        assert wb["Datos partidas"]["N4"].protection.locked
+        assert wb["Descompuestos"]["N4"].protection.locked
+        assert wb["Resumen"]["N4"].protection.locked
+        assert all(cell.protection.locked for ws in wb for row in ws for cell in row if cell.data_type=="f")
+        assert any(cell.hyperlink and cell.hyperlink.location=="'Resumen'!A1"
+                   and cell.hyperlink.target is None for cell in wb["Inicio"]["B"])
+        assert wb["Resumen"]["A1"].hyperlink.location=="'Inicio'!A1"
+        assert len(wb["Resumen"].conditional_formatting)>0
+        assert len(wb["Comprobaciones"].conditional_formatting)>0
         assert wb["Resumen"]["N4"].data_type=="f"
         assert wb["Datos partidas"]["H4"].data_type=="n"
         assert wb["Datos partidas"]["N4"].data_type=="f"
@@ -859,6 +873,7 @@ def test_excel_dinamico_recalculo_calc(obra,tmp_path):
     try:
         s=wb["Resumen"]
         assert [s[x].value for x in ("D4","E4","F4","N4","O4","P4")]==[95,114,19,110,0,1]
+        assert [s[x].value for x in ("R4","S4","T4")]==["OK",0,"Con estimaciones"]
         assert s["J4"].value==pytest.approx(float(c.total_base))
         assert s["K4"].value==pytest.approx(float(c.total_nuevo))
         assert all(row[2]==pytest.approx(0) for row in list(wb["Comprobaciones"].values)[3:])
@@ -879,6 +894,10 @@ def test_excel_dinamico_recalculo_calc(obra,tmp_path):
     try:
         s=wb["Resumen"]
         assert [s[x].value for x in ("D4","E4","F4","N4")]==[103,126,23,130]
+        assert s["R4"].value=="OK"
+        assert s["S4"].value>0
+        assert s["T4"].value=="Con estimaciones"
+        assert any(row[4]=="Modificado" for row in list(wb["Comprobaciones"].values)[3:])
         assert s["K4"].value==pytest.approx(181.43)
         controles=list(wb["Comprobaciones"].values)[3:]
         assert all(row[2]==pytest.approx(0) for row in controles if not row[1].startswith("Variación"))
