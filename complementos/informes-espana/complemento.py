@@ -1482,6 +1482,22 @@ def _validar_revision(datos, registro, previos, cert, anula):
     if situacion not in ("Provisional", "Definitiva"):
         raise api.ErrorComplemento("Indique si los índices son provisionales o definitivos.")
     calculo["situacion"] = situacion
+    control = datos.get("control_ordinario")
+    if control is not None:
+        if not isinstance(control, dict) or situacion != "Definitiva":
+            raise api.ErrorComplemento("Control ordinario BOE no válido.")
+        f = _catalogo_obras_boe().get(control.get("formula"))
+        if (f is None or calculo["formula"] != "RD 1359/2011 " + control["formula"]
+                or _decimal_cert(f["fijo"]) != _decimal_cert(calculo["fijo"])
+                or {k:_decimal_cert(v) for k,v in f["pesos"].items()} !=
+                   {i["codigo"]:_decimal_cert(i["peso"]) for i in calculo["indices"]}):
+            raise api.ErrorComplemento("La revisión no coincide con la fórmula-tipo del catálogo.")
+        if (not all(isinstance(control.get(k), str) and re.fullmatch(r"[a-f0-9]{64}", control[k])
+                    for k in ("sha_base", "sha_mes")) or
+                not all(control.get(k) is True for k in ("pliego", "expediente", "sin_demora", "regimen_confirmado")) or
+                calculo["mes_base"] != control.get("mes_base")):
+            raise api.ErrorComplemento("Datos de control BOE incompletos.")
+        calculo["control_ordinario"] = dict(control)
     anteriores = [x for x in previos if x["tipo"] == "revision" and x["certificacion"] == cert]
     revertidos = {x["anula"] for x in anteriores if x["anula"]}
     activos = [x for x in anteriores if not x["anula"] and x["numero"] not in revertidos]
@@ -1567,6 +1583,11 @@ def revision_precios(p):
         return api.Documento("Revisión de precios: cálculo y registro", bloques)
     for x in revisiones:
         r = x["revision"]
+        if r.get("control_ordinario"):
+            co = r["control_ordinario"]
+            bloques.append(api.Parrafo("Control ordinario declarado: " + co["regimen"] +
+                ". Formalización: " + co["formalizacion"] + ". Fin ofertas: " + co["fin_ofertas"] +
+                ". Fecha mínima: " + co["limite"] + ". Base máxima: " + co["maximo"] + " €."))
         bloques.extend([
             api.Titulo(f"Movimiento n.º {x['numero']} — certificación n.º {x['certificacion']}"
                        + (f" (reversión del n.º {x['anula']})" if x["anula"] else ""), 2),
@@ -1623,7 +1644,7 @@ class _TextoBOE(HTMLParser):
             self.celda = []
 
     def handle_data(self, data):
-        self.texto.append(data)
+        self.texto.append(re.sub(r"\s+", " ", data))
         if self.celda is not None:
             self.celda.append(data)
 
@@ -1686,8 +1707,10 @@ def _parsear_formulas_boe(html):
             resultado[n] = dict(titulo=titulo, fijo=str(fijo), pesos={k:str(v) for k,v in pesos.items()})
         except (ValueError, InvalidOperation):
             errores.append(n)
-    # No aceptar un catálogo incompleto por un cambio de formato del BOE.
-    esperadas = set(re.findall(r"F[ÓO]RMULA\s+(\d{3})\s*\.", texto, re.I))
+    # Solo las fórmulas de obras, no los suministros militares.
+    resultado = {k:v for k,v in resultado.items() if k[0] in "12345678"}
+    errores = [k for k in errores if k[0] in "12345678"]
+    esperadas = {k for k in re.findall(r"F[ÓO]RMULA\s+(\d{3})\s*\.", texto, re.I) if k[0] in "12345678"}
     if errores or set(resultado) != esperadas or len(resultado) < 30:
         raise api.ErrorComplemento("Catálogo BOE no reconocido por completo. Fórmulas pendientes: " +
                                   ", ".join(sorted(set(errores) | (esperadas - set(resultado)))))
@@ -1699,6 +1722,10 @@ def _parsear_indices_boe(html):
     p.feed(html)
     resultado = {}
     for tabla in p.tablas:
+        # Las tablas de materiales generales en base dic-11 se identifican
+        # por sus códigos y denominaciones, no por una posición fija.
+        if not any(re.match(r"^A\s*\.\s*Aluminio", fila[0], re.I) for fila in tabla if fila):
+            continue
         meses = None
         for fila in tabla:
             fechas = []
@@ -1739,33 +1766,63 @@ def _anadir_meses(fecha, n):
     return date(ano, mes+1, min(fecha.day, calendar.monthrange(ano, mes+1)[1]))
 
 
-def _control_revision_ordinaria(datos, registro, contrato):
+def _control_revision_ordinaria(datos, registro, contrato, registros):
+    from decimal import ROUND_FLOOR
     r, _, montos = registro
     formal = _fecha_cert(datos.get("formalizacion"))
     oferta = _fecha_cert(datos.get("fin_ofertas"))
-    if oferta > formal:
-        raise api.ErrorComplemento("El fin de presentación de ofertas no puede ser posterior a la formalización.")
+    if oferta > formal or oferta < date(2018, 3, 9):
+        raise api.ErrorComplemento("Fechas fuera del régimen ordinario LCSP 2017 automatizado.")
     regimen = datos.get("regimen")
     if regimen not in ("LCSP: un año", "LCSP: dos años"):
         raise api.ErrorComplemento("Régimen no automatizado. Revise las normas transitorias o excepcionales.")
+    if oferta >= date(2023, 5, 10) and regimen != "LCSP: un año":
+        raise api.ErrorComplemento("El régimen ordinario vigente para expedientes posteriores a la reforma de 2023 es de un año.")
     if not all(datos.get(k) is True for k in ("pliego", "expediente", "sin_demora", "regimen_confirmado")):
         raise api.ErrorComplemento("Falta acreditar el pliego, expediente, régimen aplicable o ausencia de demora imputable.")
     limite = _anadir_meses(formal, 12 if regimen == "LCSP: un año" else 24)
-    inicio = _fecha_cert(r["desde"])
-    fin = _fecha_cert(r["hasta"])
+    inicio, fin = _fecha_cert(r["desde"]), _fecha_cert(r["hasta"])
     if inicio < limite:
         raise api.ErrorComplemento("El período comienza antes de cumplir el plazo mínimo. Los períodos mixtos necesitan desglose documentado.")
-    acumulado_anterior = _importe_mov(datos.get("ejecutado_anterior"))
+    if inicio.strftime("%Y-%m") != fin.strftime("%Y-%m") or datos.get("mes") != inicio.strftime("%Y-%m"):
+        raise api.ErrorComplemento("La comprobación automática exige una certificación de un solo mes.")
+    previos = registros[:r["numero"] - 1]
+    if any(m[5] < 0 for _, _, m in previos) or montos[5] <= 0:
+        raise api.ErrorComplemento("Importes de ejecución negativos o nulos: requiere revisión individual.")
+    acumulado_anterior = sum((m[5] for _, _, m in previos), Decimal(0))
     importe = _decimal_cert(contrato[_CONTRATO_IMPORTE])
-    if acumulado_anterior < 0:
-        raise api.ErrorComplemento("Importe ejecutado anterior no válido.")
     maximo = max(Decimal(0), min(montos[5], acumulado_anterior + montos[5] - importe * Decimal("0.20")))
+    maximo = maximo.quantize(Decimal("0.01"), rounding=ROUND_FLOOR)
     base = _importe_mov(datos.get("revisable"))
     if not 0 < base <= maximo:
         raise api.ErrorComplemento("La base revisable supera el máximo tras excluir el primer 20 % ejecutado.")
     base_fecha = min(formal, _anadir_meses(oferta, 3))
     return dict(mes_base=base_fecha.isoformat()[:7], limite=limite.isoformat(),
-                maximo=str(_red_cert(maximo)), regimen=regimen)
+                ejecutado_anterior=str(_red_cert(acumulado_anterior)), maximo=str(maximo), regimen=regimen)
+
+
+def _leer_boe(ctx, id_boe):
+    try:
+        return _descargar_boe(id_boe)
+    except api.ErrorComplemento:
+        if not re.fullmatch(r"BOE-A-\d{4}-\d{1,7}", id_boe or ""):
+            raise
+        if not ctx.preguntar("No se pudo descargar " + id_boe + ". ¿Importar el HTML oficial guardado en el equipo?"):
+            raise
+        ruta = ctx.pedir_archivo(("html", "htm"))
+        if not ruta:
+            raise api.ErrorComplemento("Importación cancelada.")
+        try:
+            with open(ruta, "rb") as archivo:
+                datos = archivo.read(8_000_001)
+            if len(datos) > 8_000_000:
+                raise ValueError()
+            html = datos.decode("utf-8")
+        except (OSError, ValueError):
+            raise api.ErrorComplemento("HTML no válido o demasiado grande.") from None
+        if id_boe not in html:
+            raise api.ErrorComplemento("El documento importado no contiene el identificador BOE solicitado.")
+        return html
 
 
 def revision_oficial_boe(ctx):
@@ -1784,7 +1841,6 @@ def revision_oficial_boe(ctx):
         api.Dato("formalizacion", "Formalización (AAAA-MM-DD)", "texto", ""),
         api.Dato("fin_ofertas", "Fin de ofertas (AAAA-MM-DD)", "texto", ""),
         api.Dato("regimen", "Régimen aplicable confirmado", "opcion", "LCSP: un año", opciones=("LCSP: un año","LCSP: dos años","Otro")),
-        api.Dato("ejecutado_anterior", "Ejecución anterior sin IVA a efectos del umbral (€)", "numero", 0),
         api.Dato("revisable", "Base mensual revisable sin IVA (€)", "numero", 0),
         api.Dato("mes", "Mes de ejecución (AAAA-MM)", "texto", ""),
         api.Dato("pliego", "El pliego prevé esta fórmula invariable", "si_no", False),
@@ -1797,14 +1853,15 @@ def revision_oficial_boe(ctx):
               "No automatiza supuestos excepcionales, contratos modificados ni períodos mixtos.")
     if d is None:
         return
-    if any(x["tipo"] == "modificacion" for x in _movimientos_cert(p.ajustes, contrato, registros)):
-        raise api.ErrorComplemento("Contrato modificado: requiere comprobación individual del importe de referencia.")
+    if any(x["tipo"] in ("modificacion", "rectificacion") for x in _movimientos_cert(p.ajustes, contrato, registros)):
+        raise api.ErrorComplemento("Contrato modificado o rectificado: requiere comprobación individual del importe de referencia.")
     n = int(d["certificacion"])
-    control = _control_revision_ordinaria(d, registros[n-1], contrato)
+    control = _control_revision_ordinaria(d, registros[n-1], contrato, registros)
     mes = _mes_revision(d["mes"])
     f = catalogo[d["formula"].split(" — ",1)[0]]
-    base = _parsear_indices_boe(_descargar_boe(d["orden_base"]))
-    actual = _parsear_indices_boe(_descargar_boe(d["orden_mes"]))
+    html_base = _leer_boe(ctx, d["orden_base"].strip())
+    html_mes = html_base if d["orden_base"].strip() == d["orden_mes"].strip() else _leer_boe(ctx, d["orden_mes"].strip())
+    base, actual = _parsear_indices_boe(html_base), _parsear_indices_boe(html_mes)
     try:
         indices = [dict(codigo=k,peso=v,i0=str(base[control["mes_base"],k]),it=str(actual[mes,k]))
                    for k,v in f["pesos"].items()]
@@ -1812,7 +1869,12 @@ def revision_oficial_boe(ctx):
         raise api.ErrorComplemento("Falta índice oficial para " + str(e) + ". No se interpola.") from None
     calculo = _calcular_revision(dict(formula="RD 1359/2011 " + d["formula"].split(" — ",1)[0],
                     mes_base=control["mes_base"],mes=mes,fijo=f["fijo"],indices=indices,revisable=d["revisable"]))
-    fuente = d["orden_base"] + " / " + d["orden_mes"]
+    fuente = d["orden_base"].strip() + " / " + d["orden_mes"].strip()
+    control = {**control, "formalizacion": d["formalizacion"], "fin_ofertas": d["fin_ofertas"],
+               "formula": d["formula"].split(" — ",1)[0], "pliego": True, "expediente": True,
+               "sin_demora": True, "regimen_confirmado": True,
+               "sha_base": hashlib.sha256(html_base.encode("utf-8")).hexdigest(),
+               "sha_mes": hashlib.sha256(html_mes.encode("utf-8")).hexdigest()}
     r = ctx.pedir_datos("Confirmación documental de revisión BOE", [
         api.Dato("reconocido_base","Importe total reconocido sin IVA (€)","numero",float(calculo["calculado"]),minimo=-1e12,maximo=1e12),
         api.Dato("reconocido_iva","IVA reconocido (€)","numero",0,minimo=-1e12,maximo=1e12),
@@ -1820,7 +1882,7 @@ def revision_oficial_boe(ctx):
         f"Revisión calculada: {calculo['calculado']} €. Fuentes: {fuente}.")
     if r is not None:
         _guardar_movimiento(ctx,p,"revision",{**r,"certificacion":n,"revision":{
-            **calculo,**r,"situacion":"Definitiva","fuente_indices":fuente}})
+            **calculo,**r,"situacion":"Definitiva","fuente_indices":fuente,"control_ordinario":control}})
 
 
 # RD 1359/2011 anexo II, apartados 1 a 8 (obras).
