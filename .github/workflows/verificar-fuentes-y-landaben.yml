@@ -1,0 +1,92 @@
+name: Verificaciones externas adicionales de las fases 1 a 5
+on:
+  push:
+    branches: [verificacion-externa-fases-1-5]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fuentes:
+    name: Contraste en línea de fuentes oficiales
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    env:
+      QT_QPA_PLATFORM: offscreen
+      VALIDAR_FUENTES_ESPANA: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
+          python -m pip install -r requirements.txt pytest pypdfium2
+      - name: Consultas y contraste del BOE e INE
+        run: |
+          set -o pipefail
+          mkdir -p evidencia
+          python -m pytest tests/test_informes_espana.py -k fuentes_oficiales_en_linea -v -rs --junitxml=evidencia/fuentes.xml | tee evidencia/fuentes.txt
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          casos=list(ET.parse("evidencia/fuentes.xml").iter("testcase"))
+          assert len(casos)==2, "Deben ejecutarse las dos pruebas externas."
+          assert all(not any(c.find(t) is not None for t in ("skipped","failure","error")) for c in casos), "Alguna comprobación externa no se ejecutó o falló."
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidencia-fuentes-oficiales
+          path: evidencia/
+          retention-days: 7
+
+  landaben:
+    name: Presupuesto oficial de Landaben y recálculo
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    env:
+      QT_QPA_PLATFORM: offscreen
+      VALIDAR_CALC: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libreoffice-calc mdbtools unixodbc libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
+          python -m pip install -r requirements.txt pytest pypdfium2
+      - name: Obtener original del portal de contratación de Navarra
+        run: |
+          mkdir -p evidencia
+          curl --fail --location --retry 2 --max-time 90 --proto '=https' --proto-redir '=https' 'https://hacienda.navarra.es/sicpportal/mtoGeneraDocumento.aspx?DOA=2503310900192BA02875&DOL=5' -o "$RUNNER_TEMP/landaben.bc3"
+          python - <<'PY'
+          import os, hashlib
+          from pathlib import Path
+          p=Path(os.environ["RUNNER_TEMP"])/"landaben.bc3"
+          b=p.read_bytes()
+          assert 100000<len(b)<5000000, "Tamaño del original inesperado."
+          assert b"~V|" in b[:4096] and b"~C|" in b, "La descarga no es un presupuesto BC3."
+          print("Bytes:",len(b))
+          print("SHA256:",hashlib.sha256(b).hexdigest())
+          PY
+          sha256sum "$RUNNER_TEMP/landaben.bc3" > evidencia/landaben-sha256.txt
+      - name: Prueba con archivo original
+        run: |
+          set -o pipefail
+          LANDABEN_BC3="$RUNNER_TEMP/landaben.bc3" python -m pytest tests/test_comparativos_certificaciones.py -k landaben_bc3_integro -v -rs --junitxml=evidencia/landaben.xml | tee evidencia/landaben.txt
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          casos=list(ET.parse("evidencia/landaben.xml").iter("testcase"))
+          assert len(casos)==1 and not any(casos[0].find(t) is not None for t in ("skipped","failure","error")), "No se ha superado la prueba íntegra."
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidencia-landaben
+          path: evidencia/
+          retention-days: 7
