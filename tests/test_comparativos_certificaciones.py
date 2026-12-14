@@ -1375,3 +1375,153 @@ def test_excel_dinamico_alicante_bc3_integro(obra,tmp_path,monkeypatch):
         wb.close()
     assert c.pem_base==D("697444.60"),"El BC3 importado no concilia con el PEM firmado"
     assert c.total_base==D("1004250.49"),"El pie importado no concilia con el PBL firmado"
+
+
+def test_excel_dinamico_alicante_multiple_archivo(obra,tmp_path,monkeypatch):
+    """Prueba de integración: 3 copias del BC3, dos escenarios ficticios,
+    archivo inmutable, informe estático y simulación multi-oferta."""
+    import os,shutil,json
+    from pathlib import Path
+    from openpyxl import load_workbook
+    from PySide6.QtWidgets import QApplication
+    from core.bc3_importer import leer_bc3,guardar_presupuesto_bc3
+    from core.excel_comparativos import exportar_excel_dinamico
+    from core.reportes_comparativos import exportar_comparacion
+    origen=os.environ.get("ALICANTE_BC3")
+    if not origen:
+        pytest.skip("Indicar ALICANTE_BC3 con el fichero oficial")
+    import pypdfium2 as pdfium
+    app=QApplication.instance() or QApplication([])
+    monkeypatch.setattr(db,"_DECIMALES_METRADO",leer_bc3(origen)["decimales_medicion"])
+    _,_,_,u=obra
+    a,b,c=(guardar_presupuesto_bc3(origen)[0] for _ in range(3))
+    nombres=("Alicante — referencia","Escenario A — medición","Escenario B — precio")
+    conn=db.get_db()
+    try:
+        for pid,nombre in zip((a,b,c),nombres):
+            conn.execute("DELETE FROM pie_rubros WHERE proyecto_id=?",(pid,))
+            conn.execute("UPDATE proyectos SET nombre=?,moneda='Euros',gf_pct=13,utilidad_pct=6,igv_pct=21 WHERE id=?",(nombre,pid))
+        conn.commit()
+    finally:
+        conn.close()
+    original=C.comparar_proyectos(a,b,u)
+    assert original.pem_base==D("697444.60")
+    elegibles=[f.base for f in original.filas if f.base and f.base.principal and
+               f.base.precio>0 and f.base.medicion>0]
+    assert len(elegibles)>=2
+    p,q=elegibles[:2]
+    conn=db.get_db()
+    try:
+        for pid,col,valor,partida in ((b,"metrado",p.medicion+D(1),p),
+                                      (c,"precio_unitario",q.precio+D("0.25"),q)):
+            assert col in ("metrado","precio_unitario")
+            cur=conn.execute(f"UPDATE partidas SET {col}=? WHERE proyecto_id=? AND item=? AND sub_presupuesto_id IS NULL AND es_titulo=0",
+                             (float(valor),pid,partida.codigo))
+            assert cur.rowcount==1
+        conn.commit()
+    finally:
+        conn.close()
+    matriz=C.comparar_ofertas(a,[b,c],u)
+    cps=tuple(o.comparacion for o in matriz.ofertas)
+    assert cps==tuple(C.comparar_proyectos(a,pid,u) for pid in (b,c))
+    assert all(x.pem_base==D("697444.60") and x.diferencia>0 for x in cps)
+    archivo=C.guardar_comparacion_archivada(a,[b,c],u,"Alicante — contraste integrado",cps)
+    assert archivo.version==1
+    conn=db.get_db()
+    try:
+        conn.execute("UPDATE proyectos SET nombre='Referencia modificada después de archivar' WHERE id=?",(a,))
+        cur=conn.execute("UPDATE partidas SET metrado=? WHERE proyecto_id=? AND item=? AND sub_presupuesto_id IS NULL AND es_titulo=0",
+                         (float(p.medicion+D(2)),a,p.codigo))
+        assert cur.rowcount==1
+        conn.commit()
+    finally:
+        conn.close()
+    nuevos=tuple(C.comparar_proyectos(a,pid,u) for pid in (b,c))
+    recuperado=C.recuperar_comparacion_archivada(archivo.id,u)
+    assert recuperado==archivo
+    with pytest.raises(C.ComparacionInvalida,match="cambiado"):
+        C.capturar_comparacion_vigente(a,[b,c],u,cps)
+    salida=tmp_path/"informes"
+    salida.mkdir()
+    dinamico=salida/"Alicante-simulacion-archivada.xlsx"
+    exportar_excel_dinamico(recuperado,dinamico)
+    def comprobar(wb,esperados):
+        s=wb["Resumen"]
+        for r,cp in enumerate(esperados,4):
+            assert [s.cell(r,j).value for j in (4,5,6,10,11,12)]==pytest.approx(
+                [float(cp.pem_base),float(cp.pem_nuevo),float(cp.diferencia),
+                 float(cp.total_base),float(cp.total_nuevo),float(cp.diferencia_total)],rel=0,abs=0.0049)
+        assert all(row[2]==pytest.approx(0,rel=0,abs=0.0049)
+                   for row in list(wb["Comprobaciones"].values)[3:]
+                   if not row[1].startswith("Variación"))
+        assert all(cel.data_type!="e" for ws in wb for row in ws for cel in row)
+    wb=_recalcular_calc(dinamico,tmp_path)
+    try:
+        comprobar(wb,cps)
+    finally:
+        wb.close()
+    wb=load_workbook(dinamico)
+    try:
+        datos=wb["Datos partidas"]
+        filas=[r for r in range(4,datos.max_row+1)
+               if datos.cell(r,2).value==a and datos.cell(r,5).value==p.codigo]
+        assert len(filas)==1
+        datos.cell(filas[0],8,float(p.medicion+D(2)))
+        escenario=salida/"Alicante-base-modificada.xlsx"
+        wb.save(escenario)
+    finally:
+        wb.close()
+    wb=_recalcular_calc(escenario,tmp_path)
+    try:
+        comprobar(wb,nuevos)
+    finally:
+        wb.close()
+    # Exportar informes completos de la versión conservada, no del vivo.
+    pdf=salida/"Alicante-informe-completo.pdf"
+    estatico=salida/"Alicante-informe-completo.xlsx"
+    exportar_comparacion(recuperado,pdf,"completo")
+    exportar_comparacion(recuperado,estatico,"completo")
+    wb=load_workbook(estatico,read_only=True)
+    try:
+        valores=[cel.value for row in wb.active for cel in row if cel.value is not None]
+        assert nombres[0] in valores and "Referencia modificada después de archivar" not in valores
+        assert all(cel.data_type!="f" for row in wb.active for cel in row)
+    finally:
+        wb.close()
+    doc=pdfium.PdfDocument(str(pdf))
+    try:
+        paginas=len(doc)
+        assert paginas>1
+        texto=[]
+        for i in range(paginas):
+            pagina=doc[i]
+            try:
+                assert pagina.get_width()>pagina.get_height()
+                tp=pagina.get_textpage()
+                try:
+                    t=tp.get_text_range()
+                    assert t.strip(),f"Página vacía: {i+1}"
+                    texto.append(t)
+                finally:
+                    tp.close()
+                if i in (0,paginas//2,paginas-1):
+                    bitmap=pagina.render(scale=1.2)
+                    try:
+                        bitmap.to_pil().save(salida/f"PDF-pagina-{i+1:04}.png")
+                    finally:
+                        bitmap.close()
+            finally:
+                pagina.close()
+        assert "Referencia modificada después de archivar" not in "\n".join(texto)
+    finally:
+        doc.close()
+    evidencia={"partidas_referencia":len(original.filas),"paginas_pdf":paginas,
+               "comparacion_archivada":[{"nombre":x.nombre_nuevo,"pem":str(x.pem_nuevo),
+               "total":str(x.total_nuevo),"diferencia":str(x.diferencia)} for x in cps],
+               "base_modificada":[{"nombre":x.nombre_nuevo,"pem_base":str(x.pem_base),
+               "diferencia":str(x.diferencia)} for x in nuevos],
+               "naturaleza":"Escenarios ficticios sobre el BC3 oficial; no ofertas reales."}
+    (salida/"contraste-multiple.json").write_text(json.dumps(evidencia,ensure_ascii=False,indent=2),encoding="utf-8")
+    print("Contraste múltiple:",json.dumps(evidencia,ensure_ascii=False))
+    if os.environ.get("COMPARATIVOS_EVIDENCIA"):
+        shutil.copytree(salida,Path(os.environ["COMPARATIVOS_EVIDENCIA"])/"informes-multiples",dirs_exist_ok=True)
