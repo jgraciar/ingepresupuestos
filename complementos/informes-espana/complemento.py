@@ -6,8 +6,9 @@ import csv
 import io
 import unicodedata
 from html.parser import HTMLParser
-from urllib.request import urlopen
-from urllib.error import URLError
+from urllib.request import urlopen, Request
+from urllib.error import URLError, HTTPError
+from xml.etree import ElementTree as ET
 import json
 from datetime import date, timedelta
 from math import fsum
@@ -37,6 +38,7 @@ def registrar(app):
     app.accion("revision-oficial-boe", "Informes de España: revisión de precios con datos BOE…", revision_oficial_boe)
     app.accion("revision-unidades-nuevas", "Informes de España: revisión diferenciada de unidades nuevas…", revision_unidades_nuevas)
     app.accion("simular-revision-excepcional", "Informes de España: simulación de revisión excepcional RDL 3/2022…", simular_revision_excepcional)
+    app.accion("actualizar-calendario-boe", "Informes de España: actualizar calendario histórico BOE…", actualizar_calendario_boe)
     for clave, tipo, titulo in CUADROS:
         def reporte(p, tipo=tipo, titulo=titulo):
             return cuadro(p, tipo, titulo)
@@ -1840,11 +1842,14 @@ def _parsear_indices_boe(html):
         for fila in tabla:
             fechas = []
             for celda in fila[1:]:
-                m = re.fullmatch(r"([A-Za-z]{3})[.\s-]*(\d{2}|\d{4})\.?", celda)
-                if not m or m[1].lower() not in _MESES_BOE:
+                m = re.fullmatch(r"([A-Za-z]{3,10})[.\s-]*(\d{2}|\d{4})\.?", celda)
+                nombre = m[1].lower()[:3] if m else ""
+                if nombre == "set":
+                    nombre = "sep"
+                if not m or nombre not in _MESES_BOE:
                     break
                 y = int(m[2])
-                fechas.append(f"{y+2000 if y<100 else y:04d}-{_MESES_BOE[m[1].lower()]:02d}")
+                fechas.append(f"{y+2000 if y<100 else y:04d}-{_MESES_BOE[nombre]:02d}")
             if fechas and len(fechas) == len(fila)-1:
                 meses = fechas
                 continue
@@ -2079,7 +2084,7 @@ def revision_oficial_boe(ctx):
     if d.get("fecha_calculo_boe"):
         base,actual,previsto,calendario = _fuentes_boe_historicas(ctx,f,control["mes_base"],mes,
             d["fecha_calculo_boe"],d.get("mes_previsto") if demora else None,
-            d.get("provisional") is True)
+            d.get("provisional") is True,extension=_leer_extension_boe(p.ajustes))
         html_base = html_mes = html_previsto = _json_cert(calendario)
         id_base = id_mes = "BOE histórico"
         id_previsto = "BOE histórico" if demora else ""
@@ -2818,7 +2823,8 @@ def revision_unidades_nuevas(ctx):
     demora = u["sin_demora"] is False
     if d.get("fecha_calculo_boe"):
         base,actual,previsto,calendario = _fuentes_boe_historicas(ctx,f,mes_base,mes,
-            d["fecha_calculo_boe"],u.get("mes_previsto"),d.get("provisional") is True)
+            d["fecha_calculo_boe"],u.get("mes_previsto"),d.get("provisional") is True,
+            extension=_leer_extension_boe(p.ajustes))
         html_base = html_mes = html_previsto = _json_cert(calendario)
         id_base = id_mes = "BOE histórico"
         id_previsto = "BOE histórico" if demora else ""
@@ -3391,22 +3397,31 @@ _CALENDARIO_DESDE = "2021-12-28"
 _CALENDARIO_HASTA = "2026-09-18"
 
 
-def _publicacion_historica(mes,codigo):
+def _publicacion_historica(mes,codigo,corte=None,extension=None):
+    if extension is not None:
+        clave = mes + ":" + codigo
+        eventos = [e for e in extension["ordenes"] if clave in e["claves"] and (corte is None or e["publicacion"]<=corte)]
+        if eventos:
+            e = eventos[-1]
+            return e["publicacion"],e["orden"]
     if codigo == "O" and "2021-01"<=mes<="2025-03":
         return ("2026-04-17","BOE-A-2026-8464")
     return next(((publicacion,orden) for inicio,fin,publicacion,orden in _CALENDARIO_BOE
                  if inicio<=mes<=fin),None)
 
 
-def _plan_indices_historicos(f,mes_base,mes,corte,mes_previsto=None,provisional=False):
+def _plan_indices_historicos(f,mes_base,mes,corte,mes_previsto=None,provisional=False,*,extension=None):
     fecha = _fecha_cert(corte)
-    if not _CALENDARIO_DESDE<=corte<=_CALENDARIO_HASTA:
-        raise api.ErrorComplemento("Fecha fuera del calendario histórico contrastado (28/12/2021–18/09/2026).")
+    if extension is not None:
+        extension = _validar_extension_boe(extension)
+    hasta = extension["hasta"] if extension else _CALENDARIO_HASTA
+    if not _CALENDARIO_DESDE<=corte<=hasta:
+        raise api.ErrorComplemento("Fecha fuera del calendario histórico contrastado ("+_CALENDARIO_DESDE+"–"+hasta+"). Actualice el calendario BOE.")
     if not "2021-01"<=mes_base<=mes or mes>corte[:7]:
         raise api.ErrorComplemento("Mes base fuera de la cobertura histórica desde enero de 2021 o mes de ejecución posterior al cálculo.")
     codigos = sorted(f["pesos"])
     def disponibles(m):
-        return all((p:=_publicacion_historica(m,k)) is not None and p[0]<=corte for k in codigos)
+        return all((p:=_publicacion_historica(m,k,corte,extension)) is not None and p[0]<=corte for k in codigos)
     if not disponibles(mes_base):
         raise api.ErrorComplemento("Los índices base aún no estaban publicados en la fecha de cálculo.")
     real = mes
@@ -3424,13 +3439,14 @@ def _plan_indices_historicos(f,mes_base,mes,corte,mes_previsto=None,provisional=
     filas=[]
     for m in sorted({mes_base,real}|({mes_previsto} if mes_previsto else set())):
         for k in codigos:
-            publicacion,orden=_publicacion_historica(m,k)
+            publicacion,orden=_publicacion_historica(m,k,corte,extension)
             filas.append(dict(mes=m,codigo=k,publicacion=publicacion,orden=orden))
-    return dict(fecha_calculo=fecha.isoformat(),mes_indices_real=real,indices=filas)
+    return dict(fecha_calculo=fecha.isoformat(),mes_indices_real=real,indices=filas,
+                **({"extension":extension} if extension is not None and corte>_CALENDARIO_HASTA else {}))
 
 
-def _fuentes_boe_historicas(ctx,f,mes_base,mes,corte,mes_previsto=None,provisional=False):
-    plan=_plan_indices_historicos(f,mes_base,mes,corte,mes_previsto,provisional)
+def _fuentes_boe_historicas(ctx,f,mes_base,mes,corte,mes_previsto=None,provisional=False,*,extension=None):
+    plan=_plan_indices_historicos(f,mes_base,mes,corte,mes_previsto,provisional,extension=extension)
     documentos={}
     valores={}
     filas=[]
@@ -3443,6 +3459,10 @@ def _fuentes_boe_historicas(ctx,f,mes_base,mes,corte,mes_previsto=None,provision
             documentos[orden]=(hashlib.sha256(html.encode("utf-8")).hexdigest(),
                 {} if orden=="BOE-A-2026-8464" else _parsear_indices_boe(html))
         huella,serie=documentos[orden]
+        if extension is not None:
+            publicado = next((o for o in extension["ordenes"] if o["orden"]==orden),None)
+            if publicado and publicado["sha256"] != huella:
+                raise api.ErrorComplemento("El documento BOE ha cambiado desde la actualización. Revise la orden "+orden+".")
         clave=(e["mes"],e["codigo"])
         valor=serie.get(clave)
         if valor is None and e["codigo"]=="O":
@@ -3464,7 +3484,7 @@ def _validar_calendario_boe(revision,control):
     f=_formula_control_pliego(control)
     plan=_plan_indices_historicos(f,revision["mes_base"],revision["mes"],cal.get("fecha_calculo"),
                                  control.get("mes_previsto") if control.get("sin_demora") is False else None,
-                                 revision["situacion"]=="Provisional")
+                                 revision["situacion"]=="Provisional",extension=cal.get("extension"))
     detalle=control["indices_aplicados"]
     if cal.get("mes_indices_real")!=plan["mes_indices_real"] or detalle["mes_indices_real"]!=plan["mes_indices_real"]:
         raise api.ErrorComplemento("Mes histórico de índices no conciliado.")
@@ -3479,6 +3499,9 @@ def _validar_calendario_boe(revision,control):
         if e["orden"] in huellas and huellas[e["orden"]]!=e["sha256"]:
             raise api.ErrorComplemento("Huellas distintas para la misma orden.")
         huellas[e["orden"]]=e["sha256"]
+        publicado = next((o for o in cal.get("extension",{}).get("ordenes",[]) if o["orden"]==e["orden"]),None)
+        if publicado and publicado["sha256"]!=e["sha256"]:
+            raise api.ErrorComplemento("Huella de orden actualizada no conciliada.")
         valores[e["mes"],e["codigo"]]=_decimal_cert(e.get("valor"))
     for grupo,mes in (("indices_reales",plan["mes_indices_real"]),("indices_previstos",control.get("mes_previsto"))):
         for i in detalle.get(grupo,[]):
@@ -3489,3 +3512,166 @@ def _validar_calendario_boe(revision,control):
     if any(control.get(k)!=huella for k in ("sha_base","sha_mes")) or (
             control.get("sin_demora") is False and control.get("sha_previsto")!=huella):
         raise api.ErrorComplemento("Huella del calendario histórico no conciliada.")
+
+
+# Actualización incremental de sumarios BOE. El histórico cerrado no se
+# sobrescribe: las publicaciones posteriores se conservan como eventos.
+_EXTENSION_BOE = "cert_calendario_boe_ext"
+
+
+def _validar_extension_boe(extension):
+    if not isinstance(extension,dict) or extension.get("version")!=1:
+        raise api.ErrorComplemento("Extensión de calendario BOE no válida.")
+    hasta = _fecha_cert(extension.get("hasta"))
+    if hasta < _fecha_cert(_CALENDARIO_HASTA):
+        raise api.ErrorComplemento("Cobertura de calendario no válida.")
+    ordenes=extension.get("ordenes")
+    if not isinstance(ordenes,list) or len(ordenes)>200:
+        raise api.ErrorComplemento("Lista de órdenes no válida o demasiado extensa.")
+    vistos=set()
+    anterior=(_CALENDARIO_HASTA,"")
+    for e in ordenes:
+        if not isinstance(e,dict):
+            raise api.ErrorComplemento("Orden histórica no válida.")
+        orden=e.get("orden","")
+        pub=_fecha_cert(e.get("publicacion")).isoformat()
+        if (not isinstance(orden,str) or not re.fullmatch(r"BOE-A-\d{4}-\d{1,7}",orden)
+                or orden in vistos or not _CALENDARIO_HASTA<pub<=hasta.isoformat()
+                or (pub,orden)<=anterior or orden[6:10]!=pub[:4]
+                or not re.fullmatch(r"[a-f0-9]{64}",str(e.get("sha256","")))):
+            raise api.ErrorComplemento("Identificador, fecha o huella de orden no válida.")
+        claves=e.get("claves")
+        if not isinstance(claves,list) or not claves or any(not isinstance(k,str) for k in claves):
+            raise api.ErrorComplemento("La orden no contiene índices identificables.")
+        if len(claves)>600 or claves!=sorted(set(claves)):
+            raise api.ErrorComplemento("Índices repetidos o no ordenados.")
+        for k in claves:
+            if not re.fullmatch(r"\d{4}-\d{2}:[A-Z]",k) or k[-1] not in _MATERIALES:
+                raise api.ErrorComplemento("Clave de índice oficial no válida.")
+            if not "2021-01"<=_mes_revision(k[:7])<=pub[:7]:
+                raise api.ErrorComplemento("Mes de índice fuera del ámbito histórico.")
+        vistos.add(orden)
+        anterior=(pub,orden)
+    return extension
+
+
+def _leer_extension_boe(ajustes):
+    if _EXTENSION_BOE not in ajustes:
+        return None
+    try:
+        return _validar_extension_boe(json.loads(ajustes[_EXTENSION_BOE]))
+    except (ValueError,TypeError,KeyError) as e:
+        raise api.ErrorComplemento("Calendario BOE actualizado ilegible.") from e
+
+
+def _parsear_sumario_indices(xml,fecha):
+    try:
+        if b"<!DOCTYPE" in xml.upper() or b"<!ENTITY" in xml.upper():
+            raise ValueError()
+        root=ET.fromstring(xml)
+        if root.findtext("status/code")!="200":
+            raise ValueError()
+        sumario=root.find("data/sumario")
+        if sumario is None or sumario.findtext("metadatos/publicacion")!="BOE":
+            raise ValueError()
+        dia=sumario.findtext("metadatos/fecha_publicacion") or sumario.findtext("metadatos/fecha")
+        if dia!=fecha.strftime("%Y%m%d") or not sumario.findall("diario"):
+            raise ValueError()
+        resultado={}
+        for item in sumario.iter("item"):
+            titulo=item.findtext("titulo") or ""
+            orden=item.findtext("identificador") or ""
+            normal="".join(ch for ch in unicodedata.normalize("NFD",titulo.casefold())
+                           if not unicodedata.combining(ch))
+            if ("indices" not in normal or "materiales" not in normal
+                    or "revision de precios" not in normal):
+                continue
+            if not re.fullmatch(r"BOE-A-\d{4}-\d{1,7}",orden) or orden[6:10]!=fecha.isoformat()[:4]:
+                raise ValueError()
+            resultado[orden]=titulo
+        return sorted(resultado.items())
+    except (ET.ParseError,ValueError,TypeError) as e:
+        raise api.ErrorComplemento("Sumario BOE no válido para "+fecha.isoformat()+".") from e
+
+
+def _leer_sumario_indices(fecha):
+    url="https://www.boe.es/datosabiertos/api/boe/sumario/"+fecha.strftime("%Y%m%d")
+    try:
+        with urlopen(Request(url,headers={"Accept":"application/xml"}),timeout=15) as respuesta:
+            xml=respuesta.read(8_000_001)
+        if len(xml)>8_000_000:
+            raise ValueError()
+    except HTTPError as e:
+        if e.code==404:
+            return []
+        raise api.ErrorComplemento("No se pudo consultar el sumario BOE de "+fecha.isoformat()+".") from e
+    except (OSError,ValueError) as e:
+        raise api.ErrorComplemento("No se pudo consultar el sumario BOE de "+fecha.isoformat()+".") from e
+    return _parsear_sumario_indices(xml,fecha)
+
+
+def _ampliar_calendario_boe(ctx,anterior,hasta):
+    previo=anterior or dict(version=1,hasta=_CALENDARIO_HASTA,ordenes=[])
+    _validar_extension_boe(previo)
+    inicio=_fecha_cert(previo["hasta"])+timedelta(days=1)
+    fin=_fecha_cert(hasta)
+    if not inicio<=fin<date.today() or (fin-inicio).days>=31:
+        raise api.ErrorComplemento("Consulte de uno a 31 días completos consecutivos, hasta ayer.")
+    nuevas=[]
+    publicaciones=list(previo["ordenes"])
+    dia=inicio
+    while dia<=fin:
+        for orden,titulo in _leer_sumario_indices(dia):
+            if any(o["orden"]==orden for o in publicaciones):
+                raise api.ErrorComplemento("Orden repetida en los sumarios: "+orden+".")
+            html=_leer_boe(ctx,orden)
+            if orden not in html:
+                raise api.ErrorComplemento("El documento no corresponde a "+orden+".")
+            try:
+                serie=_parsear_indices_boe(html)
+            except api.ErrorComplemento:
+                # Una corrección parcial o ajena a la serie general no se
+                # puede interpretar con seguridad: no avanzar la cobertura.
+                raise api.ErrorComplemento("La orden "+orden+" requiere revisar manualmente el ámbito y sus tablas. Calendario no actualizado.") from None
+            claves=sorted(m+":"+k for m,k in serie if "2021-01"<=m<=dia.strftime("%Y-%m"))
+            if not claves:
+                raise api.ErrorComplemento("La orden no aporta índices generales en el ámbito histórico.")
+            # Se conserva una nueva publicación por clave, incluso si corrige
+            # un mes previo. Nunca se cambia el documento de origen.
+            e=dict(orden=orden,publicacion=dia.isoformat(),sha256=hashlib.sha256(html.encode("utf-8")).hexdigest(),claves=claves)
+            publicaciones.append(e)
+            nuevas.append((e,titulo))
+        dia+=timedelta(days=1)
+    ext=dict(version=1,hasta=fin.isoformat(),ordenes=sorted(publicaciones,key=lambda e:(e["publicacion"],e["orden"])))
+    return _validar_extension_boe(ext),nuevas
+
+
+def actualizar_calendario_boe(ctx):
+    p=ctx.presupuesto
+    if p.estado!="ejecutado":
+        raise api.ErrorComplemento("La actualización del calendario requiere una obra en ejecución.")
+    a=dict(p.ajustes)
+    anterior=_leer_extension_boe(a)
+    desde=_fecha_cert(anterior["hasta"] if anterior else _CALENDARIO_HASTA)+timedelta(days=1)
+    ultimo=min(desde+timedelta(days=30),date.today()-timedelta(days=1))
+    if ultimo<desde:
+        ctx.avisar("El calendario ya cubre todos los días completos.")
+        return
+    datos=ctx.pedir_datos("Actualizar calendario histórico BOE",[
+        api.Dato("hasta","Último día a consultar (AAAA-MM-DD)", "texto",ultimo.isoformat()),
+        api.Dato("confirmar","Autorizo la consulta de los sumarios y órdenes públicas del BOE", "si_no",False)],
+        texto="Consulta consecutiva desde "+desde.isoformat()+", máximo 31 días. Se guardarán las nuevas órdenes "
+              "por fecha de publicación, sin cambiar las revisiones registradas. Una orden no reconocida bloquea la ampliación.")
+    if datos is None or datos.get("confirmar") is not True:
+        return
+    extension,nuevas=_ampliar_calendario_boe(ctx,anterior,datos["hasta"])
+    resumen="\n".join(e["publicacion"]+" — "+e["orden"]+" ("+str(len(e["claves"]))+" índices): "+t
+                       for e,t in nuevas)
+    if not ctx.preguntar("Cobertura propuesta hasta "+extension["hasta"]+". "
+            "Nuevas publicaciones: "+str(len(nuevas))+".\n"+resumen+
+            "\nConfirme que las tablas corresponden a materiales generales y que no hay correcciones relevantes no identificadas. ¿Guardar?"):
+        return
+    if dict(ctx.presupuesto.ajustes)!=a:
+        raise api.ErrorComplemento("Los ajustes han cambiado. Vuelva a abrir la acción.")
+    ctx.guardar_ajustes_obra({**a,_EXTENSION_BOE:_json_cert(extension)},esperados=a)
+    ctx.avisar("Calendario BOE actualizado hasta "+extension["hasta"]+".")
