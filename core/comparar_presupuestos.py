@@ -188,3 +188,86 @@ def comparar_proyectos(pid_base, pid_nuevo, usuario, correspondencias=()):
         return Comparacion(a["nombre"], b["nombre"], moneda, dec, filas, pema, pemb, ta, tb)
     finally:
         conn.close()
+
+
+@dataclass(frozen=True)
+class OfertaComparada:
+    proyecto_id: int
+    comparacion: Comparacion
+
+
+@dataclass(frozen=True)
+class FilaOfertas:
+    referencia: PartidaComparada
+    es_base: bool
+    diferencias: tuple[Diferencia | None, ...]
+
+
+@dataclass(frozen=True)
+class ComparacionOfertas:
+    nombre_base: str
+    moneda: str
+    decimales: int
+    pem_base: Decimal
+    total_base: Decimal
+    ofertas: tuple[OfertaComparada, ...]
+    filas: tuple[FilaOfertas, ...]
+
+
+def comparar_ofertas(pid_base, proyectos, usuario, correspondencias=None):
+    """Una transacción de lectura y una referencia común para todas las ofertas.
+
+    None en una celda significa ausencia de esa partida adicional; una baja
+    es una Diferencia explícita con base y sin nueva. Un importe cero con
+    partida presente nunca se interpreta como ausencia.
+    """
+    if usuario is None or type(pid_base) is not int:
+        raise ComparacionInvalida("Seleccione un proyecto base en una sesión válida.")
+    if not isinstance(proyectos, (tuple, list)) or not 2 <= len(proyectos) <= 20:
+        raise ComparacionInvalida("Seleccione entre dos y veinte ofertas.")
+    if any(type(n) is not int for n in proyectos) or len(set(proyectos)) != len(proyectos) or pid_base in proyectos:
+        raise ComparacionInvalida("Las ofertas deben ser proyectos distintos del presupuesto base.")
+    mapas = {} if correspondencias is None else correspondencias
+    if not isinstance(mapas, dict) or any(k not in proyectos for k in mapas):
+        raise ComparacionInvalida("Existen correspondencias de ofertas no seleccionadas.")
+    conn = get_db()
+    try:
+        conn.execute("BEGIN")
+        a, pa, pema, ta = _leer(conn, pid_base, usuario)
+        moneda = a.get("moneda") or "Soles"
+        dec = get_decimales_ppto()
+        base = _indexar(pa)
+        matrices = {k: [None] * len(proyectos) for k in base}
+        adicionales = {}
+        ofertas = []
+        for i, pid in enumerate(proyectos):
+            b, pb, pemb, tb = _leer(conn, pid, usuario)
+            if moneda != (b.get("moneda") or "Soles"):
+                raise ComparacionInvalida("Oferta " + b["nombre"] + ": los presupuestos tienen monedas diferentes.")
+            filas = comparar_partidas(pa, pb, dec, mapas.get(pid, ()))
+            if sum((f.importe for f in filas), Decimal(0)) != pemb - pema:
+                raise ComparacionInvalida("Las diferencias no reconcilian el presupuesto de " + b["nombre"] + ".")
+            ofertas.append(OfertaComparada(pid, Comparacion(a["nombre"], b["nombre"], moneda, dec, filas, pema, pemb, ta, tb)))
+            for f in filas:
+                if f.base is not None:
+                    matrices[f.base.clave][i] = f
+                else:
+                    # No equiparar dos adicionales de igual código si difiere
+                    # su descripción: se muestran en filas independientes.
+                    p = f.nueva
+                    clave = (*p.clave, _norm(p.descripcion))
+                    if clave not in adicionales:
+                        adicionales[clave] = (p, [None] * len(proyectos))
+                    adicionales[clave][1][i] = f
+        if any(f is None for celdas in matrices.values() for f in celdas):
+            raise ComparacionInvalida("La matriz no cubre todas las partidas base.")
+        salida = tuple(FilaOfertas(base[k], True, tuple(matrices[k])) for k in sorted(base))
+        salida += tuple(FilaOfertas(adicionales[k][0], False, tuple(adicionales[k][1])) for k in sorted(adicionales))
+        for i, oferta in enumerate(ofertas):
+            diferencias = [r.diferencias[i] for r in salida if r.diferencias[i] is not None]
+            if (sum((f.importe for f in diferencias), Decimal(0)) != oferta.comparacion.diferencia
+                    or sum((f.nueva.importe for f in diferencias if f.nueva is not None), Decimal(0)) != oferta.comparacion.pem_nuevo):
+                raise ComparacionInvalida("No concilian las columnas de la matriz.")
+        return ComparacionOfertas(a["nombre"], moneda, dec, pema, ta, tuple(ofertas), salida)
+    finally:
+        conn.close()
