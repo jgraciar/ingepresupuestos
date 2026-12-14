@@ -76,5 +76,48 @@ class LecturaCYPTest(unittest.TestCase):
             leer_cyp(ejemplo(2),limite=16)
 
 
+class RelacionesCYPTest(unittest.TestCase):
+    @staticmethod
+    def bloque(superiores=(), inferiores=(), extension=b""):
+        def grupo(claves):
+            return b"\xff\xff\xff\xff\x00"+u(len(claves))+b"".join(u(len(k),1)+k for k in claves)
+        return grupo(superiores)+grupo(inferiores)+extension
+
+    def base(self, padre, hijo):
+        dat=padre+hijo
+        entradas=[entrada(b"IC01",0,0,len(padre),0),
+                  entrada(b"IC02",0,0,len(hijo),len(padre))]
+        return leer_cyp(contenedor(3,[("x.dbd",b"descriptor"),
+            ("x.idx",indice(dat,entradas)),("x.dat",dat)]))
+
+    def test_relaciones_y_extension(self):
+        from core.relaciones_cyp import reconstruir_grafo
+        b=self.base(self.bloque(inferiores=(b"IC02",)),
+                    self.bloque(superiores=(b"IC01",),extension=b"\x00\xaa"))
+        g=reconstruir_grafo(b)
+        self.assertEqual(g.relaciones,((b"IC01",b"IC02"),))
+        self.assertEqual(g.con_extension,(b"IC02",))
+        self.assertEqual(g.conceptos[b"IC02"].extension,b"\x00\xaa")
+        self.assertEqual(g.no_reciprocas,())
+
+    def test_relaciones_incompletas(self):
+        from core.relaciones_cyp import reconstruir_grafo
+        b=self.base(self.bloque(inferiores=(b"IC02",)),b"")
+        with self.assertRaises(FormatoCYPInvalido):
+            reconstruir_grafo(b)
+        g=reconstruir_grafo(b,exigir_reciprocidad=False)
+        self.assertEqual(g.no_reciprocas,((b"IC01",b"IC02"),))
+        self.assertEqual(g.sin_bloque,(b"IC02",))
+
+    def test_rechazar_referencias_invalidas(self):
+        from core.relaciones_cyp import reconstruir_grafo, leer_relaciones
+        for claves in ((b"IC99",),(b"IC01",),(b"IC02",b"IC02"),(b"TD01",)):
+            with self.subTest(claves=claves), self.assertRaises(FormatoCYPInvalido):
+                reconstruir_grafo(self.base(self.bloque(inferiores=claves),self.bloque()))
+        for b in (b"",self.bloque()[:-1],b"error"+self.bloque()):
+            with self.assertRaises(FormatoCYPInvalido):
+                leer_relaciones(b)
+
+
 if __name__=="__main__":
     unittest.main()
