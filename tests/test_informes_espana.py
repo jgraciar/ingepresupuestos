@@ -43,7 +43,7 @@ def test_cuatro_cuadros_sin_mezclar_naturalezas(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == 'reporte']
-    assert len(registros) == 28
+    assert len(registros) == 29
     p = presupuesto()
     esperados = [(["M1", "M2"], 8.0), (["O1"], 40.0),
                  (["E1"], 30.0), (["S1"], 5.0)]
@@ -262,18 +262,18 @@ def test_catalogo_activo_no_simula_gestion_contractual(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == "reporte"]
-    assert len(registros) == 28
+    assert len(registros) == 29
     assert {r.clave for r in registros} == {
         "materiales", "mano-obra", "maquinaria", "subcontratas",
         "precios-auxiliares", "precios-descompuestos", "precios-1",
         "precios-2", "justificacion-precios", "estado-mediciones",
         "mediciones-presupuesto", "presupuesto-capitulos", "resumen-presupuesto",
         "certificacion-parcial", "certificacion-origen",
-        "certificacion-mediciones", "certificacion-economica", "registro-certificaciones", "certificacion-archivada", "seguimiento-contrato", "revision-precios", "catalogo-formulas-revision", "revision-excepcional", "abonos-cuenta", "retenciones-deducciones", "penalidades-garantias", "aprobaciones-pagos", "intereses-demora"}
+        "certificacion-mediciones", "certificacion-economica", "registro-certificaciones", "certificacion-archivada", "seguimiento-contrato", "revision-precios", "catalogo-formulas-revision", "revision-excepcional", "abonos-cuenta", "retenciones-deducciones", "penalidades-garantias", "aprobaciones-pagos", "intereses-demora", "certificacion-final"}
     assert {r.clave for r in app._registros if r.clase == "accion"} == {
         "configurar-presupuesto", "seleccionar-certificacion", "configurar-certificacion",
         "configurar-contrato", "registrar-certificacion", "seleccionar-archivo-certificacion",
-        "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion", "registrar-revision-precios", "revision-oficial-boe", "revision-unidades-nuevas", "simular-revision-excepcional", "actualizar-calendario-boe", "registrar-abono-cuenta", "amortizar-abono-cuenta", "plan-devolucion-abono", "liberar-garantia-abono", "revertir-abono-cuenta", "registrar-deduccion", "devolver-retencion", "revertir-deduccion", "calcular-penalidad-demora", "calcular-reajuste-garantia", "aprobar-certificacion", "registrar-factura-certificacion", "registrar-pago-certificacion", "revertir-tramite-certificacion", "regularizar-factura-certificacion", "registrar-reembolso-certificacion", "calcular-intereses-demora"}
+        "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion", "registrar-revision-precios", "revision-oficial-boe", "revision-unidades-nuevas", "simular-revision-excepcional", "actualizar-calendario-boe", "registrar-abono-cuenta", "amortizar-abono-cuenta", "plan-devolucion-abono", "liberar-garantia-abono", "revertir-abono-cuenta", "registrar-deduccion", "devolver-retencion", "revertir-deduccion", "calcular-penalidad-demora", "calcular-reajuste-garantia", "aprobar-certificacion", "registrar-factura-certificacion", "registrar-pago-certificacion", "revertir-tramite-certificacion", "regularizar-factura-certificacion", "registrar-reembolso-certificacion", "calcular-intereses-demora", "preparar-certificacion-final"}
     assert not hasattr(modulo, "liquidacion_obra")
     assert all(r.extra["formatos"] == ("pdf", "xlsx") for r in registros)
 
@@ -2310,3 +2310,87 @@ def test_intereses_demora_flujo_e_integridad(modulo):
     p.ajustes[clave]=modulo._json_cert(sim)
     with pytest.raises(api.ErrorComplemento,match="inconsistente"):
         modulo.informe_intereses_demora(p)
+
+
+def _obra_final_prueba(modulo):
+    from dataclasses import replace
+    p=_obra_registro()
+    c1,c2=p.certificaciones
+    primero=p.certificacion(1)
+    f=replace(primero.lineas[0],precio_unitario=10,importe_base=100,
+              importe_periodo=40,importe_origen=40,importe_saldo=60)
+    primero=api.Certificacion(c1,(f,),100,0,40,40,60)
+    g=replace(f,medicion_anterior=4,importe_anterior=40,medicion_periodo=3,importe_periodo=30,
+              medicion_origen=7,importe_origen=70,medicion_saldo=3,importe_saldo=30)
+    segundo=api.Certificacion(c2,(g,),100,40,30,70,30)
+    p.certificacion=lambda n: primero if n==1 else segundo
+    archivos={}
+    for n in (1,2):
+        p.ajustes["certificacion_numero"]=n
+        r=modulo._crear_registro_cert(p)
+        resumen=modulo._json_cert(r)
+        p.ajustes["cert_registro_"+str(n)]=resumen
+        archivos[n]=api.CertificacionArchivada(p.certificacion(n),"Obra prueba",2,2,
+                    "2026-03-01T10:00:00Z",resumen,str(n)*64)
+    p.certificaciones_archivadas=(1,2)
+    p.archivo_certificacion=lambda n:archivos[n]
+    return p
+
+
+def _datos_final_prueba(**kw):
+    return {**dict(recepcion="2026-03-01",medicion="2026-03-20",expedicion="2026-04-04",
+          ref_recepcion="Acta R",ref_medicion="Acta M",ref_audiencia="Conformidad",
+          ref_expedicion="CF-1",recepcion_confirmada=True,medicion_confirmada=True,
+          audiencia_confirmada=True,archivo_completo=True,criterio_confirmado=True,
+          plazo_medicion=1,plazo_aprobacion=3,valor_estimado=0,
+          mediciones=[dict(linea=1,final=10)]),**kw}
+
+
+def test_medicion_general_final_y_excesos(modulo):
+    p=_obra_final_prueba(modulo)
+    d=_datos_final_prueba()
+    r=modulo._calculo_final(p,d)
+    assert r["filas"][0]["certificada"]=="7"
+    assert r["importe_anterior"][0]=="70.00"
+    assert r["importe_final"][0]=="100.00"
+    assert r["diferencias"][0]=="30.00"
+    assert r["importe_final"][5]=="107.10"
+    assert r["limite_medicion"]=="2026-04-01"
+    assert r["limite_expedicion"]=="2026-04-11"
+    assert r["limite_aprobacion"]=="2026-06-01"
+    e={**d,"mediciones":[dict(linea=1,final=11)],"solo_mediciones":True,"ref_excesos":"Informe DF"}
+    assert modulo._calculo_final(p,e)["porcentaje_variacion"]=="10.00"
+    with pytest.raises(api.ErrorComplemento):
+        modulo._calculo_final(p,{**e,"solo_mediciones":False})
+    with pytest.raises(api.ErrorComplemento,match="10 %"):
+        modulo._calculo_final(p,{**e,"mediciones":[dict(linea=1,final=12)]})
+    assert modulo._calculo_final(p,{**d,"mediciones":[dict(linea=1,final=6)]})["diferencias"][0]=="-10.00"
+    with pytest.raises(api.ErrorComplemento):
+        modulo._calculo_final(p,{**d,"plazo_aprobacion":5,"ref_ampliacion":"PCAP","valor_estimado":12000000,"complejidad_confirmada":True})
+    r=modulo._calculo_final(p,{**d,"plazo_aprobacion":5,"ref_ampliacion":"PCAP",
+                             "valor_estimado":13000000,"complejidad_confirmada":True})
+    assert r["limite_aprobacion"]=="2026-08-01"
+
+
+def test_propuesta_final_guardado_integridad_y_archivo(modulo):
+    p=_obra_final_prueba(modulo)
+    class Contexto:
+        presupuesto=p
+        def preguntar(self,texto): return True
+        def guardar_ajustes_obra(self,ajustes,*,esperados):
+            assert p.ajustes==esperados
+            p.ajustes=ajustes
+        def avisar(self,texto): pass
+    original=dict(p.ajustes)
+    modulo._guardar_propuesta_final(Contexto(),p,_datos_final_prueba())
+    assert all(p.ajustes[k]==v for k,v in original.items())
+    doc=modulo.informe_certificacion_final(p)
+    assert any("Medición general y diferencias" in b.texto for b in doc.bloques if isinstance(b,api.Titulo))
+    sim=json.loads(p.ajustes[modulo._FINAL])
+    sim["entrada"]["cantidades"][0]="9"
+    p.ajustes[modulo._FINAL]=modulo._json_cert(sim)
+    with pytest.raises(api.ErrorComplemento,match="inconsistente"):
+        modulo.informe_certificacion_final(p)
+    p.certificaciones_archivadas=(1,)
+    with pytest.raises(api.ErrorComplemento,match="archivo completo"):
+        modulo._calculo_final(p,_datos_final_prueba())
