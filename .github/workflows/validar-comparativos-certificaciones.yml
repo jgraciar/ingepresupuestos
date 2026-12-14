@@ -26,6 +26,10 @@ jobs:
         run: python -m pytest tests/test_comparativos_certificaciones.py -q --junitxml=comparativos.xml
       - name: Catálogo español y cálculo de informes
         run: python -m pytest tests/test_informes_espana.py -q --junitxml=informes-espana.xml
+      - name: Contraste en línea con BOE e INE cuando sean accesibles
+        env:
+          VALIDAR_FUENTES_ESPANA: "1"
+        run: python -m pytest tests/test_informes_espana.py -k fuentes_oficiales_en_linea -q -rs --junitxml=fuentes-espana.xml
       - name: Integración y exportación PDF y XLSX
         if: always()
         env:
