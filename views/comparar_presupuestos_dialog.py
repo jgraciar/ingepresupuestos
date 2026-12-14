@@ -2,11 +2,12 @@
 """Vista de solo lectura para comparar presupuestos existentes."""
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel,
     QComboBox, QPushButton, QTableWidget, QTableWidgetItem, QAbstractItemView,
-    QHeaderView, QCheckBox, QMessageBox, QDialogButtonBox, QListWidget, QListWidgetItem, QTabWidget, QLineEdit, QTreeWidget, QTreeWidgetItem)
+    QHeaderView, QCheckBox, QMessageBox, QDialogButtonBox, QListWidget, QListWidgetItem, QTabWidget, QLineEdit, QTreeWidget, QTreeWidgetItem, QInputDialog)
 from PySide6.QtCore import Qt
 from decimal import Decimal, InvalidOperation
 from core.comparar_presupuestos import (proyectos_visibles, comparar_proyectos,
-    comparar_ofertas, ComparacionInvalida, AjusteAlcance, homogeneizar_oferta, homogeneizar_ofertas, comparar_capitulos, _ruta_capitulo, comparar_recursos_proyectos, comparar_descompuestos_proyectos)
+    comparar_ofertas, ComparacionInvalida, AjusteAlcance, homogeneizar_oferta, homogeneizar_ofertas, comparar_capitulos, _ruta_capitulo, comparar_recursos_proyectos, comparar_descompuestos_proyectos,
+    guardar_comparacion_archivada, listar_comparaciones_archivadas, recuperar_comparacion_archivada)
 from utils.i18n import tr
 
 
@@ -14,6 +15,7 @@ class CompararPresupuestosDialog(QDialog):
     def __init__(self, pid, usuario, parent=None):
         super().__init__(parent)
         self.pid, self.usuario = pid, usuario
+        self.ajustes_alcance = {}
         self.resultado = None
         self.correspondencias = []
         self.proyecto_comparado = None
@@ -66,6 +68,7 @@ class CompararPresupuestosDialog(QDialog):
         acciones.addWidget(self.descompuestos)
         acciones.addStretch()
         v.addLayout(acciones)
+        agregar_barra_archivo(self,v)
         self.selector.currentIndexChanged.connect(self.cambiar_proyecto)
         self.resumen = QLabel(tr("Seleccione otro proyecto. Se leen los importes vigentes; no se modifican los presupuestos."))
         self.resumen.setTextFormat(Qt.TextFormat.PlainText)
@@ -98,9 +101,17 @@ class CompararPresupuestosDialog(QDialog):
         if self.resultado is not None:
             CompararCapitulosDialog((self.resultado,), self).exec()
 
+    def guardar_version(self):
+        if self.resultado is not None:
+            guardar_version_dialogo(self,[self.selector.currentData()],(self.resultado,))
+
     def homogeneizar_alcance(self):
         if self.resultado is not None:
-            HomogeneizarOfertasDialog((self.resultado,), self).exec()
+            pid = self.selector.currentData()
+            dlg = HomogeneizarOfertasDialog((self.resultado,),self,
+                ajustes=(self.ajustes_alcance.get(pid,()),))
+            dlg.exec()
+            self.ajustes_alcance[pid] = tuple(dlg.ajustes[0].values())
 
     def comparar_varias(self):
         mapas = {self.proyecto_comparado: tuple(self.correspondencias)} if self.correspondencias else {}
@@ -108,6 +119,7 @@ class CompararPresupuestosDialog(QDialog):
         dlg.exec()
 
     def cambiar_proyecto(self, *_):
+        self.ajustes_alcance = {}
         self.correspondencias = []
         self.proyecto_comparado = None
         self.resultado = None
@@ -118,9 +130,11 @@ class CompararPresupuestosDialog(QDialog):
         self.capitulos.setEnabled(False)
         self.recursos.setEnabled(False)
         self.descompuestos.setEnabled(False)
+        self.archivar.setEnabled(False)
         self.resumen.setText(tr("Seleccione Comparar para cargar el presupuesto."))
 
     def comparar(self):
+        self.ajustes_alcance = {}
         pid = self.selector.currentData()
         if self.proyecto_comparado != pid:
             self.correspondencias = []
@@ -132,6 +146,7 @@ class CompararPresupuestosDialog(QDialog):
         self.capitulos.setEnabled(False)
         self.recursos.setEnabled(False)
         self.descompuestos.setEnabled(False)
+        self.archivar.setEnabled(False)
         try:
             self.resultado = comparar_proyectos(self.pid, pid, self.usuario, self.correspondencias)
         except ComparacionInvalida as e:
@@ -153,6 +168,7 @@ class CompararPresupuestosDialog(QDialog):
         except ComparacionInvalida as e:
             QMessageBox.warning(self, tr("Comparación"), str(e))
             return
+        self.ajustes_alcance = {}
         self.correspondencias = propuestas
         self.resultado = resultado
         self.proyecto_comparado = self.selector.currentData()
@@ -237,6 +253,7 @@ class CompararPresupuestosDialog(QDialog):
         self.capitulos.setEnabled(True)
         self.recursos.setEnabled(True)
         self.descompuestos.setEnabled(True)
+        self.archivar.setEnabled(not self.usuario.es_invitado)
         filas = [f for f in c.filas if not self.filtro.isChecked() or f.estado != "Sin cambios"]
         self.tabla.setRowCount(len(filas))
         for r, f in enumerate(filas):
@@ -259,6 +276,7 @@ class CompararOfertasDialog(QDialog):
     def __init__(self, pid, usuario, correspondencias=None, parent=None):
         super().__init__(parent)
         self.pid, self.usuario = pid, usuario
+        self.ajustes_alcance = {}
         self.correspondencias = dict(correspondencias or {})
         self.resultado = None
         self.setWindowTitle(tr("Comparación simultánea de ofertas"))
@@ -299,6 +317,7 @@ class CompararOfertasDialog(QDialog):
         barra.addWidget(self.filtro)
         barra.addStretch()
         v.addLayout(barra)
+        agregar_barra_archivo(self,v)
         self.resumen = QLabel()
         self.resumen.setTextFormat(Qt.TextFormat.PlainText)
         self.resumen.setWordWrap(True)
@@ -333,9 +352,18 @@ class CompararOfertasDialog(QDialog):
         if self.resultado is not None:
             CompararCapitulosDialog(tuple(o.comparacion for o in self.resultado.ofertas), self).exec()
 
+    def guardar_version(self):
+        if self.resultado is not None:
+            guardar_version_dialogo(self,[o.proyecto_id for o in self.resultado.ofertas],
+                tuple(o.comparacion for o in self.resultado.ofertas))
+
     def homogeneizar_alcance(self):
         if self.resultado is not None:
-            HomogeneizarOfertasDialog(tuple(o.comparacion for o in self.resultado.ofertas), self).exec()
+            ofertas = self.resultado.ofertas
+            dlg = HomogeneizarOfertasDialog(tuple(o.comparacion for o in ofertas),self,
+                ajustes=tuple(self.ajustes_alcance.get(o.proyecto_id,()) for o in ofertas))
+            dlg.exec()
+            self.ajustes_alcance = {o.proyecto_id:tuple(a.values()) for o,a in zip(ofertas,dlg.ajustes)}
 
     def seleccionadas(self):
         return [self.selector.item(i).data(Qt.ItemDataRole.UserRole)
@@ -343,6 +371,7 @@ class CompararOfertasDialog(QDialog):
                 if self.selector.item(i).checkState() == Qt.CheckState.Checked]
 
     def _cambio(self, *_):
+        self.ajustes_alcance = {}
         self.resultado = None
         self.totales.setRowCount(0)
         self.tabla.setRowCount(0)
@@ -350,11 +379,13 @@ class CompararOfertasDialog(QDialog):
         self.capitulos.setEnabled(False)
         self.recursos.setEnabled(False)
         self.descompuestos.setEnabled(False)
+        self.archivar.setEnabled(False)
         n = len(self.seleccionadas())
         self.btn.setEnabled(2 <= n <= 20)
         self.resumen.setText(f"{tr('Ofertas seleccionadas')}: {n}. {tr('Compare para actualizar la matriz.')}")
 
     def comparar(self):
+        self.ajustes_alcance = {}
         self.resultado = None
         self.totales.setRowCount(0)
         self.tabla.setRowCount(0)
@@ -362,6 +393,7 @@ class CompararOfertasDialog(QDialog):
         self.capitulos.setEnabled(False)
         self.recursos.setEnabled(False)
         self.descompuestos.setEnabled(False)
+        self.archivar.setEnabled(False)
         ids = self.seleccionadas()
         try:
             self.resultado = comparar_ofertas(self.pid, ids, self.usuario,
@@ -373,6 +405,7 @@ class CompararOfertasDialog(QDialog):
         self.capitulos.setEnabled(True)
         self.recursos.setEnabled(True)
         self.descompuestos.setEnabled(True)
+        self.archivar.setEnabled(not self.usuario.es_invitado)
         self.refrescar()
 
     @staticmethod
@@ -433,10 +466,11 @@ class CompararOfertasDialog(QDialog):
 
 class HomogeneizarOfertasDialog(QDialog):
     """Simulación sobre instantáneas de la comparación; ajustes de sesión."""
-    def __init__(self, comparaciones, parent=None):
+    def __init__(self, comparaciones, parent=None, *, ajustes=None, historicos=None):
         super().__init__(parent)
         self.comparaciones = tuple(comparaciones)
-        self.ajustes = [{} for _ in self.comparaciones]
+        self.historicos = historicos
+        self.ajustes = [{a.clave:a for a in xs} for xs in ajustes] if ajustes is not None else [{} for _ in self.comparaciones]
         self.resultados = ()
         self.setWindowTitle(tr("Homogeneización del alcance"))
         self.resize(1250, 720)
@@ -473,7 +507,7 @@ class HomogeneizarOfertasDialog(QDialog):
         self.recalcular()
 
     def recalcular(self):
-        self.resultados = tuple(homogeneizar_oferta(c, tuple(a.values()))
+        self.resultados = tuple(self.historicos) if self.historicos is not None else tuple(homogeneizar_oferta(c, tuple(a.values()))
                                 for c, a in zip(self.comparaciones, self.ajustes))
         cab = ("Oferta","CD original","Adicionales excluidos","Original pendiente",
                "Ajuste medición","Omisiones estimadas","Subtotal valorado","CD homogeneizado",
@@ -509,9 +543,9 @@ class HomogeneizarOfertasDialog(QDialog):
                 tr(f.estado),f.referencia]
             for k, valor in enumerate(valores):
                 CompararOfertasDialog._celda(self.tabla,j,k,valor)
-        self.editar.setEnabled(any(f.base and f.base.clave[-1] and f.estado in ("Baja","Revisar descripción")
+        self.editar.setEnabled(self.historicos is None and any(f.base and f.base.clave[-1] and f.estado in ("Baja","Revisar descripción")
                                    for f in r.comparacion.filas))
-        self.quitar.setEnabled(bool(self.ajustes[i]))
+        self.quitar.setEnabled(self.historicos is None and bool(self.ajustes[i]))
 
     def aplicar_ajuste(self, i, ajuste):
         nuevos = dict(self.ajustes[i])
@@ -591,9 +625,10 @@ class HomogeneizarOfertasDialog(QDialog):
 
 class CompararCapitulosDialog(QDialog):
     """Árbol de capítulos reales y detalle de cada desviación."""
-    def __init__(self, comparaciones, parent=None):
+    def __init__(self, comparaciones, parent=None, *, historicos=None):
         super().__init__(parent)
         self.comparaciones = tuple(comparaciones)
+        self.historicos = historicos
         self.resultados = ()
         self.nodos = {}
         self.setWindowTitle(tr("Comparación por capítulos y subcapítulos"))
@@ -639,7 +674,7 @@ class CompararCapitulosDialog(QDialog):
 
     def recalcular(self, *_):
         modo = self.modo.currentData()
-        self.resultados = tuple(comparar_capitulos(c, modo) for c in self.comparaciones)
+        self.resultados = self.historicos[modo] if self.historicos is not None else tuple(comparar_capitulos(c, modo) for c in self.comparaciones)
         self.nodos = {}
         self.arbol.clear()
         cab = [tr("Subpresupuesto / capítulo"), tr("Base")]
@@ -939,3 +974,147 @@ class CompararDescompuestosDialog(QDialog):
                 fmt(x.parcial),tr("Sí" if x.subpartida else "No")]
             for h,valor in enumerate(valores):
                 CompararOfertasDialog._celda(self.detalle_bruto,k,h,valor)
+
+
+def agregar_barra_archivo(parent,layout):
+    barra = QHBoxLayout()
+    parent.archivar = QPushButton(tr("Guardar versión…"))
+    parent.archivar.setEnabled(False)
+    parent.archivar.clicked.connect(parent.guardar_version)
+    barra.addWidget(parent.archivar)
+    historico = QPushButton(tr("Versiones guardadas…"))
+    historico.clicked.connect(lambda: VersionesComparativasDialog(parent.pid,parent.usuario,parent).exec())
+    barra.addWidget(historico)
+    barra.addStretch()
+    layout.addLayout(barra)
+
+
+def guardar_version_dialogo(parent,ids,comparaciones):
+    nombre,ok = QInputDialog.getText(parent,tr("Guardar versión de comparación"),
+        tr("Nombre de la serie (el mismo nombre crea la siguiente versión):"))
+    if not ok:
+        return
+    try:
+        version = guardar_comparacion_archivada(parent.pid,ids,parent.usuario,nombre,comparaciones,
+            {k:v for k,v in parent.ajustes_alcance.items() if k in ids})
+    except ComparacionInvalida as e:
+        QMessageBox.warning(parent,tr("Guardar versión"),str(e))
+        return
+    QMessageBox.information(parent,tr("Versión guardada"),f"{version.nombre} — v{version.version}")
+
+
+class VersionesComparativasDialog(QDialog):
+    def __init__(self,pid,usuario,parent=None):
+        super().__init__(parent)
+        self.pid,self.usuario = pid,usuario
+        self.setWindowTitle(tr("Versiones guardadas de comparaciones"))
+        self.resize(800,450)
+        v = QVBoxLayout(self)
+        self.lista = QListWidget()
+        v.addWidget(self.lista)
+        self.aviso = QLabel()
+        self.aviso.setWordWrap(True)
+        v.addWidget(self.aviso)
+        abrir = QPushButton(tr("Abrir versión"))
+        abrir.clicked.connect(self.abrir)
+        v.addWidget(abrir)
+        cerrar = QPushButton(tr("Cerrar"))
+        cerrar.clicked.connect(self.reject)
+        v.addWidget(cerrar)
+        try:
+            registros = listar_comparaciones_archivadas(pid,usuario)
+            for r in registros:
+                item = QListWidgetItem(f"{r['nombre']} — v{r['version']} — {r['creada_utc']}")
+                item.setData(Qt.ItemDataRole.UserRole,r["id"])
+                self.lista.addItem(item)
+        except ComparacionInvalida as e:
+            self.aviso.setText(str(e))
+        if self.lista.count():
+            self.lista.setCurrentRow(0)
+        abrir.setEnabled(bool(self.lista.count()))
+
+    def abrir(self):
+        item = self.lista.currentItem()
+        if item is None:
+            return
+        try:
+            archivo = recuperar_comparacion_archivada(item.data(Qt.ItemDataRole.UserRole),self.usuario)
+        except ComparacionInvalida as e:
+            QMessageBox.warning(self,tr("Versión histórica"),str(e))
+            return
+        ComparacionHistoricaDialog(archivo,self).exec()
+
+
+class ComparacionHistoricaDialog(QDialog):
+    def __init__(self,archivo,parent=None):
+        super().__init__(parent)
+        self.archivo = archivo
+        self.setWindowTitle(f"{archivo.nombre} — v{archivo.version}")
+        self.resize(1250,720)
+        v = QVBoxLayout(self)
+        self.resumen = QLabel()
+        self.resumen.setTextFormat(Qt.TextFormat.PlainText)
+        self.resumen.setWordWrap(True)
+        v.addWidget(self.resumen)
+        barra = QHBoxLayout()
+        self.selector = QComboBox()
+        for i,o in enumerate(archivo.ofertas):
+            self.selector.addItem(f"{o.comparacion.nombre_nuevo} (#{o.proyecto_id})",i)
+        barra.addWidget(self.selector,1)
+        for nombre,accion in (("Homogeneización",self.homogeneizacion),
+                ("Capítulos",self.capitulos),("Recursos",self.recursos),("Descompuestos",self.descompuestos)):
+            boton = QPushButton(tr(nombre))
+            boton.clicked.connect(accion)
+            barra.addWidget(boton)
+        v.addLayout(barra)
+        self.tabla = QTableWidget()
+        self.tabla.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.tabla.setAlternatingRowColors(True)
+        self.tabla.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)
+        v.addWidget(self.tabla,1)
+        cerrar = QPushButton(tr("Cerrar"))
+        cerrar.clicked.connect(self.reject)
+        v.addWidget(cerrar)
+        self.selector.currentIndexChanged.connect(self.refrescar)
+        self.refrescar()
+
+    def refrescar(self,*_):
+        o = self.archivo.ofertas[self.selector.currentData()]
+        c = o.comparacion
+        fmt = lambda x: "—" if x is None else format(x,f".{c.decimales}f")
+        self.resumen.setText(f"{self.archivo.nombre} — v{self.archivo.version} — {self.archivo.creada_utc}\n"
+            f"{c.nombre_base} → {c.nombre_nuevo} ({c.moneda}) | {tr('Coste directo')}: {fmt(c.pem_base)} → {fmt(c.pem_nuevo)} | "
+            f"{tr('Total con pie')}: {fmt(c.total_base)} → {fmt(c.total_nuevo)}\n"+tr("Instantánea histórica de solo lectura."))
+        cab = ("Subpresupuesto base","Código base","Descripción base","Subpresupuesto oferta","Código oferta",
+            "Descripción oferta","Ud.","Medición base","Medición oferta","PU base","PU oferta",
+            "Importe base","Importe oferta","Diferencia","Efecto medición","Efecto precio","Estado")
+        self.tabla.setColumnCount(len(cab))
+        self.tabla.setHorizontalHeaderLabels([tr(x) for x in cab])
+        self.tabla.setRowCount(len(c.filas))
+        for i,f in enumerate(c.filas):
+            a,b = f.base,f.nueva
+            valores = [a.sub if a else "",a.codigo if a else "",a.descripcion if a else "",
+                b.sub if b else "",b.codigo if b else "",b.descripcion if b else "",
+                (b or a).unidad,str(a.medicion) if a else "",str(b.medicion) if b else "",
+                str(a.precio) if a else "",str(b.precio) if b else "",
+                fmt(a.importe if a else None),fmt(b.importe if b else None),fmt(f.importe),
+                fmt(f.efecto_medicion),fmt(f.efecto_precio),tr(f.estado)]
+            for j,valor in enumerate(valores):
+                CompararOfertasDialog._celda(self.tabla,i,j,valor)
+
+    def homogeneizacion(self):
+        ofertas = self.archivo.ofertas
+        HomogeneizarOfertasDialog(tuple(o.comparacion for o in ofertas),self,
+            ajustes=tuple(o.ajustes for o in ofertas),historicos=tuple(o.homogeneizacion for o in ofertas)).exec()
+
+    def capitulos(self):
+        ofertas = self.archivo.ofertas
+        CompararCapitulosDialog(tuple(o.comparacion for o in ofertas),self,
+            historicos={"referencia":tuple(o.capitulos_referencia for o in ofertas),
+                        "original":tuple(o.capitulos_originales for o in ofertas)}).exec()
+
+    def recursos(self):
+        CompararRecursosDialog(tuple(o.recursos for o in self.archivo.ofertas),self).exec()
+
+    def descompuestos(self):
+        CompararDescompuestosDialog(tuple(o.descompuestos for o in self.archivo.ofertas),self).exec()
