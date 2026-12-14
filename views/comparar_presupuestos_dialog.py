@@ -2,9 +2,10 @@
 """Vista de solo lectura para comparar presupuestos existentes."""
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel,
     QComboBox, QPushButton, QTableWidget, QTableWidgetItem, QAbstractItemView,
-    QHeaderView, QCheckBox, QMessageBox, QDialogButtonBox)
+    QHeaderView, QCheckBox, QMessageBox, QDialogButtonBox, QListWidget, QListWidgetItem, QTabWidget)
 from PySide6.QtCore import Qt
-from core.comparar_presupuestos import proyectos_visibles, comparar_proyectos, ComparacionInvalida
+from core.comparar_presupuestos import (proyectos_visibles, comparar_proyectos,
+    comparar_ofertas, ComparacionInvalida)
 from utils.i18n import tr
 
 
@@ -42,6 +43,10 @@ class CompararPresupuestosDialog(QDialog):
         self.desvincular.setEnabled(False)
         self.desvincular.clicked.connect(self.desvincular_partidas)
         acciones.addWidget(self.desvincular)
+        self.multiple = QPushButton(tr("Comparar varias ofertas…"))
+        self.multiple.setEnabled(self.selector.count() >= 2)
+        self.multiple.clicked.connect(self.comparar_varias)
+        acciones.addWidget(self.multiple)
         acciones.addStretch()
         v.addLayout(acciones)
         self.selector.currentIndexChanged.connect(self.cambiar_proyecto)
@@ -62,6 +67,11 @@ class CompararPresupuestosDialog(QDialog):
         cerrar = QPushButton(tr("Cerrar"))
         cerrar.clicked.connect(self.reject)
         v.addWidget(cerrar)
+
+    def comparar_varias(self):
+        mapas = {self.proyecto_comparado: tuple(self.correspondencias)} if self.correspondencias else {}
+        dlg = CompararOfertasDialog(self.pid, self.usuario, mapas, self)
+        dlg.exec()
 
     def cambiar_proyecto(self, *_):
         self.correspondencias = []
@@ -196,3 +206,134 @@ class CompararPresupuestosDialog(QDialog):
                 item = QTableWidgetItem(valor)
                 item.setToolTip(valor)
                 self.tabla.setItem(r, j, item)
+
+
+class CompararOfertasDialog(QDialog):
+    """Matriz de ofertas existentes, sin escribir presupuestos."""
+    def __init__(self, pid, usuario, correspondencias=None, parent=None):
+        super().__init__(parent)
+        self.pid, self.usuario = pid, usuario
+        self.correspondencias = dict(correspondencias or {})
+        self.resultado = None
+        self.setWindowTitle(tr("Comparación simultánea de ofertas"))
+        self.resize(1250, 720)
+        v = QVBoxLayout(self)
+        v.addWidget(QLabel(tr("Seleccione entre dos y veinte ofertas. Las cantidades no ofertadas se distinguen de los precios cero.")))
+        self.selector = QListWidget()
+        self.selector.setMaximumHeight(155)
+        for p in proyectos_visibles(usuario, pid):
+            item = QListWidgetItem(f"{p['nombre']} — {p['moneda']} (#{p['id']})")
+            item.setData(Qt.ItemDataRole.UserRole, p["id"])
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Unchecked)
+            self.selector.addItem(item)
+        v.addWidget(self.selector)
+        barra = QHBoxLayout()
+        self.btn = QPushButton(tr("Comparar ofertas"))
+        self.btn.clicked.connect(self.comparar)
+        barra.addWidget(self.btn)
+        self.filtro = QCheckBox(tr("Solo diferencias"))
+        self.filtro.toggled.connect(self.refrescar)
+        barra.addWidget(self.filtro)
+        barra.addStretch()
+        v.addLayout(barra)
+        self.resumen = QLabel()
+        self.resumen.setTextFormat(Qt.TextFormat.PlainText)
+        self.resumen.setWordWrap(True)
+        v.addWidget(self.resumen)
+        tabs = QTabWidget()
+        self.totales = QTableWidget()
+        self.tabla = QTableWidget()
+        for tabla in (self.totales, self.tabla):
+            tabla.setEditTriggers(QAbstractItemView.NoEditTriggers)
+            tabla.setAlternatingRowColors(True)
+            tabla.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)
+        tabs.addTab(self.totales, tr("Resumen económico"))
+        tabs.addTab(self.tabla, tr("Matriz de partidas"))
+        v.addWidget(tabs, 1)
+        cerrar = QPushButton(tr("Cerrar"))
+        cerrar.clicked.connect(self.reject)
+        v.addWidget(cerrar)
+        self.selector.itemChanged.connect(self._cambio)
+        self._cambio()
+
+    def seleccionadas(self):
+        return [self.selector.item(i).data(Qt.ItemDataRole.UserRole)
+                for i in range(self.selector.count())
+                if self.selector.item(i).checkState() == Qt.CheckState.Checked]
+
+    def _cambio(self, *_):
+        self.resultado = None
+        self.totales.setRowCount(0)
+        self.tabla.setRowCount(0)
+        n = len(self.seleccionadas())
+        self.btn.setEnabled(2 <= n <= 20)
+        self.resumen.setText(f"{tr('Ofertas seleccionadas')}: {n}. {tr('Compare para actualizar la matriz.')}")
+
+    def comparar(self):
+        self.resultado = None
+        self.totales.setRowCount(0)
+        self.tabla.setRowCount(0)
+        ids = self.seleccionadas()
+        try:
+            self.resultado = comparar_ofertas(self.pid, ids, self.usuario,
+                {k: v for k, v in self.correspondencias.items() if k in ids})
+        except ComparacionInvalida as e:
+            self.resumen.setText(str(e))
+            return
+        self.refrescar()
+
+    @staticmethod
+    def _celda(tabla, fila, columna, texto, detalle=None):
+        item = QTableWidgetItem(texto)
+        item.setToolTip(texto if detalle is None else detalle)
+        tabla.setItem(fila, columna, item)
+
+    def refrescar(self, *_):
+        c = self.resultado
+        if c is None:
+            return
+        def fmt(x):
+            return "" if x is None else format(x, f".{c.decimales}f")
+        self.resumen.setText(
+            f"{c.nombre_base} ({c.moneda}) — {tr('Ofertas')}: {len(c.ofertas)}. "
+            + tr("Importes sin homogeneizar; no equivalen a una adjudicación ni acreditan alcance idéntico."))
+        cab = ["Proyecto", "Coste directo", "Diferencia CD", "Total con pie", "Diferencia total",
+               "Bajas", "Altas", "Revisar descripción", "Vínculos manuales"]
+        self.totales.setColumnCount(len(cab))
+        self.totales.setHorizontalHeaderLabels([tr(x) for x in cab])
+        self.totales.setRowCount(len(c.ofertas)+1)
+        datos = [[c.nombre_base, fmt(c.pem_base), "", fmt(c.total_base), "", "", "", "", ""]]
+        for o in c.ofertas:
+            p = o.comparacion
+            datos.append([f"{p.nombre_nuevo} (#{o.proyecto_id})",fmt(p.pem_nuevo),fmt(p.diferencia),
+                fmt(p.total_nuevo),fmt(p.diferencia_total),
+                *[str(sum(f.estado == estado for f in p.filas)) for estado in
+                  ("Baja","Alta","Revisar descripción","Correspondencia manual")]])
+        for i, fila in enumerate(datos):
+            for j, valor in enumerate(fila):
+                self._celda(self.totales,i,j,valor)
+        cab = [tr(x) for x in ("Subpresupuesto","Código","Ud.","Descripción de referencia",
+                                "Medición base","PU base","Importe base")]
+        for o in c.ofertas:
+            nombre = f"{o.comparacion.nombre_nuevo} (#{o.proyecto_id})"
+            cab.extend(nombre+" / "+tr(x) for x in ("Código","Descripción","Medición","PU","Importe","Diferencia","Estado"))
+        self.tabla.setColumnCount(len(cab))
+        self.tabla.setHorizontalHeaderLabels(cab)
+        filas = [r for r in c.filas if not self.filtro.isChecked() or
+                 any(f is not None and f.estado != "Sin cambios" for f in r.diferencias)]
+        self.tabla.setRowCount(len(filas))
+        for i, r in enumerate(filas):
+            p = r.referencia
+            base = [p.sub if not p.principal else tr("Principal"),p.codigo,p.unidad,p.descripcion,
+                    str(p.medicion) if r.es_base else "",str(p.precio) if r.es_base else "",
+                    fmt(p.importe) if r.es_base else ""]
+            for j, valor in enumerate(base):
+                self._celda(self.tabla,i,j,valor)
+            for k, f in enumerate(r.diferencias):
+                q = f.nueva if f else None
+                valores = [q.codigo if q else "",q.descripcion if q else "",
+                    str(q.medicion) if q else "",str(q.precio) if q else "",fmt(q.importe) if q else "",
+                    fmt(f.importe) if f else "",tr(f.estado) if f else tr("No incluida")]
+                for j, valor in enumerate(valores):
+                    self._celda(self.tabla,i,7+k*7+j,valor)
