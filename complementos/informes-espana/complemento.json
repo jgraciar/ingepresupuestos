@@ -2,7 +2,7 @@
   "esquema": 1,
   "id": "informes-espana",
   "nombre": "Informes de España",
-  "version": "0.32.0",
+  "version": "0.32.1",
   "autor": "Jesús Gracia",
   "licencia": "GPL-3.0-or-later",
   "descripcion": "Informes españoles de presupuesto y ejecución, certificaciones archivadas, seguimiento contractual, revisiones, abonos, deducciones, cobros y propuesta de certificación final de contratos originales y modificados. Experimental.",
