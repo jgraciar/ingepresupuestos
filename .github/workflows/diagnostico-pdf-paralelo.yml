@@ -1,0 +1,32 @@
+name: Diagnóstico focalizado del PDF paralelo
+on:
+  push:
+    branches: [diagnostico-pdf-paralelo]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pdf:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    env:
+      QT_QPA_PLATFORM: offscreen
+      INGEPPTO_PDF_DIAGNOSTICO: '1'
+      VALIDAR_CALC: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libreoffice-calc mdbtools unixodbc libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
+          python -m pip install -r requirements.txt pytest pypdfium2
+      - name: PDF paralelo aislado
+        run: python -m pytest tests/test_pdf_paralelo.py tests/test_entorno_qt.py -vv -rs
+      - name: PDF paralelo tras recopilar todos los módulos
+        run: python -m pytest tests -k 'test_repartido_da_el_mismo_pdf or test_si_un_hijo_falla_sale_en_un_proceso or test_registros_repetidos_de_fuente_se_replican' -vv -rs
+      - name: Estado compartido y motor de informes
+        run: python -m pytest tests/test_complementos_gestor.py tests/test_entorno_qt.py tests/test_formato_reporte.py tests/test_fonts_installer.py tests/test_cronograma_montos_grandes.py tests/test_franjas_imagen.py tests/test_paginacion_sin_cortes.py tests/test_pdf_paralelo.py tests/test_temas.py -vv -rs
