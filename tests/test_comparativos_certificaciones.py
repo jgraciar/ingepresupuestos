@@ -1340,7 +1340,10 @@ def test_excel_dinamico_alicante_bc3_integro(obra,tmp_path,monkeypatch):
     # se obtiene del núcleo, no de la fórmula de Excel.
     conn=db.get_db()
     try:
-        p=conn.execute("SELECT id,item,metrado FROM partidas WHERE proyecto_id=? AND es_titulo=0 AND precio_unitario>0 AND metrado>0 ORDER BY id LIMIT 1",(b,)).fetchone()
+        elegible=next(f.nueva for f in c.filas if f.nueva and f.nueva.principal
+                      and f.nueva.precio>0 and f.nueva.medicion>0)
+        p=conn.execute("SELECT id,item,metrado FROM partidas WHERE proyecto_id=? AND es_titulo=0 AND sub_presupuesto_id IS NULL AND item=?",
+                       (b,elegible.codigo)).fetchone()
         assert p is not None
         nueva=p["metrado"]+1
         conn.execute("UPDATE partidas SET metrado=? WHERE id=?",(nueva,p["id"]))
