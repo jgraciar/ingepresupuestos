@@ -371,3 +371,74 @@ def test_dialogo_homogeneizacion(obra):
         assert dlg.resultados[0].estimaciones==1
     finally:
         dlg.close()
+
+
+def test_capitulos_jerarquia_real_y_traslado(obra):
+    a,b,_,u=obra
+    conn=db.get_db()
+    try:
+        # El equipo queda directamente bajo 01; el cable pasa a un subcapítulo.
+        for pid in (a,b):
+            conn.execute("INSERT INTO partidas (proyecto_id,item,descripcion,nivel,es_titulo) VALUES (?, '01.10','Cableado',2,1)",(pid,))
+        conn.execute("UPDATE partidas SET item='01.10.01',nivel=3 WHERE proyecto_id=? AND item='01.01'",(a,))
+        conn.execute("INSERT INTO partidas (proyecto_id,item,descripcion,nivel,es_titulo) VALUES (?, '02','Electricidad',1,1)",(b,))
+        conn.execute("UPDATE partidas SET item='02.01' WHERE proyecto_id=? AND item='01.01'",(b,))
+        conn.commit()
+    finally:
+        conn.close()
+    c=C.comparar_proyectos(a,b,u)
+    x=next(f.base for f in c.filas if f.base and f.base.codigo=="01.10.01")
+    y=next(f.nueva for f in c.filas if f.nueva and f.nueva.codigo=="02.01")
+    assert x.capitulos==(("01","Instalaciones"),("01.10","Cableado"))
+    c=C.comparar_proyectos(a,b,u,[(x.clave,y.clave)])
+    r=C.comparar_capitulos(c)
+    raiz=next(t for t in r if t.nivel==0)
+    assert (raiz.base,raiz.oferta,raiz.diferencia)==(D(95),D(114),D(19))
+    sub=next(t for t in r if t.nivel==2)
+    assert (sub.base,sub.oferta,sub.efecto_medicion,sub.efecto_precio)==(D(80),D(108),D(16),D(12))
+    assert sub.manuales==1
+    assert len(sub.detalle)==1
+    orig=C.comparar_capitulos(c,"original")
+    sub=next(t for t in orig if t.nivel==2)
+    assert (sub.base,sub.oferta,sub.otras_diferencias)==(D(80),D(0),D(-80))
+    destino=next(t for t in orig if t.nombre.startswith("02 —"))
+    assert (destino.base,destino.oferta,destino.otras_diferencias)==(D(0),D(108),D(108))
+    assert destino.porcentaje is None
+    assert all(t.efecto_medicion+t.efecto_precio+t.otras_diferencias==t.diferencia for t in orig)
+    with pytest.raises(C.ComparacionInvalida):
+        C.comparar_capitulos(c,"desconocido")
+
+
+def test_capitulos_subpresupuestos_y_sin_titulo():
+    a=C.PartidaComparada("A","01.01","m","Cable",D(2),D(3),D(6),False)
+    b=C.PartidaComparada("B","01.01","m","Cable",D(2),D(4),D(8),False,(("01","Obra"),))
+    filas=C.comparar_partidas([a],[b],2,[(a.clave,b.clave)])
+    c=C.Comparacion("A","B","Euros",2,filas,D(6),D(8),D(6),D(8))
+    ref=C.comparar_capitulos(c)
+    assert len(ref)==2 and ref[-1].nombre=="Sin capítulo"
+    assert ref[0].diferencia==2
+    orig=C.comparar_capitulos(c,"original")
+    assert sum(t.diferencia for t in orig if t.nivel==0)==2
+    assert len([t for t in orig if t.nivel==0])==2
+
+
+def test_dialogo_capitulos_ofertas(obra):
+    from PySide6.QtWidgets import QApplication
+    from views.comparar_presupuestos_dialog import CompararCapitulosDialog
+    app=QApplication.instance() or QApplication([])
+    a,b,_,u=obra
+    c=_tercera_oferta(b)
+    r=C.comparar_ofertas(a,[b,c],u)
+    dlg=CompararCapitulosDialog(tuple(o.comparacion for o in r.ofertas))
+    try:
+        assert dlg.arbol.topLevelItemCount()==1
+        assert dlg.arbol.columnCount()==14
+        assert dlg.tabla.rowCount()==3
+        raiz=dlg.arbol.topLevelItem(0)
+        assert raiz.text(1)=="95.00" and raiz.text(2)=="114.00"
+        dlg.selector.setCurrentIndex(1)
+        assert dlg.tabla.rowCount()==3
+        dlg.modo.setCurrentIndex(1)
+        assert dlg.resultados[0][0].diferencia==19
+    finally:
+        dlg.close()
