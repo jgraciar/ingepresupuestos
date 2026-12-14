@@ -1197,6 +1197,8 @@ def _validar_movimiento(d, contrato, registros, previos):
                 if any(x["tipo"] in ("modificacion","rectificacion") for x in previos) or control.get("reparto_original") or control.get("contexto_modificado"):
                     raise api.ErrorComplemento("La revisión neta de abonos no admite contratos modificados, rectificados o con ámbitos separados.")
                 base_registros = _registros_netos_abonos(control["abonos_revision"],registros,cert)
+                if control.get("sin_demora") is not True or r["desde"][:7]!=r["hasta"][:7] or r["desde"]<control.get("limite",""):
+                    raise api.ErrorComplemento("La revisión neta de abonos exige un mes completo posterior al plazo mínimo y sin demora.")
             verificado = _control_revision_ordinaria({**control, "mes": revision["mes"],
                 "revisable": revision["revisable"]}, base_registros[cert-1], contrato, base_registros)
             if any(control.get(k) != v for k,v in verificado.items()):
@@ -1603,7 +1605,7 @@ def _validar_revision(datos, registro, previos, cert, anula):
             raise api.ErrorComplemento("Desglose neto de abonos no válido.")
         limite_base=_importe_mov(filas[-1].get("liquido"))
     if sum(otros.values(), _decimal_cert(calculo["revisable"])) > limite_base:
-        raise api.ErrorComplemento("La suma de bases mensuales revisables supera la base original de la certificación.")
+        raise api.ErrorComplemento("La suma de bases mensuales revisables supera la base original de la certificación." if not (control and control.get("abonos_revision")) else "La suma de bases mensuales revisables supera el líquido de la certificación.")
     return calculo
 
 
@@ -4212,6 +4214,8 @@ def _contexto_abonos_revision(datos,abonos,registros,cert):
     filas=[]
     for r,_,m in registros[:cert]:
         n=r["numero"]
+        if r["desde"][:7]!=r["hasta"][:7] and any(x["certificacion"]==n for x in movimientos):
+            raise api.ErrorComplemento("Abonos en una certificación plurimensual: requiere desglose individual.")
         a=sum((_decimal_cert(x["base"]) for x in movimientos if x["clase"]=="abono" and x["certificacion"]==n),Decimal(0))
         b=sum((_decimal_cert(x["base"]) for x in movimientos if x["clase"]=="reintegro" and x["certificacion"]==n),Decimal(0))
         neto=m[5]+a-b
