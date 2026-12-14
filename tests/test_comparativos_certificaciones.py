@@ -442,3 +442,81 @@ def test_dialogo_capitulos_ofertas(obra):
         assert dlg.resultados[0][0].diferencia==19
     finally:
         dlg.close()
+
+
+def _recursos_comparativos_prueba(a,b):
+    conn=db.get_db()
+    try:
+        rid=conn.execute("INSERT INTO recursos (codigo,descripcion,tipo,unidad,precio) VALUES ('MAT-01','Conductor','MAT','m',4)").lastrowid
+        for pid,precio in ((a,4),(b,4.5)):
+            partida=conn.execute("SELECT id FROM partidas WHERE proyecto_id=? AND item='01.01'",(pid,)).fetchone()["id"]
+            conn.execute("INSERT INTO acu_items (partida_id,recurso_id,cantidad,precio) VALUES (?,?,2,?)",(partida,rid,precio))
+        conn.commit()
+        return rid
+    finally:
+        conn.close()
+
+
+def test_recursos_comparacion_reparto_y_coste_sin_desglose(obra):
+    a,b,_,u=obra
+    _recursos_comparativos_prueba(a,b)
+    (r,)=C.comparar_recursos_proyectos(a,[b],u)
+    assert (r.cd_base,r.cd_oferta)==(D(95),D(114))
+    f=next(f for f in r.filas if f.base.tipo=="MAT")
+    assert (f.base.cantidad,f.oferta.cantidad)==(D(20),D(24))
+    assert (f.base.importe,f.oferta.importe)==(D(80),D(108))
+    assert (f.base.coste_unitario_atribuido,f.oferta.coste_unitario_atribuido)==(D(4),D("4.5"))
+    assert (f.diferencia,f.efecto_cantidad,f.efecto_coste_unitario)==(D(28),D(16),D(12))
+    sin=next(f for f in r.filas if f.estado=="Sin desglose")
+    assert (sin.base.importe,sin.oferta.importe,sin.diferencia)==(D(15),D(6),D(-9))
+    assert sin.efecto_cantidad is None and sin.efecto_coste_unitario is None
+    assert sum(f.diferencia for f in r.filas)==D(19)
+    assert C.comparar_recursos_proyectos(a,[b],u)==(r,)
+
+
+def test_recursos_comparacion_porcentajes_y_altas():
+    k=("EQ","%mo",("codigo","herr"),"herramientas")
+    a=C.RecursoComparado(k,"HERR","Herramientas","EQ","%MO",None,D(4))
+    b=C.RecursoComparado(k,"HERR","Herramientas","EQ","%MO",None,D(5))
+    k2=("SC","ud",("codigo","sc1"),"montaje")
+    c=C.RecursoComparado(k2,"SC1","Montaje","SC","ud",D(2),D(40))
+    filas=C._comparar_recursos({k:a},{k:b,k2:c},2)
+    assert filas[0].diferencia==1 and filas[0].efecto_cantidad is None
+    assert filas[1].estado=="Alta" and filas[1].diferencia==40
+    assert a.coste_unitario_atribuido is None
+
+
+def test_recursos_multiples_y_dialogo(obra):
+    from PySide6.QtWidgets import QApplication
+    from views.comparar_presupuestos_dialog import CompararRecursosDialog
+    app=QApplication.instance() or QApplication([])
+    a,b,_,u=obra
+    _recursos_comparativos_prueba(a,b)
+    c=_tercera_oferta(b)
+    r=C.comparar_recursos_proyectos(a,[b,c],u)
+    assert len(r)==2 and r[1].cd_oferta==24
+    assert sum(f.diferencia for f in r[1].filas)==-71
+    dlg=CompararRecursosDialog(r)
+    try:
+        assert dlg.resumen.rowCount()==3
+        assert dlg.resumen.columnCount()==7
+        assert dlg.resumen.item(2,3).text()=="19.00"
+        assert dlg.resumen.item(2,6).text()=="-71.00"
+        assert dlg.tabla.rowCount()==2
+        dlg.tipo.setCurrentIndex(dlg.tipo.findData("MAT"))
+        assert dlg.tabla.rowCount()==1
+        dlg.selector.setCurrentIndex(1)
+        assert dlg.tabla.item(0,13).text()=="Baja"
+    finally:
+        dlg.close()
+    for ids in ([],[a],[b,b]):
+        with pytest.raises(C.ComparacionInvalida):
+            C.comparar_recursos_proyectos(a,ids,u)
+    conn=db.get_db()
+    try:
+        conn.execute("UPDATE proyectos SET moneda='Soles' WHERE id=?",(c,))
+        conn.commit()
+    finally:
+        conn.close()
+    with pytest.raises(C.ComparacionInvalida,match="monedas"):
+        C.comparar_recursos_proyectos(a,[b,c],u)
