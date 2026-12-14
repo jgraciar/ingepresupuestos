@@ -273,7 +273,7 @@ def test_catalogo_activo_no_simula_gestion_contractual(modulo):
     assert {r.clave for r in app._registros if r.clase == "accion"} == {
         "configurar-presupuesto", "seleccionar-certificacion", "configurar-certificacion",
         "configurar-contrato", "registrar-certificacion", "seleccionar-archivo-certificacion",
-        "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion", "registrar-revision-precios"}
+        "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion", "registrar-revision-precios", "revision-oficial-boe"}
     assert not hasattr(modulo, "liquidacion_obra")
     assert all(r.extra["formatos"] == ("pdf", "xlsx") for r in registros)
 
@@ -648,3 +648,93 @@ def test_revision_definitiva_sin_diferencia_economica(modulo):
     with pytest.raises(api.ErrorComplemento):
         modulo._crear_movimiento(p, "revision", _datos_mov("PROV", certificacion=1,
                                                          revision=_datos_revision()))
+
+
+def test_catalogo_boe_completo_obras(modulo):
+    from decimal import Decimal as D
+    c = modulo._catalogo_obras_boe()
+    assert len(c) == 81
+    assert {k[0] for k in c} == set("12345678")
+    for f in c.values():
+        assert sum(map(D, f["pesos"].values()), D(f["fijo"])) == 1
+    assert c["121"]["pesos"]["U"] == "0.22"
+    assert c["261"]["pesos"]["T"] == "0.27"
+    assert c["811"]["fijo"] == "0.42"
+    assert c["812"]["pesos"]["M"] == "0.04"
+    assert c["711"]["pesos"]["O"] == "0.11"
+
+
+def test_fuentes_indices_ine_y_boe(modulo):
+    from decimal import Decimal as D
+    csv = "\ufeffMateriales;Periodo;Total\nAluminio;2026M03;153,092\nAluminio;2026M02;148,668\nAluminio;2026M01;146,426\nMateriales bituminosos;2026M03;140,839\n"
+    datos = modulo._parsear_indices_ine(csv)
+    html = """<p>Índices de materiales generales, base dic-11</p><table>
+    <tr><th></th><th>Ene-26</th><th>Feb-26</th><th>Mar-26</th></tr>
+    <tr><td>A. Aluminio.</td><td>146,426</td><td>148,668</td><td>153,092</td></tr>
+    <tr><td>B. Materiales bituminosos.</td><td>113,687</td><td>115,830</td><td>140,839</td></tr></table>"""
+    boe = modulo._parsear_indices_boe(html)
+    assert all(boe[k] == v for k,v in datos.items())
+    assert datos["2026-03","A"] == D("153.092")
+    assert modulo._planta_publicada("2024-04") == (D("143.293"),"BOE-A-2026-8464")
+    assert modulo._planta_publicada("2024-05")[0] == D("153.685")
+    assert modulo._planta_publicada("2026-03")[0] == D("160.790")
+    assert modulo._planta_publicada("2026-04") is None
+    with pytest.raises(api.ErrorComplemento):
+        modulo._parsear_indices_ine(csv+"Aluminio;2026M03;1\n")
+    with pytest.raises(api.ErrorComplemento):
+        modulo._parsear_indices_ine("IPC;Periodo;Total\nGeneral;2026M03;100")
+
+
+def _control_boe(**kw):
+    return dict(formalizacion="2024-12-01", fin_ofertas="2024-07-01",
+                regimen="LCSP: un año", mes="2026-01", revisable=10,
+                pliego=True, expediente=True, sin_demora=True, regimen_confirmado=True, **kw)
+
+
+def test_control_ordinario_umbral_y_fecha_base(modulo):
+    p = _obra_movimientos(modulo)
+    contrato, registros = modulo._contrato_y_registros(p.ajustes)
+    d = _control_boe()
+    c = modulo._control_revision_ordinaria(d, registros[0], contrato, registros)
+    assert c["mes_base"] == "2024-10"
+    assert c["limite"] == "2025-12-01"
+    assert c["maximo"] == "12.85"
+    assert c["ejecutado_anterior"] == "0.00"
+    for cambio in (dict(revisable=12.86), dict(formalizacion="2025-02-01"),
+                   dict(pliego=False), dict(sin_demora=False), dict(expediente=False),
+                   dict(regimen_confirmado=False), dict(regimen="Otro"),
+                   dict(regimen="LCSP: dos años"), dict(mes="2026-02"),
+                   dict(fin_ofertas="2025-01-01")):
+        with pytest.raises(api.ErrorComplemento):
+            modulo._control_revision_ordinaria({**d, **cambio}, registros[0], contrato, registros)
+
+
+def test_revision_ine_flujo_completo_con_control(modulo, monkeypatch):
+    p = _obra_movimientos(modulo)
+    catalogo = modulo._catalogo_obras_boe()
+    assert catalogo["272"]["pesos"] == {"T":"0.24"}
+    monkeypatch.setattr(modulo, "_leer_ine", lambda ctx:
+        "Materiales;Periodo;Total\nMateriales electrónicos;2024M10;100\nMateriales electrónicos;2026M01;110\n")
+    respuestas = iter([
+        {**_control_boe(), "certificacion":"1", "formula":"272 — Telecomunicaciones móviles: instalaciones",
+         "orden_base":"", "orden_mes":""},
+        dict(reconocido_base=0.24, reconocido_iva=0.05, fecha="2026-02-10",
+             referencia="INE-1", motivo="Revisión de prueba", confirmado=True)
+    ])
+    class Contexto:
+        presupuesto = p
+        def preguntar(self, texto): return True
+        def pedir_datos(self, *args, **kwargs): return next(respuestas)
+        def guardar_ajustes_obra(self, ajustes, *, esperados):
+            assert p.ajustes == esperados
+            p.ajustes = ajustes
+        def avisar(self, texto): pass
+    modulo.revision_oficial_boe(Contexto())
+    contrato, registros = modulo._contrato_y_registros(p.ajustes)
+    m = modulo._movimientos_cert(p.ajustes, contrato, registros)[0]
+    assert m["revision"]["calculado"] == "0.24"
+    assert m["revision"]["control_ordinario"]["maximo"] == "12.85"
+    assert m["revision"]["fuente_indices"] == "INE 77209 / INE 77209"
+    doc = modulo.revision_precios(p)
+    assert any("Control ordinario declarado" in b.texto for b in doc.bloques if isinstance(b, api.Parrafo))
+    assert _conciliacion(modulo,p)["Revisión de precios sin IVA"] == 0.24
