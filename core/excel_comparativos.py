@@ -196,7 +196,8 @@ def construir_excel_dinamico(archivo):
         ("Rendimiento","Consumo horario = cuadrilla × jornada / rendimiento; diario = cuadrilla / rendimiento. Partidas alzadas, porcentajes y subpartidas conservan consumo directo. Sin cambios se conserva el consumo original, incluso si estaba justificado manualmente."),
         ("Homogeneización","Las estimaciones requieren justificación y no se convierten en ofertas. Sin cobertura completa, el total queda vacío."),
         ("Recursos","Las hojas de simulación suman análisis directos; las subpartidas no se desarrollan. Recursos originales conserva el reparto proporcional."),
-        ("Pie","Se conservan porcentajes sobre CD, subtotal y utilidad, y montos fijos. No se reconstruye el detalle de gastos generales."),
+        ("Pie","Se conservan porcentajes sobre la suma de las unidades de obra (PEM si incluye costes indirectos), subtotal y utilidad, y montos fijos. No se reconstruye el detalle de gastos generales."),
+        ("España","Arts. 130 y 131 RGLCAP: el PEM incluye costes indirectos; CD y PEM no son necesariamente iguales. El pie del proyecto se reproduce, no se presume legalmente correcto. Las estimaciones no modifican ofertas ni acreditan la adecuación al mercado."),
         ("Redondeos",f"Montos: {d}; mediciones: {dm}; cantidades ACU: {da}. Excel/Calc pueden diferir en empates binarios extremos."),
         ("Archivos antiguos","Si no se archivó el pie, no se supone; las precisiones anteriores usan los valores por defecto. En ACU con %PREV sin orden, se conservan las bases porcentuales originales."),
         ("Integridad","Libro de simulación editable, no certificación, firma ni documento de adjudicación."),
@@ -272,7 +273,7 @@ def construir_excel_dinamico(archivo):
                 rend0=_ref(datos,"T",dr)
                 j=_ref(jornadas,"C",jornada_filas[pid])
                 j0=_ref(jornadas,"D",jornada_filas[pid])
-                cambio=f"OR(H{ar}<>Z{ar},{rend}<>{rend0}"+(f",{j}<>{j0}" if modo=="Horario" else "")+")"
+                cambio=f"OR(H{ar}<>Z{ar},AND(H{ar}>0,OR({rend}<>{rend0}"+(f",{j}<>{j0}" if modo=="Horario" else "")+")))"
                 valido=f"AND(ISNUMBER({rend}),{rend}>0,ISNUMBER(H{ar}),H{ar}>=0"+(f",ISNUMBER({j}),{j}>0" if modo=="Horario" else "")+")"
                 derivado=_red(f"H{ar}*"+(j if modo=="Horario" else "1")+f"/{rend}",qdec)
                 if derivable:
