@@ -5,6 +5,11 @@ on:
     branches: [comparativos-certificaciones]
     paths:
       - '.github/workflows/validar-bc3-alicante.yml'
+      - 'core/reportes_comparativos.py'
+      - 'core/excel_comparativos*.py'
+      - 'core/comparar_presupuestos.py'
+      - 'core/bc3_importer.py'
+      - 'tests/test_comparativos_certificaciones.py'
 permissions:
   contents: read
 jobs:
