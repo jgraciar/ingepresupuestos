@@ -152,5 +152,61 @@ class CabecerasCYPTest(unittest.TestCase):
                 leer_cabecera(r)
 
 
+class EconomiaCYPTest(unittest.TestCase):
+    def registro(self, codigo, precio, tipo=48, hijos=(), alias=b"", reservado=bytes(27)):
+        from core.lector_cyp import RegistroCYP
+        def campo(s):
+            return u(len(s),2)+s
+        datos=(u(17)+u(0)+campo(b"ud")+bytes((0,tipo,0,0,0,1,0))
+               +campo(b"Resumen")+campo(b"Descripcion extensa")+bytes(5)
+               +struct.pack("<d",precio)+bytes(17)+u(0)+campo(alias)+u(0)+u(len(hijos)))
+        for clave,coef in hijos:
+            datos+=b"\x01"+campo(clave)+b"\x00\x00\x02\x00"+struct.pack("<d",coef)+reservado
+        return RegistroCYP(b"IC"+codigo,memoryview(datos),memoryview(b""))
+
+    def test_importes_coeficientes_y_alias(self):
+        from core.economia_cyp import leer_economia, conciliar_economia
+        from decimal import Decimal as D
+        a=leer_economia(self.registro(b"001",10))
+        b=leer_economia(self.registro(b"002",2.5))
+        c=leer_economia(self.registro(b"003",22.5,2,((b"001",2),(b"002",1)),b"003"))
+        self.assertEqual(c.alias,b"003")
+        self.assertEqual(c.descripcion,b"Descripcion extensa")
+        self.assertEqual(c.componentes[0].coeficiente,D(2))
+        r=conciliar_economia({x.clave:x for x in (a,b,c)})[0]
+        self.assertEqual(r.estado,"conciliado")
+        self.assertEqual(r.calculado,D("22.5"))
+
+    def test_diferencias_redondeos_y_faltantes(self):
+        from core.economia_cyp import leer_economia, conciliar_economia
+        from decimal import Decimal as D
+        a=leer_economia(self.registro(b"001",3.333))
+        b=leer_economia(self.registro(b"002",6.67,2,((b"001",2),)))
+        c=leer_economia(self.registro(b"003",5,2,((b"001",2),)))
+        d=leer_economia(self.registro(b"004",3,2,((b"999",1),)))
+        filas=conciliar_economia({x.clave:x for x in (a,b,c,d)})
+        self.assertEqual([x.estado for x in filas],["redondeo total compatible","diferencia","referencias pendientes"])
+        self.assertEqual(filas[1].almacenado,D(5))
+        self.assertEqual(filas[1].calculado,D("6.666"))
+        self.assertEqual(filas[2].faltantes,(b"IC999",))
+        self.assertIsNone(filas[2].calculado)
+
+    def test_rechazar_corrupcion(self):
+        from core.economia_cyp import leer_economia, catalogar_economia
+        from core.lector_cyp import RegistroCYP
+        from types import SimpleNamespace
+        a=self.registro(b"001",1,2,((b"002",1),))
+        truncado=RegistroCYP(a.clave,a.principal[:-1],a.secundario)
+        for r in (truncado,self.registro(b"002",float("nan")),
+                  self.registro(b"003",1,2,((b"002",1),),reservado=b"x"*27),
+                  self.registro(b"004",1,2,()),self.registro(b"005",1,48,((b"002",1),))):
+            with self.subTest(clave=r.clave), self.assertRaises(FormatoCYPInvalido):
+                leer_economia(r)
+        validos,pendientes,grupos=catalogar_economia(SimpleNamespace(registros={a.clave:truncado}))
+        self.assertFalse(validos)
+        self.assertIn(a.clave,pendientes)
+        self.assertFalse(grupos)
+
+
 if __name__=="__main__":
     unittest.main()
