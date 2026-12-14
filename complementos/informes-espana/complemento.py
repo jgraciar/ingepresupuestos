@@ -56,6 +56,7 @@ def registrar(app):
     app.accion("regularizar-factura-certificacion", "Informes de España: registrar factura rectificativa…", regularizar_factura_certificacion)
     app.accion("registrar-reembolso-certificacion", "Informes de España: registrar devolución de cobro…", registrar_reembolso_certificacion)
     app.accion("calcular-intereses-demora", "Informes de España: calcular intereses de demora y costes de cobro…", calcular_intereses_demora)
+    app.accion("preparar-certificacion-final", "Informes de España: preparar medición general y certificación final…", preparar_certificacion_final)
     for clave, tipo, titulo in CUADROS:
         def reporte(p, tipo=tipo, titulo=titulo):
             return cuadro(p, tipo, titulo)
@@ -85,6 +86,7 @@ def registrar(app):
         ("penalidades-garantias", "Cálculo auxiliar de penalidades y reajuste de garantías", informe_penalidades_garantias),
         ("aprobaciones-pagos", "Aprobaciones, facturas, vencimientos y pagos", informe_aprobaciones_pagos),
         ("intereses-demora", "Intereses de demora y costes de cobro", informe_intereses_demora),
+        ("certificacion-final", "Medición general y propuesta de certificación final", informe_certificacion_final),
     ):
         app.reporte(clave, titulo, fn, formatos=("pdf", "xlsx"))
 
@@ -5405,4 +5407,236 @@ def informe_intereses_demora(p):
                 ("Ya reconocido (€)",r["ya_reconocido"]),("Diferencia (€)",r["diferencia"])])])
     bloques.append(api.Parrafo("Se redondea el interés total, no cada tramo intermedio. Los tipos corresponden a operaciones comerciales, "
         "no al interés legal del dinero. La cuantía fija no se multiplica por cobros parciales. Cobertura hasta 31/12/2026; no se extrapolan tipos posteriores."))
+    return api.Documento(titulo,bloques,horizontal=True)
+
+
+# Medición general y propuesta de certificación final (LCSP 242.4.i y 243;
+# RGLCAP 166). No equivale a aprobación, factura, pago ni liquidación.
+_FINAL="cert_propuesta_final"
+
+
+def _fuentes_final(p):
+    contrato,regs,movs,abonos,ded,_=_contexto_tramites(p)
+    if not regs or tuple(sorted(p.certificaciones_archivadas))!=tuple(range(1,len(regs)+1)):
+        raise api.ErrorComplemento("Se exige el archivo completo de las certificaciones a cuenta.")
+    if any(x.numero>len(regs) or x.estado!="cerrada" for x in p.certificaciones):
+        raise api.ErrorComplemento("Existen períodos abiertos o sin registrar: complete antes el archivo.")
+    if any(x["tipo"]!="revision" for x in movs):
+        raise api.ErrorComplemento("Contratos modificados o rectificados requieren conciliación específica de la medición general.")
+    if any(_totales_abonos(abonos)):
+        raise api.ErrorComplemento("Existen abonos pendientes de reintegro; concilie primero su tratamiento final.")
+    condiciones=regs[0][0]["condiciones"]
+    if any(_condiciones_cert(r["condiciones"])!=_condiciones_cert(condiciones) for r,_,_ in regs):
+        raise api.ErrorComplemento("Las condiciones económicas cambiaron entre períodos: requiere cálculo individual.")
+    partidas={}
+    huellas=[]
+    for r,_,m in regs:
+        n=r["numero"]
+        a=p.archivo_certificacion(n)
+        cert=a.certificacion
+        if (json.loads(a.resumen)!=r or cert.periodo.estado!="cerrada" or _huella_cert(cert)!=r["huella"]
+                or _red_cert(_decimal_cert(cert.importe_periodo))!=m[0]):
+            raise api.ErrorComplemento("Archivo de certificación no conciliado con su registro.")
+        huellas.append(dict(numero=n,archivo=a.huella,periodo=r["huella"]))
+        actuales={}
+        for x in cert.lineas:
+            clave=(x.sub_presupuesto,x.codigo)
+            if clave in actuales:
+                raise api.ErrorComplemento("Código repetido dentro del subpresupuesto: requiere identificación individual.")
+            precio=_decimal_cert(x.precio_unitario)
+            prevista=_decimal_cert(x.medicion_base)
+            if precio<0 or prevista<0:
+                raise api.ErrorComplemento("Precio o medición contractual negativos: requiere cálculo individual.")
+            info=dict(sub=x.sub_presupuesto,codigo=x.codigo,descripcion=x.descripcion,unidad=x.unidad,
+                      precio=str(precio.normalize()),prevista=str(prevista.normalize()))
+            actuales[clave]=info
+            if n==1:
+                partidas[clave]={**info,"cantidad":Decimal(0),"importe":Decimal(0)}
+            elif clave not in partidas or any(partidas[clave][k]!=v for k,v in info.items()):
+                raise api.ErrorComplemento("Cambios de partidas, precios o mediciones contractuales entre archivos.")
+            partidas[clave]["cantidad"]+=_decimal_cert(x.medicion_periodo)
+            partidas[clave]["importe"]+=_decimal_cert(x.importe_periodo)
+        if set(actuales)!=set(partidas):
+            raise api.ErrorComplemento("Los archivos no comparten el mismo catálogo contractual.")
+    if not partidas or len(partidas)>5000:
+        raise api.ErrorComplemento("Catálogo vacío o superior a 5000 partidas.")
+    filas=[]
+    for n,(_,x) in enumerate(sorted(partidas.items()),1):
+        q,pem=x["cantidad"],x["importe"]
+        if q<0 or pem<0 or _red_cert(pem)!=_red_cert(q*_decimal_cert(x["precio"])):
+            raise api.ErrorComplemento("Las mediciones a cuenta no concilian a precio contractual fijo.")
+        filas.append({k:v for k,v in x.items() if k not in ("cantidad","importe")} |
+                     dict(linea=n,certificada=str(q.normalize()),importe_certificado=str(_red_cert(pem))))
+    anterior=_sumar_cert([m for _,_,m in regs])
+    if sum((_decimal_cert(x["importe_certificado"]) for x in filas),Decimal(0))!=anterior[0]:
+        raise api.ErrorComplemento("Las partidas archivadas no concilian con el PEM certificado.")
+    base_contrato=_importes_cert(sum((_red_cert(_decimal_cert(x["prevista"])*_decimal_cert(x["precio"])) for x in filas),Decimal(0)),
+                                _condiciones_cert(condiciones))[5]
+    if base_contrato!=_decimal_cert(contrato[_CONTRATO_IMPORTE]):
+        raise api.ErrorComplemento("El catálogo y las condiciones archivadas no concilian con la adjudicación inicial sin IVA.")
+    return contrato,regs,movs,condiciones,filas,anterior,huellas
+
+
+def _calculo_final(p,d):
+    contrato,regs,movs,condiciones,filas,anterior,huellas=_fuentes_final(p)
+    if not isinstance(d,dict) or not all(d.get(k) is True for k in ("recepcion_confirmada","medicion_confirmada","audiencia_confirmada","archivo_completo","criterio_confirmado")):
+        raise api.ErrorComplemento("Acredite recepción conforme, medición general, audiencia, archivo completo y criterio contractual.")
+    recepcion,medicion,expedicion=(_fecha_cert(d.get(k)) for k in ("recepcion","medicion","expedicion"))
+    if not _fecha_cert(regs[-1][0]["hasta"])<=recepcion<=medicion<=expedicion:
+        raise api.ErrorComplemento("Fechas incompatibles con la última certificación a cuenta y la recepción.")
+    ref_recepcion=_texto_mov(d.get("ref_recepcion"),"Acta de recepción",160)
+    ref_medicion=_texto_mov(d.get("ref_medicion"),"Acta de medición general",160)
+    ref_audiencia=_texto_mov(d.get("ref_audiencia"),"Audiencia y resolución de reparos",160)
+    ref_expedicion=_texto_mov(d.get("ref_expedicion"),"Certificación final expedida",160)
+    plazo_medicion=_entero_control(d.get("plazo_medicion",1),1,12)
+    plazo_aprobacion=_entero_control(d.get("plazo_aprobacion",3),3,5)
+    ampliacion=""
+    if plazo_medicion!=1 or plazo_aprobacion!=3:
+        ampliacion=_texto_mov(d.get("ref_ampliacion"),"Previsión del PCAP y justificación de ampliación",200)
+    valor_estimado=_positivo_abono(d.get("valor_estimado",0))
+    if plazo_aprobacion>3 and (valor_estimado<=Decimal("12000000") or d.get("complejidad_confirmada") is not True):
+        raise api.ErrorComplemento("La ampliación de aprobación exige valor estimado superior a 12 millones y especial complejidad documentada.")
+    limite_medicion=_anadir_meses(recepcion,plazo_medicion)
+    limite_expedicion=limite_medicion+timedelta(days=10)
+    limite_aprobacion=_anadir_meses(recepcion,plazo_aprobacion)
+    # El plazo de aprobación se toma de la LCSP vigente, no del plazo
+    # de dos meses del antiguo art. 166.9 RGLCAP.
+    entradas=d.get("mediciones")
+    if not isinstance(entradas,list) or len(entradas)!=len(filas):
+        raise api.ErrorComplemento("La medición general debe comprender todas las partidas archivadas.")
+    sal=[]
+    for x,e in zip(filas,entradas):
+        if not isinstance(e,dict) or e.get("linea")!=x["linea"]:
+            raise api.ErrorComplemento("Numeración de la medición general no conciliada.")
+        q=_numero_revision(e.get("final"),0,Decimal("1000000000000"))
+        if q!=q.quantize(Decimal("0.00000001")):
+            raise api.ErrorComplemento("La medición admite hasta ocho decimales.")
+        pu=_decimal_cert(x["precio"])
+        prevista=_decimal_cert(x["prevista"])
+        certificada=_decimal_cert(x["certificada"])
+        imp=_red_cert(q*pu)
+        sal.append({**x,"final":str(q.normalize()),"importe_final":str(imp),
+                    "dif_medicion":str((q-prevista).normalize()),
+                    "dif_certificada":str((q-certificada).normalize()),
+                    "dif_importe":str(_red_cert(imp-_decimal_cert(x["importe_certificado"])))})
+    pem=sum((_decimal_cert(x["importe_final"]) for x in sal),Decimal(0))
+    final=_importes_cert(pem,_condiciones_cert(condiciones))
+    dif=tuple(f-a for f,a in zip(final,anterior))
+    adjudicacion=_decimal_cert(contrato[_CONTRATO_IMPORTE])
+    variacion=final[5]-adjudicacion
+    ref_excesos=""
+    if variacion>adjudicacion*Decimal("0.10"):
+        raise api.ErrorComplemento("El incremento global supera el 10 % del precio inicial; no se admite por el flujo simplificado de excesos de medición.")
+    if any(_decimal_cert(x["dif_medicion"])>0 for x in sal):
+        if d.get("solo_mediciones") is not True:
+            raise api.ErrorComplemento("Acredite que los excesos corresponden exclusivamente a cantidades de unidades previstas.")
+        ref_excesos=_texto_mov(d.get("ref_excesos"),"Justificación y cobertura de excesos de medición",200)
+    rb,ri=_totales_revision(movs)
+    # No se extrapola el último Kt a la diferencia final. La revisión
+    # definitiva pendiente se concilia en otro procedimiento.
+    return dict(recepcion=recepcion.isoformat(),medicion=medicion.isoformat(),expedicion=expedicion.isoformat(),
+                ref_recepcion=ref_recepcion,ref_medicion=ref_medicion,ref_audiencia=ref_audiencia,ref_expedicion=ref_expedicion,
+                recepcion_confirmada=True,medicion_confirmada=True,audiencia_confirmada=True,archivo_completo=True,criterio_confirmado=True,
+                plazo_medicion=plazo_medicion,plazo_aprobacion=plazo_aprobacion,valor_estimado=str(valor_estimado),
+                complejidad_confirmada=plazo_aprobacion>3,ref_ampliacion=ampliacion,
+                limite_medicion=limite_medicion.isoformat(),limite_expedicion=limite_expedicion.isoformat(),
+                limite_aprobacion=limite_aprobacion.isoformat(),solo_mediciones=bool(ref_excesos),ref_excesos=ref_excesos,
+                mediciones=[dict(linea=x["linea"],final=x["final"]) for x in sal],filas=sal,
+                condiciones=condiciones,archivos=huellas,contrato=contrato,importe_anterior=list(map(str,anterior)),
+                importe_final=list(map(str,final)),diferencias=list(map(str,dif)),
+                variacion_sin_iva=str(_red_cert(variacion)),porcentaje_variacion=str(_red_cert(100*variacion/adjudicacion)),
+                revision_registrada_base=str(_red_cert(rb)),revision_registrada_iva=str(_red_cert(ri)))
+
+
+def _guardar_propuesta_final(ctx,p,d):
+    a=dict(p.ajustes)
+    if p.estado!="ejecutado" or p.moneda.nombre not in ("Euro","Euros") or p.decimales!=2:
+        raise api.ErrorComplemento("La propuesta requiere obra en ejecución, euros y céntimos.")
+    r=_calculo_final(p,d)
+    if not ctx.preguntar("Diferencia de valoración de obra con IVA: "+r["diferencias"][7]+
+        " €. Guardar propuesta de certificación final (sustituye la anterior, no aprueba ni registra pago)?"):
+        return
+    q=ctx.presupuesto
+    if dict(q.ajustes)!=a or _calculo_final(q,d)!=r:
+        raise api.ErrorComplemento("Los datos han cambiado; vuelva a abrir la acción.")
+    ctx.guardar_ajustes_obra({**a,_FINAL:_json_cert(dict(version=1,resultado=r))},esperados=a)
+    ctx.avisar("Propuesta de certificación final guardada.")
+
+
+def preparar_certificacion_final(ctx):
+    p=ctx.presupuesto
+    _,_,_,_,filas,_,_=_fuentes_final(p)
+    d=ctx.pedir_datos("Medición general y certificación final",[
+        api.Dato("recepcion","Recepción conforme (AAAA-MM-DD)","texto",""),
+        api.Dato("ref_recepcion","Acta de recepción","texto",""),
+        api.Dato("medicion","Fecha de medición general (AAAA-MM-DD)","texto",""),
+        api.Dato("ref_medicion","Acta de medición general y relación valorada","texto",""),
+        api.Dato("ref_audiencia","Notificación, audiencia y resolución de reparos","texto",""),
+        api.Dato("expedicion","Expedición de certificación final (AAAA-MM-DD)","texto",""),
+        api.Dato("ref_expedicion","Referencia del documento expedido","texto",""),
+        api.Dato("plazo_medicion","Plazo de medición en meses según PCAP","entero",1,minimo=1,maximo=12),
+        api.Dato("plazo_aprobacion","Plazo de aprobación en meses","entero",3,minimo=3,maximo=5),
+        api.Dato("ref_ampliacion","Cláusula y justificación de ampliación","texto",""),
+        api.Dato("valor_estimado","Valor estimado, sin IVA, si se amplía aprobación (€)","numero",0),
+        api.Dato("complejidad_confirmada","Especial complejidad de medición/liquidación acreditada","si_no",False),
+        api.Dato("solo_mediciones","Excesos exclusivamente de cantidades de unidades previstas","si_no",False),
+        api.Dato("ref_excesos","Justificación y cobertura documentadas de excesos","texto",""),
+        *[api.Dato(k,t,"si_no",False) for k,t in (
+            ("recepcion_confirmada","Acta de recepción conforme acreditada"),
+            ("medicion_confirmada","Medición general y relación valorada acreditadas"),
+            ("audiencia_confirmada","Audiencia y reparos resueltos acreditados"),
+            ("archivo_completo","Todas las certificaciones a cuenta están archivadas"),
+            ("criterio_confirmado","Precios, cantidades iniciales y condiciones contractuales fijos; sin modificaciones ni unidades nuevas"))]],
+        texto="LCSP arts. 242.4.i y 243; RGLCAP art. 166. La propuesta distingue valoración final de obra y revisión de precios. No es liquidación.")
+    if d is None:
+        return
+    e=ctx.pedir_datos("Cantidades de la medición general",[
+        api.Dato("mediciones","Introduzca únicamente la cantidad final real de cada partida","tabla",
+            [dict(linea=x["linea"],codigo=x["sub"]+" / "+x["codigo"],descripcion=x["descripcion"],unidad=x["unidad"],
+                  prevista=x["prevista"],certificada=x["certificada"],final=float(_decimal_cert(x["certificada"]))) for x in filas],
+            columnas=[api.Dato("linea","N.º","entero",0),api.Dato("codigo","Código","texto",""),api.Dato("descripcion","Descripción","texto",""),
+                      api.Dato("unidad","Ud.","texto",""),api.Dato("prevista","Contractual","texto",""),api.Dato("certificada","A cuenta","texto",""),
+                      api.Dato("final","Medición final","numero",0,decimales=min(8,max(2,p.decimales_metrado)))])],
+        texto="La numeración identifica las partidas archivadas. Las descripciones y precios se recuperan del archivo, no de la tabla editable.")
+    if e is not None:
+        _guardar_propuesta_final(ctx,p,{**d,**e})
+
+
+def informe_certificacion_final(p):
+    titulo="Medición general y propuesta de certificación final"
+    if _FINAL not in p.ajustes:
+        return api.Documento(titulo,[_cabecera(p),api.Parrafo("No hay propuesta final guardada.")])
+    try:
+        sim=json.loads(p.ajustes[_FINAL])
+        r=sim["resultado"]
+        if sim.get("version")!=1 or _calculo_final(p,r)!=r:
+            raise ValueError()
+    except (ValueError,TypeError,KeyError,AttributeError,api.ErrorComplemento) as e:
+        raise api.ErrorComplemento("Propuesta final desactualizada o inconsistente: vuelva a calcular.") from e
+    bloques=[_cabecera(p),api.Parrafo("PROPUESTA INTERNA. No constituye aprobación, recepción, factura ni liquidación del contrato.",negrita=True),
+        api.Campos([("Recepción",r["recepcion"]+" / "+r["ref_recepcion"]),("Medición general",r["medicion"]+" / "+r["ref_medicion"]),
+            ("Audiencia",r["ref_audiencia"]),("Expedición",r["expedicion"]+" / "+r["ref_expedicion"]),
+            ("Límite nominal medición",r["limite_medicion"]),("Límite nominal expedición",r["limite_expedicion"]),
+            ("Límite nominal aprobación",r["limite_aprobacion"])]),
+        api.Titulo("Medición general y diferencias por partida",2),
+        api.Tabla([api.Columna("Código",12),api.Columna("Partida",20),api.Columna("Ud.",5),
+            api.Columna("Prevista",9,"derecha",p.decimales_metrado),api.Columna("A cuenta",9,"derecha",p.decimales_metrado),
+            api.Columna("Final",9,"derecha",p.decimales_metrado),api.Columna("Exceso/defecto",9,"derecha",p.decimales_metrado),
+            api.Columna("PU (€)",8,"derecha",2),api.Columna("Final (€)",10,"derecha",2),api.Columna("Dif. a cuenta (€)",9,"derecha",2)],
+            [[x["sub"]+" / "+x["codigo"],x["descripcion"],x["unidad"],*[float(_decimal_cert(x[k])) for k in
+                ("prevista","certificada","final","dif_medicion","precio","importe_final","dif_importe")]] for x in r["filas"]]),
+        api.Titulo("Conciliación de valoración económica de obra",2),
+        api.Tabla([api.Columna("Concepto",46),api.Columna("A cuenta (€)",18,"derecha",2),api.Columna("A origen final (€)",18,"derecha",2),
+            api.Columna("Diferencia (€)",18,"derecha",2)],
+            [[t,*[float(_decimal_cert(r[k][i])) for k in ("importe_anterior","importe_final","diferencias")]] for i,t in enumerate(
+                ("PEM","Gastos generales","Beneficio industrial","Antes de adjudicación","Ajuste adjudicación","Base sin IVA","IVA","Total con IVA"))]),
+        api.Campos([("Variación global sobre adjudicación sin IVA (€)",r["variacion_sin_iva"]),
+            ("Variación global (%)",r["porcentaje_variacion"]),("Revisión ya registrada sin IVA (€)",r["revision_registrada_base"]),
+            ("IVA de revisión registrado (€)",r["revision_registrada_iva"])]),
+        api.Parrafo("El saldo de valoración no equivale al saldo de cobro. No se descuentan pagos, retenciones ni se añade revisión pendiente; "
+                    "las diferencias de revisión deben conciliarse separadamente. Los plazos son nominales y requieren comprobación del calendario aplicable.")]
+    if r["ref_excesos"]:
+        bloques.append(api.Parrafo("Excesos de medición: "+r["ref_excesos"]))
+    if r["medicion"]>r["limite_medicion"] or r["expedicion"]>r["limite_expedicion"]:
+        bloques.append(api.Parrafo("Se han superado plazos nominales de medición o expedición; revise el expediente.",negrita=True))
     return api.Documento(titulo,bloques,horizontal=True)
