@@ -427,6 +427,22 @@ def init_db():
             huella TEXT NOT NULL,
             UNIQUE(propietario_id, proyecto_base_id, nombre, version)
         );
+        -- Escenarios financieros privados, independientes de los datos vivos.
+        CREATE TABLE IF NOT EXISTS escenarios_financieros (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            propietario_id INTEGER NOT NULL,
+            proyecto_id INTEGER NOT NULL REFERENCES proyectos(id) ON DELETE CASCADE,
+            comparacion_id INTEGER REFERENCES comparaciones_archivadas(id) ON DELETE CASCADE,
+            clase TEXT NOT NULL CHECK(clase IN ('ofertas','tesoreria')),
+            nombre TEXT NOT NULL,
+            version INTEGER NOT NULL CHECK(version > 0),
+            creada_utc TEXT NOT NULL,
+            contenido TEXT NOT NULL,
+            huella TEXT NOT NULL,
+            CHECK((clase='ofertas' AND comparacion_id IS NOT NULL) OR
+                  (clase='tesoreria' AND comparacion_id IS NULL)),
+            UNIQUE(propietario_id, proyecto_id, clase, nombre, version)
+        );
         CREATE TABLE IF NOT EXISTS partidas (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             proyecto_id INTEGER NOT NULL REFERENCES proyectos(id) ON DELETE CASCADE,

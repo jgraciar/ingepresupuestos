@@ -1806,3 +1806,71 @@ def test_finanzas_rechaza_calendarios_incompletos_y_parametros(obra):
     for tasa in (D("-1"),D("NaN"),.05,D("11")):
         with pytest.raises(C.ComparacionInvalida):
             analizar_finanzas(cap,(correcto,),inicio,tasa)
+
+
+def test_archivo_financiero_ofertas_versiones_y_permisos(obra):
+    from datetime import date,timedelta
+    from core.finanzas_ofertas import Pago,Escenario
+    from core.archivo_financiero import guardar_escenario_ofertas,listar_escenarios,recuperar_escenario
+    a,b,_,u=obra
+    c=C.comparar_proyectos(a,b,u)
+    cap=C.guardar_comparacion_archivada(a,[b],u,"Serie",(c,))
+    inicio=date(2026,1,1)
+    escenarios=(Escenario(b,(Pago(inicio+timedelta(days=365),c.total_nuevo,"Pago"),)),)
+    v1=guardar_escenario_ofertas(cap.id,u,"Financiación",escenarios,inicio,D(".1"))
+    v2=guardar_escenario_ofertas(cap.id,u,"Financiación",escenarios,inicio,D(".2"))
+    assert v1.version==1 and v2.version==2
+    assert v1.resultado[0].valor_actual>v2.resultado[0].valor_actual
+    assert recuperar_escenario(v1.id,u)==v1
+    assert recuperar_escenario(v2.id,u)==v2
+    assert [r["version"] for r in listar_escenarios(a,u,"ofertas")]==[2,1]
+    otro=SimpleNamespace(es_admin=True,es_invitado=False,id=99)
+    invitado=SimpleNamespace(es_admin=False,es_invitado=True,id=1)
+    assert not listar_escenarios(a,otro)
+    with pytest.raises(C.ComparacionInvalida):
+        recuperar_escenario(v1.id,otro)
+    with pytest.raises(C.ComparacionInvalida):
+        guardar_escenario_ofertas(cap.id,otro,"Ajeno",escenarios,inicio,D(0))
+    with pytest.raises(C.ComparacionInvalida):
+        guardar_escenario_ofertas(cap.id,invitado,"Invitado",escenarios,inicio,D(0))
+    conn=db.get_db()
+    try:
+        conn.execute("UPDATE partidas SET precio_unitario=20 WHERE proyecto_id=? AND item='01.01'",(b,))
+        conn.commit()
+    finally:
+        conn.close()
+    assert recuperar_escenario(v1.id,u)==v1
+    assert C.recuperar_comparacion_archivada(cap.id,u)==cap
+    assert C.comparar_proyectos(a,b,u)!=c
+
+
+def test_archivo_tesoreria_credito_integridad_y_resultados(obra):
+    from datetime import date,timedelta
+    from core.tesoreria_obra import Flujo
+    from core.financiacion_obra import LineaCredito
+    from core.archivo_financiero import guardar_escenario_tesoreria,listar_escenarios,recuperar_escenario
+    a,b,_,u=obra
+    c=C.comparar_proyectos(a,b,u)
+    inicio=date(2026,1,1)
+    fin=inicio+timedelta(days=10)
+    movimientos=(Flujo(inicio,"Pago operativo",D(100),"Compra"),
+                 Flujo(fin,"Cobro contractual",D(120),"Cobro"))
+    linea=LineaCredito(D(100),D(".365"),D(0),fin)
+    v1=guardar_escenario_tesoreria(a,u,"Obra",movimientos,inicio,D(0),D(0))
+    v2=guardar_escenario_tesoreria(a,u,"Obra",movimientos,inicio,D(0),D(0),linea=linea)
+    assert v1.moneda=="Euros" and v1.resultado["saldo_final"]==20
+    assert v2.resultado["resultado"]["saldo_final"]==19
+    assert recuperar_escenario(v1.id,u)==v1
+    assert recuperar_escenario(v2.id,u)==v2
+    assert [r["version"] for r in listar_escenarios(a,u,"tesoreria")]==[2,1]
+    assert not listar_escenarios(a,u,"ofertas")
+    assert C.comparar_proyectos(a,b,u)==c
+    conn=db.get_db()
+    try:
+        conn.execute("UPDATE escenarios_financieros SET contenido=contenido||' ' WHERE id=?",(v1.id,))
+        conn.commit()
+    finally:
+        conn.close()
+    with pytest.raises(C.ComparacionInvalida,match="dañado"):
+        recuperar_escenario(v1.id,u)
+    assert recuperar_escenario(v2.id,u)==v2
