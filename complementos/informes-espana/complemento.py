@@ -5454,8 +5454,12 @@ def _fuentes_final(p):
                 partidas[clave]={**info,"cantidad":Decimal(0),"importe":Decimal(0)}
             elif clave not in partidas or any(partidas[clave][k]!=v for k,v in info.items()):
                 raise api.ErrorComplemento("Cambios de partidas, precios o mediciones contractuales entre archivos.")
-            partidas[clave]["cantidad"]+=_decimal_cert(x.medicion_periodo)
-            partidas[clave]["importe"]+=_decimal_cert(x.importe_periodo)
+            qperiodo=_decimal_cert(x.medicion_periodo)
+            iperiodo=_decimal_cert(x.importe_periodo)
+            if _red_cert(qperiodo*precio)!=_red_cert(iperiodo):
+                raise api.ErrorComplemento("La partida del período no concilia con su precio fijo.")
+            partidas[clave]["cantidad"]+=qperiodo
+            partidas[clave]["importe"]+=iperiodo
         if set(actuales)!=set(partidas):
             raise api.ErrorComplemento("Los archivos no comparten el mismo catálogo contractual.")
     if not partidas or len(partidas)>5000:
@@ -5463,8 +5467,8 @@ def _fuentes_final(p):
     filas=[]
     for n,(_,x) in enumerate(sorted(partidas.items()),1):
         q,pem=x["cantidad"],x["importe"]
-        if q<0 or pem<0 or _red_cert(pem)!=_red_cert(q*_decimal_cert(x["precio"])):
-            raise api.ErrorComplemento("Las mediciones a cuenta no concilian a precio contractual fijo.")
+        if q<0 or pem<0:
+            raise api.ErrorComplemento("Medición o valoración a cuenta acumulada negativa.")
         filas.append({k:v for k,v in x.items() if k not in ("cantidad","importe")} |
                      dict(linea=n,certificada=str(q.normalize()),importe_certificado=str(_red_cert(pem))))
     anterior=_sumar_cert([m for _,_,m in regs])
@@ -5559,7 +5563,14 @@ def _guardar_propuesta_final(ctx,p,d):
     q=ctx.presupuesto
     if dict(q.ajustes)!=a or _calculo_final(q,d)!=r:
         raise api.ErrorComplemento("Los datos han cambiado; vuelva a abrir la acción.")
-    ctx.guardar_ajustes_obra({**a,_FINAL:_json_cert(dict(version=1,resultado=r))},esperados=a)
+    # Guardar cantidades y documentación, no duplicar el catálogo archivado.
+    derivadas={"filas","mediciones","condiciones","archivos","contrato","importe_anterior","importe_final","diferencias",
+               "variacion_sin_iva","porcentaje_variacion","revision_registrada_base","revision_registrada_iva",
+               "limite_medicion","limite_expedicion","limite_aprobacion"}
+    entrada={k:v for k,v in r.items() if k not in derivadas}
+    entrada["cantidades"]=[x["final"] for x in r["mediciones"]]
+    huella=hashlib.sha256(_json_cert(r).encode("utf-8")).hexdigest()
+    ctx.guardar_ajustes_obra({**a,_FINAL:_json_cert(dict(version=1,entrada=entrada,huella=huella))},esperados=a)
     ctx.avisar("Propuesta de certificación final guardada.")
 
 
@@ -5608,8 +5619,12 @@ def informe_certificacion_final(p):
         return api.Documento(titulo,[_cabecera(p),api.Parrafo("No hay propuesta final guardada.")])
     try:
         sim=json.loads(p.ajustes[_FINAL])
-        r=sim["resultado"]
-        if sim.get("version")!=1 or _calculo_final(p,r)!=r:
+        entrada=dict(sim["entrada"])
+        cantidades=entrada.pop("cantidades")
+        if sim.get("version")!=1 or not isinstance(cantidades,list):
+            raise ValueError()
+        r=_calculo_final(p,{**entrada,"mediciones":[dict(linea=n,final=q) for n,q in enumerate(cantidades,1)]})
+        if hashlib.sha256(_json_cert(r).encode("utf-8")).hexdigest()!=sim["huella"]:
             raise ValueError()
     except (ValueError,TypeError,KeyError,AttributeError,api.ErrorComplemento) as e:
         raise api.ErrorComplemento("Propuesta final desactualizada o inconsistente: vuelva a calcular.") from e
