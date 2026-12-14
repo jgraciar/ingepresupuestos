@@ -1172,13 +1172,14 @@ def _validar_movimiento(d, contrato, registros, previos):
             _validar_coherencia_desglose(revision, previos, cert)
             if revision.get("control_nueva_unidad") is not None:
                 _validar_nueva_unidad(revision, contrato, registros, previos, cert)
-            else:
+            elif not revision.get("control_ordinario",{}).get("reparto_original"):
                 _bloquear_revision_solapada(previos, cert)
         if revision.get("control_ordinario") and not anula:
             control = revision["control_ordinario"]
             _validar_contexto_modificado(control, contrato, previos)
+            base_registros = _registros_originales(control, contrato, registros, previos, cert)
             verificado = _control_revision_ordinaria({**control, "mes": revision["mes"],
-                "revisable": revision["revisable"]}, registros[cert-1], contrato, registros)
+                "revisable": revision["revisable"]}, base_registros[cert-1], contrato, base_registros)
             if any(control.get(k) != v for k,v in verificado.items()):
                 raise api.ErrorComplemento("El control ordinario registrado no concilia con los datos del contrato.")
         if not anula:
@@ -1636,6 +1637,13 @@ def revision_precios(p):
             bloques.append(api.Parrafo("Control ordinario declarado: " + co["regimen"] +
                 ". Formalización: " + co["formalizacion"] + ". Fin ofertas: " + co["fin_ofertas"] +
                 ". Fecha mínima: " + co["limite"] + ". Base máxima: " + co["maximo"] + " €."))
+            if co.get("reparto_original"):
+                ro = co["reparto_original"]
+                bloques.append(api.Parrafo("Revisión exclusiva de obra original. Reparto documentado: " + ro["referencia"] +
+                    ". El umbral del 20 % solo computa la ejecución original."))
+                bloques.append(api.Tabla([api.Columna("Certificación",20),api.Columna("Obra original sin IVA (€)",40,"derecha",2),
+                    api.Columna("Unidades nuevas sin IVA (€)",40,"derecha",2)],
+                    [[e["certificacion"],float(_decimal_cert(e["original"])),float(_decimal_cert(e["nuevas"]))] for e in ro["filas"]]))
             if co.get("contexto_modificado"):
                 cm = co["contexto_modificado"]
                 bloques.append(api.Parrafo("Contrato modificado: variaciones de unidades existentes a precios iniciales. "
@@ -1960,21 +1968,23 @@ def revision_oficial_boe(ctx):
         api.Dato("mes_previsto", "Mes contractual previsto si hay demora (AAAA-MM)", "texto", ""),
         api.Dato("provisional", "Permitir cálculo provisional con últimos índices publicados", "si_no", False),
         api.Dato("regimen_confirmado", "Confirmo régimen ordinario aplicable al expediente", "si_no", False),
+        api.Dato("separar_original", "Revisar solo unidades originales: hay ejecución de unidades nuevas", "si_no", False),
         api.Dato("orden_base", "BOE-A de índices base (opcional)", "texto", ""),
         api.Dato("orden_mes", "BOE-A de índices del mes real (opcional)", "texto", ""),
         api.Dato("orden_previsto", "BOE-A de índices del mes previsto (opcional)", "texto", "")],
         texto="Art. 103 LCSP y RD 55/2017. Seleccione el régimen temporal aplicable al expediente. "
-              "Aplica el art. 104 si se acredita demora. Permite períodos mixtos con desglose documentado. Admite variaciones documentadas de unidades existentes a precios iniciales. Excluye unidades nuevas y supuestos excepcionales.")
+              "Aplica el art. 104 si se acredita demora. Permite períodos mixtos con desglose documentado. Admite revisión separada de la obra original cuando hay unidades nuevas. Excluye supuestos excepcionales.")
     if d is None:
         return
     movimientos = _movimientos_cert(p.ajustes, contrato, registros)
-    if _unidades_revision_activas(movimientos):
-        raise api.ErrorComplemento("Hay unidades nuevas revisadas. Use el cálculo diferenciado; no se automatiza la revisión global del contrato.")
+    separado = d.get("separar_original") is True
+    if not separado and (_unidades_revision_activas(movimientos) or _repartos_originales_activos(movimientos)):
+        raise api.ErrorComplemento("Hay unidades nuevas o reparto documentado. Active la revisión separada de obra original.")
     if any(x["tipo"] == "rectificacion" for x in movimientos):
         raise api.ErrorComplemento("Hay rectificaciones económicas: requiere comprobación individual de la ejecución.")
     contexto_modificado = None
     modificaciones = [x for x in movimientos if x["tipo"] == "modificacion"]
-    if modificaciones:
+    if modificaciones and not separado:
         estado = _estado_modificaciones(contrato, movimientos)
         respuesta = ctx.pedir_datos("Revisión de contrato modificado: unidades existentes", [
             api.Dato("referencia_modificaciones", "Referencia del informe o expediente que justifica el criterio", "texto", ""),
@@ -1988,6 +1998,15 @@ def revision_oficial_boe(ctx):
             return
         contexto_modificado = _contexto_modificado(respuesta, contrato, movimientos)
     n = int(d["certificacion"])
+    if not 1 <= n <= len(registros):
+        raise api.ErrorComplemento("Certificación no válida.")
+    reparto_original = None
+    base_registros = registros
+    if separado:
+        reparto_original = _pedir_reparto_original(ctx, contrato, registros, movimientos, n)
+        if reparto_original is None:
+            return
+        base_registros = _registros_originales({"reparto_original":reparto_original}, contrato, registros, movimientos, n)
     reg = registros[n-1][0]
     inicio, fin = _fecha_cert(reg["desde"]), _fecha_cert(reg["hasta"])
     if d["regimen"] in ("LCSP: un año", "LCSP: dos años"):
@@ -2010,11 +2029,11 @@ def revision_oficial_boe(ctx):
                              api.Dato("despues", "Desde fecha mínima (€)", "numero", 0, decimales=2)]),
                 api.Dato("desglose_confirmado", "Confirmo que son importes de ejecución documentados, no prorrateos por días", "si_no", False)],
                 texto=f"Fecha mínima: {limite.isoformat()}. El total de todos los meses debe coincidir con la base sin IVA "
-                      f"original de la certificación ({registros[n-1][2][5]} €). Introduzca el importe de cada tramo, incluso si es cero.")
+                      f"objeto de revisión ({base_registros[n-1][2][5]} €). Introduzca el importe de cada tramo, incluso si es cero.")
             if datos_desglose is None:
                 return
             d = {**d, **datos_desglose}
-    control = _control_revision_ordinaria(d, registros[n-1], contrato, registros)
+    control = _control_revision_ordinaria(d, base_registros[n-1], contrato, base_registros)
     mes = _mes_revision(d["mes"])
     f = catalogo[d["formula"].split(" — ",1)[0]]
     id_base, id_mes = d["orden_base"].strip(), d["orden_mes"].strip()
@@ -2066,6 +2085,7 @@ def revision_oficial_boe(ctx):
                **({"demora_documentada": True, "mes_previsto": d["mes_previsto"],
                    "sha_previsto": hashlib.sha256(html_previsto.encode("utf-8")).hexdigest()} if demora else {}),
                **({"contexto_modificado": contexto_modificado} if contexto_modificado is not None else {}),
+               **({"reparto_original": reparto_original} if reparto_original is not None else {}),
                "sha_base": hashlib.sha256(html_base.encode("utf-8")).hexdigest(),
                "sha_mes": hashlib.sha256(html_mes.encode("utf-8")).hexdigest()}
     r = ctx.pedir_datos("Confirmación documental de revisión BOE", [
@@ -2399,6 +2419,8 @@ def _validar_coherencia_desglose(revision, previos, cert):
         if _ambito_revision(x["revision"]) != _ambito_revision(revision):
             continue
         previo = x["revision"].get("control_ordinario", {})
+        if bool(control.get("reparto_original")) != bool(previo.get("reparto_original")):
+            raise api.ErrorComplemento("No se puede cambiar de revisión global a separada sin revertir la revisión anterior.")
         viejo = previo.get("desglose")
         if nuevo is None and viejo is None:
             continue
@@ -2438,7 +2460,11 @@ def _contexto_modificado(datos, contrato, movimientos):
 def _validar_contexto_modificado(control, contrato, previos):
     if any(x["tipo"] == "rectificacion" for x in previos):
         raise api.ErrorComplemento("El control automático no abarca contratos rectificados.")
-    if _unidades_revision_activas(previos):
+    if control.get("reparto_original") is not None:
+        if control.get("contexto_modificado") is not None:
+            raise api.ErrorComplemento("No se pueden combinar los dos contextos de modificación.")
+        return
+    if _unidades_revision_activas(previos) or _repartos_originales_activos(previos):
         raise api.ErrorComplemento("El contrato incluye unidades nuevas: la revisión ordinaria automática global no puede mezclar sus bases.")
     mods = [x for x in previos if x["tipo"] == "modificacion"]
     contexto = control.get("contexto_modificado")
@@ -2561,7 +2587,9 @@ def _control_nueva_unidad(datos, registros, previos, cert, revisable, mes):
                          if n <= len(u["ejecucion"])),Decimal(0))
         if total > max(Decimal(0),registros[n-1][2][5]):
             raise api.ErrorComplemento("La ejecución asignada a varias unidades supera la certificación.")
+        _validar_asignacion_nueva_en_reparto(previos, n, total)
         if b and any(x["certificacion"] == n and _ambito_revision(x["revision"]) is None
+                     and not x["revision"].get("control_ordinario",{}).get("reparto_original")
                      for x in _revisiones_activas(previos)):
             raise api.ErrorComplemento("La certificación ya tiene una revisión global activa; reviértala antes de asignar unidades nuevas.")
     # Evitar contradicción con una revisión automática anterior que clasificó
@@ -2692,3 +2720,104 @@ def revision_unidades_nuevas(ctx):
     if r is not None:
         _guardar_movimiento(ctx,p,"revision",{**r,"certificacion":cert,"revision":{
             **calculo,**r,"situacion":situacion,"fuente_indices":fuente,"control_nueva_unidad":u}})
+
+
+# Reparto documentado: el cálculo de la obra original excluye TODA la
+# ejecución de unidades nuevas, incluso la que aún no tiene revisión.
+def _repartos_originales_activos(movimientos):
+    return [x["revision"]["control_ordinario"]["reparto_original"]
+            for x in _revisiones_activas(movimientos)
+            if x["revision"].get("control_ordinario",{}).get("reparto_original")]
+
+
+def _validar_asignacion_nueva_en_reparto(previos, n, total):
+    for reparto in _repartos_originales_activos(previos):
+        if n <= len(reparto["filas"]) and total > _decimal_cert(reparto["filas"][n-1]["nuevas"]):
+            raise api.ErrorComplemento("La ejecución asignada a unidades nuevas supera su parte del reparto documentado.")
+
+
+def _reparto_original(datos, contrato, registros, previos, cert):
+    if not isinstance(datos,dict) or not all(datos.get(k) is True for k in ("confirmado","criterio_inicial")):
+        raise api.ErrorComplemento("Confirme el reparto documentado y la referencia inicial del 20 % de obra original.")
+    if not 1 <= cert <= min(120,len(registros)):
+        raise api.ErrorComplemento("El reparto admite hasta 120 certificaciones.")
+    estado = _estado_modificaciones(contrato,previos)
+    if not estado["movimientos"]:
+        raise api.ErrorComplemento("No hay modificaciones registradas para justificar unidades nuevas.")
+    referencia = _texto_mov(datos.get("referencia"),"Referencia documental del reparto",160)
+    filas = datos.get("filas")
+    if not isinstance(filas,list) or len(filas) != cert:
+        raise api.ErrorComplemento("Desglose todas las certificaciones hasta la seleccionada.")
+    vistos = {}
+    for e in filas:
+        if not isinstance(e,dict):
+            raise api.ErrorComplemento("Fila de reparto no válida.")
+        n = e.get("certificacion")
+        if isinstance(n,str) and n.isascii() and n.isdecimal():
+            n = int(n)
+        if type(n) is not int or not 1 <= n <= cert or n in vistos:
+            raise api.ErrorComplemento("Certificación repetida o inválida en el reparto.")
+        original, nuevas = _importe_mov(e.get("original")), _importe_mov(e.get("nuevas"))
+        if original < 0 or nuevas < 0 or original+nuevas != registros[n-1][2][5]:
+            raise api.ErrorComplemento("El reparto de obra original y nueva debe conciliar exactamente con cada certificación.")
+        vistos[n] = dict(certificacion=n,original=str(original),nuevas=str(nuevas))
+    ordenadas = [vistos[n] for n in range(1,cert+1)]
+    for anterior in _repartos_originales_activos(previos):
+        comunes = min(cert,len(anterior["filas"]))
+        if ordenadas[:comunes] != anterior["filas"][:comunes]:
+            raise api.ErrorComplemento("No se puede alterar un reparto histórico activo.")
+    unidades = {}
+    for x in _unidades_revision_activas(previos):
+        u = x["revision"]["control_nueva_unidad"]
+        clave = _ambito_revision(x["revision"])
+        if clave not in unidades or len(u["ejecucion"]) > len(unidades[clave]["ejecucion"]):
+            unidades[clave] = u
+    for n,e in vistos.items():
+        total = sum((_decimal_cert(u["ejecucion"][n-1]["base"]) for u in unidades.values()
+                     if n <= len(u["ejecucion"])),Decimal(0))
+        if total > _decimal_cert(e["nuevas"]):
+            raise api.ErrorComplemento("El reparto no cubre toda la ejecución ya asignada a unidades nuevas.")
+        if _decimal_cert(e["nuevas"]) and any(x["certificacion"] == n
+                and _ambito_revision(x["revision"]) is None
+                and not x["revision"].get("control_ordinario",{}).get("reparto_original")
+                for x in _revisiones_activas(previos)):
+            raise api.ErrorComplemento("Revierta antes la revisión global de una certificación que contiene unidades nuevas.")
+    return dict(referencia=referencia,confirmado=True,criterio_inicial=True,filas=ordenadas,
+                contexto=estado)
+
+
+def _registros_originales(control, contrato, registros, previos, cert):
+    reparto = control.get("reparto_original")
+    if reparto is None:
+        return registros
+    esperado = _reparto_original(reparto,contrato,registros,previos,cert)
+    if reparto != esperado:
+        raise api.ErrorComplemento("El reparto registrado no concilia con las modificaciones y certificaciones.")
+    salida = []
+    for (r,co,m),e in zip(registros[:cert],esperado["filas"]):
+        importes = list(m)
+        importes[5] = _decimal_cert(e["original"])
+        salida.append((r,co,tuple(importes)))
+    return salida
+
+
+def _pedir_reparto_original(ctx, contrato, registros, movimientos, cert):
+    if cert > 120:
+        raise api.ErrorComplemento("El reparto admite hasta 120 certificaciones.")
+    anteriores = _repartos_originales_activos(movimientos)
+    previo = max(anteriores,key=lambda x:len(x["filas"])) if anteriores else None
+    bases = {e["certificacion"]:e for e in previo["filas"]} if previo else {}
+    filas = [bases.get(n,dict(certificacion=n,original=str(registros[n-1][2][5]),nuevas=0))
+             for n in range(1,cert+1)]
+    r = ctx.pedir_datos("Reparto de ejecución original y unidades nuevas",[
+        api.Dato("referencia","Referencia del desglose de ejecución","texto",previo["referencia"] if previo else ""),
+        api.Dato("filas","Reparto de la base sin IVA de cada certificación","tabla",filas,columnas=[
+            api.Dato("certificacion","Certificación","entero",1,minimo=1,maximo=cert),
+            api.Dato("original","Obra original (€)","numero",0,decimales=2),
+            api.Dato("nuevas","Todas las unidades nuevas (€)","numero",0,decimales=2)]),
+        api.Dato("confirmado","Confirmo importes documentados, incluyendo unidades nuevas aún sin revisión","si_no",False),
+        api.Dato("criterio_inicial","Confirmo procedencia del criterio de adjudicación inicial para la obra original","si_no",False)],
+        texto="La suma de ambas partes debe igualar cada certificación. La revisión de obra original excluye la ejecución nueva del período y del acumulado. Las unidades nuevas se revisan con su acción específica.")
+    if r is None:
+        return None
+    return _reparto_original(r,contrato,registros,movimientos,cert)
