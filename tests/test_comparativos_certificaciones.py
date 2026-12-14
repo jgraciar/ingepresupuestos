@@ -1252,17 +1252,23 @@ def test_excel_dinamico_landaben_resumen_oficial(obra,tmp_path):
         wb.close()
 
 
-def test_excel_dinamico_landaben_bc3_integro(obra,tmp_path):
+def test_excel_dinamico_landaben_bc3_integro(obra,tmp_path,monkeypatch):
     """Prueba optativa con el fichero original, sin descargar datos en cada CI."""
     import os
     from pathlib import Path
-    from core.bc3_importer import guardar_presupuesto_bc3
+    from core.bc3_importer import leer_bc3, guardar_presupuesto_bc3
     from core.excel_comparativos import exportar_excel_dinamico
     origen=os.environ.get("LANDABEN_BC3")
     if not origen:
         pytest.skip("Indicar LANDABEN_BC3 con el archivo oficial PC-1 PRESUPUESTO_rev 2.bc3")
     ruta=Path(origen)
     assert ruta.is_file(), "No se encuentra el BC3 oficial"
+    # Reproducir la precisión declarada en el fichero, sin modificar la
+    # configuración persistente ni el importe de contraste independiente.
+    meta=leer_bc3(str(ruta))
+    dm=meta["decimales_medicion"]
+    assert dm==3, "Precisión distinta de la del BC3 oficial contrastado."
+    monkeypatch.setattr(db,"_DECIMALES_METRADO",dm)
     _,_,_,u=obra
     a,_,_=guardar_presupuesto_bc3(str(ruta))
     b,_,_=guardar_presupuesto_bc3(str(ruta))
@@ -1283,6 +1289,14 @@ def test_excel_dinamico_landaben_bc3_integro(obra,tmp_path):
     assert c.pem_base==c.pem_nuevo==D("5959081.44")
     assert c.total_base==c.total_nuevo==D("8364166.71")
     assert c.diferencia==0
+    oficiales={"01":D("541711.90"),"02":D("137418.18"),"03":D("4005888.50"),
+               "06":D("238640.26"),"08":D("385139.96"),"09":D("436071.13"),
+               "10":D("159312.58"),"11":D("54898.93")}
+    capitulos={}
+    for f in c.filas:
+        k=f.base.codigo.split(".")[0]
+        capitulos[k]=capitulos.get(k,D(0))+f.base.importe
+    assert capitulos==oficiales
     cap=C.capturar_comparacion_vigente(a,[b],u,(c,))
     destino=tmp_path/"landaben-integro.xlsx"
     exportar_excel_dinamico(cap,destino)
