@@ -803,15 +803,39 @@ def _recalcular_calc(ruta,tmp_path):
         if os.environ.get("VALIDAR_CALC")=="1":
             pytest.fail("No se encuentra LibreOffice Calc")
         pytest.skip("LibreOffice Calc no instalado")
-    salida=tmp_path/("recalc-"+ruta.stem)
-    salida.mkdir()
-    perfil=(salida/"perfil").resolve().as_uri()
-    proc=subprocess.run([exe,"-env:UserInstallation="+perfil,"--headless",
-        "--convert-to","xlsx:Calc MS Excel 2007 XML","--outdir",str(salida),str(ruta.resolve())],
-        capture_output=True,text=True,timeout=120)
-    destino=salida/ruta.name
-    assert proc.returncode==0 and destino.exists(),proc.stdout+proc.stderr
-    return load_workbook(destino,data_only=True)
+    # Aislar el perfil y acortar las rutas en Windows. El lanzador puede
+    # terminar antes que soffice.bin: comprobar el resultado, no solo el código.
+    import tempfile,time,zipfile
+    from pathlib import Path
+    with tempfile.TemporaryDirectory(prefix="calc-",dir=os.environ.get("CALC_TEMP")) as temporal:
+        raiz=Path(temporal)
+        entrada=raiz/"entrada.xlsx"
+        salida=raiz/"salida"
+        salida.mkdir()
+        shutil.copyfile(ruta,entrada)
+        perfil=(raiz/"perfil").resolve().as_uri()
+        comando=[exe,"-env:UserInstallation="+perfil,"--headless","--nologo",
+                 "--nodefault","--nofirststartwizard","--norestore",
+                 "--convert-to","xlsx:Calc MS Excel 2007 XML",
+                 "--outdir",str(salida),str(entrada)]
+        proc=subprocess.run(comando,capture_output=True,text=True,timeout=120)
+        destino=salida/entrada.name
+        assert proc.returncode==0, f"Calc: {proc.returncode} {proc.stdout} {proc.stderr}"
+        limite=time.monotonic()+120
+        ultimo=""
+        while time.monotonic()<limite:
+            if destino.is_file():
+                try:
+                    with zipfile.ZipFile(destino) as z:
+                        assert "xl/workbook.xml" in z.namelist()
+                        assert z.testzip() is None
+                    return load_workbook(destino,data_only=True)
+                except (OSError,zipfile.BadZipFile,PermissionError,AssertionError) as e:
+                    ultimo=repr(e)
+            time.sleep(.25)
+        raise AssertionError(f"Calc no generó un XLSX íntegro: {comando!r}; "
+                             f"stdout={proc.stdout!r}; stderr={proc.stderr!r}; "
+                             f"salida={list(salida.iterdir())!r}; último error={ultimo}")
 
 
 def test_excel_dinamico_estructura_y_fuentes(obra,tmp_path):

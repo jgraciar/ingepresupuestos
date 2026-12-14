@@ -34,6 +34,9 @@ jobs:
           & (Join-Path $p 'soffice.com') --version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Add-Content -Path $env:GITHUB_ENV -Value "CALC_EJECUTABLE=$(Join-Path $p 'soffice.com')" -Encoding utf8
+          $calcTemp = Join-Path $env:RUNNER_TEMP "calc"
+          New-Item -ItemType Directory -Force $calcTemp | Out-Null
+          Add-Content -Path $env:GITHUB_ENV -Value "CALC_TEMP=$calcTemp" -Encoding utf8
       - name: Obtener originales y verificar huellas
         shell: pwsh
         run: |
