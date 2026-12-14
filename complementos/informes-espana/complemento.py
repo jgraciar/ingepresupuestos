@@ -1496,7 +1496,7 @@ def _validar_revision(datos, registro, previos, cert, anula):
     calculo["situacion"] = situacion
     control = datos.get("control_ordinario")
     if control is not None:
-        if not isinstance(control, dict) or situacion != "Definitiva":
+        if not isinstance(control, dict):
             raise api.ErrorComplemento("Control ordinario BOE no válido.")
         f = _catalogo_obras_boe().get(control.get("formula"))
         if (f is None or calculo["formula"] != "RD 1359/2011 " + control["formula"]
@@ -1506,9 +1506,13 @@ def _validar_revision(datos, registro, previos, cert, anula):
             raise api.ErrorComplemento("La revisión no coincide con la fórmula-tipo del catálogo.")
         if (not all(isinstance(control.get(k), str) and re.fullmatch(r"[a-f0-9]{64}", control[k])
                     for k in ("sha_base", "sha_mes")) or
-                not all(control.get(k) is True for k in ("pliego", "expediente", "sin_demora", "regimen_confirmado")) or
+                not all(control.get(k) is True for k in ("pliego", "expediente", "regimen_confirmado")) or
                 calculo["mes_base"] != control.get("mes_base")):
             raise api.ErrorComplemento("Datos de control BOE incompletos.")
+        if "indices_aplicados" in control:
+            _comprobar_indices_aplicados(calculo, control, situacion)
+        elif situacion != "Definitiva" or control.get("sin_demora") is not True:
+            raise api.ErrorComplemento("Falta trazabilidad de índices provisionales o de demora.")
         calculo["control_ordinario"] = dict(control)
     anteriores = [x for x in previos if x["tipo"] == "revision" and x["certificacion"] == cert]
     revertidos = {x["anula"] for x in anteriores if x["anula"]}
@@ -1600,6 +1604,12 @@ def revision_precios(p):
             bloques.append(api.Parrafo("Control ordinario declarado: " + co["regimen"] +
                 ". Formalización: " + co["formalizacion"] + ". Fin ofertas: " + co["fin_ofertas"] +
                 ". Fecha mínima: " + co["limite"] + ". Base máxima: " + co["maximo"] + " €."))
+            if co.get("indices_aplicados"):
+                di = co["indices_aplicados"]
+                bloques.append(api.Parrafo("Mes de índices reales aplicado al cálculo: " + di["mes_indices_real"] +
+                    ". Kt real: " + di["kt_real"] +
+                    ("; mes previsto: " + co["mes_previsto"] + "; Kt previsto: " + di["kt_previsto"]
+                     + "; coeficiente menor aplicado según art. 104 LCSP." if not co["sin_demora"] else ".")))
         bloques.extend([
             api.Titulo(f"Movimiento n.º {x['numero']} — certificación n.º {x['certificacion']}"
                        + (f" (reversión del n.º {x['anula']})" if x["anula"] else ""), 2),
@@ -1790,8 +1800,14 @@ def _control_revision_ordinaria(datos, registro, contrato, registros):
         raise api.ErrorComplemento("Régimen no automatizado. Revise las normas transitorias o excepcionales.")
     if oferta >= date(2023, 5, 10) and regimen != "LCSP: un año":
         raise api.ErrorComplemento("El régimen ordinario vigente para expedientes posteriores a la reforma de 2023 es de un año.")
-    if not all(datos.get(k) is True for k in ("pliego", "expediente", "sin_demora", "regimen_confirmado")):
-        raise api.ErrorComplemento("Falta acreditar el pliego, expediente, régimen aplicable o ausencia de demora imputable.")
+    if not all(datos.get(k) is True for k in ("pliego", "expediente", "regimen_confirmado")):
+        raise api.ErrorComplemento("Falta acreditar el pliego, expediente o régimen aplicable.")
+    if datos.get("sin_demora") is not True:
+        if datos.get("sin_demora") is not False or datos.get("demora_documentada") is not True:
+            raise api.ErrorComplemento("Falta acreditar la situación de demora imputable.")
+        mes_previsto = _mes_revision(datos.get("mes_previsto"))
+        if mes_previsto >= _mes_revision(datos.get("mes")):
+            raise api.ErrorComplemento("El mes contractual previsto debe preceder al mes real.")
     limite = _anadir_meses(formal, 12 if regimen == "LCSP: un año" else 24)
     inicio, fin = _fecha_cert(r["desde"]), _fecha_cert(r["hasta"])
     if inicio < limite:
@@ -1858,11 +1874,15 @@ def revision_oficial_boe(ctx):
         api.Dato("pliego", "El pliego prevé esta fórmula invariable", "si_no", False),
         api.Dato("expediente", "Consta justificación en el expediente", "si_no", False),
         api.Dato("sin_demora", "Sin demora imputable al contratista", "si_no", False),
+        api.Dato("demora_documentada", "Si hay demora imputable, consta el mes previsto en el programa contractual", "si_no", False),
+        api.Dato("mes_previsto", "Mes contractual previsto si hay demora (AAAA-MM)", "texto", ""),
+        api.Dato("provisional", "Permitir cálculo provisional con últimos índices publicados", "si_no", False),
         api.Dato("regimen_confirmado", "Confirmo régimen ordinario y base contractual sin modificaciones", "si_no", False),
         api.Dato("orden_base", "BOE-A de índices base (opcional)", "texto", ""),
-        api.Dato("orden_mes", "BOE-A de índices del mes (opcional)", "texto", "")],
+        api.Dato("orden_mes", "BOE-A de índices del mes real (opcional)", "texto", ""),
+        api.Dato("orden_previsto", "BOE-A de índices del mes previsto (opcional)", "texto", "")],
         texto="Art. 103 LCSP y RD 55/2017. Seleccione el régimen temporal aplicable al expediente. "
-              "No automatiza supuestos excepcionales, contratos modificados ni períodos mixtos.")
+              "Aplica el art. 104 si se acredita demora. No automatiza supuestos excepcionales, contratos modificados ni períodos mixtos.")
     if d is None:
         return
     if any(x["tipo"] in ("modificacion", "rectificacion") for x in _movimientos_cert(p.ajustes, contrato, registros)):
@@ -1872,44 +1892,58 @@ def revision_oficial_boe(ctx):
     mes = _mes_revision(d["mes"])
     f = catalogo[d["formula"].split(" — ",1)[0]]
     id_base, id_mes = d["orden_base"].strip(), d["orden_mes"].strip()
-    serie = _leer_ine(ctx) if not id_base or not id_mes else None
+    id_previsto = d.get("orden_previsto", "").strip()
+    demora = d.get("sin_demora") is False
+    serie = _leer_ine(ctx) if not id_base or not id_mes or (demora and not id_previsto) else None
     html_base = _leer_boe(ctx, id_base) if id_base else serie
     html_mes = html_base if id_base == id_mes else (_leer_boe(ctx, id_mes) if id_mes else serie)
     base = _parsear_indices_boe(html_base) if id_base else _parsear_indices_ine(html_base)
     actual = _parsear_indices_boe(html_mes) if id_mes else _parsear_indices_ine(html_mes)
+    html_previsto = (_leer_boe(ctx, id_previsto) if id_previsto else serie) if demora else None
+    previsto = (_parsear_indices_boe(html_previsto) if id_previsto else _parsear_indices_ine(html_previsto)) if demora else None
     plantas = []
     if "O" in f["pesos"]:
-        for serie_ind, fecha_ind in ((base, control["mes_base"]), (actual, mes)):
+        series = [(base, control["mes_base"]), (actual, mes)]
+        if demora:
+            series.append((previsto, d["mes_previsto"]))
+        for serie_ind, fecha_ind in series:
             if (fecha_ind,"O") not in serie_ind:
                 valor = _planta_publicada(fecha_ind)
                 if valor is not None:
                     indice, orden = valor
                     serie_ind[fecha_ind,"O"] = indice
                     plantas.append(orden)
-    try:
-        indices = [dict(codigo=k,peso=v,i0=str(base[control["mes_base"],k]),it=str(actual[mes,k]))
-                   for k,v in f["pesos"].items()]
-    except KeyError as e:
-        raise api.ErrorComplemento("Falta índice oficial para " + str(e) + ". No se interpola. "
-                                   "Si no consta en el INE, indique el BOE-A de la orden correspondiente.") from None
-    calculo = _calcular_revision(dict(formula="RD 1359/2011 " + d["formula"].split(" — ",1)[0],
-                    mes_base=control["mes_base"],mes=mes,fijo=f["fijo"],indices=indices,revisable=d["revisable"]))
+    calculo, detalle = _resolver_indices_revision(f, d["formula"].split(" — ",1)[0],
+        control["mes_base"], mes, d["revisable"], base, actual,
+        mes_previsto=d.get("mes_previsto") if demora else None, previsto=previsto,
+        permitir_provisional=d.get("provisional") is True)
+    situacion = "Provisional" if detalle["mes_indices_real"] != mes else "Definitiva"
+    if situacion == "Provisional" and not ctx.preguntar(
+            "No constan todos los índices del mes real. Se usará el último mes completo anterior "
+            + detalle["mes_indices_real"] + ". Confirme que son los últimos índices publicados "
+            "en la fecha de cálculo, conforme al art. 106 RGLCAP. ¿Continuar?"):
+        return
     fuente = (id_base or "INE 77209") + " / " + (id_mes or "INE 77209")
+    if demora:
+        fuente += " / previsto: " + (id_previsto or "INE 77209")
     if plantas:
         fuente += " / O: " + ", ".join(sorted(set(plantas)))
     control = {**control, "formalizacion": d["formalizacion"], "fin_ofertas": d["fin_ofertas"],
                "formula": d["formula"].split(" — ",1)[0], "pliego": True, "expediente": True,
-               "sin_demora": True, "regimen_confirmado": True,
+               "sin_demora": not demora, "regimen_confirmado": True,
+               "indices_aplicados": detalle, "provisional_confirmado": situacion == "Provisional",
+               **({"demora_documentada": True, "mes_previsto": d["mes_previsto"],
+                   "sha_previsto": hashlib.sha256(html_previsto.encode("utf-8")).hexdigest()} if demora else {}),
                "sha_base": hashlib.sha256(html_base.encode("utf-8")).hexdigest(),
                "sha_mes": hashlib.sha256(html_mes.encode("utf-8")).hexdigest()}
     r = ctx.pedir_datos("Confirmación documental de revisión BOE", [
         api.Dato("reconocido_base","Importe total reconocido sin IVA (€)","numero",float(calculo["calculado"]),minimo=-1e12,maximo=1e12),
         api.Dato("reconocido_iva","IVA reconocido (€)","numero",0,minimo=-1e12,maximo=1e12),
         *_campos_documento_mov()], texto=f"Control ordinario superado según datos declarados. Kt = {calculo['kt']}. "
-        f"Revisión calculada: {calculo['calculado']} €. Fuentes: {fuente}.")
+        f"Revisión {situacion.lower()}: {calculo['calculado']} €. Fuentes: {fuente}.")
     if r is not None:
         _guardar_movimiento(ctx,p,"revision",{**r,"certificacion":n,"revision":{
-            **calculo,**r,"situacion":"Definitiva","fuente_indices":fuente,"control_ordinario":control}})
+            **calculo,**r,"situacion":situacion,"fuente_indices":fuente,"control_ordinario":control}})
 
 
 # RD 1359/2011 anexo II, apartados 1 a 8 (obras).
@@ -2122,3 +2156,67 @@ def catalogo_formulas_revision(p):
                    api.Columna("Tipología",28),api.Columna("Kt",50)],filas),
         api.Parrafo("t: mes de ejecución; 0: mes de referencia conforme al régimen aplicable. "
                     "La fórmula no implica por sí sola el derecho a revisión.")], horizontal=True)
+
+
+# Art. 104 LCSP: comparar coeficientes completos, nunca mínimos por material.
+# Art. 106 RGLCAP: último mes completo publicado, sin interpolación.
+def _resolver_indices_revision(f, codigo, mes_base, mes, revisable, base, actual,
+                              *, mes_previsto=None, previsto=None, permitir_provisional=False):
+    codigos = set(f["pesos"])
+    if any((mes_base, k) not in base for k in codigos):
+        raise api.ErrorComplemento("Faltan índices del mes base; no se sustituyen.")
+    fecha_real = mes
+    if any((mes, k) not in actual for k in codigos):
+        if not permitir_provisional:
+            raise api.ErrorComplemento("Faltan índices del mes real. Puede autorizar una revisión provisional.")
+        meses = sorted({m for m, k in actual if mes_base <= m < mes}, reverse=True)
+        fecha_real = next((m for m in meses if all((m, k) in actual for k in codigos)), None)
+        if fecha_real is None:
+            raise api.ErrorComplemento("No existe un mes anterior con todos los índices necesarios.")
+    if mes_previsto is not None and (mes_previsto < mes_base or mes_previsto >= mes or
+            previsto is None or any((mes_previsto,k) not in previsto for k in codigos)):
+        raise api.ErrorComplemento("Faltan índices definitivos del mes previsto o la fecha no es válida.")
+    def calcular(serie, fecha):
+        indices = [dict(codigo=k,peso=v,i0=str(base[mes_base,k]),it=str(serie[fecha,k]))
+                   for k,v in f["pesos"].items()]
+        return _calcular_revision(dict(formula="RD 1359/2011 " + codigo, mes_base=mes_base,
+                        mes=mes, fijo=f["fijo"], indices=indices, revisable=revisable))
+    real = calcular(actual, fecha_real)
+    detalle = dict(mes_indices_real=fecha_real, kt_real=real["kt"], indices_reales=real["indices"])
+    if mes_previsto is None:
+        return real, detalle
+    programado = calcular(previsto, mes_previsto)
+    detalle.update(kt_previsto=programado["kt"], indices_previstos=programado["indices"])
+    elegido = programado if _decimal_cert(programado["kt"]) < _decimal_cert(real["kt"]) else real
+    return elegido, detalle
+
+
+def _comprobar_indices_aplicados(calculo, control, situacion):
+    d = control["indices_aplicados"]
+    if not isinstance(d, dict):
+        raise api.ErrorComplemento("Detalle de índices no válido.")
+    mes = _mes_revision(d.get("mes_indices_real"))
+    if not calculo["mes_base"] <= mes <= calculo["mes"]:
+        raise api.ErrorComplemento("Mes de índices fuera del intervalo.")
+    if (situacion == "Provisional") != (mes < calculo["mes"]):
+        raise api.ErrorComplemento("La situación provisional no coincide con el mes de índices.")
+    if situacion == "Provisional" and control.get("provisional_confirmado") is not True:
+        raise api.ErrorComplemento("Falta confirmar los últimos índices publicados.")
+    real = _calcular_revision({**calculo,"indices":d.get("indices_reales")})
+    if _firma_revision(real) != _firma_revision(calculo) or real["kt"] != d.get("kt_real"):
+        raise api.ErrorComplemento("Coeficiente real no conciliado.")
+    elegido = real
+    if control.get("sin_demora") is False:
+        previsto = _mes_revision(control.get("mes_previsto"))
+        if (control.get("demora_documentada") is not True or not calculo["mes_base"] <= previsto < calculo["mes"]
+                or not re.fullmatch(r"[a-f0-9]{64}", str(control.get("sha_previsto", "")))):
+            raise api.ErrorComplemento("Falta acreditar los índices del mes previsto.")
+        programado = _calcular_revision({**calculo,"indices":d.get("indices_previstos")})
+        if _firma_revision(programado) != _firma_revision(calculo) or programado["kt"] != d.get("kt_previsto"):
+            raise api.ErrorComplemento("Coeficiente previsto no conciliado.")
+        if _decimal_cert(programado["kt"]) < _decimal_cert(real["kt"]):
+            elegido = programado
+    elif control.get("sin_demora") is not True:
+        raise api.ErrorComplemento("Situación de demora no definida.")
+    if elegido["indices"] != calculo["indices"] or elegido["kt"] != calculo["kt"]:
+        raise api.ErrorComplemento("El coeficiente aplicado no concilia con el régimen declarado.")
