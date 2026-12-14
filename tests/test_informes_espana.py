@@ -43,7 +43,7 @@ def test_cuatro_cuadros_sin_mezclar_naturalezas(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == 'reporte']
-    assert len(registros) == 37
+    assert len(registros) == 38
     p = presupuesto()
     esperados = [(["M1", "M2"], 8.0), (["O1"], 40.0),
                  (["E1"], 30.0), (["S1"], 5.0)]
@@ -262,16 +262,16 @@ def test_catalogo_activo_no_simula_gestion_contractual(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == "reporte"]
-    assert len(registros) == 37
+    assert len(registros) == 38
     assert {r.clave for r in registros} == {
         "materiales", "mano-obra", "maquinaria", "subcontratas",
-        "precios-auxiliares", "precios-descompuestos", "precios-1", "precios-contradictorios", "unidades-incompletas",
+        "precios-auxiliares", "precios-descompuestos", "precios-1", "precios-contradictorios", "unidades-incompletas", "justificacion-indirectos",
         "precios-2", "justificacion-precios", "estado-mediciones",
         "mediciones-presupuesto", "presupuesto-capitulos", "resumen-presupuesto",
         "certificacion-parcial", "certificacion-origen",
         "certificacion-mediciones", "certificacion-economica", "certificacion-capitulos", "hoja-economica-certificacion", "registro-certificaciones", "certificacion-archivada", "seguimiento-contrato", "revision-precios", "catalogo-formulas-revision", "revision-excepcional", "abonos-cuenta", "retenciones-deducciones", "penalidades-garantias", "aprobaciones-pagos", "intereses-demora", "certificacion-final", "tramites-finales", "garantia-obra", "liquidacion-obra", "cierre-contrato-obra"}
     assert {r.clave for r in app._registros if r.clase == "accion"} == {
-        "configurar-presupuesto", "seleccionar-certificacion", "configurar-certificacion",
+        "configurar-presupuesto", "justificar-indirectos", "seleccionar-certificacion", "configurar-certificacion",
         "configurar-contrato", "registrar-certificacion", "seleccionar-archivo-certificacion", "proponer-precio-contradictorio", "resolver-precio-contradictorio", "valorar-unidad-incompleta",
         "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion", "registrar-revision-precios", "revision-oficial-boe", "revision-unidades-nuevas", "simular-revision-excepcional", "actualizar-calendario-boe", "registrar-abono-cuenta", "amortizar-abono-cuenta", "plan-devolucion-abono", "liberar-garantia-abono", "revertir-abono-cuenta", "registrar-deduccion", "devolver-retencion", "revertir-deduccion", "calcular-penalidad-demora", "calcular-reajuste-garantia", "aprobar-certificacion", "registrar-factura-certificacion", "registrar-pago-certificacion", "revertir-tramite-certificacion", "regularizar-factura-certificacion", "registrar-reembolso-certificacion", "calcular-intereses-demora", "preparar-certificacion-final", "calcular-revision-final", "aprobar-certificacion-final", "facturar-certificacion-final", "cobrar-certificacion-final", "revertir-tramite-final", "configurar-garantia-obra", "registrar-actuacion-garantia", "preparar-liquidacion-obra", "aprobar-liquidacion-obra", "registrar-cobro-liquidacion", "registrar-cancelacion-garantia", "cerrar-contrato-obra"}
     assert not hasattr(modulo, "liquidacion_obra")
@@ -3083,3 +3083,66 @@ def test_unidades_incompletas_base_no_inventa_desglose(modulo):
     assert modulo._ui_base(p,x)["grupos"] == {"MAT":"6.00"}
     with pytest.raises(api.ErrorComplemento, match="no concilia"):
         modulo._ui_base(p,replace(x,precio_unitario=7))
+
+
+def _datos_ci():
+    return dict(fecha="2026-01-01",directos=10000,fuente="Presupuesto sin CI",
+                plazo="Dos meses",adoptado=6,motivo="Redondeo justificado",
+                lineas=[dict(concepto="Oficina de obra",tratamiento="Indirecto de obra",
+                             unidad="mes",cantidad=2,precio=275,referencia="Oferta 1"),
+                        dict(concepto="Caseta valorada",tratamiento="Partida o partida alzada",
+                             unidad="ud",cantidad=1,precio=800,referencia="Partida 01"),
+                        dict(concepto="Administración central",tratamiento="Gasto general de empresa",
+                             unidad="mes",cantidad=2,precio=100,referencia="Estudio GG")])
+
+
+def test_justificacion_indirectos_calcula_y_excluye(modulo):
+    p = _obra_presupuesto()
+    d = modulo._ci_normalizar(_datos_ci())
+    assert d["indirectos"] == "550.00"
+    assert d["calculado"] == "5.5000"
+    assert d["importe_adoptado"] == "600.00"
+    assert d["diferencia"] == "50.00"
+    p.ajustes[modulo._CI_JUST] = modulo._json_cert(d)
+    doc = modulo.justificacion_indirectos(p)
+    tablas = [b for b in doc.bloques if isinstance(b, api.Tabla)]
+    assert tablas[1].filas[1] == ["Costes indirectos estimados",550]
+    assert tablas[2].filas[-1].celdas == ["K adoptado",6]
+    assert modulo._ci_leer(p) == d
+
+
+@pytest.mark.parametrize("base", [0,-1,"NaN",True,0.001])
+def test_justificacion_indirectos_rechaza_base_invalida(modulo,base):
+    with pytest.raises(api.ErrorComplemento):
+        modulo._ci_normalizar({**_datos_ci(),"directos":base})
+
+
+def test_justificacion_indirectos_no_duplica_conceptos(modulo):
+    d = _datos_ci()
+    d["lineas"].append(dict(d["lineas"][0]))
+    with pytest.raises(api.ErrorComplemento, match="duplicados"):
+        modulo._ci_normalizar(d)
+
+
+def test_justificacion_indirectos_control_precio_unitario(modulo):
+    from dataclasses import replace
+    p = _obra_presupuesto()
+    x = p.hojas()[0]
+    r = api.Insumo(1,"M","Material","MAT","m",1,1,100,100)
+    ci = api.Insumo(2,"CI","Costes indirectos","SC","%ci",1,6,100,6)
+    p.hojas = lambda:[replace(x,precio_unitario=106,acu=(r,ci))]
+    f = modulo._ci_contraste(p,6)[0]
+    assert f[3:] == [106,6,100,6,0,"Coincide"]
+    f = modulo._ci_contraste(p,5)[0]
+    assert f[-2:] == [1,"Revisar"]
+    p.hojas = lambda:[replace(x,precio_unitario=107,acu=(r,ci))]
+    assert modulo._ci_contraste(p,6)[0][-1] == "Sin desglose conciliado"
+
+
+def test_justificacion_indirectos_detecta_registro_inconsistente(modulo):
+    p = _obra_presupuesto()
+    d = modulo._ci_normalizar(_datos_ci())
+    d["calculado"] = "99.0000"
+    p.ajustes[modulo._CI_JUST] = modulo._json_cert(d)
+    with pytest.raises(api.ErrorComplemento,match="inconsistente"):
+        modulo.justificacion_indirectos(p)

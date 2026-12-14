@@ -26,6 +26,7 @@ CUADROS = (
 
 def registrar(app):
     app.accion("configurar-presupuesto", "Informes de España: criterios del presupuesto…", configurar_presupuesto)
+    app.accion("justificar-indirectos", "Informes de España: justificar costes indirectos…", configurar_indirectos)
     app.accion("seleccionar-certificacion", "Informes de España: seleccionar certificación…", seleccionar_certificacion)
     app.accion("configurar-certificacion", "Informes de España: condiciones de certificación…", configurar_certificacion)
     app.accion("configurar-contrato", "Informes de España: datos del contrato…", configurar_contrato)
@@ -83,6 +84,7 @@ def registrar(app):
         ("precios-2", "Cuadro de precios n.º 2", cuadro_precios_2),
         ("precios-contradictorios", "Cuadro de precios contradictorios", precios_contradictorios),
         ("unidades-incompletas", "Valoración de unidades de obra incompletas", unidades_incompletas),
+        ("justificacion-indirectos", "Anejo de justificación de costes indirectos", justificacion_indirectos),
         ("justificacion-precios", "Anejo de descomposición de precios", justificacion_precios),
         ("estado-mediciones", "Estado de mediciones", estado_mediciones),
         ("mediciones-presupuesto", "Mediciones y presupuesto", mediciones_presupuesto),
@@ -392,6 +394,198 @@ def justificacion_precios(p):
     bloques += [api.SaltoPagina(), api.Titulo("Precios descompuestos", 2),
                 *_bloques_descompuestos(p, p.hojas())]
     return api.Documento("Anejo de descomposición de precios", bloques)
+
+
+
+# Estimación documentada del coeficiente K, independiente del cálculo del núcleo.
+_CI_JUST = "ci_justificacion"
+_CI_TRATAMIENTOS = ("Indirecto de obra", "Partida o partida alzada",
+                    "Gasto general de empresa", "Otro excluido")
+
+
+def _ci_decimal(v, maximo, decimales, positivo=False):
+    x = _decimal_cert(v)
+    q = Decimal(1).scaleb(-decimales)
+    if x < 0 or x > maximo or (positivo and not x) or x != x.quantize(q):
+        raise api.ErrorComplemento("Valor fuera de rango o con precisión no válida.")
+    return x.quantize(q)
+
+
+def _ci_normalizar(d):
+    if not isinstance(d, dict):
+        raise api.ErrorComplemento("Justificación de costes indirectos no válida.")
+    cd = _ci_decimal(d.get("directos"), _LIMITE_MOVIMIENTO, 2, positivo=True)
+    k = _ci_decimal(d.get("adoptado"), Decimal(1000), 4)
+    lineas = d.get("lineas")
+    if not isinstance(lineas, list) or not 1 <= len(lineas) <= 100:
+        raise api.ErrorComplemento("Introduzca de 1 a 100 conceptos documentados.")
+    filas, vistos = [], set()
+    incluido = Decimal(0)
+    for l in lineas:
+        if not isinstance(l, dict) or l.get("tratamiento") not in _CI_TRATAMIENTOS:
+            raise api.ErrorComplemento("Clasificación del coste no válida.")
+        concepto = _texto_mov(l.get("concepto"), "Concepto", 200)
+        ref = _texto_mov(l.get("referencia"), "Fuente del coste", 160)
+        clave = (concepto.casefold(), ref.casefold())
+        if clave in vistos:
+            raise api.ErrorComplemento("Concepto y referencia documental duplicados.")
+        vistos.add(clave)
+        cantidad = _ci_decimal(l.get("cantidad"), Decimal("1000000000"), 6, positivo=True)
+        precio = _ci_decimal(l.get("precio"), Decimal("1000000000"), 6, positivo=True)
+        importe = _red_cert(cantidad * precio)
+        if not 0 < importe <= _LIMITE_MOVIMIENTO:
+            raise api.ErrorComplemento("Importe de concepto fuera de rango.")
+        if l["tratamiento"] == _CI_TRATAMIENTOS[0]:
+            incluido += importe
+        filas.append(dict(concepto=concepto, tratamiento=l["tratamiento"],
+                          unidad=_texto_mov(l.get("unidad"), "Unidad de coste", 24),
+                          cantidad=str(cantidad), precio=str(precio), importe=str(importe),
+                          referencia=ref))
+    if incluido > _LIMITE_MOVIMIENTO:
+        raise api.ErrorComplemento("Costes indirectos fuera de rango.")
+    calculado = (incluido / cd * 100).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+    importe_adoptado = _red_cert(cd * k / 100)
+    if importe_adoptado > _LIMITE_MOVIMIENTO:
+        raise api.ErrorComplemento("Importe adoptado fuera de rango.")
+    motivo = _texto_mov(d.get("motivo"), "Justificación del coeficiente", 1000)
+    return dict(version=1, fecha=_fecha_cert(d.get("fecha")).isoformat(),
+                directos=str(cd), fuente=_texto_mov(d.get("fuente"), "Fuente de costes directos", 300),
+                plazo=_texto_mov(d.get("plazo"), "Plazo y condiciones de ejecución", 300),
+                adoptado=str(k), motivo=motivo, lineas=filas,
+                indirectos=str(incluido), calculado=str(calculado),
+                importe_adoptado=str(importe_adoptado),
+                diferencia=str(importe_adoptado-incluido))
+
+
+def _ci_leer(p):
+    crudo = p.ajustes.get(_CI_JUST)
+    if crudo is None:
+        return None
+    try:
+        d = json.loads(crudo)
+    except (TypeError, ValueError, RecursionError):
+        raise api.ErrorComplemento("Anejo de costes indirectos ilegible.") from None
+    normal = _ci_normalizar(d)
+    if normal != d:
+        raise api.ErrorComplemento("Anejo de costes indirectos inconsistente.")
+    return normal
+
+
+def configurar_indirectos(ctx):
+    p = ctx.presupuesto
+    if p.moneda.nombre not in ("Euro", "Euros") or p.decimales != 2:
+        raise api.ErrorComplemento("Este anejo requiere euros y precisión monetaria a céntimos.")
+    anterior = _ci_leer(p) or {}
+    lineas = [{**l, "cantidad":float(_decimal_cert(l["cantidad"])),
+               "precio":float(_decimal_cert(l["precio"]))} for l in anterior.get("lineas", [])]
+    d = ctx.pedir_datos("Justificación de costes indirectos", [
+        api.Dato("fecha", "Fecha de referencia (AAAA-MM-DD)", "texto", anterior.get("fecha", "")),
+        api.Dato("directos", "Costes directos sin indirectos (€)", "numero",
+                 float(anterior.get("directos", 0)), maximo=1e12, decimales=2),
+        api.Dato("fuente", "Fuente y alcance de los costes directos", "texto", anterior.get("fuente", "")),
+        api.Dato("plazo", "Plazo y condiciones de ejecución", "texto", anterior.get("plazo", "")),
+        api.Dato("lineas", "Estimación de gastos (sin IVA)", "tabla", lineas, columnas=(
+            api.Dato("concepto", "Concepto", "texto", ""),
+            api.Dato("tratamiento", "Tratamiento", "opcion", _CI_TRATAMIENTOS[0], opciones=_CI_TRATAMIENTOS),
+            api.Dato("unidad", "Ud. (mes, ud, etc.)", "texto", ""),
+            api.Dato("cantidad", "Cantidad total", "numero", 1, maximo=1e9, decimales=6),
+            api.Dato("precio", "Coste unitario (€)", "numero", 0, maximo=1e9, decimales=6),
+            api.Dato("referencia", "Fuente documental", "texto", ""))),
+        api.Dato("confirmado", "Confirmo la base directa, el plazo, las fuentes y la ausencia de duplicidades", "si_no", False)],
+        texto="Art. 130 RGLCAP: no incluir costes ya valorados en partidas ni gastos generales de empresa. No se presupone ningún porcentaje fijo.")
+    if d is None:
+        return
+    if d.get("confirmado") is not True:
+        raise api.ErrorComplemento("Confirme la base y la clasificación de costes.")
+    preliminar = _ci_normalizar({**d, "adoptado":0, "motivo":"Cálculo preliminar"})
+    r = ctx.pedir_datos("Coeficiente de costes indirectos", [
+        api.Dato("adoptado", "Coeficiente adoptado (%)", "numero",
+                 float(anterior.get("adoptado", preliminar["calculado"])), maximo=1000, decimales=4),
+        api.Dato("motivo", "Justificación del coeficiente adoptado", "parrafo", anterior.get("motivo", ""))],
+        texto=f"Costes indirectos estimados: {preliminar['indirectos']} €. K calculado: {preliminar['calculado']} %. Justifique el coeficiente adoptado.")
+    if r is None:
+        return
+    normal = _ci_normalizar({**d, **r})
+    if not ctx.preguntar(f"Guardar anejo editable: K adoptado {normal['adoptado']} %. No modifica precios ni mediciones. ¿Continuar?"):
+        return
+    a = dict(p.ajustes)
+    q = ctx.presupuesto
+    if dict(q.ajustes) != a or q.moneda != p.moneda or q.decimales != p.decimales or q.estado != p.estado:
+        raise api.ErrorComplemento("Los datos han cambiado. Vuelva a abrir la acción.")
+    _guardar_cert_ajustes(ctx, p, a, {**a, _CI_JUST:_json_cert(normal)})
+    ctx.avisar("Anejo de costes indirectos guardado.")
+
+
+def _ci_contraste(p, adoptado):
+    """Diagnóstico de los análisis actuales: no supone que todo CI sea identificable."""
+    k = _decimal_cert(adoptado)
+    filas = []
+    for x in p.hojas():
+        pu = _decimal_cert(x.precio_unitario)
+        acu = x.acu_abierto
+        if (not acu or any(_naturaleza(r) == "SIN_DESGLOSE" for r in acu)
+                or _red_cert(sum((_decimal_cert(r.parcial) for r in acu), Decimal(0))) != _red_cert(pu)):
+            filas.append([x.sub_presupuesto or "Principal", x.item, x.descripcion,
+                          float(pu), None, None, None, None, "Sin desglose conciliado"])
+            continue
+        ci = _red_cert(sum((_decimal_cert(r.parcial) for r in acu if _naturaleza(r) == "CI"), Decimal(0)))
+        base = _red_cert(pu-ci)
+        if base <= 0 or ci < 0:
+            filas.append([x.sub_presupuesto or "Principal", x.item, x.descripcion,
+                          float(pu), float(ci), float(base), None, None, "Base no comprobable"])
+            continue
+        efectivo = ci/base*100
+        estimado = _red_cert(base*k/100)
+        filas.append([x.sub_presupuesto or "Principal", x.item, x.descripcion,
+                      float(pu), float(ci), float(base), float(efectivo),
+                      float(ci-estimado), "Coincide" if ci==estimado else "Revisar"])
+    return filas
+
+
+def justificacion_indirectos(p):
+    d = _ci_leer(p)
+    bloques = [_cabecera(p), api.Parrafo("Artículos 130 y 131 del RGLCAP. Estimación documentada de costes indirectos de obra, "
+                "separada de los gastos generales de empresa. No modifica el presupuesto.", negrita=True)]
+    if not d:
+        return api.Documento("Anejo de justificación de costes indirectos",
+                             [*bloques, api.Parrafo("Configure el anejo mediante la acción Justificar costes indirectos.")])
+    bloques.append(api.Campos([("Fecha",d["fecha"]), ("Plazo y condiciones",d["plazo"]), ("Fuente de costes directos",d["fuente"])]))
+    filas = [[l["concepto"],l["tratamiento"],l["unidad"],float(_decimal_cert(l["cantidad"])),
+              float(_decimal_cert(l["precio"])),float(_decimal_cert(l["importe"])),l["referencia"]] for l in d["lineas"]]
+    bloques.extend([api.Titulo("Estimación y clasificación de costes",2),
+        api.Tabla([api.Columna("Concepto",21),api.Columna("Tratamiento",18),api.Columna("Ud.",7),
+                   api.Columna("Cantidad",11,"derecha",6),api.Columna("Coste unitario (€)",13,"derecha",6),
+                   api.Columna("Importe (€)",12,"derecha",2),api.Columna("Fuente",18)],filas),
+        api.Parrafo("Solo los conceptos clasificados como indirectos de obra se incorporan al numerador. "
+                    "Los demás se muestran para justificar su exclusión."),
+        api.Titulo("Cálculo del coeficiente",2),
+        api.Tabla([api.Columna("Concepto",76),api.Columna("Importe (€)",24,"derecha",2)],[
+            ["Costes directos documentados",float(_decimal_cert(d["directos"]))],
+            ["Costes indirectos estimados",float(_decimal_cert(d["indirectos"]))],
+            ["Indirectos con coeficiente adoptado",float(_decimal_cert(d["importe_adoptado"]))],
+            ["Diferencia adoptado menos estimado",float(_decimal_cert(d["diferencia"]))]]),
+        api.Parrafo("K = 100 × costes indirectos / costes directos."),
+        api.Tabla([api.Columna("Coeficiente",76),api.Columna("%",24,"derecha",4)],[
+            ["K calculado",float(_decimal_cert(d["calculado"]))],
+            api.Fila(["K adoptado",float(_decimal_cert(d["adoptado"]))],"subtotal")]),
+        api.Parrafo("Justificación: "+d["motivo"]),
+        api.Titulo("Contraste orientativo con el presupuesto actual",2)])
+    identificados = _red_cert(sum((_decimal_cert(r.parcial) for r in p.insumos if _naturaleza(r)=="CI"), Decimal(0)))
+    bloques.extend([api.Tabla([api.Columna("Concepto",76),api.Columna("Importe (€)",24,"derecha",2)],[
+        ["Suma de partidas del núcleo",p.costo_directo],
+        ["CI identificados en recursos del presupuesto",float(identificados)],
+        ["Directos documentados + indirectos adoptados",float(_decimal_cert(d["directos"])+_decimal_cert(d["importe_adoptado"]))],
+        ["Diferencia suma de partidas menos estimación adoptada",float(_red_cert(_decimal_cert(p.costo_directo)-_decimal_cert(d["directos"])-_decimal_cert(d["importe_adoptado"])))]]),
+        api.Parrafo("Los CI identificados son únicamente los reconocibles por el tipo o descripción del recurso. "
+                    "La diferencia no acredita por sí sola un error. El presupuesto puede contener importes globales o bases distintas."),
+        api.Tabla([api.Columna("Subpresupuesto",9),api.Columna("Código",8),api.Columna("Descripción",23),
+                   api.Columna("PU (€)",10,"derecha",2),api.Columna("CI identificado (€)",10,"derecha",2),
+                   api.Columna("PU menos CI (€)",11,"derecha",2),api.Columna("K efectivo %",9,"derecha",4),
+                   api.Columna("Dif. CI (€)",10,"derecha",2),api.Columna("Control",10)],_ci_contraste(p,d["adoptado"])),
+        api.Parrafo("Contraste por unidad: diferencia entre CI identificado y CI estimado sobre el precio sin CI identificado. "
+                    "No implica que esa base sea el coste directo contractual. Revise las partidas sin desglose y las discrepancias. "
+                    "En obra pública, justifique el porcentaje común conforme al art. 130; no se certifica cumplimiento normativo.")])
+    return api.Documento("Anejo de justificación de costes indirectos", bloques, horizontal=True)
 
 
 # Mediciones y presupuesto: usar las cantidades y los parciales registrados.

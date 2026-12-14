@@ -1109,7 +1109,7 @@ def test_api_certificaciones_lee_precios_cerrados_y_limita_proyecto(admin):
 
 
 def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
-    """Proyecto eléctrico aislado: carga real del complemento y 74 archivos."""
+    """Proyecto eléctrico aislado: carga real del complemento y 76 archivos."""
     from core import valorizacion as v
     from core import temas, paises
     from openpyxl import load_workbook
@@ -1149,7 +1149,7 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
         assert p.total == 86.39
         assert any(l.es_impuesto and 'IVA' in l.nombre for l in p.pie)
         assert p.certificacion(1).importe_periodo == 24
-        assert len(c.de('reporte')) == 37
+        assert len(c.de('reporte')) == 38
         from dataclasses import replace
         p = replace(p, ajustes=dict(cert_gg=13, cert_bi=6, cert_coef=0.9,
                                     cert_iva=21, cert_precios_proyecto=True,
@@ -1333,6 +1333,20 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
         p = ctx.presupuesto
         assert p.total == 86.39
         assert p.archivo_certificacion(1) == archivada
+        # Anejo de CI con base explícita y exclusión de partidas ya valoradas.
+        formularios_ci = iter([
+            dict(fecha="2026-01-01",directos=60,fuente="Costes directos de la obra",
+                 plazo="Un mes",lineas=[
+                     dict(concepto="Oficina de obra",tratamiento="Indirecto de obra",
+                          unidad="mes",cantidad=1,precio=3,referencia="Oferta CI"),
+                     dict(concepto="Servicio ya valorado",tratamiento="Partida o partida alzada",
+                          unidad="ud",cantidad=1,precio=10,referencia="Partida 02")],confirmado=True),
+            dict(adoptado=5,motivo="Coincide con estimación")])
+        ctx._ui.pedir_datos = lambda *args, **kwargs: next(formularios_ci)
+        next(r for r in c.de("accion") if r.clave=="justificar-indirectos").funcion(ctx)
+        p = ctx.presupuesto
+        assert p.total == 86.39
+        assert p.archivo_certificacion(1) == archivada
         carpeta = tmp_path / 'informes-espana'
         carpeta.mkdir()
         for r in c.de('reporte'):
@@ -1351,6 +1365,10 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
                         if r.clave == 'resumen-presupuesto':
                             texto = '\n'.join(page.extract_text() or '' for page in pdf.pages)
                             assert 'IVA' in texto and 'IGV' not in texto
+                        if r.clave == "justificacion-indirectos":
+                            texto = '\n'.join(page.extract_text() or '' for page in pdf.pages)
+                            assert "K adoptado" in texto and "Oficina de obra" in texto
+                            assert p.moneda.numero(5, 4) in texto
                         if r.clave == "unidades-incompletas":
                             texto = '\n'.join(page.extract_text() or '' for page in pdf.pages)
                             assert "Tramo B" in texto and "Canalización" in texto
@@ -1375,6 +1393,9 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
                     try:
                         assert any(c.value is not None for fila in wb.active.iter_rows() for c in fila)
                         filas = list(wb.active.values)
+                        if r.clave == "justificacion-indirectos":
+                            assert ("K adoptado",5) in [f[:2] for f in filas]
+                            assert ("Costes indirectos estimados",3) in [f[:2] for f in filas]
                         if r.clave == "unidades-incompletas":
                             fila, = [f for f in filas if f[2] == "01.01"]
                             assert fila[5:9] == (2,6,3,6)
@@ -1391,7 +1412,7 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
                             assert condiciones[:7] == (1, 13, 6, 0.9, 21, 24, 31.10)
                     finally:
                         wb.close()
-        assert len(list(carpeta.iterdir())) == 74
+        assert len(list(carpeta.iterdir())) == 76
         assert contexto.presupuesto(pid, admin, c.id).total == p.total
         from core import exporter
         from core.ingepresupuestos_db_importer import importar_proyecto_db_directo
