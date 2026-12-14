@@ -1067,5 +1067,5 @@ def test_control_modificado_reversion_y_bloqueo_rectificacion(modulo):
         modulo._validar_contexto_modificado({},contrato,movs)
     _anadir_mov(modulo,p,"rectificacion",_datos_mov("RECT",certificacion=1,base=2))
     movs = modulo._movimientos_cert(p.ajustes,contrato,registros)
-    with pytest.raises(api.ErrorComplemento,match="rectificadas"):
+    with pytest.raises(api.ErrorComplemento,match="rectificados"):
         modulo._validar_contexto_modificado({"contexto_modificado":contexto},contrato,movs)
