@@ -1511,8 +1511,8 @@ def _validar_revision(datos, registro, previos, cert, anula):
     if control is not None:
         if not isinstance(control, dict):
             raise api.ErrorComplemento("Control ordinario BOE no válido.")
-        f = _catalogo_obras_boe().get(control.get("formula"))
-        if (f is None or calculo["formula"] != "RD 1359/2011 " + control["formula"]
+        f = _formula_control_pliego(control)
+        if (f is None or calculo["formula"] != _referencia_formula(f,control["formula"])
                 or _decimal_cert(f["fijo"]) != _decimal_cert(calculo["fijo"])
                 or {k:_decimal_cert(v) for k,v in f["pesos"].items()} !=
                    {i["codigo"]:_decimal_cert(i["peso"]) for i in calculo["indices"]}):
@@ -1558,6 +1558,7 @@ def _validar_revision(datos, registro, previos, cert, anula):
                 and x["revision"]["formula"].casefold() == calculo["formula"].casefold()
                 and _firma_revision(x["revision"]) != _firma_revision(calculo)):
             raise api.ErrorComplemento("La misma referencia de fórmula debe conservar sus ponderaciones e índices base.")
+    _validar_formula_pliego_invariable(calculo,previos)
     otros = {}
     for x in activos:
         rev = x["revision"]
@@ -1623,6 +1624,11 @@ def revision_precios(p):
         return api.Documento("Revisión de precios: cálculo y registro", bloques)
     for x in revisiones:
         r = x["revision"]
+        fp = (r.get("control_ordinario") or r.get("control_nueva_unidad") or {}).get("formula_pliego")
+        if fp:
+            bloques.append(api.Parrafo("Fórmula específica del pliego: " + fp["referencia"] +
+                ". Plantilla inicial: " + fp["plantilla"] + ". Cláusula/justificación: " + fp["documento"] +
+                ". Ponderaciones declaradas, no certificación de legalidad."))
         if r.get("control_nueva_unidad"):
             u = r["control_nueva_unidad"]
             bloques.append(api.Titulo("Revisión diferenciada — unidad " + u["unidad"], 2))
@@ -1966,7 +1972,8 @@ def revision_oficial_boe(ctx):
     numeros = [str(r["numero"]) for r,_,_ in registros]
     d = ctx.pedir_datos("Revisión ordinaria de contrato público de obras", [
         api.Dato("certificacion", "Certificación", "opcion", numeros[-1], opciones=numeros),
-        api.Dato("formula", "Fórmula del pliego", "opcion", opciones[0], opciones=opciones),
+        api.Dato("formula", "Fórmula-tipo del pliego o plantilla de partida", "opcion", opciones[0], opciones=opciones),
+        api.Dato("personalizar_formula", "Introducir fórmula específica del pliego (editar ponderaciones)", "si_no", False),
         api.Dato("formalizacion", "Formalización (AAAA-MM-DD)", "texto", ""),
         api.Dato("fin_ofertas", "Fin de ofertas (AAAA-MM-DD)", "texto", ""),
         api.Dato("inicio_expediente", "Inicio del expediente (AAAA-MM-DD, si consta)", "texto", ""),
@@ -2047,7 +2054,14 @@ def revision_oficial_boe(ctx):
             d = {**d, **datos_desglose}
     control = _control_revision_ordinaria(d, base_registros[n-1], contrato, base_registros)
     mes = _mes_revision(d["mes"])
-    f = catalogo[d["formula"].split(" — ",1)[0]]
+    codigo = d["formula"].split(" — ",1)[0]
+    f = catalogo[codigo]
+    formula_pliego = None
+    if d.get("personalizar_formula") is True:
+        formula_pliego = _pedir_formula_pliego(ctx,codigo,f,movimientos,None)
+        if formula_pliego is None:
+            return
+        f = _formula_control_pliego({"formula":codigo,"formula_pliego":formula_pliego})
     id_base, id_mes = d["orden_base"].strip(), d["orden_mes"].strip()
     id_previsto = d.get("orden_previsto", "").strip()
     demora = d.get("sin_demora") is False
@@ -2091,6 +2105,7 @@ def revision_oficial_boe(ctx):
         fuente += " / O: " + ", ".join(sorted(set(plantas)))
     control = {**control, "formalizacion": d["formalizacion"], "fin_ofertas": d["fin_ofertas"],
                "formula": d["formula"].split(" — ",1)[0], "pliego": True, "expediente": True,
+               **({"formula_pliego":formula_pliego} if formula_pliego is not None else {}),
                **({"inicio_expediente": d["inicio_expediente"]} if d.get("inicio_expediente") else {}),
                "sin_demora": not demora, "regimen_confirmado": True,
                "indices_aplicados": detalle, "provisional_confirmado": situacion == "Provisional",
@@ -2343,7 +2358,7 @@ def _resolver_indices_revision(f, codigo, mes_base, mes, revisable, base, actual
     def calcular(serie, fecha):
         indices = [dict(codigo=k,peso=v,i0=str(base[mes_base,k]),it=str(serie[fecha,k]))
                    for k,v in f["pesos"].items()]
-        return _calcular_revision(dict(formula="RD 1359/2011 " + codigo, mes_base=mes_base,
+        return _calcular_revision(dict(formula=_referencia_formula(f,codigo), mes_base=mes_base,
                         mes=mes, fijo=f["fijo"], indices=indices, revisable=revisable))
     real = calcular(actual, fecha_real)
     detalle = dict(mes_indices_real=fecha_real, kt_real=real["kt"], indices_reales=real["indices"])
@@ -2665,8 +2680,8 @@ def _validar_nueva_unidad(revision, contrato, registros, previos, cert):
     for k,v in esperado.items():
         if u.get(k) != v:
             raise api.ErrorComplemento("Control de la unidad nueva inconsistente.")
-    f = _catalogo_obras_boe().get(u.get("formula"))
-    if (f is None or revision["formula"] != "RD 1359/2011 " + u["formula"]
+    f = _formula_control_pliego(u)
+    if (f is None or revision["formula"] != _referencia_formula(f,u["formula"])
             or revision["mes_base"] != esperado["fecha_base"][:7]
             or _decimal_cert(f["fijo"]) != _decimal_cert(revision["fijo"])
             or {k:_decimal_cert(v) for k,v in f["pesos"].items()} !=
@@ -2699,7 +2714,8 @@ def revision_unidades_nuevas(ctx):
         api.Dato("referencia","Referencia de aprobación, precio y criterio aplicable","texto",""),
         api.Dato("importe_unidad","Importe total aprobado de la unidad sin IVA (€)","numero",0),
         api.Dato("revisable","Base de la unidad con derecho a revisión (€)","numero",0),
-        api.Dato("formula","Fórmula aplicable según expediente","opcion",opciones[0],opciones=opciones),
+        api.Dato("formula","Fórmula aplicable o plantilla de partida","opcion",opciones[0],opciones=opciones),
+        api.Dato("personalizar_formula","Introducir fórmula específica del pliego de esta unidad","si_no",False),
         api.Dato("regimen","Régimen temporal confirmado","opcion","LCSP: un año",opciones=("LCSP: un año","LCSP: dos años")),
         api.Dato("precio_actualizado","Precio nuevo referido a la fecha de aprobación; coincide con la fecha del movimiento","si_no",False),
         api.Dato("criterio_confirmado","Consta derecho a revisión, fórmula y aplicación separada de plazo y 20 % en el expediente","si_no",False),
@@ -2774,6 +2790,12 @@ def revision_unidades_nuevas(ctx):
     previsto = (_parsear_indices_boe(html_previsto) if id_previsto else _parsear_indices_ine(html_previsto)) if demora else None
     codigo = d["formula"].split(" — ",1)[0]
     f = catalogo[codigo]
+    if d.get("personalizar_formula") is True:
+        formula_pliego = _pedir_formula_pliego(ctx,codigo,f,movimientos,clave)
+        if formula_pliego is None:
+            return
+        u["formula_pliego"] = formula_pliego
+        f = _formula_control_pliego({"formula":codigo,"formula_pliego":formula_pliego})
     mes_base = u["fecha_base"][:7]
     plantas = []
     if "O" in f["pesos"]:
@@ -3195,3 +3217,95 @@ def informe_revision_excepcional(p):
             "Art. 9: resolución del órgano de contratación. Art. 10: certificación final y regularización en liquidación; pagos a cuenta sujetos a autorización. "
             "Fuente normativa: https://www.boe.es/buscar/act.php?id=BOE-A-2022-3290")]
     return api.Documento(titulo,bloques,horizontal=True)
+
+
+# Fórmulas contractuales editables sin modificar el catálogo oficial.
+def _normalizar_formula_pliego(datos, plantilla):
+    if not isinstance(datos,dict) or plantilla not in _catalogo_obras_boe():
+        raise api.ErrorComplemento("Plantilla de fórmula no válida.")
+    if datos.get("justificada") is not True:
+        raise api.ErrorComplemento("Confirme la fórmula exacta del pliego y su fundamento normativo.")
+    referencia = _texto_mov(datos.get("referencia"),"Identificación de fórmula del pliego",80)
+    documento = _texto_mov(datos.get("documento"),"Cláusula y justificación documental",300)
+    fijo = _numero_revision(datos.get("fijo"),0,1)
+    if fijo != fijo.quantize(Decimal("0.00000001")):
+        raise api.ErrorComplemento("El término fijo admite hasta ocho decimales.")
+    filas = datos.get("terminos")
+    if not isinstance(filas,list) or not 1<=len(filas)<=len(_MATERIALES):
+        raise api.ErrorComplemento("Introduzca términos de materiales de la serie oficial.")
+    pesos = {}
+    vistos = set()
+    for fila in filas:
+        if not isinstance(fila,dict):
+            raise api.ErrorComplemento("Término de fórmula no válido.")
+        codigo = _texto_mov(fila.get("codigo"),"Código oficial de material",1).upper()
+        if codigo not in _MATERIALES or codigo in vistos:
+            raise api.ErrorComplemento("Código de material no oficial o repetido.")
+        vistos.add(codigo)
+        peso = _numero_revision(fila.get("peso"),0,1)
+        if peso != peso.quantize(Decimal("0.00000001")):
+            raise api.ErrorComplemento("Las ponderaciones admiten hasta ocho decimales.")
+        if peso:
+            pesos[codigo] = peso
+    if not pesos or fijo+sum(pesos.values(),Decimal(0)) != 1:
+        raise api.ErrorComplemento("La suma del término fijo y todas las ponderaciones debe ser exactamente 1.")
+    return dict(plantilla=plantilla,referencia=referencia,documento=documento,
+                fijo=str(fijo.normalize()),terminos=[dict(codigo=k,peso=str(v.normalize())) for k,v in sorted(pesos.items())],
+                justificada=True)
+
+
+def _formula_control_pliego(control):
+    codigo = control.get("formula")
+    f = _catalogo_obras_boe().get(codigo)
+    datos = control.get("formula_pliego")
+    if datos is None:
+        return f
+    normal = _normalizar_formula_pliego(datos,codigo)
+    if normal != datos:
+        raise api.ErrorComplemento("Fórmula del pliego inconsistente.")
+    return dict(titulo="Fórmula específica del pliego",fijo=normal["fijo"],
+                pesos={x["codigo"]:x["peso"] for x in normal["terminos"]},
+                referencia_formula="Pliego: "+normal["referencia"])
+
+
+def _referencia_formula(f,codigo):
+    return f.get("referencia_formula","RD 1359/2011 "+codigo)
+
+
+def _pedir_formula_pliego(ctx,codigo,f,movimientos,ambito):
+    previos = [x["revision"] for x in _revisiones_activas(movimientos)
+               if _ambito_revision(x["revision"]) == ambito]
+    previo = next((co["formula_pliego"] for r in reversed(previos)
+                   for co in [r.get("control_ordinario") or r.get("control_nueva_unidad") or {}]
+                   if co.get("formula_pliego")),None)
+    pesos = {e["codigo"]:e["peso"] for e in previo["terminos"]} if previo else f["pesos"]
+    datos = ctx.pedir_datos("Fórmula específica del pliego",[
+        api.Dato("referencia","Identificación de la fórmula","texto",previo["referencia"] if previo else ""),
+        api.Dato("documento","Cláusula del pliego y fundamento de aplicabilidad","texto",previo["documento"] if previo else ""),
+        api.Dato("fijo","Término fijo","numero",float(previo["fijo"] if previo else f["fijo"]),decimales=8,minimo=0,maximo=1),
+        api.Dato("terminos","Ponderaciones de índices oficiales (cero: excluir)","tabla",
+            [dict(codigo=k,peso=float(pesos.get(k,0))) for k in sorted(_MATERIALES)],
+            columnas=[api.Dato("codigo","Material (código oficial)","texto"),
+                      api.Dato("peso","Ponderación","numero",0,decimales=8,minimo=0,maximo=1)]),
+        api.Dato("justificada","Confirmo la fórmula exacta del pliego y su aplicabilidad legal","si_no",False)],
+        texto="La fórmula-tipo del RD 1359/2011 no se modifica. En contratos públicos, si existe fórmula-tipo aplicable "
+              "debe respetarse (art. 103 LCSP y art. 8 RD 55/2017). Solo introduzca una fórmula específica "
+              "documentada. La suma debe ser 1. Los índices se consultan por los códigos oficiales.")
+    if datos is None:
+        return None
+    return _normalizar_formula_pliego(datos,codigo)
+
+
+def _validar_formula_pliego_invariable(revision,previos):
+    control = revision.get("control_ordinario") or revision.get("control_nueva_unidad") or {}
+    nueva = control.get("formula_pliego")
+    ambito = _ambito_revision(revision)
+    for x in _revisiones_activas(previos):
+        r=x["revision"]
+        if _ambito_revision(r)!=ambito:
+            continue
+        anterior=(r.get("control_ordinario") or r.get("control_nueva_unidad") or {}).get("formula_pliego")
+        if nueva is not None or anterior is not None:
+            if nueva != anterior or _firma_revision(r) != _firma_revision(revision):
+                raise api.ErrorComplemento("La fórmula del pliego debe permanecer invariable en su ámbito. "
+                                          "Corrija el dato documental y revierta antes los registros incompatibles.")
