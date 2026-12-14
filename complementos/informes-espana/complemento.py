@@ -2942,7 +2942,8 @@ def _coef_excepcional(f, permitidos, mes_base, mes, serie):
 
 
 def _datos_excepcional(datos, contrato, registros, movimientos):
-    from decimal import ROUND_FLOOR
+    if not isinstance(datos,dict):
+        raise api.ErrorComplemento("Datos de simulación no válidos.")
     if not registros or len(registros)>120 or any(x["tipo"] in ("modificacion","rectificacion") for x in movimientos):
         raise api.ErrorComplemento("Simulación limitada a contratos sin modificaciones ni rectificaciones, con hasta 120 certificaciones.")
     if not all(datos.get(k) is True for k in ("obra_publica","regimen_confirmado","archivo_completo","formula_confirmada")):
@@ -2961,7 +2962,7 @@ def _datos_excepcional(datos, contrato, registros, movimientos):
     supuesto = datos.get("supuesto_art6")
     anuncio = None
     if supuesto == "En ejecución, licitación, adjudicación o formalización a 02/03/2022":
-        if final<=date(2022,3,2) or oferta>date(2022,3,2) and formal<date(2022,3,2):
+        if final<=date(2022,3,2):
             raise api.ErrorComplemento("Fechas incompatibles con el supuesto declarado.")
     elif supuesto in ("Anuncio de adjudicación o formalización","Anuncio de licitación"):
         anuncio = _fecha_cert(datos.get("fecha_anuncio"))
@@ -2996,7 +2997,7 @@ def _datos_excepcional(datos, contrato, registros, movimientos):
     bases = []
     for r,_,m in registros:
         inicio,fin = _fecha_cert(r["desde"]),_fecha_cert(r["hasta"])
-        if m[5]<0 or inicio<formal or fin>=final:
+        if m[5]<0 or inicio<formal or fin>final:
             raise api.ErrorComplemento("Certificación negativa o incompatible con las fechas del contrato.")
         if fin<date(2021,1,1):
             continue
@@ -3009,7 +3010,7 @@ def _datos_excepcional(datos, contrato, registros, movimientos):
             raise api.ErrorComplemento("El inicio del derecho ordinario divide una certificación: requiere desglose fuera de esta simulación.")
         bases.append(dict(numero=r["numero"],mes=mes,base=str(m[5]),huella=r["huella"],
                            impacto=desde<=mes<=hasta,cuantia=not corte or fin<corte))
-    if not bases or not any(b["impacto"] for b in bases):
+    if not bases or not any(b["impacto"] for b in bases) or not any(b["cuantia"] for b in bases):
         raise api.ErrorComplemento("No hay ejecución certificada en el período de impacto.")
     if duracion<12 and (not all(b["impacto"] for b in bases) or desde!=bases[0]["mes"] or hasta!=bases[-1]["mes"]):
         raise api.ErrorComplemento("En contratos de menos de 12 meses se exige toda la ejecución posterior al 01/01/2021.")
@@ -3169,12 +3170,15 @@ def informe_revision_excepcional(p):
     except (ValueError,TypeError,KeyError,api.ErrorComplemento) as e:
         raise api.ErrorComplemento("Simulación excepcional inconsistente o desactualizada: vuelva a calcular.") from e
     r=sim["resultado"]
-    bloques=[api.Parrafo("SIMULACIÓN HISTÓRICA. No acredita reconocimiento, aprobación ni pago. No forma parte de los totales ordinarios."),
+    def expresion(f):
+        return " + ".join([v+" "+k+"t/"+k+"0" for k,v in sorted(f["pesos"].items())]+[f["fijo"]])
+    bloques=[api.Parrafo("SIMULACIÓN HISTÓRICA. No acredita reconocimiento, aprobación ni pago. No forma parte de los totales ordinarios. Aplicación de los coeficientes por mes de ejecución; la elección del período, fecha de corte y norma territorial requiere acreditación documental."),
         api.Campos([("Ámbito",control["ambito"]),("Referencia territorial",control["norma_territorial"]),
             ("Expediente",control["referencia"]),("Fórmula RD 1359/2011",control["formula"]),
             ("Mes base",control["mes_base"]),("Período impacto",control["impacto_desde"]+" / "+control["impacto_hasta"]),
             ("Fuente",sim["fuente"]),("SHA-256 de la serie",sim["huella_fuente"])]),
-        api.Parrafo("Art. 7: se mantienen solo materiales admitidos. Art. 8: se elimina energía; ambos términos fijos se recomponen."),
+        api.Parrafo("Art. 7 — Kt = "+expresion(r["formula_impacto"])),
+        api.Parrafo("Art. 8 — Kt = "+expresion(r["formula_cuantia"])),
         api.Tabla([api.Columna("Cert.",8),api.Columna("Mes",14),api.Columna("Base sin IVA",20,"derecha",2),
             api.Columna("Kt impacto",14),api.Columna("Incremento art. 7",15,"derecha",2),
             api.Columna("Kt cuantía",14),api.Columna("Incremento art. 8",15,"derecha",2)],
@@ -3184,6 +3188,9 @@ def informe_revision_excepcional(p):
             ("Impacto (%)",r["porcentaje"]),("Supera estrictamente 5 %","Sí" if r["supera"] else "No"),
             ("Cuantía bruta sin IVA (€)",r["cuantia_bruta"]),("Tope 20 % adjudicación (€)",r["tope"]),
             ("Propuesta limitada sin IVA (€)",r["propuesta"])]),
+        api.Titulo("Índices utilizados",2),
+        api.Tabla([api.Columna("Mes",34),api.Columna("Material",33),api.Columna("Índice",33)],
+            [[e["mes"],e["codigo"],e["valor"]] for e in sim["indices"]]),
         api.Parrafo("Importes totales calculados antes del redondeo a céntimos; las filas son informativas. "
             "Art. 9: resolución del órgano de contratación. Art. 10: certificación final y regularización en liquidación; pagos a cuenta sujetos a autorización. "
             "Fuente normativa: https://www.boe.es/buscar/act.php?id=BOE-A-2022-3290")]
