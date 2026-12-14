@@ -13,6 +13,8 @@ from core.archivo_financiero import (guardar_escenario_ofertas,guardar_escenario
 from core.finanzas_ofertas import Pago,Escenario,analizar_finanzas
 from core.tesoreria_obra import Flujo,CLASES,analizar_tesoreria
 from core.financiacion_obra import LineaCredito,simular_linea_credito
+from core.sensibilidad_financiera import (HipotesisTesoreria, sensibilidad_tesoreria,
+    sensibilidad_ofertas)
 from utils.i18n import tr
 
 def _fecha(s):
@@ -108,7 +110,7 @@ class EditorFinancieroDialog(QDialog):
         v.addWidget(self.mov,2)
         barra=QHBoxLayout()
         for nombre,fn in (("Añadir movimiento",self.agregar),("Quitar movimiento",self.quitar),
-                           ("Calcular",self.calcular),("Guardar versión",self.guardar)):
+                           ("Calcular",self.calcular),("Sensibilidad…",self.abrir_sensibilidad),("Guardar versión",self.guardar)):
             btn=QPushButton(tr(nombre))
             btn.clicked.connect(fn)
             if nombre=="Guardar versión":
@@ -193,6 +195,80 @@ class EditorFinancieroDialog(QDialog):
         _resultado(self.resultados,self.clase,r)
         self.resumen.setText(_resumen(self.clase,r))
         return r
+
+    def calcular_sensibilidad(self, hipotesis):
+        """Muestra alternativas independientes sin guardar ni modificar los movimientos."""
+        try:
+            e=self.entradas()
+            if self.clase=="ofertas":
+                filas=sensibilidad_ofertas(self.archivo,e["escenarios"],e["fecha_base"],hipotesis)
+                cab=("Tasa (%)","Oferta ID","Nominal","Valor actual","Diferencia con mínimo","Menor coste")
+                datos=[[r["tasa"]*100,r["oferta_id"],r["nominal"],r["valor_actual"],
+                        r["diferencia_minimo"],tr("Sí") if r["menor_coste"] else tr("No")] for r in filas]
+            else:
+                filas=sensibilidad_tesoreria(**e,hipotesis=hipotesis)
+                cab=("Hipótesis","Saldo final","Financiación necesaria","Déficit residual",
+                     "VAN operativo","TIR (%)","Costes financieros","Deuda final","Variación VAN","Variación financiación")
+                datos=[[r["nombre"],r["saldo_final"],r["necesidad"],r["deficit"],r["van"],
+                        None if r["tir"] is None else r["tir"]*100,r["costes_financieros"],
+                        r["deuda_final"],r["diferencia_van"],r["diferencia_necesidad"]] for r in filas]
+        except (ValueError,ArithmeticError) as e:
+            self.resultados.setRowCount(0)
+            self.resumen.setText(str(e))
+            return
+        _tabla(self.resultados,cab,datos)
+        self.resumen.setText(tr("Simulación de sensibilidad no archivada. No modifica las entradas originales."))
+        return filas
+
+    def abrir_sensibilidad(self):
+        if self.clase=="ofertas":
+            texto,ok=QInputDialog.getText(self,tr("Sensibilidad de ofertas"),
+                tr("Tasas efectivas anuales (%), separadas por punto y coma"),text=self.tasa.text())
+            if not ok:
+                return
+            try:
+                tasas=tuple(_num(x)/100 for x in texto.split(";"))
+            except (ValueError,ArithmeticError) as e:
+                self.resumen.setText(str(e))
+                return
+            return self.calcular_sensibilidad(tasas)
+        dlg=QDialog(self)
+        dlg.setWindowTitle(tr("Hipótesis de tesorería"))
+        v=QVBoxLayout(dlg)
+        nota=QLabel(tr("Una fila por hipótesis. Las tasas se modifican en puntos porcentuales; los costes, en porcentaje relativo."))
+        nota.setWordWrap(True)
+        v.addWidget(nota)
+        tabla=QTableWidget(1,5)
+        tabla.setHorizontalHeaderLabels([tr(x) for x in ("Nombre","Retraso (días)",
+            "Costes (%)","TIN (p.p.)","Descuento (p.p.)")])
+        def agregar():
+            i=tabla.rowCount()
+            if i>=12:
+                return
+            tabla.insertRow(i)
+            for j,x in enumerate(("", "0", "0", "0", "0")):
+                tabla.setItem(i,j,QTableWidgetItem(x))
+        for j,x in enumerate(("", "0", "0", "0", "0")):
+            tabla.setItem(0,j,QTableWidgetItem(x))
+        v.addWidget(tabla)
+        barra=QHBoxLayout()
+        for nombre,fn in (("Añadir hipótesis",agregar),
+            ("Quitar hipótesis",lambda: tabla.removeRow(tabla.currentRow()) if tabla.currentRow()>=0 else None),
+            ("Calcular",dlg.accept),("Cancelar",dlg.reject)):
+            b=QPushButton(tr(nombre))
+            b.clicked.connect(fn)
+            barra.addWidget(b)
+        v.addLayout(barra)
+        dlg.resize(760,340)
+        if not dlg.exec():
+            return
+        try:
+            hs=tuple(HipotesisTesoreria(tabla.item(i,0).text(),int(tabla.item(i,1).text()),
+                *(_num(tabla.item(i,j).text())/100 for j in (2,3,4))) for i in range(tabla.rowCount()))
+        except (ValueError,ArithmeticError) as e:
+            self.resumen.setText(str(e))
+            return
+        return self.calcular_sensibilidad(hs)
 
     def guardar(self):
         try:
