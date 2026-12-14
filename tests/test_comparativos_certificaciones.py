@@ -796,7 +796,9 @@ def _recalcular_calc(ruta,tmp_path):
             excel.Quit()
         assert destino.exists()
         return load_workbook(destino,data_only=True)
-    exe=shutil.which("libreoffice") or shutil.which("soffice")
+    # El ejecutable de consola en Windows espera al proceso de conversión.
+    # No añadir el directorio de LibreOffice a PATH: incluye otro Python.
+    exe=os.environ.get("CALC_EJECUTABLE") or shutil.which("soffice.com") or shutil.which("libreoffice") or shutil.which("soffice")
     if not exe:
         if os.environ.get("VALIDAR_CALC")=="1":
             pytest.fail("No se encuentra LibreOffice Calc")
