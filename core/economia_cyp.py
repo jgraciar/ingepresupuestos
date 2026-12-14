@@ -5,7 +5,7 @@ Conserva el importe almacenado y el recalculado por separado. No autoriza
 importaciones ni presupone que un precio cero significa un recurso gratuito.
 """
 from dataclasses import dataclass
-from decimal import Decimal as D, localcontext, ROUND_HALF_UP
+from decimal import Decimal as D, localcontext, ROUND_HALF_UP, ROUND_DOWN
 from math import isfinite
 from struct import unpack
 from types import MappingProxyType
@@ -148,6 +148,10 @@ def conciliar_economia(conceptos, decimales=2):
                 estado = "redondeo total compatible"
             elif sum((v.quantize(q, rounding=ROUND_HALF_UP) for v in parciales),D(0)) == c.precio:
                 estado = "redondeo parcial compatible"
+            elif calculado.quantize(q, rounding=ROUND_DOWN) == c.precio:
+                estado = "truncamiento total compatible"
+            elif sum((v.quantize(q, rounding=ROUND_DOWN) for v in parciales),D(0)) == c.precio:
+                estado = "truncamiento parcial compatible"
             else:
                 estado = "diferencia"
             filas.append(ConciliacionCYP(clave,c.precio,calculado,diferencia,estado,()))
