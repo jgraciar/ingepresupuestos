@@ -591,3 +591,84 @@ def test_descompuestos_multiples_vinculo_y_dialogo(obra):
         dlg.close()
     with pytest.raises(C.ComparacionInvalida):
         C.comparar_descompuestos_proyectos(a,[b],u,{c:[]})
+
+
+def test_archivo_comparativo_versiones_inmutables(obra):
+    a,b,_,u=obra
+    _recursos_comparativos_prueba(a,b)
+    c=C.comparar_proyectos(a,b,u)
+    baja=next(f.base for f in c.filas if f.estado=="Baja")
+    ajuste=C.AjusteAlcance(baja.clave,"estimar_omision","Oferta complementaria",D(20))
+    v1=C.guardar_comparacion_archivada(a,[b],u,"Contratación eléctrica",(c,),{b:[ajuste]})
+    assert v1.version==1
+    assert C.recuperar_comparacion_archivada(v1.id,u)==v1
+    assert v1.ofertas[0].homogeneizacion.coste_homogeneizado==110
+    assert v1.ofertas[0].recursos.cd_oferta==114
+    conn=db.get_db()
+    try:
+        conn.execute("UPDATE partidas SET precio_unitario=10 WHERE proyecto_id=? AND item='01.01'",(b,))
+        conn.commit()
+    finally:
+        conn.close()
+    with pytest.raises(C.ComparacionInvalida,match="cambiado"):
+        C.guardar_comparacion_archivada(a,[b],u,"Contratación eléctrica",(c,))
+    nuevo=C.comparar_proyectos(a,b,u)
+    v2=C.guardar_comparacion_archivada(a,[b],u,"Contratación eléctrica",(nuevo,))
+    assert v2.version==2 and v2.id!=v1.id
+    assert v2.ofertas[0].comparacion.pem_nuevo==126
+    assert C.recuperar_comparacion_archivada(v1.id,u)==v1
+    assert [r["version"] for r in C.listar_comparaciones_archivadas(a,u)]==[2,1]
+    assert v1.ofertas[0].descompuestos.filas!=v2.ofertas[0].descompuestos.filas
+    assert C.recuperar_comparacion_archivada(v2.id,u)==v2
+
+
+def test_archivo_comparativo_permisos_y_huella(obra):
+    a,b,_,u=obra
+    c=C.comparar_proyectos(a,b,u)
+    v=C.guardar_comparacion_archivada(a,[b],u,"Serie",(c,))
+    otro=SimpleNamespace(es_admin=True,es_invitado=False,id=99)
+    invitado=SimpleNamespace(es_admin=False,es_invitado=True,id=1)
+    assert not C.listar_comparaciones_archivadas(a,otro)
+    with pytest.raises(C.ComparacionInvalida):
+        C.recuperar_comparacion_archivada(v.id,otro)
+    with pytest.raises(C.ComparacionInvalida):
+        C.guardar_comparacion_archivada(a,[b],invitado,"Serie",(c,))
+    conn=db.get_db()
+    try:
+        conn.execute("UPDATE comparaciones_archivadas SET contenido=contenido||' ' WHERE id=?",(v.id,))
+        conn.commit()
+    finally:
+        conn.close()
+    with pytest.raises(C.ComparacionInvalida,match="dañada"):
+        C.recuperar_comparacion_archivada(v.id,u)
+
+
+def test_archivo_comparativo_multiple_y_vista(obra):
+    from PySide6.QtWidgets import QApplication
+    from views.comparar_presupuestos_dialog import ComparacionHistoricaDialog, HomogeneizarOfertasDialog, VersionesComparativasDialog
+    app=QApplication.instance() or QApplication([])
+    a,b,_,u=obra
+    c=_tercera_oferta(b)
+    matriz=C.comparar_ofertas(a,[b,c],u)
+    comparaciones=tuple(o.comparacion for o in matriz.ofertas)
+    v=C.guardar_comparacion_archivada(a,[b,c],u,"Matriz",comparaciones)
+    assert C.recuperar_comparacion_archivada(v.id,u)==v
+    dlg=ComparacionHistoricaDialog(v)
+    try:
+        assert dlg.tabla.rowCount()==3
+        dlg.selector.setCurrentIndex(1)
+        assert dlg.tabla.rowCount()==3
+        assert "24.00" in dlg.resumen.text()
+    finally:
+        dlg.close()
+    dlg=HomogeneizarOfertasDialog(comparaciones,historicos=tuple(o.homogeneizacion for o in v.ofertas))
+    try:
+        assert not dlg.editar.isEnabled() and not dlg.quitar.isEnabled()
+        assert dlg.resultados==tuple(o.homogeneizacion for o in v.ofertas)
+    finally:
+        dlg.close()
+    dlg=VersionesComparativasDialog(a,u)
+    try:
+        assert dlg.lista.count()==1
+    finally:
+        dlg.close()
