@@ -57,3 +57,8 @@ Demora imputable (menor de los coeficientes previstos y reales, art. 104 LCSP) y
 ## Ampliación 0.13.0
 
 Desglose documentado de bases sin IVA por mes y tramo temporal, conciliación con la certificación original, exclusión conjunta del primer 20 % ejecutado y del plazo mínimo, conservación del desglose y régimen en cada revisión mensual, regularización sin duplicidades. No supone ejecución proporcional al tiempo. No incorpora aún contratos modificados ni revisión excepcional.
+
+
+## Ampliación 0.14.0
+
+Revisión de contratos modificados exclusivamente en unidades existentes a precios iniciales, con confirmación documental del criterio y conservación del precio inicial como referencia del 20 %. Se congela el contexto de modificaciones conocido al registrar cada revisión, sin alterar los períodos históricos. Nuevas unidades, precios contradictorios, rectificaciones económicas y régimen excepcional quedan fuera del cálculo automático.
