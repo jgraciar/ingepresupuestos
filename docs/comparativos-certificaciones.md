@@ -269,3 +269,15 @@ El Excel dinámico contiene dos nuevas hojas. «España - mínimos estatales» i
 «España - coste horario» registra ámbito, convenio, categoría, ejercicio, publicación territorial, retribución salarial anual (pagas incluidas), percepciones extrasalariales, cotizaciones empresariales, pensiones, otros costes, fuente y horas efectivas anuales. Calcula coste empresarial anual y coste por hora. La selección de un mínimo estatal es opcional, explícita y exige coincidencia del ejercicio; el contraste es aritmético. Para enlazar ese cálculo con la comparación de un recurso debe confirmarse la equivalencia de unidad y alcance y disponer de referencias completas; no convierte divisas ni jornadas automáticamente. Se conserva el método manual anterior. No se inventan tablas provinciales, tipos de cotización, bonificaciones o correspondencias de categorías. El catálogo es una captura versionada y no se actualiza automáticamente en el archivo exportado. Quedan pendientes la incorporación de tablas territoriales oficiales, la detección de publicaciones nuevas y su validación por ámbito y vigencia.
 
 Fuente: https://www.boe.es/diario_boe/txt.php?id=BOE-A-2025-25234 (acuerdo 3). Las pruebas usan importes empresariales ficticios identificados como datos de prueba, sin atribuirles naturaleza normativa.
+
+
+## Contraste con proyecto público real: Landaben–Arazuri-Orkoien
+
+Se añade una prueba de regresión del resumen publicado del proyecto de reposición de viales de acceso a los polígonos (Gobierno de Navarra, documento 4, diciembre de 2024, apartados 4.3.3 y 4.3.4; expediente 8388_0005-CP01-2025-000024).
+
+Fuente del anuncio y BC3: https://hacienda.navarra.es/sicpportal/mtoAnunciosModalidad.aspx?Cod=2503310900192BA02875
+Fuente del presupuesto: https://obraspublicas.navarra.es/documents/8789247/45072411/DOC%2B4_PRESUPUESTO%2Brev2B.pdf/77d96475-9f05-ce91-3b01-7a75898b0eb6?t=1741951417725
+
+El caso agrega ocho capítulos con importe (no reconstruye sus partidas ni sus descompuestos), conserva GG 10 %, BI 6 % e IVA 21 % y contrasta PEM 5.959.081,44 €, PEC sin IVA 6.912.534,47 € y PBL con IVA 8.364.166,71 €. Se selecciona «Pública otro régimen» como hipótesis de revisión, sin emitir una conclusión jurídica acerca del 10 %; debe verificarse el régimen foral y el pliego. El libro deja pendiente la clasificación CD/CI sin descompuestos documentados. El anuncio indica además un valor estimado distinto (8.295.041,36 €), que no se confunde con el PBL ni se deduce automáticamente.
+
+Se incluye una prueba optativa del BC3 completo: descargar `PC-1 PRESUPUESTO_rev 2.bc3` del anuncio oficial, indicar su ruta en la variable `LANDABEN_BC3` y ejecutar `python -m pytest tests/test_comparativos_certificaciones.py -k landaben_bc3_integro -v -s`. La prueba importa dos copias, compara el PEM y total oficiales, genera el libro dinámico y verifica el recálculo y la conciliación. No se confunde la prueba del resumen con la del fichero íntegro. Si la descarga no está disponible, queda omitida la prueba íntegra. Las dos copias se emplean para contraste de identidad, no representan ofertas reales. 
