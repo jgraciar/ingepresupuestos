@@ -1149,7 +1149,7 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
         assert p.total == 86.39
         assert any(l.es_impuesto and 'IVA' in l.nombre for l in p.pie)
         assert p.certificacion(1).importe_periodo == 24
-        assert len(c.de('reporte')) == 30
+        assert len(c.de('reporte')) == 31
         from dataclasses import replace
         p = replace(p, ajustes=dict(cert_gg=13, cert_bi=6, cert_coef=0.9,
                                     cert_iva=21, cert_precios_proyecto=True,
@@ -1216,6 +1216,23 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
             ruta=tmp_path/("tramites-finales-reales."+ext)
             reportes.generar(informe_tramites,p,ruta)
             assert ruta.stat().st_size>0
+        # Garantía real con informe favorable y exportación.
+        ctx._ui.pedir_datos=lambda *args: dict(recepcion="2026-02-01",ref_recepcion="Acta de recepción",
+            ref_pliego="PCAP garantía",meses=12,excepcion="",recepcion_confirmada=True,pliego_confirmado=True)
+        next(r for r in c.de("accion") if r.clave=="configurar-garantia-obra").funcion(ctx)
+        formularios_garantia=iter([
+            dict(clase="informe",fecha="2027-01-20",referencia="INF-GAR",motivo="Estado conforme",confirmado=True),
+            dict(resultado="Favorable",direccion_confirmada=True)])
+        ctx._ui.pedir_datos=lambda *args: next(formularios_garantia)
+        next(r for r in c.de("accion") if r.clave=="registrar-actuacion-garantia").funcion(ctx)
+        p=ctx.presupuesto
+        assert "cert_garantia_act_1" in p.ajustes
+        informe_garantia=next(r for r in c.de("reporte") if r.clave=="garantia-obra")
+        reportes.comprobar(informe_garantia.funcion(p))
+        for ext in ("pdf","xlsx"):
+            ruta=tmp_path/("garantia-real."+ext)
+            reportes.generar(informe_garantia,p,ruta)
+            assert ruta.stat().st_size>0
         # Restaurar el escenario anterior a la propuesta para probar el
         # circuito de modificaciones y revisiones por separado.
         ctx.guardar_ajustes_obra(datos_previos,esperados=p.ajustes)
@@ -1268,7 +1285,7 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
                     wb = load_workbook(ruta)
                     assert any(c.value is not None for fila in wb.active.iter_rows() for c in fila)
                     wb.close()
-        assert len(list(carpeta.iterdir())) == 60
+        assert len(list(carpeta.iterdir())) == 62
         assert contexto.presupuesto(pid, admin, c.id).total == p.total
         from core import exporter
         from core.ingepresupuestos_db_importer import importar_proyecto_db_directo
