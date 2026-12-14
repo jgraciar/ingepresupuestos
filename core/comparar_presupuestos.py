@@ -810,3 +810,200 @@ def comparar_descompuestos_proyectos(pid_base, proyectos, usuario, correspondenc
         return tuple(salida)
     finally:
         conn.close()
+
+
+@dataclass(frozen=True)
+class OfertaArchivada:
+    proyecto_id: int
+    comparacion: Comparacion
+    ajustes: tuple[AjusteAlcance, ...]
+    homogeneizacion: OfertaHomogeneizada
+    capitulos_referencia: tuple[CapituloComparado, ...]
+    capitulos_originales: tuple[CapituloComparado, ...]
+    recursos: ComparacionRecursos
+    descompuestos: ComparacionDescompuestos
+
+
+@dataclass(frozen=True)
+class ComparacionArchivada:
+    id: int
+    proyecto_base_id: int
+    nombre: str
+    version: int
+    creada_utc: str
+    ofertas: tuple[OfertaArchivada, ...]
+
+
+def _tipos_archivo():
+    return {t.__name__:t for t in (PartidaComparada,Diferencia,Comparacion,
+        AjusteAlcance,FilaHomogeneizada,OfertaHomogeneizada,CapituloComparado,
+        RecursoComparado,DiferenciaRecurso,ComparacionRecursos,LineaDescompuesto,
+        Descompuesto,DiferenciaLineaDescompuesto,DiferenciaDescompuesto,
+        ComparacionDescompuestos,OfertaArchivada)}
+
+
+def _codificar_archivo(x):
+    from dataclasses import fields
+    if isinstance(x,Decimal):
+        if not x.is_finite():
+            raise ComparacionInvalida("Decimal no finito en la comparación.")
+        return {"decimal":str(x)}
+    if type(x).__name__ in _tipos_archivo() and type(x) is _tipos_archivo()[type(x).__name__]:
+        return {"tipo":type(x).__name__,"campos":{f.name:_codificar_archivo(getattr(x,f.name)) for f in fields(x)}}
+    if isinstance(x,tuple):
+        return [_codificar_archivo(y) for y in x]
+    if x is None or type(x) in (str,int,bool):
+        return x
+    raise ComparacionInvalida("Tipo de dato no admitido en la instantánea.")
+
+
+def _decodificar_archivo(x):
+    from dataclasses import fields
+    if isinstance(x,list):
+        return tuple(_decodificar_archivo(y) for y in x)
+    if isinstance(x,dict):
+        if set(x)=={"decimal"} and isinstance(x["decimal"],str):
+            d = Decimal(x["decimal"])
+            if d.is_finite():
+                return d
+        if set(x)=={"tipo","campos"} and isinstance(x["tipo"],str) and isinstance(x["campos"],dict):
+            t = _tipos_archivo().get(x["tipo"])
+            if t and set(x["campos"])=={f.name for f in fields(t)}:
+                return t(**{k:_decodificar_archivo(v) for k,v in x["campos"].items()})
+        raise ComparacionInvalida("Formato de instantánea no reconocido.")
+    if x is None or type(x) in (str,int,bool):
+        return x
+    raise ComparacionInvalida("Dato histórico no válido.")
+
+
+def _usuario_archivo(usuario, escritura=False):
+    if usuario is None or type(getattr(usuario,"id",None)) is not int:
+        raise ComparacionInvalida("Se requiere una sesión identificada.")
+    if escritura and usuario.es_invitado:
+        raise ComparacionInvalida("La sesión de invitado no puede guardar versiones.")
+
+
+def _autorizar_proyectos_archivo(conn,usuario,ids):
+    for pid in ids:
+        try:
+            Operaciones(usuario)._proyecto(conn,pid)
+        except ErrorMCP:
+            raise ComparacionInvalida("No tiene acceso actual a todos los proyectos de esta versión.") from None
+
+
+def guardar_comparacion_archivada(pid_base, proyectos, usuario, nombre, comparaciones, ajustes=None):
+    """Crea una versión privada con todos los resultados en una sola transacción.
+
+    Las comparaciones visibles deben coincidir con una lectura nueva; si
+    cambió el presupuesto, se exige actualizar antes de archivar. Los
+    informes históricos no vuelven a calcular importes ni leen recursos vivos.
+    """
+    import json,hashlib
+    from datetime import datetime,timezone
+    _usuario_archivo(usuario,True)
+    if not isinstance(nombre,str) or not nombre.strip() or len(nombre.strip())>160:
+        raise ComparacionInvalida("Indique un nombre de serie entre 1 y 160 caracteres.")
+    nombre = nombre.strip()
+    if type(pid_base) is not int or not isinstance(proyectos,(tuple,list)) or not 1<=len(proyectos)<=20:
+        raise ComparacionInvalida("Selección de proyectos no válida.")
+    if any(type(n) is not int for n in proyectos) or len(set(proyectos))!=len(proyectos) or pid_base in proyectos:
+        raise ComparacionInvalida("Los proyectos deben ser distintos.")
+    if not isinstance(comparaciones,(tuple,list)) or len(comparaciones)!=len(proyectos):
+        raise ComparacionInvalida("Faltan resultados visibles de las ofertas.")
+    mapas = {} if ajustes is None else ajustes
+    if not isinstance(mapas,dict) or set(mapas)-set(proyectos):
+        raise ComparacionInvalida("Ajustes de ofertas no seleccionadas.")
+    conn = get_db()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        p,pa,cd0,t0 = _leer(conn,pid_base,usuario)
+        moneda = p.get("moneda") or "Soles"
+        dec = get_decimales_ppto()
+        r0 = _recursos_proyecto(conn,pid_base,cd0,dec)
+        d0 = _descompuestos_proyecto(conn,pid_base,pa)
+        ofertas = []
+        for pid,visible in zip(proyectos,comparaciones):
+            if not isinstance(visible,Comparacion):
+                raise ComparacionInvalida("Comparación visible no válida.")
+            q,pb,cd1,t1 = _leer(conn,pid,usuario)
+            if moneda != (q.get("moneda") or "Soles"):
+                raise ComparacionInvalida("Los presupuestos tienen monedas diferentes.")
+            vinculos = tuple((f.base.clave,f.nueva.clave) for f in visible.filas if f.manual)
+            filas = comparar_partidas(pa,pb,dec,vinculos)
+            actual = Comparacion(p["nombre"],q["nombre"],moneda,dec,filas,cd0,cd1,t0,t1)
+            if actual!=visible:
+                raise ComparacionInvalida("Los presupuestos o la configuración han cambiado. Actualice la comparación.")
+            decisiones = tuple(mapas.get(pid,()))
+            hom = homogeneizar_oferta(actual,decisiones)
+            r1 = _recursos_proyecto(conn,pid,cd1,dec)
+            rec = ComparacionRecursos(p["nombre"],q["nombre"],pid,moneda,dec,cd0,cd1,
+                                       _comparar_recursos(r0,r1,dec))
+            d1 = _descompuestos_proyecto(conn,pid,pb)
+            des = ComparacionDescompuestos(p["nombre"],q["nombre"],pid,moneda,dec,
+                    tuple(_comparar_descompuesto(f,d0,d1,dec) for f in filas))
+            ofertas.append(OfertaArchivada(pid,actual,decisiones,hom,
+                comparar_capitulos(actual),comparar_capitulos(actual,"original"),rec,des))
+        version = conn.execute("""SELECT COALESCE(MAX(version),0)+1 FROM comparaciones_archivadas
+            WHERE propietario_id=? AND proyecto_base_id=? AND nombre=?""",(usuario.id,pid_base,nombre)).fetchone()[0]
+        fecha = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        contenido = json.dumps({"esquema":1,"propietario_id":usuario.id,"proyecto_base_id":pid_base,
+            "nombre":nombre,"version":version,"creada_utc":fecha,"ofertas":_codificar_archivo(tuple(ofertas))},
+            ensure_ascii=False,sort_keys=True,separators=(",",":"),allow_nan=False)
+        huella = hashlib.sha256(contenido.encode("utf-8")).hexdigest()
+        cur = conn.execute("""INSERT INTO comparaciones_archivadas
+            (propietario_id,proyecto_base_id,nombre,version,creada_utc,contenido,huella)
+            VALUES (?,?,?,?,?,?,?)""",(usuario.id,pid_base,nombre,version,fecha,contenido,huella))
+        identificador = cur.lastrowid
+        conn.commit()
+        return ComparacionArchivada(identificador,pid_base,nombre,version,fecha,tuple(ofertas))
+    finally:
+        conn.close()
+
+
+def _leer_archivo_comparacion(conn, fila, usuario):
+    import json,hashlib
+    from decimal import InvalidOperation
+    try:
+        contenido = fila["contenido"]
+        if hashlib.sha256(contenido.encode("utf-8")).hexdigest()!=fila["huella"]:
+            raise ValueError()
+        d = json.loads(contenido)
+        if d["esquema"]!=1 or any(d[k]!=fila[k] for k in
+            ("propietario_id","proyecto_base_id","nombre","version","creada_utc")):
+            raise ValueError()
+        ofertas = _decodificar_archivo(d["ofertas"])
+        if not isinstance(ofertas,tuple) or not 1<=len(ofertas)<=20 or not all(isinstance(o,OfertaArchivada) for o in ofertas):
+            raise ValueError()
+        ids = [o.proyecto_id for o in ofertas]
+        if any(type(n) is not int for n in ids) or len(set(ids))!=len(ids) or fila["proyecto_base_id"] in ids:
+            raise ValueError()
+    except (ValueError,TypeError,KeyError,AttributeError,InvalidOperation,RecursionError) as e:
+        raise ComparacionInvalida("Versión histórica dañada o de formato no admitido.") from e
+    _autorizar_proyectos_archivo(conn,usuario,[fila["proyecto_base_id"],*ids])
+    return ComparacionArchivada(fila["id"],fila["proyecto_base_id"],fila["nombre"],fila["version"],fila["creada_utc"],ofertas)
+
+
+def listar_comparaciones_archivadas(pid_base,usuario):
+    _usuario_archivo(usuario)
+    conn = get_db()
+    try:
+        _autorizar_proyectos_archivo(conn,usuario,[pid_base])
+        return tuple(dict(r) for r in conn.execute("""SELECT id,nombre,version,creada_utc
+            FROM comparaciones_archivadas WHERE propietario_id=? AND proyecto_base_id=?
+            ORDER BY creada_utc DESC,id DESC""",(usuario.id,pid_base)))
+    finally:
+        conn.close()
+
+
+def recuperar_comparacion_archivada(identificador,usuario):
+    _usuario_archivo(usuario)
+    conn = get_db()
+    try:
+        conn.execute("BEGIN")
+        fila = conn.execute("SELECT * FROM comparaciones_archivadas WHERE id=? AND propietario_id=?",
+                            (identificador,usuario.id)).fetchone()
+        if fila is None:
+            raise ComparacionInvalida("Versión histórica no disponible para esta sesión.")
+        return _leer_archivo_comparacion(conn,fila,usuario)
+    finally:
+        conn.close()
