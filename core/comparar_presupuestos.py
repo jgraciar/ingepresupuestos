@@ -34,6 +34,7 @@ class PartidaComparada:
     precio: Decimal
     importe: Decimal
     principal: bool = True
+    capitulos: tuple[tuple[str, str], ...] = ()
 
     @property
     def clave(self):
@@ -153,15 +154,31 @@ def _leer(conn, pid, usuario):
     items, t = calcular_totales(pid, conn)
     nombres = {r["id"]: r["nombre"] or "" for r in conn.execute(
         "SELECT id,nombre FROM sub_presupuestos WHERE proyecto_id=?", (pid,))}
+    # Usar títulos reales del proyecto (criterio de calcular_totales),
+    # no deducir capítulos de la longitud de los códigos.
+    titulos = {}
+    for i in items:
+        f = i["partida"]
+        if not f["es_titulo"]:
+            continue
+        sid, codigo = f["sub_presupuesto_id"], f["item"] or ""
+        clave = (sid, codigo)
+        if clave in titulos:
+            raise ComparacionInvalida("Título de capítulo duplicado: " + codigo)
+        titulos[clave] = f["descripcion"] or ""
     hojas = []
     for i in items:
         f = i["partida"]
         if f["es_titulo"]:
             continue
         sid = f["sub_presupuesto_id"]
+        codigo = f["item"] or ""
+        partes = codigo.split(".")
+        prefijos = [".".join(partes[:n]) for n in range(1, len(partes))]
+        capitulos = tuple((k, titulos[(sid,k)]) for k in prefijos if (sid,k) in titulos)
         hojas.append(PartidaComparada(nombres.get(sid, ""), f["item"] or "",
             f["unidad"] or "", f["descripcion"] or "", _d(f["metrado"]),
-            _d(f["precio_unitario"]), _d(i["total"]), sid is None))
+            _d(f["precio_unitario"]), _d(i["total"]), sid is None, capitulos))
     dec = get_decimales_ppto()
     total = _rn(t["total"], dec)
     pem = _d(_rn(t["cd"], dec))
@@ -390,3 +407,104 @@ def homogeneizar_ofertas(comparacion, ajustes=None):
         raise ComparacionInvalida("Ajustes de ofertas no seleccionadas.")
     return tuple(homogeneizar_oferta(o.comparacion, decisiones.get(o.proyecto_id, ()))
         for o in comparacion.ofertas)
+
+
+@dataclass(frozen=True)
+class CapituloComparado:
+    clave: tuple
+    nombre: str
+    nivel: int
+    base: Decimal
+    oferta: Decimal
+    efecto_medicion: Decimal
+    efecto_precio: Decimal
+    otras_diferencias: Decimal
+    altas: int
+    bajas: int
+    revisiones: int
+    manuales: int
+    detalle: tuple[Diferencia, ...]
+
+    @property
+    def diferencia(self):
+        return self.oferta - self.base
+
+    @property
+    def porcentaje(self):
+        return None if not self.base else self.diferencia * 100 / self.base
+
+
+def _ruta_capitulo(p):
+    ambito = (p.principal, _norm(p.sub))
+    ruta = [(ambito, "Principal" if p.principal else p.sub)]
+    if not p.capitulos:
+        ruta.append(((*ambito, ("sin_capitulo", "")), "Sin capítulo"))
+    else:
+        clave = ambito
+        for codigo, descripcion in p.capitulos:
+            clave = (*clave, ("titulo", _norm(codigo)))
+            ruta.append((clave, codigo + " — " + descripcion))
+    return ruta
+
+
+def comparar_capitulos(comparacion, modo="referencia"):
+    """Subtotales jerárquicos, a alcance de referencia o por estructura real.
+
+    En referencia, las partidas vinculadas se imputan al capítulo base;
+    las altas conservan el capítulo de oferta. En estructura real se
+    imputan ambos lados a sus capítulos efectivos. Un traslado entre
+    capítulos se muestra como movimiento sin atribuirlo a medición/precio.
+    Los padres incluyen sus descendientes; solo se suman raíces.
+    """
+    if modo not in ("referencia", "original"):
+        raise ComparacionInvalida("Modo de comparación por capítulos no válido.")
+    datos = {}
+    cero = Decimal(0)
+    def registrar(ruta, b, n, em, ep, f):
+        for clave, nombre in ruta:
+            d = datos.setdefault(clave, dict(nombres=[],base=cero,oferta=cero,em=cero,ep=cero,
+                otras=cero,altas=0,bajas=0,revisiones=0,manuales=0,detalle=[]))
+            if nombre not in d["nombres"]:
+                d["nombres"].append(nombre)
+            d["base"] += b
+            d["oferta"] += n
+            d["em"] += em
+            d["ep"] += ep
+            d["otras"] += n-b-em-ep
+            d["altas"] += f.estado == "Alta"
+            d["bajas"] += f.estado == "Baja"
+            d["revisiones"] += f.estado == "Revisar descripción"
+            d["manuales"] += f.manual
+            d["detalle"].append(f)
+    for f in comparacion.filas:
+        a, b = f.base, f.nueva
+        ra = _ruta_capitulo(a) if a is not None else []
+        rb = _ruta_capitulo(b) if b is not None else []
+        x = a.importe if a else cero
+        y = b.importe if b else cero
+        em = f.efecto_medicion if f.efecto_medicion is not None else cero
+        ep = f.efecto_precio if f.efecto_precio is not None else cero
+        if modo=="referencia" or not a or not b:
+            registrar(ra or rb, x,y,em,ep,f)
+        else:
+            # Ancestros comunes mantienen el puente; ramas distintas
+            # contienen solo su propio lado, sin duplicar la diferencia.
+            ma, mb = dict(ra), dict(rb)
+            for k in sorted(ma.keys() | mb.keys()):
+                if k in ma and k in mb:
+                    registrar([(k,ma[k])],x,y,em,ep,f)
+                    if mb[k] != ma[k] and mb[k] not in datos[k]["nombres"]:
+                        datos[k]["nombres"].append(mb[k])
+                elif k in ma:
+                    registrar([(k,ma[k])],x,cero,cero,cero,f)
+                else:
+                    registrar([(k,mb[k])],cero,y,cero,cero,f)
+    salida = tuple(CapituloComparado(k," / ".join(d["nombres"]),len(k)-2,d["base"],d["oferta"],
+        d["em"],d["ep"],d["otras"],d["altas"],d["bajas"],d["revisiones"],d["manuales"],tuple(d["detalle"]))
+        for k,d in sorted(datos.items()))
+    raices = [r for r in salida if r.nivel==0]
+    if (sum((r.base for r in raices),cero)!=comparacion.pem_base or
+            sum((r.oferta for r in raices),cero)!=comparacion.pem_nuevo or
+            any(r.efecto_medicion+r.efecto_precio+r.otras_diferencias!=r.diferencia for r in salida)):
+        raise ComparacionInvalida("No concilian los subtotales por capítulo.")
+    return salida
