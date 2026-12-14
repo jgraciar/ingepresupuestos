@@ -4,8 +4,8 @@
 # Software libre bajo la GNU GPL v3 o posterior. Ver el archivo LICENSE.
 """Importador de ficheros BC3 (formato FIEBDC-3, el estándar español).
 
-Es el formato de intercambio de Presto, Arquímedes, Menfis, PREMETI y de
-todas las bases de precios autonómicas (Andalucía, Castilla y León, CENTRO…).
+Es un formato de intercambio de presupuestos y bases de precios,
+incluidas las bases de precios autonómicas (Andalucía, Castilla y León…).
 Un mismo fichero puede ser dos cosas, y la app hace con cada una algo distinto:
 
   1. BASE DE PRECIOS → Biblioteca de CU + catálogo de insumos.
@@ -33,8 +33,8 @@ Decisiones (ver también CLAUDE.md, «Importador BC3»):
   clasificación del BOE, Anexo 4) va a MAT, que es el defecto de la app para
   lo desconocido. Uno CON descomposición que aparece dentro de otro ACU
   (auxiliar: mortero, hormigón… o una partida dentro de otra) se APLANA a
-  una línea con su precio: con tipo 1/2/3 conserva ese tipo (Presto marca
-  los morteros como material, 3) y con tipo 0 va a SC.
+  una línea con su precio: con tipo 1/2/3 conserva ese tipo (algunas
+  exportaciones marcan los morteros como material, 3) y con tipo 0 va a SC.
 - **Porcentajes (`%`/`&` en el código):** se aplican a la suma de las
   líneas ANTERIORES que cubre la máscara (prefijo del código, o la lista
   CODIGO_PORCENTAJE del campo 3 del ~D). Si esa base es exactamente el
@@ -191,7 +191,7 @@ _RE_REGISTRO = re.compile(r'~(?=[A-Z]\s*\|)')
 def _campos(cuerpo: str) -> list[str]:
     """Campos de un registro. La spec ignora blancos y fines de línea DELANTE
     de los separadores, que es lo que deja un registro partido en varias
-    líneas (~D largos de Presto, ~M con muchas líneas de medición)."""
+    líneas (registros ~D largos y ~M con muchas líneas de medición)."""
     return [c.rstrip(' \t\r\n') for c in cuerpo.split('|')]
 
 
@@ -327,7 +327,7 @@ def leer_bc3(ruta: str) -> dict:
                 fac = _num(subs[i + 1], 1.0) if i + 1 < len(subs) and subs[i + 1] else 1.0
                 ren = _num(subs[i + 2], 1.0) if i + 2 < len(subs) and subs[i + 2] else 1.0
                 # FIEBDC establece 1 por defecto. Esta exportación concreta
-                # de Menfis 10.1 omite ceros; conservar la excepción acotada.
+                # omite ceros; conservar la excepción acotada al productor y versión.
                 if (i + 2 < len(subs) and not subs[i + 2]
                         and re.match(r'^menfis\s+10\.1\.', bc3['programa'], re.I)
                         and bc3['version'].startswith('FIEBDC-3/2016')):
@@ -392,7 +392,7 @@ def detectar_bc3(ruta: str) -> dict:
     """¿Presupuesto o base de precios? Regla: si trae registros ~M es un
     presupuesto (la spec los exige en el intercambio de presupuestos «exista
     o no desglose de mediciones»); si no, es una base. El ~V TIPO
-    INFORMACIÓN no sirve: Presto lo exporta como «2 = Presupuesto» también
+    INFORMACIÓN no basta: algunas exportaciones usan «2 = Presupuesto» también
     en las bases de precios de la Junta de Andalucía."""
     bc3 = leer_bc3(ruta)
     return _resumen_deteccion(bc3)
@@ -773,7 +773,7 @@ def filas_medicion(lineas: list[list[str]], *, factor_numerico=False, decimales=
     - Tipos 1/2 (subtotales): fila solo con texto y parcial vacío; no suman.
 
     Cada parcial se redondea a 2 decimales ANTES de sumar (DSP del ~K, por
-    defecto 2): es lo que hace Presto y sin eso 8 de las 159 mediciones de
+    defecto 2): sin este redondeo, 8 de las 159 mediciones de
     CENZANO no daban su total (0.715 + 0.52 = 1.235 frente a 1.24).
     """
     filas = []
@@ -841,7 +841,7 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
     suma de la planilla y un desglose que no cuadra movería el total.
 
     Un capítulo con rendimiento 0 en el ~D de su padre NO se importa:
-    Presto lo usa para dejar fuera del total un capítulo informativo
+    Este recurso permite dejar fuera del total un capítulo informativo
     (CENZANO trae así su «ESTUDIO COSTES INDIRECTOS»: sumarlo inflaría el
     presupuesto un 10 %). Se avisa en ``info['bc3_avisos']``.
     """
@@ -1041,7 +1041,7 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
                 suma_alt = sum(f.get('parcial') or 0 for f in alternativa)
                 if alternativa and _rn(suma_alt,dm) == _rn(metrado,dm):
                     filas, suma = alternativa, suma_alt
-            # Presto 18.04 calcula las líneas con dimensiones previamente
+            # Esta exportación concreta calcula las líneas con dimensiones previamente
             # redondeadas a la precisión de medición (ver PDF de Landaben).
             # Conservar también los valores originales, y no activar esta
             # regla si no concuerda con ambas referencias del BC3.
@@ -1085,7 +1085,7 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
         avisos.append(f"{n_med_desc} mediciones cuyo desglose no suma el "
                       "metrado del capítulo: se importó el metrado sin desglose.")
 
-    # Igual que PowerCost: si el PU del ACU según la app difiere en céntimos
+    # Si el PU del ACU según la app difiere en céntimos
     # (redondeos) y el impacto en el total es despreciable, se adopta el de
     # la app para que el presupuesto quede autoconsistente.
     from core.database import _pu_desde_items
@@ -1337,7 +1337,7 @@ def _grupos_cu(bc3: dict) -> dict[str, str]:
     Se toma el capítulo de PRIMER nivel útil que lo contiene: el hijo de la
     raíz (o el capítulo superior si no hay raíz). Si ese nivel es un mero
     contenedor de capítulos («Precios Unitarios» / «Precios Auxiliares» de la
-    BCCA de Andalucía, «Precios descompuestos» de Presto), se baja uno más.
+    BCCA de Andalucía, o «Precios descompuestos»), se baja uno más.
     Un descompuesto que no cuelga de ningún capítulo queda sin capítulo."""
     c, d, caps = bc3['conceptos'], bc3['descomp'], bc3['capitulos']
     raiz = bc3['raiz']
