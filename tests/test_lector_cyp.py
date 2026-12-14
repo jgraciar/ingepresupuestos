@@ -208,5 +208,46 @@ class EconomiaCYPTest(unittest.TestCase):
         self.assertFalse(grupos)
 
 
+class RevisionCatalogoTest(EconomiaCYPTest):
+    def base(self, *registros):
+        from types import SimpleNamespace
+        return SimpleNamespace(registros={r.clave:r for r in registros})
+
+    def test_truncamiento_parcial(self):
+        from core.economia_cyp import leer_economia, conciliar_economia
+        a=self.registro(b"001",3.39)
+        b=self.registro(b"002",0.66,2,((b"001",0.1),(b"001",0.1)))
+        cs={r.clave:leer_economia(r) for r in (a,b)}
+        fila=conciliar_economia(cs)[0]
+        self.assertEqual(fila.estado,"truncamiento parcial compatible")
+        from decimal import Decimal
+        self.assertEqual(fila.calculado,Decimal("0.678"))
+
+    def test_revision_orden_y_propagacion(self):
+        from core.revision_catalogo_nativo import preparar_revision
+        a=self.registro(b"001",10,16)
+        b=self.registro(b"002",20,2,((b"001",2),))
+        c=self.registro(b"003",5,2,((b"002",1),))
+        d=self.registro(b"004",10,2,((b"003",2),))
+        revision=preparar_revision(self.base(d,c,b,a))
+        self.assertEqual(revision.orden_dependencias,(a.clave,b.clave,c.clave,d.clave))
+        self.assertEqual(revision.bloqueados,(c.clave,d.clave))
+        self.assertEqual(revision.conceptos[a.clave].familia_propuesta,"mano de obra")
+        self.assertIn("dependencia con incidencias",revision.conceptos[d.clave].incidencias)
+        self.assertFalse(revision.pendientes_lectura)
+
+    def test_revision_ciclo_faltantes_y_precio_cero(self):
+        from core.revision_catalogo_nativo import preparar_revision
+        a=self.registro(b"001",10,2,((b"002",1),))
+        b=self.registro(b"002",10,2,((b"001",1),))
+        c=self.registro(b"003",10,2,((b"999",1),))
+        d=self.registro(b"004",0)
+        revision=preparar_revision(self.base(a,b,c,d))
+        self.assertEqual(revision.bloqueados,tuple(sorted((a.clave,b.clave,c.clave,d.clave))))
+        self.assertIn("ciclo o dependencia de un ciclo",revision.conceptos[a.clave].incidencias)
+        self.assertIn("dependencias no disponibles",revision.conceptos[c.clave].incidencias)
+        self.assertIn("precio cero: verificar disponibilidad",revision.conceptos[d.clave].incidencias)
+
+
 if __name__=="__main__":
     unittest.main()
