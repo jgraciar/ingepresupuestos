@@ -49,6 +49,10 @@ def registrar(app):
     app.accion("revertir-deduccion", "Informes de España: revertir deducción…", revertir_deduccion)
     app.accion("calcular-penalidad-demora", "Informes de España: calcular penalidad por demora…", calcular_penalidad_demora)
     app.accion("calcular-reajuste-garantia", "Informes de España: calcular reajuste de garantía…", calcular_reajuste_garantia)
+    app.accion("aprobar-certificacion", "Informes de España: registrar aprobación de certificación…", aprobar_certificacion)
+    app.accion("registrar-factura-certificacion", "Informes de España: registrar factura de certificación…", registrar_factura_certificacion)
+    app.accion("registrar-pago-certificacion", "Informes de España: registrar pago de certificación…", registrar_pago_certificacion)
+    app.accion("revertir-tramite-certificacion", "Informes de España: revertir trámite documental…", revertir_tramite_certificacion)
     for clave, tipo, titulo in CUADROS:
         def reporte(p, tipo=tipo, titulo=titulo):
             return cuadro(p, tipo, titulo)
@@ -76,6 +80,7 @@ def registrar(app):
         ("abonos-cuenta", "Abonos a cuenta, acopios y reintegros", informe_abonos_cuenta),
         ("retenciones-deducciones", "Retenciones, penalidades y deducciones", informe_deducciones),
         ("penalidades-garantias", "Cálculo auxiliar de penalidades y reajuste de garantías", informe_penalidades_garantias),
+        ("aprobaciones-pagos", "Aprobaciones, facturas, vencimientos y pagos", informe_aprobaciones_pagos),
     ):
         app.reporte(clave, titulo, fn, formatos=("pdf", "xlsx"))
 
@@ -878,7 +883,7 @@ def configurar_contrato(ctx):
     a = dict(ctx.ajustes)
     if p.moneda.nombre not in ("Euro", "Euros") or p.decimales != 2:
         raise api.ErrorComplemento("El registro requiere euros y dos decimales monetarios.")
-    if any(k.startswith((_REGISTRO, _MOVIMIENTO, _ABONO, _DEDUCCION)) for k in a):
+    if any(k.startswith((_REGISTRO, _MOVIMIENTO, _ABONO, _DEDUCCION, _TRAMITE)) for k in a):
         raise api.ErrorComplemento("Ya hay certificaciones o movimientos registrados. Conserve el contrato inicial y registre una modificación contractual.")
     campos = [api.Dato(k, t, "texto", a.get(k, "")) for k, t in _CONTRATO_TEXTOS]
     campos.append(api.Dato(_CONTRATO_IMPORTE, "Adjudicación sin IVA (€)", "numero",
@@ -1297,7 +1302,9 @@ def _crear_movimiento(p, tipo, datos, *, anula=0):
     if tipo=="revision" and not anula:
         abonos=_abonos_cuenta(p.ajustes,contrato,registros)
         _comprobar_abonos_revision([validado],abonos,registros,exigir=True)
-    _deducciones_cert(p.ajustes,contrato,registros,[*previos,validado],_abonos_cuenta(p.ajustes,contrato,registros))
+    abonos=_abonos_cuenta(p.ajustes,contrato,registros)
+    ded=_deducciones_cert(p.ajustes,contrato,registros,[*previos,validado],abonos)
+    _tramites_cert(p.ajustes,contrato,registros,[*previos,validado],abonos,ded)
     return validado
 
 
@@ -1453,11 +1460,17 @@ def seguimiento_contrato(p):
             [api.Columna("Concepto",75),api.Columna("Importe (€)",25,"derecha",2)],
             [["Total económico con IVA y abonos",float(bruto)]]+
             [[k,float(-v)] for k,v in tot.items()]+[["Líquido documental, no saldo bancario",float(bruto-sum(tot.values(),Decimal(0)))]] )])
+    tramites=_tramites_cert(a,contrato,registros,movimientos,abonos,deducciones)
+    if tramites:
+        resumen=_resumen_tramites(tramites)
+        bloques.extend([api.Titulo("Seguimiento documental de cobros",2),api.Tabla(
+            [api.Columna("Concepto",75),api.Columna("Importe (€)",25,"derecha",2)],
+            [[k,float(v)] for k,v in resumen.items()])])
     bloques.append(api.Parrafo("Las modificaciones cambian el importe contractual, no la obra ejecutada. "
                               "Las rectificaciones son diferencias económicas, no cambios de mediciones. "
                               "La revisión se muestra separada y no incrementa el importe contractual por modificación. "
                               "La diferencia contractual excluye revisión de precios; no es una liquidación. "
-                              "Los abonos, retenciones y deducciones se muestran separadamente si existen. No se incluyen pagos."))
+                              "Los abonos, retenciones, deducciones y cobros documentados se muestran separadamente si existen. No se concilian cuentas bancarias."))
     return api.Documento("Seguimiento económico del contrato y rectificaciones", bloques, horizontal=True)
 
 
@@ -3952,7 +3965,8 @@ def _guardar_abono(ctx,p,clase,datos):
         n=x["certificacion"]
         if _abonos_relevantes(previos,n)!=_abonos_relevantes([*previos,d],n):
             raise api.ErrorComplemento("El abono/reintegro altera una base de revisión activa o su acumulado. Revierta primero las revisiones incompatibles.")
-    _deducciones_cert(a,contrato,registros,movimientos,[*previos,d])
+    ded=_deducciones_cert(a,contrato,registros,movimientos,[*previos,d])
+    _tramites_cert(a,contrato,registros,movimientos,[*previos,d],ded)
     if not ctx.preguntar(("Máximo comprobado: "+d["maximo"]+" €. " if clase=="abono" else "")+
             "Registrar "+clase+"; documento "+d["referencia"]+". No registra pagos. ¿Continuar?"):
         return
@@ -4419,7 +4433,8 @@ def _guardar_deduccion(ctx,p,clase,datos):
         raise api.ErrorComplemento("Garantía en contrato modificado: requiere conciliar el reajuste documentado fuera de este flujo.")
     d=_validar_deduccion({**datos,"clase":clase,"version":1,"numero":len(previos)+1,"contrato":contrato},contrato,registros,previos)
     nuevo={**a,_DEDUCCION+str(d["numero"]):_json_cert(d)}
-    _deducciones_cert(nuevo,contrato,registros,movs,abonos)
+    ded=_deducciones_cert(nuevo,contrato,registros,movs,abonos)
+    _tramites_cert(nuevo,contrato,registros,movs,abonos,ded)
     if not ctx.preguntar("Registrar "+clase+" de "+d["importe"]+" € sin modificar base ni IVA. No acredita pago. ¿Continuar?"):
         return
     if dict(ctx.presupuesto.ajustes)!=a:
@@ -4748,3 +4763,305 @@ def informe_penalidades_garantias(p):
                 api.Parrafo("Diferencia positiva: importe pendiente de constituir; negativa: exceso a conciliar, sin devolución automática. "
                     "No incluye revisión de precios. No determina la reposición de garantía ejecutada (art. 109.2).")])
     return api.Documento(titulo,bloques)
+
+
+# Circuito documental ordinario, una aprobación y una factura por
+# certificación, con varios cobros y reversiones sin borrar los originales.
+_TRAMITE="cert_tramite_"
+
+
+def _tramites_activos(filas):
+    anulados={x["anula"] for x in filas if x["clase"]=="reversion"}
+    return [x for x in filas if x["clase"]!="reversion" and x["numero"] not in anulados]
+
+
+def _snapshot_liquido(registros,movs,abonos,ded,n):
+    r,_,m=registros[n-1]
+    economicos=[x for x in movs if x["certificacion"]==n]
+    anticipos=[x for x in _abonos_activos(abonos) if x["certificacion"]==n]
+    descuentos=[x for x in _deducciones_activas(ded) if x["certificacion"]==n]
+    b=m[5]+sum((_decimal_cert(x["base"]) for x in economicos),Decimal(0))
+    i=m[6]+sum((_decimal_cert(x["iva"]) for x in economicos),Decimal(0))
+    ab=sum((_decimal_cert(x["base"])*(1 if x["clase"]=="abono" else -1) for x in anticipos),Decimal(0))
+    ai=sum((_decimal_cert(x["iva"])*(1 if x["clase"]=="abono" else -1) for x in anticipos),Decimal(0))
+    d=sum((_decimal_cert(x["importe"]) for x in descuentos if x["clase"]=="deduccion"),Decimal(0))
+    v=sum((_decimal_cert(x["importe"]) for x in descuentos if x["clase"]=="devolucion"),Decimal(0))
+    fechas=[r["hasta"]]+[x["fecha"] for x in economicos+anticipos+descuentos]
+    huella=hashlib.sha256(_json_cert(dict(certificacion=r["huella"],economicos=economicos,
+                   anticipos=anticipos,deducciones=descuentos)).encode("utf-8")).hexdigest()
+    return dict(base=str(_red_cert(b+ab)),iva=str(_red_cert(i+ai)),deducciones=str(_red_cert(d)),
+                devoluciones=str(_red_cert(v)),liquido=str(_red_cert(b+ab+i+ai-d+v)),fecha_fuentes=max(fechas),huella=huella)
+
+
+def _validar_snapshot_tramite(s):
+    if not isinstance(s,dict) or not re.fullmatch(r"[a-f0-9]{64}",str(s.get("huella",""))):
+        raise api.ErrorComplemento("Huella del importe aprobado no válida.")
+    b,i,d,v,l=(_positivo_abono(s.get(k)) for k in ("base","iva","deducciones","devoluciones","liquido"))
+    if b+i-d+v!=l or l<=0:
+        raise api.ErrorComplemento("La aprobación requiere líquido positivo y conciliado.")
+    return dict(base=str(b),iva=str(i),deducciones=str(d),devoluciones=str(v),liquido=str(l),
+                fecha_fuentes=_fecha_cert(s.get("fecha_fuentes")).isoformat(),huella=s["huella"])
+
+
+def _validar_tramite(d,contrato,registros,previos):
+    if not isinstance(d,dict) or d.get("version")!=1 or type(d.get("numero")) is not int or d["numero"]!=len(previos)+1 or d.get("contrato")!=contrato:
+        raise api.ErrorComplemento("Numeración o contrato del trámite inconsistente.")
+    n=d.get("certificacion")
+    if type(n) is not int or not 1<=n<=len(registros):
+        raise api.ErrorComplemento("Certificación no válida.")
+    r=registros[n-1][0]
+    fecha=_fecha_cert(d.get("fecha"))
+    ref=_texto_mov(d.get("referencia"),"Referencia documental única",160)
+    motivo=_texto_mov(d.get("motivo"),"Motivo",600)
+    if fecha<_fecha_cert(r["hasta"]) or d.get("confirmado") is not True:
+        raise api.ErrorComplemento("Documento no acreditado o anterior al cierre de certificación.")
+    if any(x["referencia"].casefold()==ref.casefold() for x in previos):
+        raise api.ErrorComplemento("Referencia documental duplicada.")
+    clase=d.get("clase")
+    activos=_tramites_activos(previos)
+    propios=[x for x in activos if x["certificacion"]==n]
+    aprob=next((x for x in propios if x["clase"]=="aprobacion"),None)
+    factura=next((x for x in propios if x["clase"]=="factura"),None)
+    comun=dict(version=1,numero=d["numero"],contrato=contrato,certificacion=n,huella_cert=r["huella"],
+               clase=clase,fecha=fecha.isoformat(),referencia=ref,motivo=motivo,confirmado=True)
+    if clase=="reversion":
+        anula=d.get("anula")
+        if type(anula) is not int or not 1<=anula<=len(previos) or previos[anula-1] not in propios:
+            raise api.ErrorComplemento("Trámite no vigente o ajeno a la certificación.")
+        x=previos[anula-1]
+        if fecha<_fecha_cert(x["fecha"]):
+            raise api.ErrorComplemento("Reversión anterior al documento original.")
+        if x["clase"]=="aprobacion" and any(y["clase"] in ("factura","pago") for y in propios) or x["clase"]=="factura" and any(y["clase"]=="pago" for y in propios):
+            raise api.ErrorComplemento("Revierta antes los trámites dependientes.")
+        return dict(**comun,anula=anula)
+    if clase=="aprobacion":
+        if aprob:
+            raise api.ErrorComplemento("Ya existe una aprobación vigente de la certificación.")
+        s=_validar_snapshot_tramite(d.get("snapshot"))
+        if fecha<_fecha_cert(s["fecha_fuentes"]) or d.get("aprobada") is not True:
+            raise api.ErrorComplemento("Aprobación anterior a los ajustes incluidos o no acreditada.")
+        return dict(**comun,snapshot=s,aprobada=True)
+    if not aprob:
+        raise api.ErrorComplemento("Registre primero la aprobación documentada.")
+    if clase=="factura":
+        if factura or d.get("correcta") is not True:
+            raise api.ErrorComplemento("Ya hay factura vigente o no consta presentación correcta.")
+        numero=_texto_mov(d.get("numero_factura"),"Serie y número de factura",100)
+        if any(x["clase"]=="factura" and x["numero_factura"].casefold()==numero.casefold() for x in activos):
+            raise api.ErrorComplemento("Número de factura ya utilizado.")
+        emision,entrega=(_fecha_cert(d.get(k)) for k in ("emision","entrega"))
+        if entrega>emision or emision>fecha:
+            raise api.ErrorComplemento("Fechas de entrega, emisión y registro incompatibles.")
+        if d.get("importe_bruto_confirmado") is not True:
+            raise api.ErrorComplemento("Confirme la conciliación de factura y deducciones.")
+        bruto=_positivo_abono(d.get("bruto_factura"))
+        s=aprob["snapshot"]
+        if bruto!=_decimal_cert(s["base"])+_decimal_cert(s["iva"]):
+            raise api.ErrorComplemento("La factura no coincide con la base e IVA aprobados.")
+        # Art. 198.4: fecha nominal de pago e inicio de intereses son
+        # conceptos distintos; la presentación tardía exige otro cómputo.
+        plazo_factura=entrega+timedelta(days=30)
+        nominal=_fecha_cert(aprob["fecha"])+timedelta(days=30)
+        tardia=fecha>plazo_factura
+        vencimiento=""
+        if d.get("vencimiento_confirmado"):
+            v=_fecha_cert(d["vencimiento_confirmado"])
+            minimo=max(nominal,fecha+timedelta(days=30)) if tardia else nominal
+            if d.get("calendario_confirmado") is not True or v<minimo:
+                raise api.ErrorComplemento("Vencimiento de control no acreditado o anterior al mínimo nominal aplicable.")
+            vencimiento=v.isoformat()
+        return dict(**comun,aprobacion=aprob["numero"],numero_factura=numero,emision=emision.isoformat(),
+                    entrega=entrega.isoformat(),correcta=True,importe_bruto_confirmado=True,bruto_factura=str(bruto),
+                    limite_presentacion=plazo_factura.isoformat(),presentacion_tardia=tardia,
+                    vencimiento_nominal=nominal.isoformat(),vencimiento_confirmado=vencimiento,
+                    calendario_confirmado=bool(vencimiento))
+    if clase!="pago" or not factura:
+        raise api.ErrorComplemento("El cobro requiere aprobación y factura registrada.")
+    if fecha<max(_fecha_cert(aprob["fecha"]),_fecha_cert(factura["fecha"])) or d.get("cobro_acreditado") is not True:
+        raise api.ErrorComplemento("Cobro no acreditado o anterior a la aprobación/presentación.")
+    importe=_positivo_abono(d.get("importe"))
+    cobrado=sum((_decimal_cert(x["importe"]) for x in propios if x["clase"]=="pago"),Decimal(0))
+    saldo=_decimal_cert(aprob["snapshot"]["liquido"])-cobrado
+    if not 0<importe<=saldo:
+        raise api.ErrorComplemento("El cobro supera el saldo aprobado pendiente o no es positivo.")
+    return dict(**comun,factura=factura["numero"],importe=str(importe),cobro_acreditado=True)
+
+
+def _tramites_cert(a,contrato,registros,movs,abonos,ded):
+    filas=[]
+    for k,v in a.items():
+        if not k.startswith(_TRAMITE):
+            continue
+        try:
+            d=json.loads(v)
+            if type(d.get("numero")) is not int or k!=_TRAMITE+str(d["numero"]):
+                raise ValueError()
+            filas.append(d)
+        except (ValueError,TypeError,AttributeError) as e:
+            raise api.ErrorComplemento("Registro documental de cobros ilegible.") from e
+    resultado=[]
+    for d in sorted(filas,key=lambda x:x["numero"]):
+        x=_validar_tramite(d,contrato,registros,resultado)
+        if x!=d:
+            raise api.ErrorComplemento("Registro documental de cobros inconsistente.")
+        resultado.append(x)
+    for x in _tramites_activos(resultado):
+        if x["clase"]=="aprobacion" and x["snapshot"]!=_snapshot_liquido(registros,movs,abonos,ded,x["certificacion"]):
+            raise api.ErrorComplemento("El importe o sus documentos han cambiado respecto a la aprobación vigente. Revierta los trámites incompatibles.")
+    return resultado
+
+
+def _contexto_tramites(p):
+    contrato,regs=_contrato_y_registros(p.ajustes)
+    movs=_movimientos_cert(p.ajustes,contrato,regs)
+    abonos=_abonos_cuenta(p.ajustes,contrato,regs)
+    ded=_deducciones_cert(p.ajustes,contrato,regs,movs,abonos)
+    filas=_tramites_cert(p.ajustes,contrato,regs,movs,abonos,ded)
+    return contrato,regs,movs,abonos,ded,filas
+
+
+def _guardar_tramite(ctx,p,clase,datos):
+    a=dict(p.ajustes)
+    if p.estado!="ejecutado" or p.moneda.nombre not in ("Euro","Euros") or p.decimales!=2:
+        raise api.ErrorComplemento("El registro exige obra en ejecución, euros y céntimos.")
+    contrato,regs,movs,abonos,ded,filas=_contexto_tramites(p)
+    d=dict(**datos,version=1,numero=len(filas)+1,contrato=contrato,clase=clase)
+    if clase=="aprobacion":
+        n=d.get("certificacion")
+        if type(n) is not int or not 1<=n<=len(regs):
+            raise api.ErrorComplemento("Certificación no válida.")
+        d["snapshot"]=_snapshot_liquido(regs,movs,abonos,ded,n)
+    x=_validar_tramite(d,contrato,regs,filas)
+    nuevo={**a,_TRAMITE+str(x["numero"]):_json_cert(x)}
+    _tramites_cert(nuevo,contrato,regs,movs,abonos,ded)
+    if not ctx.preguntar("Registrar "+clase+" con referencia "+x["referencia"]+
+        (". Líquido aprobado: "+x["snapshot"]["liquido"]+" €" if clase=="aprobacion" else "")+
+        ". Solo registro documental; no transmite facturas ni efectúa pagos. ¿Continuar?"):
+        return
+    if dict(ctx.presupuesto.ajustes)!=a:
+        raise api.ErrorComplemento("Los datos han cambiado; vuelva a abrir la acción.")
+    ctx.guardar_ajustes_obra(nuevo,esperados=a)
+    ctx.avisar("Trámite documental registrado.")
+
+
+def _numeros_tramite(p,clase):
+    _,regs,_,_,_,filas=_contexto_tramites(p)
+    activos=_tramites_activos(filas)
+    nums=[]
+    for n in range(1,len(regs)+1):
+        propios=[x for x in activos if x["certificacion"]==n]
+        a=next((x for x in propios if x["clase"]=="aprobacion"),None)
+        f=next((x for x in propios if x["clase"]=="factura"),None)
+        cobrado=sum((_decimal_cert(x["importe"]) for x in propios if x["clase"]=="pago"),Decimal(0))
+        if (clase=="aprobacion" and not a or clase=="factura" and a and not f
+                or clase=="pago" and a and f and cobrado<_decimal_cert(a["snapshot"]["liquido"])):
+            nums.append(str(n))
+    if not nums:
+        raise api.ErrorComplemento("No hay certificaciones disponibles para este trámite.")
+    return nums
+
+
+def aprobar_certificacion(ctx):
+    p=ctx.presupuesto
+    nums=_numeros_tramite(p,"aprobacion")
+    d=ctx.pedir_datos("Registrar aprobación de certificación",[
+        api.Dato("certificacion","Certificación","opcion",nums[-1],opciones=nums),
+        api.Dato("aprobada","Consta acuerdo de aprobación del órgano competente","si_no",False),
+        *_campos_documento_mov()],texto="La aprobación conserva el líquido documentado y sus fuentes. No equivale a recepción de las obras.")
+    if d is not None:
+        _guardar_tramite(ctx,p,"aprobacion",{**d,"certificacion":int(d["certificacion"])})
+
+
+def registrar_factura_certificacion(ctx):
+    p=ctx.presupuesto
+    nums=_numeros_tramite(p,"factura")
+    d=ctx.pedir_datos("Registrar factura de certificación",[
+        api.Dato("certificacion","Certificación","opcion",nums[-1],opciones=nums),
+        api.Dato("numero_factura","Serie y número de factura","texto",""),
+        api.Dato("entrega","Entrega efectiva/prestación acreditada (AAAA-MM-DD)","texto",""),
+        api.Dato("emision","Emisión de factura (AAAA-MM-DD)","texto",""),
+        api.Dato("bruto_factura","Total factura con IVA antes de deducciones de pago (€)","numero",0,decimales=2),
+        api.Dato("correcta","Presentación correcta acreditada en el registro correspondiente","si_no",False),
+        api.Dato("importe_bruto_confirmado","Factura y minoraciones de pago conciliadas","si_no",False),
+        api.Dato("vencimiento_confirmado","Vencimiento de control acreditado (opcional, AAAA-MM-DD)","texto",""),
+        api.Dato("calendario_confirmado","Cómputo y calendario administrativo comprobados","si_no",False),
+        *_campos_documento_mov()],texto="Fecha del documento: fecha de presentación correcta en registro. El vencimiento nominal se obtiene de la aprobación; la presentación tardía se señala por separado (art. 198.4 LCSP).")
+    if d is not None:
+        _guardar_tramite(ctx,p,"factura",{**d,"certificacion":int(d["certificacion"])})
+
+
+def registrar_pago_certificacion(ctx):
+    p=ctx.presupuesto
+    nums=_numeros_tramite(p,"pago")
+    d=ctx.pedir_datos("Registrar cobro de certificación",[
+        api.Dato("certificacion","Certificación","opcion",nums[-1],opciones=nums),
+        api.Dato("importe","Importe efectivamente cobrado (€)","numero",0,decimales=2),
+        api.Dato("cobro_acreditado","Cobro efectivo acreditado por justificante","si_no",False),
+        *_campos_documento_mov()],texto="Fecha del documento: fecha efectiva del cobro. No se ordena transferencia. Se admiten cobros parciales.")
+    if d is not None:
+        _guardar_tramite(ctx,p,"pago",{**d,"certificacion":int(d["certificacion"])})
+
+
+def revertir_tramite_certificacion(ctx):
+    p=ctx.presupuesto
+    *_,filas=_contexto_tramites(p)
+    opciones=[str(x["numero"])+" — "+x["clase"]+" / "+x["referencia"] for x in _tramites_activos(filas)]
+    if not opciones:
+        raise api.ErrorComplemento("No hay trámites vigentes.")
+    d=ctx.pedir_datos("Revertir trámite documental",[
+        api.Dato("anula","Trámite","opcion",opciones[-1],opciones=opciones),*_campos_documento_mov()],
+        texto="Solo corrige un registro documental acreditado; no anula facturas reales ni devuelve pagos.")
+    if d is not None:
+        n=int(d["anula"].split(" — ",1)[0])
+        _guardar_tramite(ctx,p,"reversion",{**d,"anula":n,"certificacion":filas[n-1]["certificacion"]})
+
+
+def _resumen_tramites(filas):
+    activos=_tramites_activos(filas)
+    aprobado=sum((_decimal_cert(x["snapshot"]["liquido"]) for x in activos if x["clase"]=="aprobacion"),Decimal(0))
+    facturado=sum((_decimal_cert(filas[x["aprobacion"]-1]["snapshot"]["liquido"]) for x in activos if x["clase"]=="factura"),Decimal(0))
+    cobrado=sum((_decimal_cert(x["importe"]) for x in activos if x["clase"]=="pago"),Decimal(0))
+    return {"Líquido aprobado":aprobado,"Líquido facturado":facturado,"Cobros acreditados":cobrado,
+            "Aprobado pendiente de facturar":aprobado-facturado,"Facturado pendiente de cobro":facturado-cobrado}
+
+
+def informe_aprobaciones_pagos(p):
+    titulo="Aprobaciones, facturas, vencimientos y pagos"
+    if not any(k.startswith(_TRAMITE) for k in p.ajustes):
+        return api.Documento(titulo,[_cabecera(p),api.Parrafo("No hay trámites de aprobación o cobro registrados.")])
+    _,regs,_,_,_,filas=_contexto_tramites(p)
+    activos=_tramites_activos(filas)
+    corte=max([r["hasta"] for r,_,_ in regs]+[x["fecha"] for x in filas])
+    rows=[]
+    for r,_,_ in regs:
+        n=r["numero"]
+        propios=[x for x in activos if x["certificacion"]==n]
+        a=next((x for x in propios if x["clase"]=="aprobacion"),None)
+        f=next((x for x in propios if x["clase"]=="factura"),None)
+        l=_decimal_cert(a["snapshot"]["liquido"]) if a else Decimal(0)
+        cobrado=sum((_decimal_cert(x["importe"]) for x in propios if x["clase"]=="pago"),Decimal(0))
+        venc=f["vencimiento_confirmado"] if f else ""
+        estado="Sin aprobar" if not a else ("Sin factura" if not f else ("Cobrado" if cobrado==l else
+               ("Pendiente vencido" if venc and corte>venc else "Pendiente; vencimiento no acreditado" if not venc else "Pendiente")))
+        rows.append([n,a["fecha"] if a else "",f["numero_factura"] if f else "",venc or (f["vencimiento_nominal"]+" (nom.)" if f else ""),
+                     float(l),float(cobrado),float(l-cobrado),estado])
+    bloques=[_cabecera(p),api.Parrafo("Registro documental. Fecha de control: "+corte+
+        " (última fecha registrada, no consulta bancaria ni fecha actual). No acredita recepción de la obra."),
+        api.Tabla([api.Columna("Cert.",6),api.Columna("Aprobación",12),api.Columna("Factura",14),api.Columna("Vencimiento",15),
+            api.Columna("Líquido (€)",13,"derecha",2),api.Columna("Cobrado (€)",13,"derecha",2),
+            api.Columna("Pendiente (€)",13,"derecha",2),api.Columna("Estado",14)],rows),
+        api.Titulo("Conciliación de cobros",2),api.Campos([(k+" (€)",str(v)) for k,v in _resumen_tramites(filas).items()]),
+        api.Titulo("Historial documental",2),
+        api.Tabla([api.Columna("N.º",6),api.Columna("Cert.",7),api.Columna("Fecha",14),api.Columna("Trámite",17),
+            api.Columna("Documento",34),api.Columna("Importe cobrado (€)",12,"derecha",2),api.Columna("Estado",10)],
+            [[x["numero"],x["certificacion"],x["fecha"],x["clase"],x["referencia"],
+              float(_decimal_cert(x["importe"])) if x["clase"]=="pago" else None,
+              "Reversión" if x["clase"]=="reversion" else ("Vigente" if x in activos else "Revertido")] for x in filas])]
+    for f in activos:
+        if f["clase"]=="factura":
+            bloques.append(api.Parrafo("Factura "+f["numero_factura"]+": presentación "+f["fecha"]+
+                "; límite nominal de presentación "+f["limite_presentacion"]+
+                ("; presentación tardía." if f["presentacion_tardia"] else "; dentro del plazo nominal.")))
+    bloques.append(api.Parrafo("Art. 198.4 LCSP: plazo nominal de pago desde aprobación; la presentación correcta y oportuna condiciona el devengo de intereses. "
+        "No se determina automáticamente la mora legal, intereses, costes de cobro ni vencimientos hábiles. Los abonos y devoluciones independientes no están incluidos en este circuito."))
+    return api.Documento(titulo,bloques,horizontal=True)
