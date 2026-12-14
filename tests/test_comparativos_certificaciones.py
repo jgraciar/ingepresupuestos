@@ -303,3 +303,71 @@ def test_dialogo_matriz_ofertas(obra):
         assert dlg.resultado is None and dlg.tabla.rowCount()==0 and not dlg.btn.isEnabled()
     finally:
         dlg.close()
+
+
+def test_homogeneizacion_mediciones_omisiones_y_puente(obra):
+    a,b,_,u=obra
+    c=C.comparar_proyectos(a,b,u)
+    r=C.homogeneizar_oferta(c)
+    assert r.coste_homogeneizado is None
+    assert (r.subtotal_valorado,r.base_cubierta,r.base_pendiente)==(D(90),D(80),D(15))
+    assert (r.adicionales,r.ajustes_medicion,r.pendientes)==(D(6),D(-18),1)
+    baja=next(f.base for f in c.filas if f.estado=="Baja")
+    ajuste=C.AjusteAlcance(baja.clave,"estimar_omision","Presupuesto de contraste",D(20))
+    r=C.homogeneizar_oferta(c,[ajuste])
+    assert r.coste_homogeneizado==D(110)
+    assert r.estimaciones==1 and r.pendientes==0
+    assert r.base_cubierta==c.pem_base
+    assert c.pem_nuevo-r.adicionales-r.importe_pendiente_original+r.ajustes_medicion+r.ajustes_omisiones==D(110)
+    assert next(f for f in r.filas if f.base==baja).referencia=="Presupuesto de contraste"
+    for cambios in ([ajuste,ajuste],
+        [C.AjusteAlcance(baja.clave,"estimar_omision","",D(20))],
+        [C.AjusteAlcance(baja.clave,"estimar_omision","Doc",D(-1))],
+        [C.AjusteAlcance(baja.clave,"estimar_omision","Doc",D("NaN"))],
+        [C.AjusteAlcance(baja.clave,"confirmar_equivalencia","Doc")]):
+        with pytest.raises(C.ComparacionInvalida):
+            C.homogeneizar_oferta(c,cambios)
+    assert C.comparar_proyectos(a,b,u)==c
+
+
+def test_homogeneizacion_equivalencia_y_precio_cero(obra):
+    a,b,_,u=obra
+    otro=_tercera_oferta(b)
+    conn=db.get_db()
+    try:
+        conn.execute("UPDATE partidas SET descripcion='Cable alternativo' WHERE proyecto_id=? AND item='01.01'",(b,))
+        conn.commit()
+    finally:
+        conn.close()
+    matriz=C.comparar_ofertas(a,[b,otro],u)
+    r,s=C.homogeneizar_ofertas(matriz)
+    assert r.pendientes==2 and r.importe_pendiente_original==108 and r.subtotal_valorado==0
+    assert s.coste_homogeneizado==16 and s.estimaciones==0
+    p=next(f.base for f in r.comparacion.filas if f.estado=="Revisar descripción")
+    baja=next(f.base for f in r.comparacion.filas if f.estado=="Baja")
+    ajustes={b:[C.AjusteAlcance(p.clave,"confirmar_equivalencia","Ficha técnica"),
+                C.AjusteAlcance(baja.clave,"estimar_omision","Oferta complementaria",D(20))]}
+    r,s=C.homogeneizar_ofertas(matriz,ajustes)
+    assert r.coste_homogeneizado==110 and s.coste_homogeneizado==16
+    assert r.importe_pendiente_original==0
+    with pytest.raises(C.ComparacionInvalida):
+        C.homogeneizar_ofertas(matriz,{999:[]})
+
+
+def test_dialogo_homogeneizacion(obra):
+    from PySide6.QtWidgets import QApplication
+    from views.comparar_presupuestos_dialog import HomogeneizarOfertasDialog
+    app=QApplication.instance() or QApplication([])
+    a,b,_,u=obra
+    c=C.comparar_proyectos(a,b,u)
+    dlg=HomogeneizarOfertasDialog((c,))
+    try:
+        assert dlg.resumen.rowCount()==1 and dlg.tabla.rowCount()==2
+        assert dlg.resumen.item(0,7).text()=="—"
+        baja=next(f.base for f in c.filas if f.estado=="Baja")
+        dlg.aplicar_ajuste(0,C.AjusteAlcance(baja.clave,"estimar_omision","Doc",D(20)))
+        assert dlg.resumen.item(0,7).text()=="110.00"
+        assert dlg.quitar.isEnabled()
+        assert dlg.resultados[0].estimaciones==1
+    finally:
+        dlg.close()
