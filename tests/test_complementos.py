@@ -1149,7 +1149,7 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
         assert p.total == 86.39
         assert any(l.es_impuesto and 'IVA' in l.nombre for l in p.pie)
         assert p.certificacion(1).importe_periodo == 24
-        assert len(c.de('reporte')) == 31
+        assert len(c.de('reporte')) == 32
         from dataclasses import replace
         p = replace(p, ajustes=dict(cert_gg=13, cert_bi=6, cert_coef=0.9,
                                     cert_iva=21, cert_precios_proyecto=True,
@@ -1233,6 +1233,27 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
             ruta=tmp_path/("garantia-real."+ext)
             reportes.generar(informe_garantia,p,ruta)
             assert ruta.stat().st_size>0
+        # Liquidación real: reconocimiento de la certificación a cuenta,
+        # propuesta, acuerdo y exportación con los cobros ya registrados.
+        ctx._ui.pedir_datos=lambda *args: dict(certificacion="1",aprobada=True,
+            fecha="2026-03-05",referencia="AP-CUENTA",motivo="Acuerdo",confirmado=True)
+        next(r for r in c.de("accion") if r.clave=="aprobar-certificacion").funcion(ctx)
+        ctx._ui.pedir_datos=lambda *args: dict(fecha_propuesta="2027-02-05",ref_propuesta="Propuesta DF",
+            notificacion="2027-02-06",audiencia="Conformidad",contestacion="2027-02-08",
+            ref_audiencia="Conformidad",valoracion_confirmada=True,ajustes_confirmados=True,
+            audiencia_confirmada=True,ajustes=[])
+        next(r for r in c.de("accion") if r.clave=="preparar-liquidacion-obra").funcion(ctx)
+        ctx._ui.pedir_datos=lambda *args: dict(aprobada=True,fecha="2027-02-10",
+            referencia="AP-LIQ",motivo="Acuerdo de liquidación",confirmado=True)
+        next(r for r in c.de("accion") if r.clave=="aprobar-liquidacion-obra").funcion(ctx)
+        p=ctx.presupuesto
+        assert "cert_liquidacion_aprobada" in p.ajustes
+        informe_liquidacion=next(r for r in c.de("reporte") if r.clave=="liquidacion-obra")
+        reportes.comprobar(informe_liquidacion.funcion(p))
+        for ext in ("pdf","xlsx"):
+            ruta=tmp_path/("liquidacion-real."+ext)
+            reportes.generar(informe_liquidacion,p,ruta)
+            assert ruta.stat().st_size>0
         # Restaurar el escenario anterior a la propuesta para probar el
         # circuito de modificaciones y revisiones por separado.
         ctx.guardar_ajustes_obra(datos_previos,esperados=p.ajustes)
@@ -1285,7 +1306,7 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
                     wb = load_workbook(ruta)
                     assert any(c.value is not None for fila in wb.active.iter_rows() for c in fila)
                     wb.close()
-        assert len(list(carpeta.iterdir())) == 62
+        assert len(list(carpeta.iterdir())) == 64
         assert contexto.presupuesto(pid, admin, c.id).total == p.total
         from core import exporter
         from core.ingepresupuestos_db_importer import importar_proyecto_db_directo
