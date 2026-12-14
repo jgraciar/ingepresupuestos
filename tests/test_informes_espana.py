@@ -891,3 +891,96 @@ def test_control_fecha_inicio_expediente_distinta_fin_ofertas(modulo):
     with pytest.raises(api.ErrorComplemento):
         modulo._control_revision_ordinaria({**d,"inicio_expediente":"2023-05-12"},
                                              registros[0], contrato, registros)
+
+
+def _obra_mixta(modulo):
+    p = _obra_movimientos(modulo)
+    r = json.loads(p.ajustes["cert_registro_1"])
+    r.update(desde="2025-12-01", hasta="2026-02-28")
+    p.ajustes["cert_registro_1"] = modulo._json_cert(r)
+    return p
+
+
+def _desglose_mixto():
+    return [dict(mes="2025-12", antes=10, despues=8),
+            dict(mes="2026-01", antes=0, despues=12),
+            dict(mes="2026-02", antes=0, despues=4.27)]
+
+
+def test_desglose_mixto_umbral_temporal_y_economico(modulo):
+    p = _obra_mixta(modulo)
+    contrato, registros = modulo._contrato_y_registros(p.ajustes)
+    datos = {**_control_boe(), "formalizacion":"2024-12-15",
+             "desglose":_desglose_mixto(), "desglose_confirmado":True,
+             "referencia_desglose":"Mediciones mensuales", "revisable":8.58}
+    c = modulo._control_revision_ordinaria(datos, registros[0], contrato, registros)
+    assert c["limite"] == "2025-12-15"
+    assert c["maximo"] == "8.58"
+    assert c["ejecutado_anterior_tramo"] == "18.00"
+    assert c["importe_tramo"] == "12.00"
+    feb = modulo._control_revision_ordinaria({**datos,"mes":"2026-02","revisable":4.27},
+                                              registros[0],contrato,registros)
+    assert feb["maximo"] == "4.27"
+    for cambio in (dict(revisable=8.59),dict(mes="2025-12",revisable=0.01),
+                   dict(desglose_confirmado=False),dict(desglose=_desglose_mixto()[:-1]),
+                   dict(desglose=[dict(mes="2025-12",antes=10,despues=8),
+                                  dict(mes="2026-01",antes=1,despues=11),
+                                  dict(mes="2026-02",antes=0,despues=4.27)])):
+        with pytest.raises(api.ErrorComplemento):
+            modulo._control_revision_ordinaria({**datos,**cambio},registros[0],contrato,registros)
+
+
+def test_periodo_mixto_un_mes_no_prorratea_dias(modulo):
+    p = _obra_movimientos(modulo)
+    contrato, registros = modulo._contrato_y_registros(p.ajustes)
+    d = {**_control_boe(),"formalizacion":"2025-01-15",
+         "desglose_confirmado":True,"referencia_desglose":"Mediciones fechadas",
+         "desglose":[dict(mes="2026-01",antes=25,despues=9.27)],"revisable":9.27}
+    c = modulo._control_revision_ordinaria(d,registros[0],contrato,registros)
+    assert c["maximo"] == "9.27"
+    assert c["ejecutado_anterior_tramo"] == "25.00"
+    with pytest.raises(api.ErrorComplemento):
+        modulo._control_revision_ordinaria({**d,"revisable":9.28},registros[0],contrato,registros)
+    with pytest.raises(api.ErrorComplemento):
+        modulo._control_revision_ordinaria({**d,"formalizacion":"2025-02-01"},registros[0],contrato,registros)
+
+
+def test_flujo_revision_varios_meses_conserva_desglose(modulo,monkeypatch):
+    p = _obra_mixta(modulo)
+    monkeypatch.setattr(modulo,"_leer_ine",lambda ctx:
+        "Materiales;Periodo;Total\nMateriales electrónicos;2024M10;100\n"
+        "Materiales electrónicos;2026M01;110\nMateriales electrónicos;2026M02;120\n")
+    def registrar(mes,base,ref,reconocido,filas):
+        respuestas = iter([
+            {**_control_boe(),"formalizacion":"2024-12-15","certificacion":"1",
+             "formula":"272 — Telecomunicaciones móviles: instalaciones",
+             "mes":mes,"revisable":base,"orden_base":"","orden_mes":""},
+            dict(desglose_confirmado=True,referencia_desglose="Mediciones mensuales",desglose=filas),
+            dict(reconocido_base=reconocido,reconocido_iva=0,fecha="2026-03-10",
+                 referencia=ref,motivo="Prueba",confirmado=True)
+        ])
+        class Contexto:
+            presupuesto = p
+            def preguntar(self,texto): return True
+            def pedir_datos(self,*args,**kwargs): return next(respuestas)
+            def guardar_ajustes_obra(self,ajustes,*,esperados):
+                assert p.ajustes == esperados
+                p.ajustes = ajustes
+            def avisar(self,texto): pass
+        modulo.revision_oficial_boe(Contexto())
+    registrar("2026-01",8,"ENE",0.19,_desglose_mixto())
+    alterado = _desglose_mixto()
+    alterado[0]["despues"] = 7
+    alterado[1]["despues"] = 13
+    with pytest.raises(api.ErrorComplemento,match="mismo desglose"):
+        registrar("2026-02",4,"FEB-ERR",0.19,alterado)
+    registrar("2026-02",4,"FEB",0.19,_desglose_mixto())
+    contrato,registros = modulo._contrato_y_registros(p.ajustes)
+    m1,m2 = modulo._movimientos_cert(p.ajustes,contrato,registros)
+    assert m1["revision"]["calculado"] == "0.19"
+    assert m2["revision"]["calculado"] == "0.19"
+    assert m1["revision"]["control_ordinario"]["maximo"] == "8.58"
+    assert m2["revision"]["control_ordinario"]["maximo"] == "4.27"
+    assert _conciliacion(modulo,p)["Revisión de precios sin IVA"] == 0.38
+    assert any("Desglose de ejecución" in b.texto for b in modulo.revision_precios(p).bloques
+               if isinstance(b,api.Parrafo))
