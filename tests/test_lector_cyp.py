@@ -119,5 +119,38 @@ class RelacionesCYPTest(unittest.TestCase):
                 leer_relaciones(b)
 
 
+class CabecerasCYPTest(unittest.TestCase):
+    def registro(self, relleno=b"", unidad="M²", resumen="Instalación"):
+        from core.lector_cyp import RegistroCYP
+        def texto(s):
+            b=s.encode("cp1252")
+            return u(len(b),2)+b
+        datos=u(17)+u(2)+u(7)+u(8)+texto(unidad)+b"\x00\x30\x00\x00\x00\x01\x00"+relleno+texto(resumen)+b"\x99\x00"
+        return RegistroCYP(b"IC0001",memoryview(datos),memoryview(b""))
+
+    def test_variantes_de_cabecera(self):
+        from core.cabeceras_cyp import leer_cabecera
+        for relleno in (b"",b"\x00\x00"):
+            c=leer_cabecera(self.registro(relleno))
+            self.assertEqual((c.codigo,c.unidad,c.resumen),(b"0001","M²","Instalación"))
+            self.assertEqual(c.identificadores,(7,8))
+            self.assertEqual(c.variante,len(relleno))
+            self.assertEqual(bytes(c.resto),b"\x99\x00")
+
+    def test_diagnostico_de_registros_no_reconocidos(self):
+        from core.cabeceras_cyp import catalogar_cabeceras,leer_cabecera
+        from core.lector_cyp import RegistroCYP
+        from types import SimpleNamespace
+        r=self.registro()
+        malo=RegistroCYP(b"IC0002",r.principal[:15],memoryview(b""))
+        base=SimpleNamespace(registros={r.clave:r,malo.clave:malo})
+        validos,pendientes=catalogar_cabeceras(base)
+        self.assertEqual(tuple(validos),(b"IC0001",))
+        self.assertEqual(tuple(pendientes),(b"IC0002",))
+        for r in (self.registro(unidad="X"*65),self.registro(resumen=""),malo):
+            with self.assertRaises(FormatoCYPInvalido):
+                leer_cabecera(r)
+
+
 if __name__=="__main__":
     unittest.main()
