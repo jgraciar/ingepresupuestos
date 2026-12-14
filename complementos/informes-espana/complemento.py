@@ -3004,7 +3004,12 @@ def _datos_excepcional(datos, contrato, registros, movimientos):
         raise api.ErrorComplemento("Confirme si resulta aplicable la Orden HFP/1070/2022.")
     formula = _texto_mov(datos.get("formula"),"Fórmula aplicable",3)
     if formula not in _catalogo_obras_boe():
-        raise api.ErrorComplemento("La simulación admite las fórmulas-tipo del RD 1359/2011.")
+        raise api.ErrorComplemento("Seleccione una fórmula-tipo o plantilla del RD 1359/2011.")
+    fp = datos.get("formula_pliego")
+    if fp is not None:
+        _formula_control_pliego({"formula":formula,"formula_pliego":fp})
+        if datos.get("origen_formula") not in ("Pliego","Proyecto") or (datos["origen_formula"] == "Pliego") != pliego:
+            raise api.ErrorComplemento("El origen documental debe ser el pliego o, en su defecto, el proyecto.")
     referencia = _texto_mov(datos.get("referencia"),"Referencia del expediente y criterio aplicable",160)
     fecha_base = date(2020,12,31) if formal<date(2021,1,1) else min(formal,_anadir_meses(oferta,3))
     desde,hasta = _mes_revision(datos.get("impacto_desde")),_mes_revision(datos.get("impacto_hasta"))
@@ -3049,12 +3054,13 @@ def _datos_excepcional(datos, contrato, registros, movimientos):
                 impacto_desde=desde,impacto_hasta=hasta,fin_excepcional=corte.isoformat() if corte else "",
                 obra_publica=True,regimen_confirmado=True,archivo_completo=True,formula_confirmada=True,
                 mes_base=fecha_base.strftime("%Y-%m"),bases=bases,
-                adjudicacion=str(_decimal_cert(contrato[_CONTRATO_IMPORTE])))
+                adjudicacion=str(_decimal_cert(contrato[_CONTRATO_IMPORTE])),
+                **({"formula_pliego":fp,"origen_formula":datos["origen_formula"]} if fp is not None else {}))
 
 
 def _calcular_excepcional(control, serie):
     from decimal import ROUND_FLOOR
-    f = _catalogo_obras_boe()[control["formula"]]
+    f = _formula_control_pliego(control)
     permitidos = _MATERIALES_AMPLIADOS if control["materiales_ampliados"] else _MATERIALES_IMPACTO
     cuantia_codigos = set(f["pesos"])-{"E"}
     fijo_impacto,pesos_impacto = _formula_excepcional(f,permitidos)
@@ -3089,7 +3095,7 @@ def _calcular_excepcional(control, serie):
 
 
 def _construir_simulacion_excepcional(control,serie,fuente,huella):
-    f = _catalogo_obras_boe()[control["formula"]]
+    f = _formula_control_pliego(control)
     claves=set()
     for b in control["bases"]:
         if _decimal_cert(b["base"])==0:
@@ -3133,6 +3139,7 @@ def simular_revision_excepcional(ctx):
         api.Dato("con_formula","El pliego contiene fórmula de revisión","si_no",False),
         api.Dato("fin_excepcional","Si hay fórmula, primer día con derecho ordinario (AAAA-MM-DD)","texto",""),
         api.Dato("formula","Fórmula del pliego o, en su defecto, proyecto o RD 1359/2011","opcion",opciones[0],opciones=opciones),
+        api.Dato("personalizar_formula","Reproducir fórmula específica del pliego o proyecto","si_no",False),
         api.Dato("impacto_desde","Inicio período de impacto (AAAA-MM)","texto",""),
         api.Dato("impacto_hasta","Último mes período de impacto (AAAA-MM)","texto",""),
         api.Dato("materiales_ampliados","Resulta aplicable la Orden HFP/1070/2022","si_no",True),
@@ -3147,13 +3154,18 @@ def simular_revision_excepcional(ctx):
     if d is None:
         return
     d={**d,"formula":d["formula"].split(" — ",1)[0]}
+    if d.get("personalizar_formula") is True:
+        fp=_pedir_formula_pliego(ctx,d["formula"],catalogo[d["formula"]],movs,None)
+        if fp is None:
+            return
+        d={**d,"formula_pliego":fp,"origen_formula":"Pliego" if d["con_formula"] else "Proyecto"}
     control=_datos_excepcional(d,contrato,registros,movs)
     if not ctx.preguntar("Consultar la tabla de índices públicos INE 77209; no se envían datos de la obra. ¿Continuar?"):
         return
     csv_ine=_leer_ine(ctx)
     serie=_parsear_indices_ine(csv_ine)
     plantas=[]
-    if "O" in catalogo[control["formula"]]["pesos"]:
+    if "O" in _formula_control_pliego(control)["pesos"]:
         for mes in {control["mes_base"]}|{b["mes"] for b in control["bases"]}:
             if (mes,"O") not in serie:
                 v=_planta_publicada(mes)
@@ -3196,9 +3208,10 @@ def informe_revision_excepcional(p):
         return " + ".join([v+" "+k+"t/"+k+"0" for k,v in sorted(f["pesos"].items())]+[f["fijo"]])
     bloques=[api.Parrafo("SIMULACIÓN HISTÓRICA. No acredita reconocimiento, aprobación ni pago. No forma parte de los totales ordinarios. Aplicación de los coeficientes por mes de ejecución; la elección del período, fecha de corte y norma territorial requiere acreditación documental."),
         api.Campos([("Ámbito",control["ambito"]),("Referencia territorial",control["norma_territorial"]),
-            ("Expediente",control["referencia"]),("Fórmula RD 1359/2011",control["formula"]),
+            ("Expediente",control["referencia"]),("Fórmula de partida",_referencia_formula(_formula_control_pliego(control),control["formula"])),
             ("Mes base",control["mes_base"]),("Período impacto",control["impacto_desde"]+" / "+control["impacto_hasta"]),
             ("Fuente",sim["fuente"]),("SHA-256 de la serie",sim["huella_fuente"])]),
+        *([api.Parrafo("Fórmula específica: "+control["origen_formula"]+". "+control["formula_pliego"]["documento"]+". Kt original = "+expresion(_formula_control_pliego(control)))] if control.get("formula_pliego") else []),
         api.Parrafo("Art. 7 — Kt = "+expresion(r["formula_impacto"])),
         api.Parrafo("Art. 8 — Kt = "+expresion(r["formula_cuantia"])),
         api.Tabla([api.Columna("Cert.",8),api.Columna("Mes",14),api.Columna("Base sin IVA",20,"derecha",2),
