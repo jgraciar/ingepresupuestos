@@ -1436,6 +1436,8 @@ def _calcular_revision(datos):
                             i0=str(i0.normalize()), it=str(it.normalize())))
     if suma != 1:
         raise api.ErrorComplemento("La suma de las ponderaciones y el término fijo debe ser exactamente 1.")
+    if not 0 < kt <= Decimal("1000000000"):
+        raise api.ErrorComplemento("Coeficiente de revisión fuera de rango.")
     kt = kt.quantize(_REV_PRECISION, rounding=ROUND_HALF_UP)
     base = _importe_mov(datos.get("revisable"))
     if base <= 0:
@@ -1566,7 +1568,7 @@ def revision_precios(p):
                         ("Índices", r["situacion"]), ("Fuente", r["fuente_indices"])]),
             api.Tabla([api.Columna("Índice", 20), api.Columna("Ponderación", 20, "derecha", 8),
                        api.Columna("Base", 20, "derecha", 8), api.Columna("Mes", 20, "derecha", 8),
-                       api.Columna("Contribución", 20, "derecha", 12)],
+                       api.Columna("Contribución", 20, "derecha", 8)],
                       [[i["codigo"], float(_decimal_cert(i["peso"])), float(_decimal_cert(i["i0"])),
                         float(_decimal_cert(i["it"])),
                         float(_decimal_cert(i["peso"]) * _decimal_cert(i["it"]) / _decimal_cert(i["i0"]))]
