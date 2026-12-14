@@ -1876,3 +1876,75 @@ def test_reversion_abono_reintegro_sin_dependencias(modulo):
     assert len(movs)==4
     p.ajustes.update({modulo._ABONO+str(x["numero"]):modulo._json_cert(x) for x in movs})
     assert modulo._abonos_cuenta(p.ajustes,contrato,registros)==movs
+
+
+def test_revision_abonos_liquido_acumulado_y_reintegro(modulo,monkeypatch):
+    from decimal import Decimal as D
+    p=_obra_movimientos(modulo)
+    r=json.loads(p.ajustes["cert_registro_1"])
+    p.ajustes["cert_registro_2"]=modulo._json_cert({**r,"numero":2,"desde":"2026-02-01","hasta":"2026-02-28"})
+    def contexto(respuestas=()):
+        it=iter(respuestas)
+        class Contexto:
+            presupuesto=p
+            def pedir_datos(self,*args,**kwargs): return next(it)
+            def preguntar(self,texto): return True
+            def guardar_ajustes_obra(self,ajustes,*,esperados):
+                assert p.ajustes==esperados
+                p.ajustes=ajustes
+            def avisar(self,texto): pass
+        return Contexto()
+    modulo._guardar_abono(contexto(),p,"abono",_datos_abono(certificacion=1,fecha="2026-02-01"))
+    # Un equipo recuperable no se suma al líquido objeto de revisión.
+    modulo._guardar_abono(contexto(),p,"abono",_datos_abono(tipo="Equipos",lote="EQ-1",certificacion=1,
+        fecha="2026-02-01",referencia="EQ-1",garantia_ref="AV-EQ",recuperable=True,
+        amortizacion_fiscal=10,pendiente=50,base=5,iva=1.05,garantia=6.05))
+    monkeypatch.setattr(modulo,"_leer_ine",lambda ctx:
+        "Materiales;Periodo;Total\nMateriales electrónicos;2024M10;100\n"
+        "Materiales electrónicos;2026M01;110\nMateriales electrónicos;2026M02;120\n")
+    def revision(n,base,ref,reconocido):
+        datos={**_control_boe(),"certificacion":str(n),"mes":f"2026-{n:02d}",
+               "revisable":base,"formula":"272 — Telecomunicaciones móviles: instalaciones",
+               "orden_base":"","orden_mes":"","provisional":False}
+        modulo.revision_oficial_boe(contexto([datos,
+            dict(referencia="Detalle líquido expediente",confirmado=True),
+            dict(reconocido_base=reconocido,reconocido_iva=0,
+                 fecha="2026-03-05",referencia=ref,motivo="Prueba",confirmado=True)]))
+    revision(1,32, "REV-1",0.77)
+    contrato,registros=modulo._contrato_y_registros(p.ajustes)
+    movs=modulo._movimientos_cert(p.ajustes,contrato,registros)
+    co=movs[0]["revision"]["control_ordinario"]
+    assert co["maximo"]=="32.85"
+    assert co["abonos_revision"]["filas"][0]==dict(certificacion=1,obra="34.27",abonos="20.00",reintegros="0.00",liquido="54.27")
+    # El reintegro futuro no altera la primera revisión.
+    modulo._guardar_abono(contexto(),p,"reintegro",dict(abono=1,certificacion=2,base=12,iva=2.52,
+        plan_aplicado=True,fecha="2026-03-02",referencia="RE-1",motivo="Deducción",confirmado=True))
+    revision(2,22.27,"REV-2",1.07)
+    movs=modulo._movimientos_cert(p.ajustes,contrato,registros)
+    assert movs[0]["revision"]["control_ordinario"]==co
+    co2=movs[1]["revision"]["control_ordinario"]
+    assert co2["ejecutado_anterior"]=="54.27"
+    assert co2["maximo"]=="22.27"
+    assert co2["abonos_revision"]["filas"][1]["liquido"]=="22.27"
+    assert modulo._totales_revision(movs)==(D("1.84"),D("0"))
+    assert any("Base líquida revisable" in b.texto for b in modulo.revision_precios(p).bloques if isinstance(b,api.Parrafo))
+    with pytest.raises(api.ErrorComplemento,match="revisiones incompatibles"):
+        modulo._guardar_abono(contexto(),p,"abono",_datos_abono(certificacion=1,fecha="2026-03-06",
+            lote="AC-02",referencia="AB-02",garantia_ref="AV-02"))
+    with pytest.raises(api.ErrorComplemento,match="revisiones incompatibles"):
+        modulo._guardar_abono(contexto(),p,"reversion",dict(abono=1,anula=3,fecha="2026-03-06",
+            referencia="X-RE",motivo="Reversión",confirmado=True))
+    # No se modifica la obra certificada ni se suma el equipo recuperable a la revisión.
+    assert sum(m[5] for _,_,m in registros)==D("68.54")
+    assert modulo._totales_abonos(modulo._abonos_cuenta(p.ajustes,contrato,registros))==(D("13"),D("2.73"))
+
+
+def test_abono_independiente_bloquea_revision_automatica(modulo):
+    p=_obra_movimientos(modulo)
+    contrato,registros=modulo._contrato_y_registros(p.ajustes)
+    d=modulo._validar_abono({**_datos_abono(),"numero":1,"version":1,"contrato":contrato,"clase":"abono"},contrato,registros,[])
+    with pytest.raises(api.ErrorComplemento,match="independiente"):
+        modulo._contexto_abonos_revision(dict(referencia="Detalle",confirmado=True),[d],registros,1)
+    p.ajustes[modulo._ABONO+"1"]=modulo._json_cert(d)
+    with pytest.raises(api.ErrorComplemento,match="conciliar los abonos"):
+        _anadir_mov(modulo,p,"revision",_datos_mov("GLOBAL",certificacion=1,revision=_datos_revision(revisable=5)))
