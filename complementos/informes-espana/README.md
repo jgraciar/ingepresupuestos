@@ -149,3 +149,10 @@ Se añade además un informe independiente, «Catálogo español de fórmulas-ti
 El flujo automático continúa limitado a certificaciones de un solo mes, contratos sin modificaciones ni rectificaciones y régimen ordinario. La determinación del mes programado y la procedencia de la demora requieren documentación. No calcula penalidades ni revisión excepcional; tampoco dispone de un calendario histórico de publicación de índices para comprobar automáticamente qué datos se conocían en una fecha pasada. La regularización se vincula al período de origen, no genera por sí misma la certificación de pago siguiente.
 
 Fuentes: [LCSP art. 104](https://www.boe.es/buscar/act.php?id=BOE-A-2017-12902) y [RGLCAP art. 106](https://www.boe.es/eli/es/rd/2001/10/12/1098/con).
+
+
+### Ampliación 0.13.0 — períodos mixtos
+
+La revisión ordinaria con fuentes oficiales admite certificaciones de varios meses y períodos que cruzan el plazo mínimo. Cuando es necesario, exige el desglose de toda la base sin IVA original por mes y tramo anterior/posterior a la fecha mínima, con referencia documental y confirmación de los importes efectivamente ejecutados. No prorratea por días. Se exige un máximo de 36 meses, importes no negativos y conciliación exacta a céntimos. Para cada mes, la base revisable máxima es el menor del importe posterior a la fecha mínima y el exceso acumulado sobre el primer 20 % del contrato (con mínimo cero y redondeo hacia abajo a céntimos). Se conserva el mismo desglose y régimen en revisiones sucesivas y entre meses; los movimientos incompatibles deben revertirse antes de cambiarlo.
+
+Los documentos de revisión muestran el desglose y el acumulado anterior al tramo. El cálculo sigue siendo por mes y la aplicación de revisión a cada tramo se registra por separado. El desglose es una declaración documental introducida por el usuario: no deduce fechas de ejecución a partir de las mediciones acumuladas. No se automatizan contratos modificados/rectificados ni regímenes excepcionales. El control de publicación histórica de índices continúa sujeto a confirmación documental.
