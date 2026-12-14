@@ -156,3 +156,8 @@ Medición general de contratos modificados con conciliación del catálogo contr
 ## Ampliación 0.32.1
 
 Revisión auxiliar diferenciada del adicional de contratos modificados: ámbito original y uno por unidad nueva identificada por modificación y código. Estimación de la base de cada ámbito desde sus PEM final y a cuenta, con condiciones archivadas; el residuo de conciliación global queda sin revisar. Lista completa de meses y bases revisables acreditadas por ámbito, medias independientes, regularizaciones y fuentes. Las revisiones originales posteriores al alta requieren reparto documentado; se rechazan códigos ambiguos, ámbitos no presentes y abonos revisables. No equivale al reparto oficial ni reconoce deuda.
+
+
+## Ampliación 0.33.0
+
+Registro histórico independiente de aprobación de la certificación final, factura y cobros parciales, con reversión documentada en orden de dependencias. La aprobación conserva base de obra, IVA, revisión definitiva conciliada o justificación de ausencia, deducciones finales no contabilizadas previamente y líquido; las huellas vinculan propuesta, revisión y fuentes económicas anteriores. Se bloquea sustituir la propuesta o revisión aprobada. El informe 30 conserva la aprobación histórica aun si cambian las fuentes, advierte de la discrepancia y distingue vencimientos nominales y acreditados. No admite revisión provisional, saldos negativos, rectificativas finales ni cálculo de intereses de la certificación final; no realiza pagos ni liquidación.
