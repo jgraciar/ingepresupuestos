@@ -4972,6 +4972,8 @@ def _guardar_tramite(ctx,p,clase,datos):
             raise api.ErrorComplemento("Certificación no válida.")
         d["snapshot"]=_snapshot_liquido(regs,movs,abonos,ded,n)
     x=_validar_tramite(d,contrato,regs,filas)
+    if clase=="factura" and any(y["clase"]=="factura" and y["numero_factura"].casefold()==x["numero_factura"].casefold() for y in _tramites_activos(_tramites_finales(p))):
+        raise api.ErrorComplemento("Número de factura ya utilizado en certificación final.")
     nuevo={**a,_TRAMITE+str(x["numero"]):_json_cert(x)}
     _tramites_cert(nuevo,contrato,regs,movs,abonos,ded)
     if not ctx.preguntar("Registrar "+clase+" con referencia "+x["referencia"]+
@@ -6100,7 +6102,7 @@ _TRAMITE_FINAL="cert_final_tramite_"
 
 def _snapshot_final(p,d):
     f=_recuperar_propuesta_final(p)
-    movs=_fuentes_final(p)[2]
+    _,_,movs,abonos,deducciones,_=_contexto_tramites(p)
     modo=d.get("modo_revision")
     if modo not in ("Sin revisión pendiente","Revisión definitiva conciliada"):
         raise api.ErrorComplemento("Declare el tratamiento de la revisión del adicional.")
@@ -6133,7 +6135,8 @@ def _snapshot_final(p,d):
         bruto=str(_importe_mov(bruto)),deducciones=str(ded),liquido=str(_importe_mov(bruto-ded)),
         modo_revision=modo,ref_revision=referencia,ref_deducciones=ref_ded,conciliado=True,
         expedicion=f["expedicion"],limite_aprobacion=f["limite_aprobacion"],
-        fecha_fuentes=max([f["expedicion"],*[x["fecha"] for x in movs]]),
+        fecha_fuentes=max([f["expedicion"],*[x["fecha"] for x in movs+abonos+deducciones]]),
+        huella_economica=hashlib.sha256(_json_cert(dict(movimientos=movs,abonos=abonos,deducciones=deducciones)).encode("utf-8")).hexdigest(),
         huella_propuesta=hashlib.sha256(_json_cert(f).encode("utf-8")).hexdigest(),huella_revision=huella_revision)
 
 
@@ -6144,7 +6147,7 @@ def _validar_snapshot_final(s):
         ("base_obra","iva_obra","revision_base","revision_iva","base","iva","bruto","deducciones","liquido"))
     if base!=b+rb or iva!=i+ri or bruto!=base+iva or liq!=bruto-ded or min(base,iva,ded,liq)<0:
         raise api.ErrorComplemento("Instantánea económica final no conciliada.")
-    if not re.fullmatch(r"[a-f0-9]{64}",str(s.get("huella_propuesta",""))) or s.get("conciliado") is not True:
+    if not all(re.fullmatch(r"[a-f0-9]{64}",str(s.get(k,""))) for k in ("huella_propuesta","huella_economica")) or s.get("conciliado") is not True:
         raise api.ErrorComplemento("Fuentes de aprobación final no válidas.")
     modo=s.get("modo_revision")
     h=s.get("huella_revision")
