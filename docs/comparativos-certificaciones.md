@@ -116,3 +116,8 @@ Revisión de precios ordinaria sobre líquido sin IVA: obra + abonos revisables 
 ## Ampliación 0.25.0
 
 Retenciones, garantías por retención en precio, penalidades y otras deducciones documentadas, devoluciones y reversiones. Conciliación con certificaciones, revisiones y abonos, control de disponible e informe 25. No calcula ni impone penalidades, no reajusta garantías de contratos modificados, no rectifica IVA ni registra pagos.
+
+
+## Ampliación 0.26.0
+
+Cálculo auxiliar de penalidad diaria ordinaria o específica del pliego, exclusiones documentadas y múltiplos del 5 %. Reajuste de garantía por última modificación, diferencia con saldo efectivo y plazo nominal/hábil acreditado. Informe 26. No impone ni ejecuta penalidades, reajustes o devoluciones, ni automatiza la reposición de garantía ejecutada o nuevas retenciones en contratos modificados.
