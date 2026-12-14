@@ -331,4 +331,9 @@ python -m pip install pytest pywin32 pypdfium2
 
 Puede suministrarse `-AlicanteBC3` con el ZIP original y `-Python` con la ruta del intérprete del entorno virtual. El directorio de evidencias se indica al finalizar y puede especificarse con `-EvidenceDirectory`. El script no instala Office, no necesita una base de producción ni cambia los presupuestos del usuario: las pruebas usan bases temporales. No se ha ejecutado todavía en una instalación autorizada de Microsoft Excel. No considerar cerrada esa validación por aprobar Windows o Calc.
 
-La futura reimportación de los XLSX modificados queda expresamente fuera del candidato de exportación; se estudiará como fase posterior, con identidad y validación de cambios, sin aplicar alteraciones al presupuesto original de forma implícita.
+La reimportación de XLSX modificados queda expresamente excluida del alcance del desarrollo. El Excel dinámico es un documento de simulación independiente; sus cambios no se trasladan al presupuesto del programa.
+
+
+### Regresión general del candidato integrado
+
+La ejecución 49345894423 terminó con 2.124 pruebas superadas, 16 fallidas y 15 omitidas en Linux. Windows y Alicante superaron sus pruebas. No se generó el paquete integrado. Los fallos afectan a metadatos del gestor de complementos, traducciones, edición de índices INEI, una prueba de auxiliares que aún prohibía el anidamiento, legibilidad/extracción de PDF, paginación y paralelización de informes. Se añadieron la imagen y traducciones del complemento, 92 cadenas por idioma, ancho mínimo del editor, prueba de anidamiento con rechazo de ciclos, fuentes reales para los módulos PDF afectados y diagnóstico de procesos PDF. No se reducen las tolerancias económicas ni se omiten las pruebas fallidas. La ejecución 49352309061 contrasta los módulos afectados; la regresión general deberá repetirse antes de publicar.
