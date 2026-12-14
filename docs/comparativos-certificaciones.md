@@ -136,3 +136,8 @@ Registro atómico de rectificación económica y factura rectificativa por difer
 ## Ampliación 0.29.0
 
 Intereses comerciales simples sobre principal exigible, tramos semestrales BOE 2021–2026 y cobros parciales, convenciones de días documentadas, indemnización fija de 40 euros y costes adicionales acreditados. Informe 28 con cálculo reproducible a fecha de corte. No reconoce ni contabiliza automáticamente intereses, no calcula rectificativas ni extrapola tipos posteriores.
+
+
+## Ampliación 0.30.0
+
+Medición general reconstruida desde el archivo completo, comparación por partida, excesos y defectos, límite global del 10 % para excesos documentados y diferencia de valoración a origen respecto a las certificaciones a cuenta. Plazos nominales de medición, expedición y aprobación, informe 29 y propuesta compacta reproducible. Limitado a contratos sin modificaciones/rectificaciones y precios y condiciones fijos. Pendientes revisión del adicional final, registro de aprobación/factura/cobro final y liquidación.
