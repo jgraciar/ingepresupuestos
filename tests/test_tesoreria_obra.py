@@ -72,3 +72,44 @@ def test_tesoreria_exporta_pdf_xlsx(tmp_path):
                 assert "VAN operativo" in vals and 9.09 in vals
             finally:
                 wb.close()
+
+
+def test_sensibilidad_tesoreria_variaciones_independientes():
+    from core.sensibilidad_financiera import HipotesisTesoreria, sensibilidad_tesoreria
+    fs=(f(0,"Pago operativo",100),f(3,"Cobro contractual",100),
+        f(4,"Pago operativo",90),f(40,"Cobro contractual",100))
+    filas=sensibilidad_tesoreria(fs,I,D(0),D(0),(
+        HipotesisTesoreria("Retraso",10),
+        HipotesisTesoreria("Costes",variacion_costes=D(".1"))))
+    assert filas[0]["saldo_final"]==10
+    assert filas[1]["necesidad"]==190
+    assert filas[1]["diferencia_necesidad"]==90
+    assert filas[2]["saldo_final"]==-9
+    assert filas[2]["diferencia_van"]==-19
+    assert fs[1].fecha==I+timedelta(days=3) and fs[0].importe==100
+
+
+def test_sensibilidad_tesoreria_credito():
+    from core.sensibilidad_financiera import HipotesisTesoreria, sensibilidad_tesoreria
+    from core.financiacion_obra import LineaCredito
+    fs=(f(0,"Pago operativo",100),f(365,"Cobro contractual",120))
+    linea=LineaCredito(D(200),D(0),D(0),I+timedelta(days=365))
+    filas=sensibilidad_tesoreria(fs,I,D(0),D(0),(
+        HipotesisTesoreria("Interés",variacion_tin=D(".1")),),linea=linea)
+    assert filas[0]["costes_financieros"]==0
+    assert filas[1]["costes_financieros"]>0
+    assert filas[1]["saldo_final"]<filas[0]["saldo_final"]
+    assert linea.tin_anual==0
+    with pytest.raises(ComparacionInvalida):
+        sensibilidad_tesoreria(fs,I,D(0),D(0),(HipotesisTesoreria("Retraso",1),),linea=linea)
+
+
+@pytest.mark.parametrize("h", [
+    ("Base",0,D(0),D(0)),("x",-1,D(0),D(0)),
+    ("x",0,D("NaN"),D(0)),("x",0,D("-1.01"),D(0)),
+    ("x",0,D(0),D(".1"))])
+def test_sensibilidad_tesoreria_rechazos(h):
+    from core.sensibilidad_financiera import HipotesisTesoreria, sensibilidad_tesoreria
+    with pytest.raises(ComparacionInvalida):
+        sensibilidad_tesoreria((f(0,"Pago operativo",100),),I,D(0),D(0),
+                              (HipotesisTesoreria(*h),))
