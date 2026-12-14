@@ -3529,6 +3529,7 @@ def _validar_extension_boe(extension):
     if not isinstance(ordenes,list) or len(ordenes)>200:
         raise api.ErrorComplemento("Lista de órdenes no válida o demasiado extensa.")
     vistos=set()
+    claves_dia=set()
     anterior=(_CALENDARIO_HASTA,"")
     for e in ordenes:
         if not isinstance(e,dict):
@@ -3550,6 +3551,9 @@ def _validar_extension_boe(extension):
                 raise api.ErrorComplemento("Clave de índice oficial no válida.")
             if not "2021-01"<=_mes_revision(k[:7])<=pub[:7]:
                 raise api.ErrorComplemento("Mes de índice fuera del ámbito histórico.")
+            if (pub,k) in claves_dia:
+                raise api.ErrorComplemento("Dos órdenes del mismo día afectan al mismo índice: requiere comprobación individual.")
+            claves_dia.add((pub,k))
         vistos.add(orden)
         anterior=(pub,orden)
     return extension
