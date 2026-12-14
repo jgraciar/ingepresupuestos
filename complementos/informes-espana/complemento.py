@@ -2501,6 +2501,9 @@ def _unidades_revision_activas(movimientos):
 
 
 def _bloquear_revision_solapada(previos, cert):
+    if any(cert <= len(r["filas"]) and _decimal_cert(r["filas"][cert-1]["nuevas"]) > 0
+           for r in _repartos_originales_activos(previos)):
+        raise api.ErrorComplemento("La certificación tiene unidades nuevas en el reparto documentado; no admite revisión global.")
     if any(e["certificacion"] == cert and _decimal_cert(e["base"]) > 0
            for x in _unidades_revision_activas(previos)
            for e in x["revision"]["control_nueva_unidad"]["ejecucion"]):
@@ -2588,7 +2591,9 @@ def _control_nueva_unidad(datos, registros, previos, cert, revisable, mes):
         if total > max(Decimal(0),registros[n-1][2][5]):
             raise api.ErrorComplemento("La ejecución asignada a varias unidades supera la certificación.")
         _validar_asignacion_nueva_en_reparto(previos, n, total)
-        if b and any(x["certificacion"] == n and _ambito_revision(x["revision"]) is None
+        if b and any((x["certificacion"] == n or
+                     (x["certificacion"] >= n and x["revision"].get("control_ordinario")))
+                     and _ambito_revision(x["revision"]) is None
                      and not x["revision"].get("control_ordinario",{}).get("reparto_original")
                      for x in _revisiones_activas(previos)):
             raise api.ErrorComplemento("La certificación ya tiene una revisión global activa; reviértala antes de asignar unidades nuevas.")
@@ -2777,11 +2782,12 @@ def _reparto_original(datos, contrato, registros, previos, cert):
                      if n <= len(u["ejecucion"])),Decimal(0))
         if total > _decimal_cert(e["nuevas"]):
             raise api.ErrorComplemento("El reparto no cubre toda la ejecución ya asignada a unidades nuevas.")
-        if _decimal_cert(e["nuevas"]) and any(x["certificacion"] == n
+        if _decimal_cert(e["nuevas"]) and any((x["certificacion"] == n or
+                (x["certificacion"] >= n and x["revision"].get("control_ordinario")))
                 and _ambito_revision(x["revision"]) is None
                 and not x["revision"].get("control_ordinario",{}).get("reparto_original")
                 for x in _revisiones_activas(previos)):
-            raise api.ErrorComplemento("Revierta antes la revisión global de una certificación que contiene unidades nuevas.")
+            raise api.ErrorComplemento("Revierta antes las revisiones globales que computaron ejecución de unidades nuevas.")
     return dict(referencia=referencia,confirmado=True,criterio_inicial=True,filas=ordenadas,
                 contexto=estado)
 
