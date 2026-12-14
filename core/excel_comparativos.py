@@ -9,7 +9,7 @@ from decimal import Decimal
 import os
 import tempfile
 from openpyxl import Workbook
-from openpyxl.styles import Font, PatternFill, Alignment
+from openpyxl.styles import Font, PatternFill, Alignment, Protection
 from openpyxl.utils import get_column_letter
 from openpyxl.workbook.properties import CalcProperties
 from openpyxl.worksheet.datavalidation import DataValidation
@@ -32,6 +32,7 @@ def _v(ws,r,c,x,*,formula=False,editable=False,dec=None):
     if editable:
         cel.fill = PatternFill("solid",fgColor=ENTRADA)
         cel.font = Font(color="174A94")
+        cel.protection = Protection(locked=False)
     elif formula:
         cel.font = Font(color="222222")
     if dec is not None:
@@ -145,7 +146,8 @@ def construir_excel_dinamico(archivo):
         " / "+archivo.creada_utc+" / "+c.moneda,
         ["Oferta","Suma PU base original","Suma PU oferta original","Suma PU base simulada","Suma PU oferta simulada","Diferencia suma PU",
          "Desviación %","Total base original","Total oferta original","Total base simulado","Total oferta simulado",
-         "Diferencia total","Subtotal homog.","CD homog. completo","Pendientes","Estimaciones","Base pendiente"])
+         "Diferencia total","Subtotal homog.","CD homog. completo","Pendientes","Estimaciones","Base pendiente",
+         "Control interno","Variaciones frente a original","Cobertura de alcance"])
     par=_hoja(wb,"Partidas","Comparación de partidas. Las cantidades y precios se modifican en Datos partidas y Descompuestos.",
         ["Oferta ID","Código base","Código oferta","Descripción base","Descripción oferta","Ud.","Estado original",
          "Med. base","Med. oferta","PU base","PU oferta","Importe base","Importe oferta","Diferencia",
@@ -186,11 +188,11 @@ def construir_excel_dinamico(archivo):
         ["Oferta ID","Tipo","Código","Descripción","Ud.","Cantidad base","Cantidad oferta","Importe base","Importe oferta"])
     check=_hoja(wb,"Comprobaciones","Los descuadres internos deben ser cero. Las diferencias respecto al original "
         "son esperables cuando se modifican entradas. Revisar versiones antiguas y redondeos.",
-        ["Proyecto / oferta","Control","Resultado"])
+        ["Proyecto / oferta","Control","Resultado","Tipo","Estado"])
     ayuda=_hoja(wb,"Instrucciones","Cómo utilizar el libro de simulación.",["Concepto","Detalle"])
     notas=[
         ("Origen",archivo.nombre+" / "+archivo.creada_utc),
-        ("Edición","Solo celdas azul claro. Use números; no sustituya fórmulas ni cambie los identificadores."),
+        ("Edición","Solo celdas azul claro, desbloqueadas. Las hojas se protegen sin contraseña contra cambios accidentales. Use los filtros; no ordene ni inserte filas, pues las fórmulas enlazan posiciones."),
         ("Base común","Una sola fila editable por partida base: modifica todas las comparaciones."),
         ("Precios","En Datos partidas edite el ajuste/residuo PU; para cambiar precios elementales use Descompuestos."),
         ("Rendimiento","Consumo horario = cuadrilla × jornada / rendimiento; diario = cuadrilla / rendimiento. Partidas alzadas, porcentajes y subpartidas conservan consumo directo. Sin cambios se conserva el consumo original, incluso si estaba justificado manualmente."),
@@ -562,10 +564,19 @@ def construir_excel_dinamico(archivo):
             controles.append(("Variación total base frente original",_ref(res,"J",i)+"-"+_ref(res,"H",i)))
         if t1 is not None:
             controles.append(("Variación total oferta frente original",_ref(res,"K",i)+"-"+_ref(res,"I",i)))
+        inicio_control=check.max_row+1
         for nombre,expr in controles:
             r=check.max_row+1
+            tipo="Variación" if nombre.startswith("Variación") else "Identidad"
             _fila(check,r,[cp.nombre_nuevo,nombre])
             _f(check,r,3,_red(expr,d),d)
+            _v(check,r,4,tipo)
+            _f(check,r,5,f'IF(NOT(ISNUMBER(C{r})),"REVISAR",IF(D{r}="Variación",IF(C{r}=0,"Sin variación","Modificado"),IF(C{r}=0,"OK","REVISAR")))')
+        fin_control=check.max_row
+        estados=_rango(check,"E",inicio_control,fin_control)
+        _f(res,i,18,f'IF(COUNTIF({estados},"REVISAR")=0,"OK","REVISAR")')
+        _f(res,i,19,f'COUNTIF({estados},"Modificado")',0)
+        _f(res,i,20,f'IF(O{i}>0,"Pendiente",IF(P{i}>0,"Con estimaciones","Completa"))')
     from core.excel_comparativos_espana import agregar_controles_espana
     agregar_controles_espana(wb,archivo,proyectos,datos,acu,pie,tramos,totales,d)
     for ws in wb:
@@ -573,6 +584,8 @@ def construir_excel_dinamico(archivo):
             ws.auto_filter.ref=f"A3:{get_column_letter(ws.max_column)}{ws.max_row}"
     for ws,col in ((par,"D"),(par,"E"),(datos,"F"),(acu,"E"),(cap,"C"),(hom,"D")):
         ws.column_dimensions[col].width=36
+    from core.excel_comparativos_presentacion import preparar_presentacion
+    preparar_presentacion(wb)
     return wb
 
 
