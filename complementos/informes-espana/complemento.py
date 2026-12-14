@@ -2,6 +2,9 @@
 """Cuadros de recursos por naturaleza, sin modificar el presupuesto."""
 import hashlib
 import re
+import csv
+import io
+import unicodedata
 from html.parser import HTMLParser
 from urllib.request import urlopen
 from urllib.error import URLError
@@ -1830,7 +1833,7 @@ def revision_oficial_boe(ctx):
     contrato, registros = _contrato_y_registros(p.ajustes)
     if not registros:
         raise api.ErrorComplemento("Registre primero una certificación económica.")
-    if not ctx.preguntar("Consultar los documentos públicos del BOE por Internet. No se envían datos de la obra. ¿Continuar?"):
+    if not ctx.preguntar("Consultar los índices públicos del INE y BOE por Internet. No se envían datos de la obra. ¿Continuar?"):
         return
     catalogo = _catalogo_obras_boe()
     opciones = [n + " — " + v["titulo"] for n,v in sorted(catalogo.items())]
@@ -1847,8 +1850,8 @@ def revision_oficial_boe(ctx):
         api.Dato("expediente", "Consta justificación en el expediente", "si_no", False),
         api.Dato("sin_demora", "Sin demora imputable al contratista", "si_no", False),
         api.Dato("regimen_confirmado", "Confirmo régimen ordinario y base contractual sin modificaciones", "si_no", False),
-        api.Dato("orden_base", "Identificador BOE-A de índices base", "texto", ""),
-        api.Dato("orden_mes", "Identificador BOE-A de índices del mes", "texto", "")],
+        api.Dato("orden_base", "BOE-A de índices base (opcional)", "texto", ""),
+        api.Dato("orden_mes", "BOE-A de índices del mes (opcional)", "texto", "")],
         texto="Art. 103 LCSP y RD 55/2017. Seleccione el régimen temporal aplicable al expediente. "
               "No automatiza supuestos excepcionales, contratos modificados ni períodos mixtos.")
     if d is None:
@@ -1859,17 +1862,21 @@ def revision_oficial_boe(ctx):
     control = _control_revision_ordinaria(d, registros[n-1], contrato, registros)
     mes = _mes_revision(d["mes"])
     f = catalogo[d["formula"].split(" — ",1)[0]]
-    html_base = _leer_boe(ctx, d["orden_base"].strip())
-    html_mes = html_base if d["orden_base"].strip() == d["orden_mes"].strip() else _leer_boe(ctx, d["orden_mes"].strip())
-    base, actual = _parsear_indices_boe(html_base), _parsear_indices_boe(html_mes)
+    id_base, id_mes = d["orden_base"].strip(), d["orden_mes"].strip()
+    serie = _leer_ine(ctx) if not id_base or not id_mes else None
+    html_base = _leer_boe(ctx, id_base) if id_base else serie
+    html_mes = html_base if id_base == id_mes else (_leer_boe(ctx, id_mes) if id_mes else serie)
+    base = _parsear_indices_boe(html_base) if id_base else _parsear_indices_ine(html_base)
+    actual = _parsear_indices_boe(html_mes) if id_mes else _parsear_indices_ine(html_mes)
     try:
         indices = [dict(codigo=k,peso=v,i0=str(base[control["mes_base"],k]),it=str(actual[mes,k]))
                    for k,v in f["pesos"].items()]
     except KeyError as e:
-        raise api.ErrorComplemento("Falta índice oficial para " + str(e) + ". No se interpola.") from None
+        raise api.ErrorComplemento("Falta índice oficial para " + str(e) + ". No se interpola. "
+                                   "Si no consta en el INE, indique el BOE-A de la orden correspondiente.") from None
     calculo = _calcular_revision(dict(formula="RD 1359/2011 " + d["formula"].split(" — ",1)[0],
                     mes_base=control["mes_base"],mes=mes,fijo=f["fijo"],indices=indices,revisable=d["revisable"]))
-    fuente = d["orden_base"].strip() + " / " + d["orden_mes"].strip()
+    fuente = (id_base or "INE 77209") + " / " + (id_mes or "INE 77209")
     control = {**control, "formalizacion": d["formalizacion"], "fin_ofertas": d["fin_ofertas"],
                "formula": d["formula"].split(" — ",1)[0], "pliego": True, "expediente": True,
                "sin_demora": True, "regimen_confirmado": True,
@@ -1981,3 +1988,75 @@ def _catalogo_obras_boe():
             raise api.ErrorComplemento("Catálogo de fórmulas inconsistente: " + n)
         resultado[n] = dict(titulo=titulo, fijo=str(constante), pesos={k:str(v) for k,v in valores.items()})
     return resultado
+
+
+# INE, tabla oficial de materiales generales en base diciembre 2011.
+_INE_CSV = "https://www.ine.es/jaxiT3/files/t/es/csv_bdsc/77209.csv"
+_NOMBRES_MATERIALES = dict(zip("ABCEFLMOPQRSTUVX", (
+    "Aluminio", "Materiales bituminosos", "Cemento", "Energía",
+    "Focos y luminarias", "Materiales cerámicos", "Madera", "Plantas",
+    "Productos plásticos", "Productos químicos", "Áridos y rocas",
+    "Materiales siderúrgicos", "Materiales electrónicos", "Cobre", "Vidrio",
+    "Materiales explosivos")))
+
+
+def _normalizar_material(s):
+    return "".join(x for x in unicodedata.normalize("NFD", s.strip().casefold())
+                   if not unicodedata.combining(x))
+
+
+def _parsear_indices_ine(contenido):
+    equivalencias = {_normalizar_material(v):k for k,v in _NOMBRES_MATERIALES.items()}
+    lector = csv.DictReader(io.StringIO(contenido.lstrip("\ufeff")), delimiter=";")
+    if set(lector.fieldnames or []) != {"Materiales", "Periodo", "Total"}:
+        raise api.ErrorComplemento("CSV INE no reconocido (se requiere la tabla 77209 en base dic-2011).")
+    resultado = {}
+    for fila in lector:
+        codigo = equivalencias.get(_normalizar_material(fila.get("Materiales") or ""))
+        mes = (fila.get("Periodo") or "").replace("M", "-")
+        if not codigo:
+            continue
+        _mes_revision(mes)
+        bruto = (fila.get("Total") or "").strip()
+        if bruto in ("", "..", "...", "."):
+            continue
+        try:
+            v = Decimal(bruto.replace(".", "").replace(",", "."))
+        except InvalidOperation:
+            raise api.ErrorComplemento("Valor de índice INE no válido.") from None
+        if not v.is_finite() or v <= 0:
+            raise api.ErrorComplemento("Valor de índice INE no positivo.")
+        clave = mes, codigo
+        if clave in resultado and resultado[clave] != v:
+            raise api.ErrorComplemento("Índice INE duplicado e incompatible.")
+        resultado[clave] = v
+    if not resultado:
+        raise api.ErrorComplemento("No se reconocen índices en el CSV del INE.")
+    return resultado
+
+
+def _leer_ine(ctx):
+    try:
+        with urlopen(_INE_CSV, timeout=15) as respuesta:
+            datos = respuesta.read(8_000_001)
+        if len(datos) > 8_000_000:
+            raise ValueError()
+        contenido = datos.decode("utf-8-sig")
+        _parsear_indices_ine(contenido)
+        return contenido
+    except (OSError, ValueError, api.ErrorComplemento):
+        if not ctx.preguntar("No se pudo consultar la tabla INE 77209. ¿Importar el CSV oficial guardado en el equipo?"):
+            raise api.ErrorComplemento("Consulta de índices cancelada.") from None
+        ruta = ctx.pedir_archivo(("csv",))
+        if not ruta:
+            raise api.ErrorComplemento("Importación cancelada.")
+        try:
+            with open(ruta, "rb") as archivo:
+                datos = archivo.read(8_000_001)
+            if len(datos) > 8_000_000:
+                raise ValueError()
+            contenido = datos.decode("utf-8-sig")
+        except (OSError, ValueError):
+            raise api.ErrorComplemento("CSV INE no válido.") from None
+        _parsear_indices_ine(contenido)
+        return contenido
