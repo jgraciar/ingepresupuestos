@@ -1169,3 +1169,111 @@ def test_excel_dinamico_coste_salarial_anual_calc(obra,tmp_path):
         assert wb["España - presupuesto"]["AI5"].value==1
     finally:
         wb.close()
+
+
+def test_excel_dinamico_landaben_resumen_oficial(obra,tmp_path):
+    """Caso de contraste del resumen publicado, no importación íntegra del BC3.
+    Gobierno de Navarra, documento 4, diciembre 2024, apdos. 4.3.3 y 4.3.4.
+    Expediente 8388_0005-CP01-2025-000024.
+    """
+    from core.excel_comparativos import exportar_excel_dinamico
+    from openpyxl import load_workbook
+    a,b,_,u=obra
+    capitulos=(
+        ("01","Movimiento de tierras","541711.90"),
+        ("02","Drenaje","137418.18"),
+        ("03","Estructuras","4005888.50"),
+        ("06","Actuaciones preventivas y correctoras","238640.26"),
+        ("08","Reposición de servicios afectados","385139.96"),
+        ("09","Reposición de servidumbres","436071.13"),
+        ("10","Obras complementarias","159312.58"),
+        ("11","Seguridad y salud","54898.93"),
+    )
+    conn=db.get_db()
+    try:
+        conn.execute("DELETE FROM partidas WHERE proyecto_id IN (?,?)",(a,b))
+        for pid,nombre in ((a,"Landaben: resumen oficial"),(b,"Landaben: escenario sin modificaciones")):
+            conn.execute("UPDATE proyectos SET nombre=?,gf_pct=10,utilidad_pct=6,igv_pct=21 WHERE id=?",(nombre,pid))
+            for cod,desc,valor in capitulos:
+                conn.execute("INSERT INTO partidas (proyecto_id,item,descripcion,nivel,es_titulo) VALUES (?,?,?,1,1)",(pid,cod,desc))
+                conn.execute("INSERT INTO partidas (proyecto_id,item,descripcion,unidad,metrado,precio_unitario,nivel,es_titulo) VALUES (?,?,?,'ud',1,?,2,0)",
+                             (pid,cod+".01","Agregado de capítulo (no partida real)",float(D(valor))))
+        conn.commit()
+    finally:
+        conn.close()
+    c=C.comparar_proyectos(a,b,u)
+    assert c.pem_base==c.pem_nuevo==D("5959081.44")
+    assert c.total_base==c.total_nuevo==D("8364166.71")
+    cap=C.capturar_comparacion_vigente(a,[b],u,(c,))
+    ruta=tmp_path/"landaben-resumen.xlsx"
+    exportar_excel_dinamico(cap,ruta)
+    wb=load_workbook(ruta)
+    try:
+        f=wb["España - presupuesto"]
+        f["D4"]="Pública otro régimen"
+        f["E4"]="Expediente foral 8388_0005-CP01-2025-000024; verificar régimen aplicable"
+        assert f["H4"].value==10
+        assert f["I4"].value==6
+        assert f["J4"].value==21
+        wb.save(ruta)
+    finally:
+        wb.close()
+    wb=_recalcular_calc(ruta,tmp_path)
+    try:
+        s=wb["Resumen"]
+        assert [s[x].value for x in ("D4","E4","F4","J4","K4","L4")]==pytest.approx(
+            [5959081.44,5959081.44,0,8364166.71,8364166.71,0])
+        f=wb["España - presupuesto"]
+        assert f["AB4"].value=="No aplicado automáticamente"
+        assert f["R4"].value in (None,"") # No inventar desglose de CD/CI.
+        assert f["AG4"].value in (None,"")
+        assert all(row[2]==pytest.approx(0) for row in list(wb["Comprobaciones"].values)[3:])
+        assert all(c.data_type!="e" for ws in wb for row in ws for c in row)
+    finally:
+        wb.close()
+
+
+def test_excel_dinamico_landaben_bc3_integro(obra,tmp_path):
+    """Prueba optativa con el fichero original, sin descargar datos en cada CI."""
+    import os
+    from pathlib import Path
+    from core.bc3_importer import guardar_presupuesto_bc3
+    from core.excel_comparativos import exportar_excel_dinamico
+    origen=os.environ.get("LANDABEN_BC3")
+    if not origen:
+        pytest.skip("Indicar LANDABEN_BC3 con el archivo oficial PC-1 PRESUPUESTO_rev 2.bc3")
+    ruta=Path(origen)
+    assert ruta.is_file(), "No se encuentra el BC3 oficial"
+    _,_,_,u=obra
+    a,_,_=guardar_presupuesto_bc3(str(ruta))
+    b,_,_=guardar_presupuesto_bc3(str(ruta))
+    assert a!=b
+    conn=db.get_db()
+    try:
+        n=conn.execute("SELECT COUNT(*) FROM partidas WHERE proyecto_id=? AND es_titulo=0",(a,)).fetchone()[0]
+        assert n>=100, "El fichero no contiene un presupuesto suficientemente detallado"
+        # El pie de la licitación se toma del documento oficial, no de los
+        # valores por defecto del importador. Se comprueba aparte el PEM.
+        for pid in (a,b):
+            conn.execute("DELETE FROM pie_rubros WHERE proyecto_id=?",(pid,))
+            conn.execute("UPDATE proyectos SET moneda='Euros',gf_pct=10,utilidad_pct=6,igv_pct=21 WHERE id=?",(pid,))
+        conn.commit()
+    finally:
+        conn.close()
+    c=C.comparar_proyectos(a,b,u)
+    assert c.pem_base==c.pem_nuevo==D("5959081.44")
+    assert c.total_base==c.total_nuevo==D("8364166.71")
+    assert c.diferencia==0
+    cap=C.capturar_comparacion_vigente(a,[b],u,(c,))
+    destino=tmp_path/"landaben-integro.xlsx"
+    exportar_excel_dinamico(cap,destino)
+    wb=_recalcular_calc(destino,tmp_path)
+    try:
+        assert wb["Resumen"]["D4"].value==pytest.approx(5959081.44)
+        assert wb["Resumen"]["E4"].value==pytest.approx(5959081.44)
+        assert wb["Resumen"]["J4"].value==pytest.approx(8364166.71)
+        assert wb["Resumen"]["K4"].value==pytest.approx(8364166.71)
+        assert all(row[2]==pytest.approx(0) for row in list(wb["Comprobaciones"].values)[3:])
+        assert all(c.data_type!="e" for ws in wb for row in ws for c in row)
+    finally:
+        wb.close()
