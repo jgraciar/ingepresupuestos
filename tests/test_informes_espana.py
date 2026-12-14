@@ -43,7 +43,7 @@ def test_cuatro_cuadros_sin_mezclar_naturalezas(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == 'reporte']
-    assert len(registros) == 33
+    assert len(registros) == 35
     p = presupuesto()
     esperados = [(["M1", "M2"], 8.0), (["O1"], 40.0),
                  (["E1"], 30.0), (["S1"], 5.0)]
@@ -262,14 +262,14 @@ def test_catalogo_activo_no_simula_gestion_contractual(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == "reporte"]
-    assert len(registros) == 33
+    assert len(registros) == 35
     assert {r.clave for r in registros} == {
         "materiales", "mano-obra", "maquinaria", "subcontratas",
         "precios-auxiliares", "precios-descompuestos", "precios-1",
         "precios-2", "justificacion-precios", "estado-mediciones",
         "mediciones-presupuesto", "presupuesto-capitulos", "resumen-presupuesto",
         "certificacion-parcial", "certificacion-origen",
-        "certificacion-mediciones", "certificacion-economica", "registro-certificaciones", "certificacion-archivada", "seguimiento-contrato", "revision-precios", "catalogo-formulas-revision", "revision-excepcional", "abonos-cuenta", "retenciones-deducciones", "penalidades-garantias", "aprobaciones-pagos", "intereses-demora", "certificacion-final", "tramites-finales", "garantia-obra", "liquidacion-obra", "cierre-contrato-obra"}
+        "certificacion-mediciones", "certificacion-economica", "certificacion-capitulos", "hoja-economica-certificacion", "registro-certificaciones", "certificacion-archivada", "seguimiento-contrato", "revision-precios", "catalogo-formulas-revision", "revision-excepcional", "abonos-cuenta", "retenciones-deducciones", "penalidades-garantias", "aprobaciones-pagos", "intereses-demora", "certificacion-final", "tramites-finales", "garantia-obra", "liquidacion-obra", "cierre-contrato-obra"}
     assert {r.clave for r in app._registros if r.clase == "accion"} == {
         "configurar-presupuesto", "seleccionar-certificacion", "configurar-certificacion",
         "configurar-contrato", "registrar-certificacion", "seleccionar-archivo-certificacion",
@@ -2891,3 +2891,72 @@ def test_cierre_historico_y_conciliacion_completa(modulo):
     assert any(isinstance(b,api.Campos) for b in modulo.informe_cierre_contrato(p).bloques)
     with pytest.raises(api.ErrorComplemento):
         modulo._guardar_cobro_liquidacion(ctx,p,_documento_final_prueba("REV","2027-03-21",clase="reversion",anula=1))
+
+
+def test_resumen_certificacion_capitulos_excluyentes(modulo):
+    from dataclasses import replace
+    p = _obra_certificada()
+    c = p.certificacion(2)
+    f = c.lineas[0]
+    subcap = replace(p.partidas[0], id=101, item="01.01", descripcion="Subcapítulo")
+    f = replace(f, codigo="01.01.01")
+    otra = replace(f, partida_id=2, codigo="01.02")
+    suelta = replace(f, partida_id=3, codigo="09", sub_presupuesto="Otro")
+    p.partidas += (subcap,)
+    c = replace(c, lineas=(f, otra, suelta), importe_base=300,
+                importe_anterior=96, importe_periodo=90, importe_origen=186, importe_saldo=114)
+    p.certificacion = lambda n: c
+    doc = modulo.certificacion_capitulos(p)
+    tabla = next(b for b in doc.bloques if isinstance(b, api.Tabla))
+    assert tabla.filas[0] == ["Instalaciones", "01", "Instalaciones", 200,64,60,124,76,62]
+    assert tabla.filas[1][:2] == ["Otro","09"]
+    assert tabla.filas[-1].celdas[3:] == [300,96,90,186,114,62]
+    assert len(tabla.filas) == 3
+
+
+def test_resumen_certificacion_capitulos_rechaza_desajuste(modulo):
+    from dataclasses import replace
+    p = _obra_certificada()
+    c = replace(p.certificacion(2), importe_periodo=31)
+    p.certificacion = lambda n: c
+    with pytest.raises(api.ErrorComplemento, match="no concilian"):
+        modulo.certificacion_capitulos(p)
+
+
+def test_resumen_certificacion_capitulos_avance_exceso_y_base_cero(modulo):
+    from dataclasses import replace
+    p = _obra_certificada()
+    c = p.certificacion(2)
+    f = replace(c.lineas[0], importe_base=50, importe_saldo=-12)
+    z = replace(f, partida_id=2, codigo="99", importe_base=0,
+                importe_anterior=0, importe_periodo=10, importe_origen=10, importe_saldo=-10)
+    p.certificacion = lambda n: replace(c, lineas=(f,z), importe_base=50,
+                   importe_periodo=40, importe_origen=72, importe_saldo=-22)
+    tabla = next(b for b in modulo.certificacion_capitulos(p).bloques if isinstance(b, api.Tabla))
+    assert tabla.filas[0][-1] == 124
+    assert tabla.filas[1][-1] is None
+    assert tabla.filas[-1].celdas[-1] == 144
+
+
+def test_hoja_economica_certificacion_preserva_tasas_historicas(modulo):
+    p = _obra_registro()
+    r1 = modulo._crear_registro_cert(p)
+    p.ajustes["cert_registro_1"] = modulo._json_cert(r1)
+    p.ajustes.update(certificacion_numero=2, cert_coef=1)
+    r2 = modulo._crear_registro_cert(p)
+    p.ajustes["cert_registro_2"] = modulo._json_cert(r2)
+    doc = modulo.hoja_economica_certificacion(p)
+    tablas = [b for b in doc.bloques if isinstance(b, api.Tabla)]
+    assert tablas[0].filas[-1].celdas[1:] == [41.47,43.20,84.67]
+    assert [f[3] for f in tablas[1].filas] == [0.9,1]
+    p.ajustes["cert_coef"] = 0.4
+    p.certificacion = lambda n: pytest.fail("No debe consultar períodos vivos")
+    assert modulo.hoja_economica_certificacion(p) == doc
+    p.ajustes["cert_archivo_numero"] = 1
+    tabla = next(b for b in modulo.hoja_economica_certificacion(p).bloques if isinstance(b, api.Tabla))
+    assert tabla.filas[-1].celdas[1:] == [0,41.47,41.47]
+
+
+def test_hoja_economica_certificacion_sin_registro(modulo):
+    with pytest.raises(api.ErrorComplemento, match="No existen"):
+        modulo.hoja_economica_certificacion(_obra_certificada())

@@ -87,6 +87,8 @@ def registrar(app):
         ("certificacion-origen", "Relación valorada a origen", certificacion_origen),
         ("certificacion-mediciones", "Control de mediciones certificadas", control_mediciones),
         ("certificacion-economica", "Simulación económica de certificación", certificacion_economica),
+        ("certificacion-capitulos", "Resumen de certificación por capítulos", certificacion_capitulos),
+        ("hoja-economica-certificacion", "Hoja económica de certificación registrada", hoja_economica_certificacion),
         ("registro-certificaciones", "Registro histórico de certificaciones", registro_certificaciones),
         ("certificacion-archivada", "Certificación archivada: detalle y resumen", certificacion_archivada),
         ("seguimiento-contrato", "Seguimiento económico del contrato y rectificaciones", seguimiento_contrato),
@@ -725,6 +727,119 @@ def certificacion_origen(p):
                          [*_cabecera_certificacion(p, c),
                           _tabla_certificacion(p, c, True),
                           _resumen_certificacion(p, c)], horizontal=True)
+
+
+def _resumen_capitulos_cert(p, c):
+    """Agrupación exclusiva de las líneas valoradas; no suma padres e hijos."""
+    titulos = {}
+    for x in p.partidas:
+        if x.es_titulo:
+            titulos.setdefault(x.sub_presupuesto, []).append(x)
+    campos = ("importe_base", "importe_anterior", "importe_periodo",
+              "importe_origen", "importe_saldo")
+    quantum = Decimal(1).scaleb(-p.decimales)
+    def red(v):
+        return _decimal_cert(v).quantize(quantum, rounding=ROUND_HALF_UP)
+    grupos = {}
+    vistos = set()
+    for x in c.lineas:
+        if x.partida_id in vistos:
+            raise api.ErrorComplemento("Partida duplicada en la relación valorada.")
+        vistos.add(x.partida_id)
+        candidatos = [t for t in titulos.get(x.sub_presupuesto, ())
+                      if x.codigo.startswith(t.item + ".")]
+        if candidatos:
+            nivel = min(len(t.item.split(".")) for t in candidatos)
+            raices = [t for t in candidatos if len(t.item.split(".")) == nivel]
+            if len(raices) != 1:
+                raise api.ErrorComplemento("Capítulo ambiguo en el subpresupuesto: " + x.sub_presupuesto)
+            raiz = raices[0]
+            clave = (x.sub_presupuesto, raiz.id, True)
+            codigo, nombre = raiz.item, raiz.descripcion
+        else:
+            clave = (x.sub_presupuesto, x.partida_id, False)
+            codigo, nombre = x.codigo, x.descripcion
+        if clave not in grupos:
+            grupos[clave] = [x.sub_presupuesto or "Principal", codigo, nombre,
+                             *[Decimal(0) for _ in campos]]
+        fila = grupos[clave]
+        for j, campo in enumerate(campos, 3):
+            fila[j] += _decimal_cert(getattr(x, campo))
+    esperado = [red(getattr(c, k)) for k in campos]
+    filas = [f[:3] + [red(v) for v in f[3:]] for f in grupos.values()]
+    suma = [sum((f[j] for f in filas), Decimal(0)) for j in range(3, 8)]
+    if suma != esperado:
+        raise api.ErrorComplemento("Los subtotales de capítulos no concilian con la relación valorada.")
+    salida = []
+    for fila in filas:
+        base, ant, periodo, origen, saldo = fila[3:]
+        avance = float(origen / base * 100) if base > 0 else None
+        salida.append(fila[:3] + [float(v) for v in fila[3:]] + [avance])
+    avance = float(esperado[3] / esperado[0] * 100) if esperado[0] > 0 else None
+    salida.append(api.Fila(["", "", "TOTAL", *[float(v) for v in esperado], avance], "subtotal"))
+    columnas = [api.Columna("Subpresupuesto", 12), api.Columna("Código", 9),
+                api.Columna("Capítulo / partida suelta", 23)]
+    columnas += [api.Columna(k, 10, "derecha", p.decimales) for k in
+                 ("Presupuesto", "Anterior", "Período", "A origen", "Pendiente")]
+    columnas.append(api.Columna("Avance %", 6, "derecha", 2))
+    return api.Tabla(columnas, salida)
+
+
+def certificacion_capitulos(p):
+    c = _certificacion_elegida(p)
+    return api.Documento(f"Resumen de certificación por capítulos n.º {c.periodo.numero}",
+                         [*_cabecera_certificacion(p, c),
+                          api.Parrafo("Agrupación por capítulos raíz de la estructura vigente. "
+                                      "Las partidas sin capítulo se muestran por separado. "
+                                      "Los subtotales son excluyentes; no se vuelven a sumar subcapítulos. "
+                                      "El avance económico se calcula sobre el importe de referencia positivo; "
+                                      "no se limita al 100 %. No equivale al avance físico."),
+                          _resumen_capitulos_cert(p, c)], horizontal=True)
+
+
+def hoja_economica_certificacion(p):
+    """Presentación de importes registrados, sin volver a calcular períodos pasados."""
+    registros = _registros_cert(p.ajustes)
+    if not registros:
+        raise api.ErrorComplemento("No existen certificaciones con resumen económico registrado.")
+    n = p.ajustes.get("cert_archivo_numero", registros[-1][0]["numero"])
+    if type(n) is not int or not 1 <= n <= len(registros):
+        raise api.ErrorComplemento("Seleccione una certificación registrada válida.")
+    r, contrato, actual = registros[n-1]
+    anterior = _sumar_cert([m for _, _, m in registros[:n-1]])
+    origen = _sumar_cert([m for _, _, m in registros[:n]])
+    nombres = ("Ejecución a precios de proyecto", "Gastos generales",
+               "Beneficio industrial", "Importe antes de adjudicación",
+               "Ajuste por coeficiente", "Base antes de IVA", "IVA", "Total con IVA")
+    filas = [api.Fila([nombre, float(anterior[i]), float(actual[i]), float(origen[i])],
+                       "subtotal" if i in (3, 5, 7) else "normal")
+             for i, nombre in enumerate(nombres)]
+    condiciones = []
+    for reg, _, montos in registros[:n]:
+        gg, bi, coef, iva = _condiciones_cert(reg["condiciones"])
+        condiciones.append([reg["numero"], float(gg), float(bi), float(coef), float(iva),
+                            float(montos[0]), float(montos[7])])
+    bloques = [
+        api.Campos([("Certificación n.º", str(n)), ("Desde", r["desde"]),
+                    ("Hasta", r["hasta"]), *[(t, contrato[k]) for k, t in _CONTRATO_TEXTOS]]),
+        api.Parrafo("RESUMEN ECONÓMICO REGISTRADO. No acredita emisión, aprobación, firma ni pago.",
+                    negrita=True),
+        api.Titulo("Resumen de importes originales (€)", 2),
+        api.Tabla([api.Columna("Concepto", 46), *[api.Columna(k, 18, "derecha", 2)
+                    for k in ("Anterior", "Período", "A origen")]], filas),
+        api.Titulo("Condiciones registradas por período", 2),
+        api.Tabla([api.Columna("N.º", 8, "derecha", 0),
+                   api.Columna("GG %", 12, "derecha", 2),
+                   api.Columna("BI %", 12, "derecha", 2),
+                   api.Columna("Coeficiente", 16, "derecha", 8),
+                   api.Columna("IVA %", 12, "derecha", 2),
+                   api.Columna("Ejecución (€)", 20, "derecha", 2),
+                   api.Columna("Total (€)", 20, "derecha", 2)], condiciones),
+        api.Parrafo("El acumulado suma los importes originales registrados, redondeados por período. "
+                    "No incorpora rectificaciones, modificaciones, revisiones, abonos, retenciones, "
+                    "deducciones ni cobros posteriores. Consulte los informes específicos para estos movimientos. "
+                    "No es el líquido a pagar ni una liquidación contractual.")]
+    return api.Documento(f"Hoja económica de certificación registrada n.º {n}", bloques, horizontal=True)
 
 
 # Informes de ejecución adicionales. El complemento solo usa la API pública.
