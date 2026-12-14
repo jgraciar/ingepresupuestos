@@ -171,3 +171,8 @@ Registro de plazo de garantía de obra (recepción total conforme y PCAP), venta
 ## Ampliación 0.35.0
 
 Propuesta y aprobación documental de liquidación ordinaria tras el vencimiento de la garantía y el informe favorable vigente. Exige todas las certificaciones a cuenta y la final aprobadas y conciliadas. Separa importes reconocidos, cobros efectivos, pendientes y adicional de liquidación; admite diferencias documentadas con base, IVA y deducción firmados, sin cálculo automático de una nueva revisión. Conserva audiencia, referencias nominales de plazos y huella de las fuentes de reconocimiento, independiente de los cobros posteriores. Informe 32 PDF/XLSX. No ejecuta pagos, compensaciones, rectificaciones de liquidación aprobada ni devolución de garantía. El cierre y los pagos propios de liquidación quedan pendientes.
+
+
+## Ampliación 0.36.0
+
+Registro de pagos y reintegros parciales del adicional de liquidación, con justificante, control de signo y saldo y reversión del último movimiento vigente. Devolución o cancelación efectiva de la garantía definitiva en el supuesto ordinario (arts. 110 y 111 LCSP), separada del saldo de certificaciones; se exige acreditar responsabilidades depuradas y conciliación previa de las retenciones en precio. Cierre documental solo cuando las certificaciones y el adicional de liquidación quedan individualmente saldados y la garantía está resuelta. Informe 33 PDF/XLSX con instantánea histórica y aviso si cambian las fuentes. No cambia el estado del proyecto, no ordena pagos ni elimina responsabilidades por vicios ocultos.
