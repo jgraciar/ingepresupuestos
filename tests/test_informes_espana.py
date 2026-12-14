@@ -1520,3 +1520,101 @@ def test_unidad_nueva_formula_especifica_del_pliego(modulo,monkeypatch):
     assert movs[-1]["revision"]["kt"]=="1.110000000000"
     assert movs[-1]["revision"]["control_nueva_unidad"]["formula_pliego"]["referencia"]=="PCAP cláusula 25"
     assert _conciliacion(modulo,p)["Revisión de precios sin IVA"]==1.10
+
+
+def test_excepcional_formula_especifica_proyecto(modulo,monkeypatch):
+    p=_obra_excepcional(modulo)
+    fp=dict(referencia="Fórmula proyecto",documento="Anejo de justificación de precios",
+            fijo="0.3",terminos=[dict(codigo="S",peso="0.4"),dict(codigo="E",peso="0.2"),
+                               dict(codigo="C",peso="0.1")],justificada=True)
+    nombres=modulo._NOMBRES_MATERIALES
+    csv="Materiales;Periodo;Total\n"+"\n".join(
+        nombres[k]+";"+m.replace("-","M")+";"+str(v) for m in ("2022-01","2022-02","2022-03","2022-04","2022-05")
+        for k,v in (("S",100 if m=="2022-01" else 120),("C",100 if m=="2022-01" else 110)))
+    monkeypatch.setattr(modulo,"_leer_ine",lambda ctx:csv)
+    respuestas=iter([_datos_excepcional_prueba(formula="171 — prueba",personalizar_formula=True),fp])
+    class Contexto:
+        presupuesto=p
+        def preguntar(self,texto): return True
+        def pedir_datos(self,*args,**kwargs): return next(respuestas)
+        def guardar_ajustes_obra(self,ajustes,*,esperados):
+            assert p.ajustes==esperados
+            p.ajustes=ajustes
+        def avisar(self,texto): pass
+    modulo.simular_revision_excepcional(Contexto())
+    sim=json.loads(p.ajustes[modulo._EXCEPCIONAL])
+    assert sim["control"]["origen_formula"]=="Proyecto"
+    assert sim["resultado"]["porcentaje"]=="9.000000"
+    assert sim["resultado"]["cuantia_bruta"]=="12.34"
+    assert sim["resultado"]["formula_cuantia"]["fijo"]=="0.5"
+    assert set(sim["resultado"]["formula_cuantia"]["pesos"])=={"S","C"}
+    assert any("Fórmula específica: Proyecto" in b.texto for b in modulo.informe_revision_excepcional(p).bloques
+               if isinstance(b,api.Parrafo))
+    contrato,registros=modulo._contrato_y_registros(p.ajustes)
+    with pytest.raises(api.ErrorComplemento):
+        modulo._datos_excepcional({**sim["control"],"origen_formula":"Pliego"},contrato,registros,[])
+
+
+def test_calendario_historico_disponibilidad_y_plantas(modulo):
+    f={"fijo":"0.5","pesos":{"A":"0.5"}}
+    p=modulo._plan_indices_historicos(f,"2024-10","2026-01","2026-02-10",provisional=True)
+    assert p["mes_indices_real"]=="2025-03"
+    assert {e["orden"] for e in p["indices"]}=={"BOE-A-2025-19087","BOE-A-2025-26654"}
+    assert modulo._plan_indices_historicos(f,"2024-10","2026-01","2026-09-17",provisional=True)["mes_indices_real"]=="2025-12"
+    assert modulo._plan_indices_historicos(f,"2024-10","2026-01","2026-09-18")["mes_indices_real"]=="2026-01"
+    for base,mes,corte,provisional in [
+        ("2023-12","2026-01","2026-02-10",True),
+        ("2024-10","2026-01","2026-02-10",False),
+        ("2025-01","2026-01","2025-10-01",True),
+        ("2024-10","2026-01","2026-09-19",True)]:
+        with pytest.raises(api.ErrorComplemento):
+            modulo._plan_indices_historicos(f,base,mes,corte,provisional=provisional)
+    planta={"fijo":"0.5","pesos":{"O":"0.5"}}
+    with pytest.raises(api.ErrorComplemento,match="aún no estaban"):
+        modulo._plan_indices_historicos(planta,"2024-10","2025-03","2026-04-16")
+    plan=modulo._plan_indices_historicos(planta,"2024-10","2025-03","2026-04-17")
+    assert all(e["orden"]=="BOE-A-2026-8464" for e in plan["indices"])
+
+
+def test_revision_historica_boe_provisional_y_definitiva(modulo,monkeypatch):
+    p=_obra_movimientos(modulo)
+    ordenes={
+        "BOE-A-2025-19087":("Oct-24","Nov-24","Dic-24",100),
+        "BOE-A-2025-26654":("Ene-25","Feb-25","Mar-25",110),
+        "BOE-A-2026-19466":("Ene-26","Feb-26","Mar-26",120)}
+    def leer(ctx,orden):
+        a,b,c,v=ordenes[orden]
+        return ("<p>"+orden+"</p><table><tr><th></th><th>"+a+"</th><th>"+b+"</th><th>"+c+"</th></tr>"
+            "<tr><td>A. Aluminio.</td><td>100</td><td>100</td><td>100</td></tr>"
+            "<tr><td>T. Materiales electrónicos.</td>"+("<td>"+str(v)+"</td>")*3+"</tr></table>")
+    monkeypatch.setattr(modulo,"_leer_boe",leer)
+    def registrar(corte,ref,reconocido,fecha):
+        respuestas=iter([{**_control_boe(),"certificacion":"1",
+            "formula":"272 — Telecomunicaciones móviles: instalaciones","orden_base":"","orden_mes":"",
+            "fecha_calculo_boe":corte,"provisional":True},
+            dict(reconocido_base=reconocido,reconocido_iva=0,fecha=fecha,referencia=ref,motivo="Prueba",confirmado=True)])
+        class Contexto:
+            presupuesto=p
+            def preguntar(self,texto): return True
+            def pedir_datos(self,*args,**kwargs): return next(respuestas)
+            def guardar_ajustes_obra(self,ajustes,*,esperados):
+                assert p.ajustes==esperados
+                p.ajustes=ajustes
+            def avisar(self,texto): pass
+        modulo.revision_oficial_boe(Contexto())
+    registrar("2026-02-10","HIST-PROV",0.24,"2026-02-10")
+    registrar("2026-09-18","HIST-DEF",0.48,"2026-09-19")
+    contrato,registros=modulo._contrato_y_registros(p.ajustes)
+    movs=modulo._movimientos_cert(p.ajustes,contrato,registros)
+    assert movs[0]["revision"]["control_ordinario"]["calendario_boe"]["mes_indices_real"]=="2025-03"
+    assert movs[1]["base"]=="0.24"
+    assert movs[1]["revision"]["situacion"]=="Definitiva"
+    assert _conciliacion(modulo,p)["Revisión de precios sin IVA"]==0.48
+    with pytest.raises(api.ErrorComplemento):
+        registrar("2026-09-18","FECHA-INCORRECTA",0.48,"2026-09-17")
+    assert any("Disponibilidad histórica" in b.texto for b in modulo.revision_precios(p).bloques if isinstance(b,api.Parrafo))
+    d=json.loads(p.ajustes["cert_movimiento_2"])
+    d["revision"]["control_ordinario"]["calendario_boe"]["indices"][0]["publicacion"]="2024-01-01"
+    p.ajustes["cert_movimiento_2"]=modulo._json_cert(d)
+    with pytest.raises(api.ErrorComplemento,match="histórica"):
+        modulo._movimientos_cert(p.ajustes,contrato,registros)
