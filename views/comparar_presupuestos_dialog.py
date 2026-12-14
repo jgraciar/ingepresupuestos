@@ -1159,14 +1159,16 @@ def exportar_informe_dialogo(parent,archivo):
     from core.reportes_comparativos import INFORMES, exportar_comparacion
     from ingepresupuestos.api import ErrorComplemento
     claves = list(INFORMES)
-    etiquetas = [tr(INFORMES[k]) for k in claves]
+    claves.append('dinamico')
+    etiquetas = [tr(INFORMES[k]) if k in INFORMES else tr('Excel dinámico (simulación completa)') for k in claves]
     elegido,ok = QInputDialog.getItem(parent,tr("Exportar informe comparativo"),
-        tr("Contenido del informe"),etiquetas,len(etiquetas)-1,False)
+        tr("Contenido del informe"),etiquetas,len(etiquetas)-2,False)
     if not ok:
         return
     clave = claves[etiquetas.index(elegido)]
     pdf,excel = "PDF (*.pdf)","Excel (*.xlsx)"
-    destino,filtro = QFileDialog.getSaveFileName(parent,tr("Guardar informe"),"comparativo",pdf+";;"+excel)
+    destino,filtro = QFileDialog.getSaveFileName(parent,tr("Guardar informe"),"comparativo",
+        excel if clave=="dinamico" else pdf+";;"+excel)
     if not destino:
         return
     ruta = Path(destino)
@@ -1180,7 +1182,11 @@ def exportar_informe_dialogo(parent,archivo):
         QMessageBox.warning(parent,tr("Exportar informe"),tr("Utilice una extensión PDF o XLSX."))
         return
     try:
-        exportar_comparacion(archivo,ruta,clave)
+        if clave=="dinamico":
+            from core.excel_comparativos import exportar_excel_dinamico
+            exportar_excel_dinamico(archivo,ruta)
+        else:
+            exportar_comparacion(archivo,ruta,clave)
     except (ComparacionInvalida,ErrorComplemento,OSError,ValueError) as e:
         QMessageBox.warning(parent,tr("Exportar informe"),str(e))
         return
