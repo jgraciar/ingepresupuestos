@@ -131,3 +131,8 @@ Aprobaciones documentadas con líquido y huella congelados, factura única conci
 ## Ampliación 0.28.0
 
 Registro atómico de rectificación económica y factura rectificativa por diferencias, conservación de cobros originales y sucesivos líquidos, saldo pendiente separado del exceso a devolver, reembolsos efectivos acreditados. No emite ni anula facturas reales; no admite todavía sustitución, revisión de precios posaprobación, compensación entre certificaciones ni nuevo vencimiento automático de deudas rectificadas.
+
+
+## Ampliación 0.29.0
+
+Intereses comerciales simples sobre principal exigible, tramos semestrales BOE 2021–2026 y cobros parciales, convenciones de días documentadas, indemnización fija de 40 euros y costes adicionales acreditados. Informe 28 con cálculo reproducible a fecha de corte. No reconoce ni contabiliza automáticamente intereses, no calcula rectificativas ni extrapola tipos posteriores.
