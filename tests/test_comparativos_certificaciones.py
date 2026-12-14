@@ -1277,3 +1277,98 @@ def test_excel_dinamico_landaben_bc3_integro(obra,tmp_path):
         assert all(c.data_type!="e" for ws in wb for row in ws for c in row)
     finally:
         wb.close()
+
+
+def test_excel_dinamico_alicante_bc3_integro(obra,tmp_path,monkeypatch):
+    """Exp. municipal 45/19. Contraste estricto frente al PDF firmado de junio 2016.
+    Dos copias del BC3 y una oferta de ensayo, no ofertas reales.
+    """
+    import os,hashlib
+    from pathlib import Path
+    from openpyxl import load_workbook
+    from core.bc3_importer import leer_bc3, guardar_presupuesto_bc3
+    from core.excel_comparativos import exportar_excel_dinamico
+    origen=os.environ.get("ALICANTE_BC3")
+    if not origen:
+        pytest.skip("Indicar ALICANTE_BC3 con el ZIP/BC3 original de la licitación 45/19")
+    ruta=Path(origen)
+    assert ruta.is_file()
+    print("SHA256 del fichero de entrada:",hashlib.sha256(ruta.read_bytes()).hexdigest())
+    meta=leer_bc3(str(ruta))
+    dm=meta["decimales_medicion"]
+    assert isinstance(dm,int) and 0<=dm<=6
+    monkeypatch.setattr(db,"_DECIMALES_METRADO",dm)
+    _,_,_,u=obra
+    a,ra,ia=guardar_presupuesto_bc3(str(ruta))
+    b,rb,ib=guardar_presupuesto_bc3(str(ruta))
+    print("Importación A:",ra)
+    print("Importación B:",rb)
+    conn=db.get_db()
+    try:
+        # Se reproduce el pie oficial sin alterar mediciones ni precios importados.
+        for pid in (a,b):
+            conn.execute("DELETE FROM pie_rubros WHERE proyecto_id=?",(pid,))
+            conn.execute("UPDATE proyectos SET moneda='Euros',gf_pct=13,utilidad_pct=6,igv_pct=21 WHERE id=?",(pid,))
+        n=conn.execute("SELECT COUNT(*) FROM partidas WHERE proyecto_id=? AND es_titulo=0",(a,)).fetchone()[0]
+        n_acu=conn.execute("SELECT COUNT(*) FROM acu_items ai JOIN partidas p ON p.id=ai.partida_id WHERE p.proyecto_id=?",(a,)).fetchone()[0]
+        assert n>=50 and n_acu>=100, (n,n_acu)
+        conn.commit()
+    finally:
+        conn.close()
+    c=C.comparar_proyectos(a,b,u)
+    print("Mediciones:",dm,"Partidas:",n,"Líneas ACU:",n_acu,
+          "PEM importado:",c.pem_base,"PEM oficial: 697444.60",
+          "Desviación:",c.pem_base-D("697444.60"),
+          "PBL importado:",c.total_base,"PBL oficial: 1004250.49")
+    # Primero verificar identidad y recálculo del dato importado; después
+    # contrastar el PDF firmado. Así una discrepancia documental no oculta
+    # un problema del motor de simulación.
+    assert c.pem_base==c.pem_nuevo and c.total_base==c.total_nuevo and c.diferencia==0
+    cap=C.capturar_comparacion_vigente(a,[b],u,(c,))
+    destino=tmp_path/"alicante-bc3.xlsx"
+    exportar_excel_dinamico(cap,destino)
+    wb=_recalcular_calc(destino,tmp_path)
+    try:
+        s=wb["Resumen"]
+        assert [s[x].value for x in ("D4","E4","F4","J4","K4","L4")]==pytest.approx(
+            [float(c.pem_base),float(c.pem_base),0,float(c.total_base),float(c.total_base),0])
+        assert all(row[2]==pytest.approx(0) for row in list(wb["Comprobaciones"].values)[3:])
+        assert all(c.data_type!="e" for ws in wb for row in ws for c in row)
+    finally:
+        wb.close()
+    # Cambiar una medición en la copia ofertada. El resultado esperado
+    # se obtiene del núcleo, no de la fórmula de Excel.
+    conn=db.get_db()
+    try:
+        p=conn.execute("SELECT id,item,metrado FROM partidas WHERE proyecto_id=? AND es_titulo=0 AND precio_unitario>0 AND metrado>0 ORDER BY id LIMIT 1",(b,)).fetchone()
+        assert p is not None
+        nueva=p["metrado"]+1
+        conn.execute("UPDATE partidas SET metrado=? WHERE id=?",(nueva,p["id"]))
+        conn.commit()
+    finally:
+        conn.close()
+    mod=C.comparar_proyectos(a,b,u)
+    wb=load_workbook(destino)
+    try:
+        datos=wb["Datos partidas"]
+        filas=[r for r in range(4,datos.max_row+1)
+               if datos.cell(r,2).value==b and datos.cell(r,5).value==p["item"]]
+        assert len(filas)==1
+        datos.cell(filas[0],8,nueva)
+        destino2=tmp_path/"alicante-modificado.xlsx"
+        wb.save(destino2)
+    finally:
+        wb.close()
+    wb=_recalcular_calc(destino2,tmp_path)
+    try:
+        s=wb["Resumen"]
+        assert s["D4"].value==pytest.approx(float(c.pem_base))
+        assert s["E4"].value==pytest.approx(float(mod.pem_nuevo))
+        assert s["K4"].value==pytest.approx(float(mod.total_nuevo))
+        assert all(row[2]==pytest.approx(0) for row in list(wb["Comprobaciones"].values)[3:]
+                   if not row[1].startswith("Variación"))
+        assert all(c.data_type!="e" for ws in wb for row in ws for c in row)
+    finally:
+        wb.close()
+    assert c.pem_base==D("697444.60"),"El BC3 importado no concilia con el PEM firmado"
+    assert c.total_base==D("1004250.49"),"El pie importado no concilia con el PBL firmado"
