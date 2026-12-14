@@ -892,6 +892,15 @@ def _autorizar_proyectos_archivo(conn,usuario,ids):
 
 
 def guardar_comparacion_archivada(pid_base, proyectos, usuario, nombre, comparaciones, ajustes=None):
+    return _capturar_comparacion(pid_base,proyectos,usuario,nombre,comparaciones,ajustes,archivar=True)
+
+
+def capturar_comparacion_vigente(pid_base, proyectos, usuario, comparaciones, ajustes=None):
+    """Instantánea coherente para exportar, sin crear una versión ni escribir."""
+    return _capturar_comparacion(pid_base,proyectos,usuario,"Comparación vigente",comparaciones,ajustes,archivar=False)
+
+
+def _capturar_comparacion(pid_base, proyectos, usuario, nombre, comparaciones, ajustes, *, archivar):
     """Crea una versión privada con todos los resultados en una sola transacción.
 
     Las comparaciones visibles deben coincidir con una lectura nueva; si
@@ -900,7 +909,7 @@ def guardar_comparacion_archivada(pid_base, proyectos, usuario, nombre, comparac
     """
     import json,hashlib
     from datetime import datetime,timezone
-    _usuario_archivo(usuario,True)
+    _usuario_archivo(usuario,archivar)
     if not isinstance(nombre,str) or not nombre.strip() or len(nombre.strip())>160:
         raise ComparacionInvalida("Indique un nombre de serie entre 1 y 160 caracteres.")
     nombre = nombre.strip()
@@ -915,7 +924,7 @@ def guardar_comparacion_archivada(pid_base, proyectos, usuario, nombre, comparac
         raise ComparacionInvalida("Ajustes de ofertas no seleccionadas.")
     conn = get_db()
     try:
-        conn.execute("BEGIN IMMEDIATE")
+        conn.execute("BEGIN IMMEDIATE" if archivar else "BEGIN")
         p,pa,cd0,t0 = _leer(conn,pid_base,usuario)
         moneda = p.get("moneda") or "Soles"
         dec = get_decimales_ppto()
@@ -943,9 +952,11 @@ def guardar_comparacion_archivada(pid_base, proyectos, usuario, nombre, comparac
                     tuple(_comparar_descompuesto(f,d0,d1,dec) for f in filas))
             ofertas.append(OfertaArchivada(pid,actual,decisiones,hom,
                 comparar_capitulos(actual),comparar_capitulos(actual,"original"),rec,des))
+        fecha = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        if not archivar:
+            return ComparacionArchivada(0,pid_base,nombre,0,fecha,tuple(ofertas))
         version = conn.execute("""SELECT COALESCE(MAX(version),0)+1 FROM comparaciones_archivadas
             WHERE propietario_id=? AND proyecto_base_id=? AND nombre=?""",(usuario.id,pid_base,nombre)).fetchone()[0]
-        fecha = datetime.now(timezone.utc).isoformat(timespec="seconds")
         contenido = json.dumps({"esquema":1,"propietario_id":usuario.id,"proyecto_base_id":pid_base,
             "nombre":nombre,"version":version,"creada_utc":fecha,"ofertas":_codificar_archivo(tuple(ofertas))},
             ensure_ascii=False,sort_keys=True,separators=(",",":"),allow_nan=False)
