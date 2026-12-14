@@ -137,3 +137,15 @@ Fuentes:
 - [Orden HAC/976/2026, primer trimestre 2026](https://www.boe.es/diario_boe/txt.php?id=BOE-A-2026-19466).
 
 Se añade además un informe independiente, «Catálogo español de fórmulas-tipo de revisión», exportable en PDF y XLSX. El catálogo de informes pasa a 22. CI verifica el catálogo e índices contra las fuentes en línea cuando son accesibles desde el ejecutor y deja constancia expresa si omite esa prueba por falta de conexión.
+
+
+### Ampliación 0.12.0 — demora y revisión provisional
+
+- Conforme al artículo 104 LCSP, cuando consta demora imputable al contratista, se calcula Kt con los índices de la fecha prevista en el programa contractual y con los de ejecución real; se aplica el menor de ambos coeficientes completos. No se combinan índices mínimos por material.
+- Conforme al artículo 106 RGLCAP (RD 1098/2001), si no constan los índices del mes real y se autoriza el cálculo provisional, se propone el último mes completo anterior disponible. El usuario debe confirmar que corresponde a los últimos índices publicados en la fecha del cálculo. No se inventan ni interpolan índices. Se exige el mes base exacto y, en caso de demora, los índices definitivos del mes previsto.
+- Se conservan ambos conjuntos de índices, sus coeficientes, la fecha de índices aplicada, las fuentes y las huellas de los documentos. Al disponer de los índices definitivos, la acción registra la diferencia respecto al importe previamente reconocido para el mismo mes y certificación, sin duplicar la revisión.
+- El control temporal permite consignar la fecha de inicio del expediente para distinguirla del fin de ofertas. La aplicabilidad de las reglas transitorias sigue siendo una comprobación documental.
+
+El flujo automático continúa limitado a certificaciones de un solo mes, contratos sin modificaciones ni rectificaciones y régimen ordinario. La determinación del mes programado y la procedencia de la demora requieren documentación. No calcula penalidades ni revisión excepcional; tampoco dispone de un calendario histórico de publicación de índices para comprobar automáticamente qué datos se conocían en una fecha pasada. La regularización se vincula al período de origen, no genera por sí misma la certificación de pago siguiente.
+
+Fuentes: [LCSP art. 104](https://www.boe.es/buscar/act.php?id=BOE-A-2017-12902) y [RGLCAP art. 106](https://www.boe.es/eli/es/rd/2001/10/12/1098/con).
