@@ -43,7 +43,7 @@ def test_cuatro_cuadros_sin_mezclar_naturalezas(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == 'reporte']
-    assert len(registros) == 26
+    assert len(registros) == 27
     p = presupuesto()
     esperados = [(["M1", "M2"], 8.0), (["O1"], 40.0),
                  (["E1"], 30.0), (["S1"], 5.0)]
@@ -262,18 +262,18 @@ def test_catalogo_activo_no_simula_gestion_contractual(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == "reporte"]
-    assert len(registros) == 26
+    assert len(registros) == 27
     assert {r.clave for r in registros} == {
         "materiales", "mano-obra", "maquinaria", "subcontratas",
         "precios-auxiliares", "precios-descompuestos", "precios-1",
         "precios-2", "justificacion-precios", "estado-mediciones",
         "mediciones-presupuesto", "presupuesto-capitulos", "resumen-presupuesto",
         "certificacion-parcial", "certificacion-origen",
-        "certificacion-mediciones", "certificacion-economica", "registro-certificaciones", "certificacion-archivada", "seguimiento-contrato", "revision-precios", "catalogo-formulas-revision", "revision-excepcional", "abonos-cuenta", "retenciones-deducciones", "penalidades-garantias"}
+        "certificacion-mediciones", "certificacion-economica", "registro-certificaciones", "certificacion-archivada", "seguimiento-contrato", "revision-precios", "catalogo-formulas-revision", "revision-excepcional", "abonos-cuenta", "retenciones-deducciones", "penalidades-garantias", "aprobaciones-pagos"}
     assert {r.clave for r in app._registros if r.clase == "accion"} == {
         "configurar-presupuesto", "seleccionar-certificacion", "configurar-certificacion",
         "configurar-contrato", "registrar-certificacion", "seleccionar-archivo-certificacion",
-        "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion", "registrar-revision-precios", "revision-oficial-boe", "revision-unidades-nuevas", "simular-revision-excepcional", "actualizar-calendario-boe", "registrar-abono-cuenta", "amortizar-abono-cuenta", "plan-devolucion-abono", "liberar-garantia-abono", "revertir-abono-cuenta", "registrar-deduccion", "devolver-retencion", "revertir-deduccion", "calcular-penalidad-demora", "calcular-reajuste-garantia"}
+        "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion", "registrar-revision-precios", "revision-oficial-boe", "revision-unidades-nuevas", "simular-revision-excepcional", "actualizar-calendario-boe", "registrar-abono-cuenta", "amortizar-abono-cuenta", "plan-devolucion-abono", "liberar-garantia-abono", "revertir-abono-cuenta", "registrar-deduccion", "devolver-retencion", "revertir-deduccion", "calcular-penalidad-demora", "calcular-reajuste-garantia", "aprobar-certificacion", "registrar-factura-certificacion", "registrar-pago-certificacion", "revertir-tramite-certificacion"}
     assert not hasattr(modulo, "liquidacion_obra")
     assert all(r.extra["formatos"] == ("pdf", "xlsx") for r in registros)
 
@@ -2098,3 +2098,83 @@ def test_reajuste_garantia_y_calculos_guardados(modulo):
     p.ajustes[modulo._SIM_GARANTIA]=modulo._json_cert(sim)
     with pytest.raises(api.ErrorComplemento,match="inconsistente"):
         modulo.informe_penalidades_garantias(p)
+
+
+def test_tramites_certificacion_aprobacion_factura_y_cobros(modulo):
+    from decimal import Decimal as D
+    p=_obra_movimientos(modulo)
+    class Contexto:
+        presupuesto=p
+        def preguntar(self,texto): return True
+        def guardar_ajustes_obra(self,ajustes,*,esperados):
+            assert p.ajustes==esperados
+            p.ajustes=ajustes
+        def avisar(self,texto): pass
+    ctx=Contexto()
+    def registrar(clase,ref,fecha,**kw):
+        modulo._guardar_tramite(ctx,p,clase,dict(certificacion=1,fecha=fecha,referencia=ref,
+                    motivo="Documento de prueba",confirmado=True,**kw))
+    modulo._guardar_deduccion(ctx,p,"deduccion",_datos_deduccion(modulo))
+    with pytest.raises(api.ErrorComplemento):
+        registrar("aprobacion","A0","2026-02-01",aprobada=True)
+    registrar("aprobacion","A1","2026-02-06",aprobada=True)
+    with pytest.raises(api.ErrorComplemento,match="aprobación vigente"):
+        registrar("aprobacion","A2","2026-02-07",aprobada=True)
+    with pytest.raises(api.ErrorComplemento,match="aprobación vigente"):
+        modulo._crear_movimiento(p,"rectificacion",_datos_mov("RECT",certificacion=1,base=1,iva=0))
+    with pytest.raises(api.ErrorComplemento,match="aprobación vigente"):
+        modulo._guardar_deduccion(ctx,p,"deduccion",_datos_deduccion(modulo,referencia="RET2",importe=1))
+    with pytest.raises(api.ErrorComplemento):
+        registrar("pago","P0","2026-02-10",importe=1,cobro_acreditado=True)
+    f=dict(numero_factura="F-2026-1",entrega="2026-01-31",emision="2026-02-07",
+           bruto_factura=41.47,correcta=True,importe_bruto_confirmado=True,
+           vencimiento_confirmado="2026-03-09",calendario_confirmado=True)
+    with pytest.raises(api.ErrorComplemento,match="factura no coincide"):
+        registrar("factura","F0","2026-02-07",**{**f,"bruto_factura":38.47})
+    registrar("factura","F1","2026-02-07",**f)
+    registrar("pago","P1","2026-02-10",importe=20,cobro_acreditado=True)
+    with pytest.raises(api.ErrorComplemento,match="saldo aprobado"):
+        registrar("pago","P2","2026-02-11",importe=18.48,cobro_acreditado=True)
+    registrar("pago","P2","2026-03-12",importe=18.47,cobro_acreditado=True)
+    *_,filas=modulo._contexto_tramites(p)
+    assert filas[0]["snapshot"]["liquido"]=="38.47"
+    assert filas[1]["vencimiento_nominal"]=="2026-03-08"
+    assert not filas[1]["presentacion_tardia"]
+    assert modulo._resumen_tramites(filas)["Cobros acreditados"]==D("38.47")
+    assert modulo._resumen_tramites(filas)["Facturado pendiente de cobro"]==0
+    assert any("Cobrado" in fila for b in modulo.informe_aprobaciones_pagos(p).bloques
+               if isinstance(b,api.Tabla) for fila in b.filas if isinstance(fila,list))
+    with pytest.raises(api.ErrorComplemento,match="dependientes"):
+        registrar("reversion","X0","2026-03-13",anula=1)
+    registrar("reversion","X1","2026-03-13",anula=4)
+    *_,filas=modulo._contexto_tramites(p)
+    assert modulo._resumen_tramites(filas)["Facturado pendiente de cobro"]==D("18.47")
+    registrar("reversion","X2","2026-03-13",anula=3)
+    registrar("reversion","X3","2026-03-13",anula=2)
+    registrar("reversion","X4","2026-03-13",anula=1)
+    *_,filas=modulo._contexto_tramites(p)
+    assert not modulo._tramites_activos(filas)
+    assert modulo._crear_movimiento(p,"rectificacion",_datos_mov("RECT",certificacion=1,base=1,iva=0))
+
+
+def test_factura_tardia_vencimiento_y_snapshot(modulo):
+    p=_obra_movimientos(modulo)
+    contrato,regs,movs,abonos,ded,_=modulo._contexto_tramites(p)
+    comun=dict(version=1,contrato=contrato,certificacion=1,confirmado=True,motivo="Prueba")
+    a=modulo._validar_tramite({**comun,"numero":1,"clase":"aprobacion","fecha":"2026-02-05",
+         "referencia":"A","aprobada":True,"snapshot":modulo._snapshot_liquido(regs,movs,abonos,ded,1)},contrato,regs,[])
+    f={**comun,"numero":2,"clase":"factura","fecha":"2026-04-01","referencia":"F",
+       "numero_factura":"F1","emision":"2026-03-30","entrega":"2026-01-31","correcta":True,
+       "importe_bruto_confirmado":True,"bruto_factura":41.47}
+    with pytest.raises(api.ErrorComplemento,match="Vencimiento"):
+        modulo._validar_tramite({**f,"vencimiento_confirmado":"2026-03-07","calendario_confirmado":True},contrato,regs,[a])
+    f=modulo._validar_tramite(f,contrato,regs,[a])
+    assert f["presentacion_tardia"] is True
+    assert f["vencimiento_confirmado"]==""
+    p.ajustes[modulo._TRAMITE+"1"]=modulo._json_cert(a)
+    p.ajustes[modulo._TRAMITE+"2"]=modulo._json_cert(f)
+    assert modulo._contexto_tramites(p)[-1]==[a,f]
+    a["snapshot"]["huella"]="a"*64
+    p.ajustes[modulo._TRAMITE+"1"]=modulo._json_cert(a)
+    with pytest.raises(api.ErrorComplemento,match="aprobación vigente"):
+        modulo.informe_aprobaciones_pagos(p)
