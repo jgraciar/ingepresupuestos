@@ -3,7 +3,8 @@
 
 Emparejamiento conservador por subpresupuesto, código y unidad. Si cambia
 la descripción, se muestra la diferencia, pero se exige revisar la identidad
-de la unidad de obra. No se emparejan códigos mediante heurísticas.
+de la unidad de obra. Se admiten correspondencias manuales explícitas entre
+partidas no emparejadas, de igual unidad; no se usan heurísticas.
 """
 from dataclasses import dataclass
 from decimal import Decimal
@@ -47,6 +48,7 @@ class Diferencia:
     importe: Decimal
     efecto_medicion: Decimal | None
     efecto_precio: Decimal | None
+    manual: bool = False
 
 
 @dataclass(frozen=True)
@@ -84,18 +86,41 @@ def _indexar(partidas):
     return out
 
 
-def comparar_partidas(base, nueva, decimales):
+def comparar_partidas(base, nueva, decimales, correspondencias=()):
     a, b = _indexar(base), _indexar(nueva)
+    # Solo altas/bajas: no se deshacen coincidencias exactas automáticamente.
+    # La clave incluye principal/subpresupuesto, código y unidad.
+    manuales = {}
+    usados = set()
+    for par in correspondencias:
+        if not isinstance(par, (tuple, list)) or len(par) != 2:
+            raise ComparacionInvalida("Correspondencia manual no válida.")
+        ka, kb = par
+        if not isinstance(ka, tuple) or not isinstance(kb, tuple) or len(ka) != 4 or len(kb) != 4:
+            raise ComparacionInvalida("Clave de correspondencia no válida.")
+        try:
+            valido = ka in a and kb in b and ka not in b and kb not in a and ka not in manuales and kb not in usados
+        except TypeError:
+            raise ComparacionInvalida("Clave de correspondencia no válida.") from None
+        if not valido:
+            raise ComparacionInvalida("Correspondencia obsoleta, repetida o en conflicto con una coincidencia exacta.")
+        if ka[-1] != kb[-1] or not ka[-1]:
+            raise ComparacionInvalida("La correspondencia exige la misma unidad de medida no vacía.")
+        manuales[ka] = kb
+        usados.add(kb)
     filas = []
     for k in sorted(a.keys() | b.keys()):
-        x, y = a.get(k), b.get(k)
+        if k in usados:
+            continue
+        manual = k in manuales
+        x, y = a.get(k), b.get(manuales[k] if manual else k)
         if x is None:
             filas.append(Diferencia(None, y, "Alta", y.importe, None, None))
         elif y is None:
             filas.append(Diferencia(x, None, "Baja", -x.importe, None, None))
         else:
             delta = y.importe - x.importe
-            if _norm(x.descripcion) != _norm(y.descripcion):
+            if not manual and _norm(x.descripcion) != _norm(y.descripcion):
                 filas.append(Diferencia(x, y, "Revisar descripción", delta, None, None))
                 continue
             # Puente: cantidad nueva a precio base; residuo monetario exacto.
@@ -103,7 +128,7 @@ def comparar_partidas(base, nueva, decimales):
             em = intermedio - x.importe
             ep = y.importe - intermedio
             estado = "Sin cambios" if (x.medicion, x.precio, x.importe) == (y.medicion, y.precio, y.importe) else "Modificada"
-            filas.append(Diferencia(x, y, estado, delta, em, ep))
+            filas.append(Diferencia(x, y, "Correspondencia manual" if manual else estado, delta, em, ep, manual))
     return tuple(filas)
 
 
@@ -145,7 +170,7 @@ def _leer(conn, pid, usuario):
     return p, hojas, pem, _d(total)
 
 
-def comparar_proyectos(pid_base, pid_nuevo, usuario):
+def comparar_proyectos(pid_base, pid_nuevo, usuario, correspondencias=()):
     if usuario is None or pid_base == pid_nuevo:
         raise ComparacionInvalida("Seleccione dos proyectos distintos en una sesión válida.")
     conn = get_db()
@@ -157,7 +182,7 @@ def comparar_proyectos(pid_base, pid_nuevo, usuario):
         if moneda != (b.get("moneda") or "Soles"):
             raise ComparacionInvalida("Los presupuestos tienen monedas diferentes; no se aplica cambio implícito.")
         dec = get_decimales_ppto()
-        filas = comparar_partidas(pa, pb, dec)
+        filas = comparar_partidas(pa, pb, dec, correspondencias)
         if sum((f.importe for f in filas), Decimal(0)) != pemb - pema:
             raise ComparacionInvalida("Las diferencias no reconcilian el presupuesto.")
         return Comparacion(a["nombre"], b["nombre"], moneda, dec, filas, pema, pemb, ta, tb)
