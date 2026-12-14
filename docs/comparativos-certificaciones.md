@@ -86,3 +86,8 @@ Simulación histórica del régimen excepcional RDL 3/2022: impacto de materiale
 ## Ampliación 0.19.0
 
 Fórmula específica del pliego editable a partir del catálogo oficial, con ponderaciones, término fijo, identificación documental, consulta de índices oficiales y conservación en regularizaciones y revisiones del mismo ámbito. No se altera el catálogo ni se presume la legalidad de una fórmula distinta de la fórmula-tipo aplicable. La simulación excepcional sigue limitada al catálogo; calendario histórico pendiente.
+
+
+## Ampliación 0.20.0
+
+Fórmulas específicas del pliego o proyecto en la simulación excepcional y selección histórica por fecha de publicación del BOE en los flujos ordinario y de unidades nuevas. Calendario inicial de nueve trimestres (enero 2024–marzo 2026); fecha de cálculo admitida 25/10/2024–18/09/2026. Tratamiento separado de la publicación de plantas de 17/04/2026. Conserva procedencia de los índices y huellas; rechaza cálculos fuera de cobertura en modo histórico. Pendiente ampliar períodos, actualizar automáticamente el catálogo y tratar correcciones posteriores.
