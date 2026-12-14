@@ -43,7 +43,7 @@ def test_cuatro_cuadros_sin_mezclar_naturalezas(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == 'reporte']
-    assert len(registros) == 30
+    assert len(registros) == 31
     p = presupuesto()
     esperados = [(["M1", "M2"], 8.0), (["O1"], 40.0),
                  (["E1"], 30.0), (["S1"], 5.0)]
@@ -262,18 +262,18 @@ def test_catalogo_activo_no_simula_gestion_contractual(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == "reporte"]
-    assert len(registros) == 30
+    assert len(registros) == 31
     assert {r.clave for r in registros} == {
         "materiales", "mano-obra", "maquinaria", "subcontratas",
         "precios-auxiliares", "precios-descompuestos", "precios-1",
         "precios-2", "justificacion-precios", "estado-mediciones",
         "mediciones-presupuesto", "presupuesto-capitulos", "resumen-presupuesto",
         "certificacion-parcial", "certificacion-origen",
-        "certificacion-mediciones", "certificacion-economica", "registro-certificaciones", "certificacion-archivada", "seguimiento-contrato", "revision-precios", "catalogo-formulas-revision", "revision-excepcional", "abonos-cuenta", "retenciones-deducciones", "penalidades-garantias", "aprobaciones-pagos", "intereses-demora", "certificacion-final", "tramites-finales"}
+        "certificacion-mediciones", "certificacion-economica", "registro-certificaciones", "certificacion-archivada", "seguimiento-contrato", "revision-precios", "catalogo-formulas-revision", "revision-excepcional", "abonos-cuenta", "retenciones-deducciones", "penalidades-garantias", "aprobaciones-pagos", "intereses-demora", "certificacion-final", "tramites-finales", "garantia-obra"}
     assert {r.clave for r in app._registros if r.clase == "accion"} == {
         "configurar-presupuesto", "seleccionar-certificacion", "configurar-certificacion",
         "configurar-contrato", "registrar-certificacion", "seleccionar-archivo-certificacion",
-        "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion", "registrar-revision-precios", "revision-oficial-boe", "revision-unidades-nuevas", "simular-revision-excepcional", "actualizar-calendario-boe", "registrar-abono-cuenta", "amortizar-abono-cuenta", "plan-devolucion-abono", "liberar-garantia-abono", "revertir-abono-cuenta", "registrar-deduccion", "devolver-retencion", "revertir-deduccion", "calcular-penalidad-demora", "calcular-reajuste-garantia", "aprobar-certificacion", "registrar-factura-certificacion", "registrar-pago-certificacion", "revertir-tramite-certificacion", "regularizar-factura-certificacion", "registrar-reembolso-certificacion", "calcular-intereses-demora", "preparar-certificacion-final", "calcular-revision-final", "aprobar-certificacion-final", "facturar-certificacion-final", "cobrar-certificacion-final", "revertir-tramite-final"}
+        "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion", "registrar-revision-precios", "revision-oficial-boe", "revision-unidades-nuevas", "simular-revision-excepcional", "actualizar-calendario-boe", "registrar-abono-cuenta", "amortizar-abono-cuenta", "plan-devolucion-abono", "liberar-garantia-abono", "revertir-abono-cuenta", "registrar-deduccion", "devolver-retencion", "revertir-deduccion", "calcular-penalidad-demora", "calcular-reajuste-garantia", "aprobar-certificacion", "registrar-factura-certificacion", "registrar-pago-certificacion", "revertir-tramite-certificacion", "regularizar-factura-certificacion", "registrar-reembolso-certificacion", "calcular-intereses-demora", "preparar-certificacion-final", "calcular-revision-final", "aprobar-certificacion-final", "facturar-certificacion-final", "cobrar-certificacion-final", "revertir-tramite-final", "configurar-garantia-obra", "registrar-actuacion-garantia"}
     assert not hasattr(modulo, "liquidacion_obra")
     assert all(r.extra["formatos"] == ("pdf", "xlsx") for r in registros)
 
@@ -2670,3 +2670,62 @@ def test_tramites_finales_fuentes_cambiadas_y_revision(modulo):
     modulo._guardar_revision_final(ctx,p,_datos_revision_final_prueba(meses="2026-01"))
     modulo._guardar_tramite_final(ctx,p,"aprobacion",_aprobacion_final_prueba(modo_revision="Revisión definitiva conciliada"))
     assert modulo._tramites_finales(p)[0]["snapshot"]["revision_base"]=="1.50"
+
+
+def _datos_garantia_prueba(**kw):
+    return {**dict(recepcion="2026-03-01",ref_recepcion="Acta R",ref_pliego="PCAP cláusula 15",
+        meses=12,excepcion="",recepcion_confirmada=True,pliego_confirmado=True),**kw}
+
+
+def test_garantia_obra_informe_desfavorable_y_reparacion(modulo):
+    p=_obra_final_prueba(modulo)
+    ctx=_contexto_final_tramite_prueba(modulo,p)
+    original=dict(p.ajustes)
+    modulo._guardar_garantia_obra(ctx,p,_datos_garantia_prueba())
+    g=modulo._garantia_obra(p)
+    assert g["vencimiento"]=="2027-03-01"
+    assert g["inicio_informe"]=="2027-02-14"
+    incidencia=_documento_final_prueba("INC-1","2027-02-15",clase="incidencia",
+        causa="Deficiencia de ejecución",instrucciones="Reparación DF",limite_reparacion="2027-03-15")
+    modulo._guardar_actuacion_garantia(ctx,p,incidencia)
+    informe=_documento_final_prueba("INF-1","2027-02-20",clase="informe",
+        resultado="Desfavorable",direccion_confirmada=True)
+    with pytest.raises(api.ErrorComplemento):
+        modulo._guardar_actuacion_garantia(ctx,p,{**informe,"resultado":"Favorable"})
+    modulo._guardar_actuacion_garantia(ctx,p,informe)
+    modulo._guardar_actuacion_garantia(ctx,p,_documento_final_prueba("SUB-1","2027-03-20",clase="subsanacion",
+        incidencia=1,verificada=True))
+    modulo._guardar_actuacion_garantia(ctx,p,{**informe,"referencia":"INF-2","fecha":"2027-03-21","resultado":"Favorable"})
+    filas=modulo._actuaciones_garantia(p)
+    assert filas[2]["fuera_plazo"]
+    pendientes,cerradas,ultimo=modulo._estado_garantia(filas)
+    assert not pendientes and 1 in cerradas and ultimo["resultado"]=="Favorable"
+    assert all(p.ajustes[k]==v for k,v in original.items())
+    with pytest.raises(api.ErrorComplemento):
+        modulo._guardar_garantia_obra(ctx,p,_datos_garantia_prueba(meses=24))
+    with pytest.raises(api.ErrorComplemento):
+        modulo._guardar_actuacion_garantia(ctx,p,{**incidencia,"fecha":"2027-03-22","referencia":"INC-2"})
+    modulo._guardar_actuacion_garantia(ctx,p,_documento_final_prueba("REV-1","2027-03-22",clase="reversion",anula=4))
+    assert modulo._estado_garantia(modulo._actuaciones_garantia(p))[2]["resultado"]=="Desfavorable"
+    doc=modulo.informe_garantia_obra(p)
+    assert any(isinstance(b,api.Tabla) for b in doc.bloques)
+
+
+def test_garantia_obra_rechaza_plazos_y_fuentes_incompatibles(modulo):
+    p=_obra_final_prueba(modulo)
+    ctx=_contexto_final_tramite_prueba(modulo,p)
+    for cambio in (dict(meses=6),dict(recepcion="2026-03-02"),dict(pliego_confirmado=False),dict(meses=0)):
+        with pytest.raises(api.ErrorComplemento):
+            modulo._guardar_garantia_obra(ctx,p,_datos_garantia_prueba(**cambio))
+    modulo._guardar_garantia_obra(ctx,p,_datos_garantia_prueba(meses=6,excepcion="Caso especial motivado"))
+    with pytest.raises(api.ErrorComplemento):
+        modulo._guardar_actuacion_garantia(ctx,p,_documento_final_prueba("INF","2026-08-01",
+            clase="informe",resultado="Favorable",direccion_confirmada=True))
+    modulo._guardar_actuacion_garantia(ctx,p,_documento_final_prueba("INF","2026-09-02",
+        clase="informe",resultado="Favorable",direccion_confirmada=True))
+    assert modulo._actuaciones_garantia(p)[0]["informe_tardio"]
+    datos=json.loads(p.ajustes[modulo._ACT_GARANTIA+"1"])
+    datos["huella_garantia"]="0"*64
+    p.ajustes[modulo._ACT_GARANTIA+"1"]=modulo._json_cert(datos)
+    with pytest.raises(api.ErrorComplemento):
+        modulo._actuaciones_garantia(p)
