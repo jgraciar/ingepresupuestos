@@ -35,6 +35,7 @@ def registrar(app):
     app.accion("revertir-movimiento-certificacion", "Informes de España: registrar reversión de movimiento…", revertir_movimiento_certificacion)
     app.accion("registrar-revision-precios", "Informes de España: calcular y registrar revisión de precios…", registrar_revision_precios)
     app.accion("revision-oficial-boe", "Informes de España: revisión de precios con datos BOE…", revision_oficial_boe)
+    app.accion("revision-unidades-nuevas", "Informes de España: revisión diferenciada de unidades nuevas…", revision_unidades_nuevas)
     for clave, tipo, titulo in CUADROS:
         def reporte(p, tipo=tipo, titulo=titulo):
             return cuadro(p, tipo, titulo)
@@ -1169,6 +1170,10 @@ def _validar_movimiento(d, contrato, registros, previos):
         revision = _validar_revision(d.get("revision"), registros[cert - 1], previos, cert, anula)
         if not anula:
             _validar_coherencia_desglose(revision, previos, cert)
+            if revision.get("control_nueva_unidad") is not None:
+                _validar_nueva_unidad(revision, contrato, registros, previos, cert)
+            else:
+                _bloquear_revision_solapada(previos, cert)
         if revision.get("control_ordinario") and not anula:
             control = revision["control_ordinario"]
             _validar_contexto_modificado(control, contrato, previos)
@@ -1177,7 +1182,7 @@ def _validar_movimiento(d, contrato, registros, previos):
             if any(control.get(k) != v for k,v in verificado.items()):
                 raise api.ErrorComplemento("El control ordinario registrado no concilia con los datos del contrato.")
         if not anula:
-            previo_base, previo_iva = _saldo_revision(previos, cert, revision["mes"])
+            previo_base, previo_iva = _saldo_revision(previos, cert, revision["mes"], _ambito_revision(revision))
             if (base != _decimal_cert(revision["reconocido_base"]) - previo_base
                     or iva != _decimal_cert(revision["reconocido_iva"]) - previo_iva):
                 raise api.ErrorComplemento("La diferencia de revisión no concilia con los importes ya registrados.")
@@ -1187,6 +1192,10 @@ def _validar_movimiento(d, contrato, registros, previos):
         if not 1 <= anula <= len(previos):
             raise api.ErrorComplemento("No existe el movimiento que se pretende revertir.")
         original = previos[anula - 1]
+        if original["tipo"] == "modificacion" and any(
+                x["revision"]["control_nueva_unidad"]["modificacion"] == anula
+                for x in _unidades_revision_activas(previos)):
+            raise api.ErrorComplemento("Revierta primero las revisiones de unidades vinculadas a esta modificación.")
         if (original["anula"] or any(x["anula"] == anula for x in previos)
                 or tipo != original["tipo"] or cert != original["certificacion"]
                 or base != -_decimal_cert(original["base"]) or iva != -_decimal_cert(original["iva"])
@@ -1244,7 +1253,7 @@ def _crear_movimiento(p, tipo, datos, *, anula=0):
         if not 1 <= cert <= len(registros):
             raise api.ErrorComplemento("La revisión requiere una certificación registrada.")
         revision = _validar_revision(datos.get("revision"), registros[cert - 1], previos, cert, 0)
-        b0, i0 = _saldo_revision(previos, cert, revision["mes"])
+        b0, i0 = _saldo_revision(previos, cert, revision["mes"], _ambito_revision(revision))
         base = _decimal_cert(revision["reconocido_base"]) - b0
         iva = _decimal_cert(revision["reconocido_iva"]) - i0
     huella = registros[cert - 1][0]["huella"] if 1 <= cert <= len(registros) else ""
@@ -1471,10 +1480,10 @@ def _firma_revision(r):
             tuple((x["codigo"], x["peso"], x["i0"]) for x in r["indices"]))
 
 
-def _saldo_revision(movimientos, cert, mes):
+def _saldo_revision(movimientos, cert, mes, ambito=None):
     return tuple(sum((_decimal_cert(x[k]) for x in movimientos
                       if x["tipo"] == "revision" and x["certificacion"] == cert
-                      and x["revision"]["mes"] == mes), Decimal(0))
+                      and x["revision"]["mes"] == mes and _ambito_revision(x["revision"]) == ambito), Decimal(0))
                  for k in ("base", "iva"))
 
 
@@ -1515,10 +1524,19 @@ def _validar_revision(datos, registro, previos, cert, anula):
         elif situacion != "Definitiva" or control.get("sin_demora") is not True:
             raise api.ErrorComplemento("Falta trazabilidad de índices provisionales o de demora.")
         calculo["control_ordinario"] = dict(control)
+    unidad = datos.get("control_nueva_unidad")
+    if unidad is not None:
+        if control is not None or not isinstance(unidad, dict):
+            raise api.ErrorComplemento("Ámbito de revisión de unidad nueva incompatible.")
+        # La conciliación contractual completa se realiza en _validar_movimiento.
+        _ambito_revision({"control_nueva_unidad": unidad})
+        calculo["control_nueva_unidad"] = dict(unidad)
+    ambito = _ambito_revision(calculo)
     anteriores = [x for x in previos if x["tipo"] == "revision" and x["certificacion"] == cert]
     revertidos = {x["anula"] for x in anteriores if x["anula"]}
     activos = [x for x in anteriores if not x["anula"] and x["numero"] not in revertidos]
-    mismo_mes = [x for x in activos if x["revision"]["mes"] == calculo["mes"]]
+    mismo_mes = [x for x in activos if x["revision"]["mes"] == calculo["mes"]
+                 and _ambito_revision(x["revision"]) == ambito]
     if anula:
         if not mismo_mes or mismo_mes[-1]["numero"] != anula:
             raise api.ErrorComplemento("Para revertir una revisión, empiece por el último movimiento activo de ese mes.")
@@ -1533,14 +1551,16 @@ def _validar_revision(datos, registro, previos, cert, anula):
         if ultimo["situacion"] == "Definitiva" and situacion == "Provisional":
             raise api.ErrorComplemento("No se puede sustituir una revisión definitiva por otra provisional.")
     for x in previos:
-        if (x["tipo"] == "revision" and x["revision"]["formula"].casefold() == calculo["formula"].casefold()
+        if (x["tipo"] == "revision" and _ambito_revision(x["revision"]) == ambito
+                and x["revision"]["formula"].casefold() == calculo["formula"].casefold()
                 and _firma_revision(x["revision"]) != _firma_revision(calculo)):
             raise api.ErrorComplemento("La misma referencia de fórmula debe conservar sus ponderaciones e índices base.")
     otros = {}
     for x in activos:
         rev = x["revision"]
-        if rev["mes"] != calculo["mes"]:
-            otros[rev["mes"]] = _decimal_cert(rev["revisable"])
+        clave = (_ambito_revision(rev), rev["mes"])
+        if clave != (ambito, calculo["mes"]):
+            otros[clave] = _decimal_cert(rev["revisable"])
     if sum(otros.values(), _decimal_cert(calculo["revisable"])) > montos[5]:
         raise api.ErrorComplemento("La suma de bases mensuales revisables supera la base original de la certificación.")
     return calculo
@@ -1600,6 +1620,17 @@ def revision_precios(p):
         return api.Documento("Revisión de precios: cálculo y registro", bloques)
     for x in revisiones:
         r = x["revision"]
+        if r.get("control_nueva_unidad"):
+            u = r["control_nueva_unidad"]
+            bloques.append(api.Titulo("Revisión diferenciada — unidad " + u["unidad"], 2))
+            bloques.append(api.Campos([("Modificación", str(u["modificacion"])),
+                ("Referencia justificativa",u["referencia"]),("Fecha de aprobación y precio base",u["fecha_base"]),
+                ("Régimen confirmado",u["regimen"]),("Importe aprobado sin IVA (€)",u["importe_unidad"]),
+                ("Fecha mínima",u["limite"]),("Ejecutado anterior de la unidad (€)",u["anterior"]),
+                ("Base máxima revisable (€)",u["maximo"])]))
+            bloques.append(api.Tabla([api.Columna("Certificación",35),
+                api.Columna("Ejecución de la unidad sin IVA (€)",65,"derecha",2)],
+                [[e["certificacion"],float(_decimal_cert(e["base"]))] for e in u["ejecucion"]]))
         if r.get("control_ordinario"):
             co = r["control_ordinario"]
             bloques.append(api.Parrafo("Control ordinario declarado: " + co["regimen"] +
@@ -1937,6 +1968,8 @@ def revision_oficial_boe(ctx):
     if d is None:
         return
     movimientos = _movimientos_cert(p.ajustes, contrato, registros)
+    if _unidades_revision_activas(movimientos):
+        raise api.ErrorComplemento("Hay unidades nuevas revisadas. Use el cálculo diferenciado; no se automatiza la revisión global del contrato.")
     if any(x["tipo"] == "rectificacion" for x in movimientos):
         raise api.ErrorComplemento("Hay rectificaciones económicas: requiere comprobación individual de la ejecución.")
     contexto_modificado = None
@@ -2363,6 +2396,8 @@ def _validar_coherencia_desglose(revision, previos, cert):
     revertidos = {x["anula"] for x in anteriores if x["anula"]}
     activos = [x for x in anteriores if not x["anula"] and x["numero"] not in revertidos]
     for x in activos:
+        if _ambito_revision(x["revision"]) != _ambito_revision(revision):
+            continue
         previo = x["revision"].get("control_ordinario", {})
         viejo = previo.get("desglose")
         if nuevo is None and viejo is None:
@@ -2403,6 +2438,8 @@ def _contexto_modificado(datos, contrato, movimientos):
 def _validar_contexto_modificado(control, contrato, previos):
     if any(x["tipo"] == "rectificacion" for x in previos):
         raise api.ErrorComplemento("El control automático no abarca contratos rectificados.")
+    if _unidades_revision_activas(previos):
+        raise api.ErrorComplemento("El contrato incluye unidades nuevas: la revisión ordinaria automática global no puede mezclar sus bases.")
     mods = [x for x in previos if x["tipo"] == "modificacion"]
     contexto = control.get("contexto_modificado")
     if not mods:
@@ -2412,3 +2449,236 @@ def _validar_contexto_modificado(control, contrato, previos):
     esperado = _contexto_modificado(contexto, contrato, previos)
     if contexto != esperado:
         raise api.ErrorComplemento("El contexto de modificaciones no coincide con los movimientos registrados al calcular.")
+
+
+# Ámbito independiente para cada unidad nueva a precio actualizado al modificado.
+# No se confunde su ejecución con la del contrato original.
+def _ambito_revision(revision):
+    u = revision.get("control_nueva_unidad")
+    if u is None:
+        return None
+    if not isinstance(u, dict) or type(u.get("modificacion")) is not int or u["modificacion"] < 1:
+        raise api.ErrorComplemento("Identificador de modificación no válido.")
+    codigo = _texto_mov(u.get("unidad"), "Código de unidad nueva", 80)
+    return (u["modificacion"], codigo.casefold())
+
+
+def _revisiones_activas(movimientos):
+    revisiones = [x for x in movimientos if x["tipo"] == "revision"]
+    anulados = {x["anula"] for x in revisiones if x["anula"]}
+    return [x for x in revisiones if not x["anula"] and x["numero"] not in anulados]
+
+
+def _unidades_revision_activas(movimientos):
+    return [x for x in _revisiones_activas(movimientos)
+            if _ambito_revision(x["revision"]) is not None]
+
+
+def _bloquear_revision_solapada(previos, cert):
+    if any(e["certificacion"] == cert and _decimal_cert(e["base"]) > 0
+           for x in _unidades_revision_activas(previos)
+           for e in x["revision"]["control_nueva_unidad"]["ejecucion"]):
+        raise api.ErrorComplemento("La certificación contiene ejecución asignada a unidades nuevas. "
+                                  "No se admite revisión global que pueda duplicarla.")
+
+
+def _control_nueva_unidad(datos, registros, previos, cert, revisable, mes):
+    from decimal import ROUND_FLOOR
+    ambito = _ambito_revision({"control_nueva_unidad":datos})
+    mod, _ = ambito
+    if mod > len(previos):
+        raise api.ErrorComplemento("Modificación no registrada.")
+    m = previos[mod - 1]
+    if m["tipo"] != "modificacion" or m["anula"] or _decimal_cert(m["base"]) <= 0 or any(
+            x["tipo"] == "modificacion" and x["anula"] == mod for x in previos):
+        raise api.ErrorComplemento("Seleccione una modificación positiva vigente y no revertida.")
+    if any(x["tipo"] == "rectificacion" for x in previos):
+        raise api.ErrorComplemento("Las rectificaciones requieren comprobación individual de la ejecución.")
+    if not all(datos.get(k) is True for k in ("precio_actualizado", "criterio_confirmado", "desglose_confirmado", "sin_demora")):
+        raise api.ErrorComplemento("Confirme precio nuevo fijado a la aprobación del modificado, régimen, desglose y ausencia de demora.")
+    regimen = datos.get("regimen")
+    if regimen not in ("LCSP: un año", "LCSP: dos años"):
+        raise api.ErrorComplemento("Régimen no admitido para este control.")
+    fecha = _fecha_cert(m["fecha"])
+    limite = _anadir_meses(fecha, 12 if regimen == "LCSP: un año" else 24)
+    referencia = _texto_mov(datos.get("referencia"), "Referencia justificativa de la unidad", 160)
+    importe = _importe_mov(datos.get("importe_unidad"))
+    if not 0 < importe <= _decimal_cert(m["base"]):
+        raise api.ErrorComplemento("El importe aprobado de la unidad debe ser positivo y no superar el adicional registrado.")
+    r, _, montos = registros[cert - 1]
+    inicio, fin = _fecha_cert(r["desde"]), _fecha_cert(r["hasta"])
+    if inicio < limite or inicio.strftime("%Y-%m") != fin.strftime("%Y-%m") or mes != inicio.strftime("%Y-%m"):
+        raise api.ErrorComplemento("La certificación de la unidad debe corresponder a un solo mes posterior a su propio plazo mínimo.")
+    filas = datos.get("ejecucion")
+    if not isinstance(filas, list) or len(filas) != cert or cert > 120:
+        raise api.ErrorComplemento("Desglose todas las certificaciones desde la primera hasta la seleccionada (máximo 120).")
+    ejec = {}
+    for fila in filas:
+        if not isinstance(fila, dict):
+            raise api.ErrorComplemento("Fila de ejecución no válida.")
+        n = fila.get("certificacion")
+        if isinstance(n,str) and n.isascii() and n.isdecimal():
+            n = int(n)
+        if type(n) is not int or not 1 <= n <= cert or n in ejec:
+            raise api.ErrorComplemento("Número de certificación repetido o inválido.")
+        b = _importe_mov(fila.get("base"))
+        reg, _, tot = registros[n-1]
+        if b < 0 or b > max(Decimal(0),tot[5]) or (b and _fecha_cert(reg["desde"]) < fecha):
+            raise api.ErrorComplemento("Ejecución de la unidad incompatible con las fechas o la base certificada.")
+        ejec[n] = b
+    if sum(ejec.values(),Decimal(0)) > importe:
+        raise api.ErrorComplemento("La ejecución acumulada de la unidad supera su importe aprobado.")
+    anterior = sum((b for n,b in ejec.items() if n < cert),Decimal(0))
+    maximo = max(Decimal(0),min(ejec[cert], anterior + ejec[cert] - importe*Decimal("0.20")))
+    maximo = maximo.quantize(Decimal("0.01"),rounding=ROUND_FLOOR)
+    if not 0 < _importe_mov(revisable) <= maximo:
+        raise api.ErrorComplemento("La base supera el máximo revisable de la unidad tras excluir su primer 20 %.")
+    # Unidades independientes: conservar importe, régimen y asignaciones ya conocidas.
+    otros = {}
+    for x in _unidades_revision_activas(previos):
+        u = x["revision"]["control_nueva_unidad"]
+        clave = _ambito_revision(x["revision"])
+        if clave == ambito:
+            if (u["importe_unidad"] != str(importe) or u["regimen"] != regimen
+                    or u["referencia"] != referencia or u["unidad"] != datos["unidad"]):
+                raise api.ErrorComplemento("La unidad debe conservar su identificación, importe, régimen y referencia.")
+            for e in u["ejecucion"]:
+                n = e["certificacion"]
+                if n <= cert and ejec[n] != _decimal_cert(e["base"]):
+                    raise api.ErrorComplemento("No se puede alterar la ejecución histórica asignada a la unidad.")
+        else:
+            if clave not in otros or len(u["ejecucion"]) > len(otros[clave]["ejecucion"]):
+                otros[clave] = u
+    total_aprobado = importe + sum((_decimal_cert(u["importe_unidad"]) for k,u in otros.items() if k[0] == mod),Decimal(0))
+    if total_aprobado > _decimal_cert(m["base"]):
+        raise api.ErrorComplemento("La suma de importes aprobados de las unidades supera la modificación.")
+    for n,b in ejec.items():
+        total = b + sum((_decimal_cert(u["ejecucion"][n-1]["base"]) for u in otros.values()
+                         if n <= len(u["ejecucion"])),Decimal(0))
+        if total > max(Decimal(0),registros[n-1][2][5]):
+            raise api.ErrorComplemento("La ejecución asignada a varias unidades supera la certificación.")
+        if b and any(x["certificacion"] == n and _ambito_revision(x["revision"]) is None
+                     for x in _revisiones_activas(previos)):
+            raise api.ErrorComplemento("La certificación ya tiene una revisión global activa; reviértala antes de asignar unidades nuevas.")
+    # Evitar contradicción con una revisión automática anterior que clasificó
+    # esta misma modificación como exclusivamente unidades existentes.
+    if any(x["revision"].get("control_ordinario",{}).get("contexto_modificado")
+           and any(y["numero"] == mod for y in x["revision"]["control_ordinario"]["contexto_modificado"]["movimientos"])
+           for x in _revisiones_activas(previos)):
+        raise api.ErrorComplemento("La modificación ya fue declarada de unidades existentes en una revisión activa.")
+    return dict(modificacion=mod, unidad=_texto_mov(datos["unidad"],"Código de unidad nueva",80),
+                referencia=referencia, importe_unidad=str(importe), fecha_base=fecha.isoformat(),
+                regimen=regimen, limite=limite.isoformat(), anterior=str(_red_cert(anterior)),maximo=str(maximo),
+                ejecucion=[dict(certificacion=n,base=str(ejec[n])) for n in sorted(ejec)],
+                precio_actualizado=True,criterio_confirmado=True,desglose_confirmado=True,sin_demora=True)
+
+
+def _validar_nueva_unidad(revision, contrato, registros, previos, cert):
+    u = revision["control_nueva_unidad"]
+    esperado = _control_nueva_unidad(u, registros, previos, cert, revision["revisable"], revision["mes"])
+    for k,v in esperado.items():
+        if u.get(k) != v:
+            raise api.ErrorComplemento("Control de la unidad nueva inconsistente.")
+    f = _catalogo_obras_boe().get(u.get("formula"))
+    if (f is None or revision["formula"] != "RD 1359/2011 " + u["formula"]
+            or revision["mes_base"] != esperado["fecha_base"][:7]
+            or _decimal_cert(f["fijo"]) != _decimal_cert(revision["fijo"])
+            or {k:_decimal_cert(v) for k,v in f["pesos"].items()} !=
+               {i["codigo"]:_decimal_cert(i["peso"]) for i in revision["indices"]}):
+        raise api.ErrorComplemento("La fórmula o fecha base no coincide con la unidad nueva.")
+    if not all(isinstance(u.get(k),str) and re.fullmatch(r"[a-f0-9]{64}",u[k]) for k in ("sha_base","sha_mes")):
+        raise api.ErrorComplemento("Falta trazabilidad de índices de la unidad nueva.")
+    _comprobar_indices_aplicados(revision,u,revision["situacion"])
+
+
+def revision_unidades_nuevas(ctx):
+    p = ctx.presupuesto
+    contrato, registros = _contrato_y_registros(p.ajustes)
+    movimientos = _movimientos_cert(p.ajustes,contrato,registros)
+    mods = [x for x in movimientos if x["tipo"] == "modificacion" and not x["anula"]
+            and _decimal_cert(x["base"]) > 0 and not any(y["tipo"] == "modificacion" and y["anula"] == x["numero"] for y in movimientos)]
+    if not registros or not mods:
+        raise api.ErrorComplemento("Se requieren certificaciones registradas y una modificación positiva vigente.")
+    catalogo = _catalogo_obras_boe()
+    opciones = [n + " — " + v["titulo"] for n,v in sorted(catalogo.items())]
+    nums = [str(r["numero"]) for r,_,_ in registros]
+    modificados = [str(x["numero"]) for x in mods]
+    d = ctx.pedir_datos("Revisión separada de unidad nueva",[
+        api.Dato("certificacion","Certificación de origen","opcion",nums[-1],opciones=nums),
+        api.Dato("modificacion","Movimiento de modificación aprobado","opcion",modificados[-1],opciones=modificados),
+        api.Dato("unidad","Código único de unidad nueva","texto",""),
+        api.Dato("referencia","Referencia de aprobación, precio y criterio aplicable","texto",""),
+        api.Dato("importe_unidad","Importe total aprobado de la unidad sin IVA (€)","numero",0),
+        api.Dato("revisable","Base de la unidad con derecho a revisión (€)","numero",0),
+        api.Dato("formula","Fórmula aplicable según expediente","opcion",opciones[0],opciones=opciones),
+        api.Dato("regimen","Régimen temporal confirmado","opcion","LCSP: un año",opciones=("LCSP: un año","LCSP: dos años")),
+        api.Dato("precio_actualizado","Precio nuevo referido a la fecha de aprobación; coincide con la fecha del movimiento","si_no",False),
+        api.Dato("criterio_confirmado","Consta derecho a revisión, fórmula y aplicación separada de plazo y 20 % en el expediente","si_no",False),
+        api.Dato("sin_demora","Sin demora imputable de esta unidad","si_no",False),
+        api.Dato("provisional","Permitir últimos índices publicados si falta el mes real","si_no",False),
+        api.Dato("orden_base","BOE-A de índices base (opcional)","texto",""),
+        api.Dato("orden_mes","BOE-A de índices del mes real (opcional)","texto","")],
+        texto="Solo unidades nuevas de una modificación positiva y a precios de su aprobación. "
+              "Criterio separado STS 167/2020, sujeto al expediente y al régimen aplicable. "
+              "No admite períodos mixtos, demoras ni certificaciones con revisión global solapada.")
+    if d is None:
+        return
+    cert = int(d["certificacion"])
+    mod = int(d["modificacion"])
+    clave = (mod,d["unidad"].strip().casefold())
+    anteriores = [x["revision"]["control_nueva_unidad"] for x in _unidades_revision_activas(movimientos)
+                  if _ambito_revision(x["revision"]) == clave]
+    previo = max(anteriores,key=lambda u:len(u["ejecucion"])) if anteriores else None
+    bases = {e["certificacion"]:e["base"] for e in previo["ejecucion"]} if previo else {}
+    if cert > 120:
+        raise api.ErrorComplemento("Máximo de 120 certificaciones por desglose de unidad.")
+    desglose = ctx.pedir_datos("Ejecución acumulada de la unidad",[
+        api.Dato("ejecucion","Importes sin IVA de la unidad por certificación","tabla",
+            [dict(certificacion=n,base=bases.get(n,0)) for n in range(1,cert+1)],
+            columnas=[api.Dato("certificacion","Certificación","entero",1,minimo=1,maximo=cert),
+                      api.Dato("base","Ejecución de esta unidad (€)","numero",0,decimales=2)]),
+        api.Dato("desglose_confirmado","Confirmo importes documentados y no solapados con otras unidades","si_no",False)])
+    if desglose is None:
+        return
+    mes = registros[cert-1][0]["desde"][:7]
+    u = _control_nueva_unidad({**d,**desglose,"modificacion":mod},registros,movimientos,cert,d["revisable"],mes)
+    if not ctx.preguntar("Consultar índices públicos del INE y BOE. No se envían datos de la obra. ¿Continuar?"):
+        return
+    id_base,id_mes = d["orden_base"].strip(),d["orden_mes"].strip()
+    serie = _leer_ine(ctx) if not id_base or not id_mes else None
+    html_base = _leer_boe(ctx,id_base) if id_base else serie
+    html_mes = html_base if id_base == id_mes else (_leer_boe(ctx,id_mes) if id_mes else serie)
+    base = _parsear_indices_boe(html_base) if id_base else _parsear_indices_ine(html_base)
+    actual = _parsear_indices_boe(html_mes) if id_mes else _parsear_indices_ine(html_mes)
+    codigo = d["formula"].split(" — ",1)[0]
+    f = catalogo[codigo]
+    mes_base = u["fecha_base"][:7]
+    plantas = []
+    if "O" in f["pesos"]:
+        for serie_ind,fecha_ind in [(base,mes_base),(actual,mes)] + (
+                [(actual,m) for m in sorted({m for m,k in actual}) if mes_base <= m < mes] if d.get("provisional") is True else []):
+            if (fecha_ind,"O") not in serie_ind:
+                valor = _planta_publicada(fecha_ind)
+                if valor:
+                    serie_ind[fecha_ind,"O"],orden = valor
+                    plantas.append(orden)
+    calculo, detalle = _resolver_indices_revision(f,codigo,mes_base,mes,d["revisable"],base,actual,
+                                      permitir_provisional=d.get("provisional") is True)
+    situacion = "Provisional" if detalle["mes_indices_real"] != mes else "Definitiva"
+    if situacion == "Provisional" and not ctx.preguntar("Confirme que " + detalle["mes_indices_real"] +
+            " es el último mes completo con índices publicados en la fecha del cálculo. ¿Continuar?"):
+        return
+    u.update(formula=codigo,indices_aplicados=detalle,provisional_confirmado=situacion=="Provisional",
+             sha_base=hashlib.sha256(html_base.encode("utf-8")).hexdigest(),
+             sha_mes=hashlib.sha256(html_mes.encode("utf-8")).hexdigest())
+    fuente = (id_base or "INE 77209") + " / " + (id_mes or "INE 77209")
+    if plantas:
+        fuente += " / O: " + ", ".join(sorted(set(plantas)))
+    r = ctx.pedir_datos("Confirmación documental de revisión de unidad",[
+        api.Dato("reconocido_base","Total reconocido sin IVA de esta unidad y mes (€)","numero",float(calculo["calculado"]),minimo=-1e12,maximo=1e12),
+        api.Dato("reconocido_iva","IVA reconocido (€)","numero",0,minimo=-1e12,maximo=1e12),
+        *_campos_documento_mov()],texto=f"Fecha mínima propia: {u['limite']}. Base máxima: {u['maximo']} €. "
+          f"Kt = {calculo['kt']}. Revisión {situacion.lower()}: {calculo['calculado']} €.")
+    if r is not None:
+        _guardar_movimiento(ctx,p,"revision",{**r,"certificacion":cert,"revision":{
+            **calculo,**r,"situacion":situacion,"fuente_indices":fuente,"control_nueva_unidad":u}})
