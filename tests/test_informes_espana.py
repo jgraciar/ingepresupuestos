@@ -43,7 +43,7 @@ def test_cuatro_cuadros_sin_mezclar_naturalezas(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == 'reporte']
-    assert len(registros) == 22
+    assert len(registros) == 23
     p = presupuesto()
     esperados = [(["M1", "M2"], 8.0), (["O1"], 40.0),
                  (["E1"], 30.0), (["S1"], 5.0)]
@@ -262,18 +262,18 @@ def test_catalogo_activo_no_simula_gestion_contractual(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == "reporte"]
-    assert len(registros) == 22
+    assert len(registros) == 23
     assert {r.clave for r in registros} == {
         "materiales", "mano-obra", "maquinaria", "subcontratas",
         "precios-auxiliares", "precios-descompuestos", "precios-1",
         "precios-2", "justificacion-precios", "estado-mediciones",
         "mediciones-presupuesto", "presupuesto-capitulos", "resumen-presupuesto",
         "certificacion-parcial", "certificacion-origen",
-        "certificacion-mediciones", "certificacion-economica", "registro-certificaciones", "certificacion-archivada", "seguimiento-contrato", "revision-precios", "catalogo-formulas-revision"}
+        "certificacion-mediciones", "certificacion-economica", "registro-certificaciones", "certificacion-archivada", "seguimiento-contrato", "revision-precios", "catalogo-formulas-revision", "revision-excepcional"}
     assert {r.clave for r in app._registros if r.clase == "accion"} == {
         "configurar-presupuesto", "seleccionar-certificacion", "configurar-certificacion",
         "configurar-contrato", "registrar-certificacion", "seleccionar-archivo-certificacion",
-        "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion", "registrar-revision-precios", "revision-oficial-boe", "revision-unidades-nuevas"}
+        "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion", "registrar-revision-precios", "revision-oficial-boe", "revision-unidades-nuevas", "simular-revision-excepcional"}
     assert not hasattr(modulo, "liquidacion_obra")
     assert all(r.extra["formatos"] == ("pdf", "xlsx") for r in registros)
 
@@ -1321,3 +1321,111 @@ def test_flujo_unidad_mixta_demora_provisional_y_definitiva(modulo,monkeypatch):
                if isinstance(b,api.Parrafo))
     assert any("Desglose temporal de la unidad" in b.texto for b in modulo.revision_precios(p).bloques
                if isinstance(b,api.Parrafo))
+
+
+def _obra_excepcional(modulo):
+    import calendar
+    p = _obra_movimientos(modulo)
+    r = json.loads(p.ajustes["cert_registro_1"])
+    p.ajustes["cert_adjudicacion_sin_iva"] = "200.00"
+    r["contrato"]["cert_adjudicacion_sin_iva"] = "200.00"
+    for n, mes in enumerate(range(2,6),1):
+        fila = {**r,"numero":n,"desde":f"2022-{mes:02d}-01",
+                "hasta":f"2022-{mes:02d}-{calendar.monthrange(2022,mes)[1]:02d}"}
+        p.ajustes["cert_registro_"+str(n)] = modulo._json_cert(fila)
+    return p
+
+
+def _datos_excepcional_prueba(**kw):
+    d=dict(ambito="Estatal",formalizacion="2022-01-01",fin_ofertas="2021-12-01",
+           solicitud="2022-03-15",aprobacion_final="2022-06-15",con_formula=False,
+           supuesto_art6="En ejecución, licitación, adjudicación o formalización a 02/03/2022",
+           duracion_meses=4,materiales_ampliados=True,formula="171",referencia="Expediente histórico",
+           impacto_desde="2022-02",impacto_hasta="2022-05",obra_publica=True,
+           regimen_confirmado=True,archivo_completo=True,formula_confirmada=True)
+    return {**d,**kw}
+
+
+def _serie_excepcional(modulo, siderurgicos=110, energia=500, cemento=100):
+    from decimal import Decimal as D
+    f=modulo._catalogo_obras_boe()["171"]
+    serie={}
+    for m in ("2022-01","2022-02","2022-03","2022-04","2022-05"):
+        for k in f["pesos"]:
+            serie[m,k]=D(100 if m=="2022-01" else {"S":siderurgicos,"E":energia,"C":cemento}.get(k,100))
+    return serie
+
+
+def test_excepcional_umbral_estricto_y_tope(modulo):
+    p=_obra_excepcional(modulo)
+    contrato,registros=modulo._contrato_y_registros(p.ajustes)
+    d=modulo._datos_excepcional(_datos_excepcional_prueba(),contrato,registros,[])
+    assert d["mes_base"]=="2022-01"
+    r=modulo._calcular_excepcional(d,_serie_excepcional(modulo))
+    assert r["base_impacto"]=="137.08"
+    assert r["porcentaje"]=="5.000000"
+    assert r["supera"] is False
+    assert r["propuesta"]=="0.00"
+    r=modulo._calcular_excepcional(d,_serie_excepcional(modulo,200))
+    assert r["supera"] is True
+    assert r["cuantia_bruta"]=="68.54"
+    assert r["tope"]=="40.00"
+    assert r["propuesta"]=="40.00"
+    assert "E" not in r["formula_cuantia"]["pesos"]
+    assert set(r["formula_impacto"]["pesos"]) <= modulo._MATERIALES_AMPLIADOS
+    # El aumento de energía no altera ninguna de las dos cuantías.
+    assert r==modulo._calcular_excepcional(d,_serie_excepcional(modulo,200,100))
+
+
+def test_excepcional_materiales_ampliados_y_corte(modulo):
+    p=_obra_excepcional(modulo)
+    contrato,registros=modulo._contrato_y_registros(p.ajustes)
+    datos=_datos_excepcional_prueba()
+    d=modulo._datos_excepcional(datos,contrato,registros,[])
+    r=modulo._calcular_excepcional(d,_serie_excepcional(modulo,110,100,200))
+    assert r["porcentaje"]=="7.000000" and r["supera"]
+    d0=modulo._datos_excepcional({**datos,"materiales_ampliados":False},contrato,registros,[])
+    assert not modulo._calcular_excepcional(d0,_serie_excepcional(modulo,110,100,200))["supera"]
+    d1=modulo._datos_excepcional({**datos,"con_formula":True,"fin_excepcional":"2022-04-01"},
+                                 contrato,registros,[])
+    assert [b["cuantia"] for b in d1["bases"]]==[True,True,False,False]
+    for cambio in (dict(duracion_meses=3),dict(solicitud="2022-07-01"),
+                   dict(impacto_desde="2022-03"),dict(ambito="Comunitat Valenciana"),
+                   dict(con_formula=True,fin_excepcional="2022-03-15"),
+                   dict(supuesto_art6="Anuncio de licitación",fecha_anuncio="2022-04-01")):
+        with pytest.raises(api.ErrorComplemento):
+            modulo._datos_excepcional({**datos,**cambio},contrato,registros,[])
+    serie=_serie_excepcional(modulo)
+    del serie["2022-05","S"]
+    with pytest.raises(api.ErrorComplemento,match="Falta índice"):
+        modulo._construir_simulacion_excepcional(d,serie,"INE prueba","a"*64)
+
+
+def test_excepcional_guardado_informe_y_conciliacion(modulo,monkeypatch):
+    p=_obra_excepcional(modulo)
+    serie=_serie_excepcional(modulo,200)
+    nombres=modulo._NOMBRES_MATERIALES
+    csv="Materiales;Periodo;Total\n"+"\n".join(
+        nombres[k]+";"+m.replace("-","M")+";"+str(v) for (m,k),v in serie.items())
+    monkeypatch.setattr(modulo,"_leer_ine",lambda ctx:csv)
+    datos=_datos_excepcional_prueba(formula="171 — prueba")
+    class Contexto:
+        presupuesto=p
+        def preguntar(self,texto): return True
+        def pedir_datos(self,*args,**kwargs): return datos
+        def guardar_ajustes_obra(self,ajustes,*,esperados):
+            assert p.ajustes==esperados
+            p.ajustes=ajustes
+        def avisar(self,texto): pass
+    anterior=dict(p.ajustes)
+    modulo.simular_revision_excepcional(Contexto())
+    assert {k:v for k,v in p.ajustes.items() if k!=modulo._EXCEPCIONAL}==anterior
+    sim=json.loads(p.ajustes[modulo._EXCEPCIONAL])
+    assert sim["resultado"]["propuesta"]=="40.00"
+    doc=modulo.informe_revision_excepcional(p)
+    assert any("SIMULACIÓN HISTÓRICA" in b.texto for b in doc.bloques if isinstance(b,api.Parrafo))
+    assert not any(k.startswith("cert_movimiento_") for k in p.ajustes)
+    sim["resultado"]["propuesta"]="41.00"
+    p.ajustes[modulo._EXCEPCIONAL]=modulo._json_cert(sim)
+    with pytest.raises(api.ErrorComplemento,match="inconsistente"):
+        modulo.informe_revision_excepcional(p)
