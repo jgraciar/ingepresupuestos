@@ -101,3 +101,8 @@ Calendario histórico incorporado de 21 trimestres (enero 2021–marzo 2026), fe
 ## Ampliación 0.22.0
 
 Abonos a cuenta por operaciones preparatorias y reintegros vinculados a certificaciones, con límites reglamentarios, crédito y garantía documentados, saldo por lote y conciliación auxiliar. Informe 24 (PDF/XLSX). No acredita pagos ni cancelación de garantía; revisión de precios sobre acopios/no recuperables, reversiones y plan de devolución estructurado quedan pendientes.
+
+
+## Ampliación 0.23.0
+
+Planes documentados de devolución y sus sustituciones sobre el saldo pendiente, control de reintegro anticipado, vencimientos, cancelaciones documentadas de garantía y reversiones conservadoras de abonos/reintegros sin dependencias posteriores. No se tramitan cancelaciones, ni se revierten automáticamente planes y liberaciones. Corrige las pruebas fallidas de la 0.22.0. Pendiente revisión de precios de acopios.
