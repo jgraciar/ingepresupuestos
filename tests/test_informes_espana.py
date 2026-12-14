@@ -1150,7 +1150,7 @@ def test_revision_unidades_nuevas_independientes_regularizacion(modulo,monkeypat
         _anadir_mov(modulo,p,"",_datos_mov("REV-MOD"),anula=1)
     assert any("Revisión diferenciada" in b.texto for b in modulo.revision_precios(p).bloques
                if isinstance(b,api.Titulo))
-    _anadir_mov(modulo,p,"",_datos_mov("REV-DEF-N01"),anula=4)
+    _anadir_mov(modulo,p,"",{**_datos_mov("REV-DEF-N01"),"fecha":"2026-02-11"},anula=4)
     assert _conciliacion(modulo,p)["Revisión de precios sin IVA"] == 0.36
 
 
