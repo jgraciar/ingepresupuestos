@@ -1170,9 +1170,8 @@ def _validar_movimiento(d, contrato, registros, previos):
         if not anula:
             _validar_coherencia_desglose(revision, previos, cert)
         if revision.get("control_ordinario") and not anula:
-            if any(x["tipo"] in ("modificacion", "rectificacion") for x in previos):
-                raise api.ErrorComplemento("El control automático no abarca contratos modificados o rectificados.")
             control = revision["control_ordinario"]
+            _validar_contexto_modificado(control, contrato, previos)
             verificado = _control_revision_ordinaria({**control, "mes": revision["mes"],
                 "revisable": revision["revisable"]}, registros[cert-1], contrato, registros)
             if any(control.get(k) != v for k,v in verificado.items()):
@@ -1606,6 +1605,18 @@ def revision_precios(p):
             bloques.append(api.Parrafo("Control ordinario declarado: " + co["regimen"] +
                 ". Formalización: " + co["formalizacion"] + ". Fin ofertas: " + co["fin_ofertas"] +
                 ". Fecha mínima: " + co["limite"] + ". Base máxima: " + co["maximo"] + " €."))
+            if co.get("contexto_modificado"):
+                cm = co["contexto_modificado"]
+                bloques.append(api.Parrafo("Contrato modificado: variaciones de unidades existentes a precios iniciales. "
+                    "Importe inicial sin IVA: " + cm["importe_inicial"] + " €; modificaciones netas: "
+                    + cm["modificaciones_netas"] + " €; importe actualizado al registrar: "
+                    + cm["importe_actualizado"] + " €. Referencia del 20 %: importe inicial. "
+                    "Documento justificativo: " + cm["referencia_modificaciones"] + "."))
+                bloques.append(api.Tabla([api.Columna("Movimiento",12), api.Columna("Fecha",15),
+                    api.Columna("Referencia",40),api.Columna("Variación sin IVA (€)",23,"derecha",2),
+                    api.Columna("Reversión",10)],
+                    [[x["numero"],x["fecha"],x["referencia"],float(_decimal_cert(x["base"])),str(x["anula"] or "")]
+                     for x in cm["movimientos"]]))
             if co.get("desglose"):
                 bloques.append(api.Parrafo("Desglose de ejecución: " + co["referencia_desglose"] +
                     ". Acumulado anterior al tramo revisable: " + co["ejecutado_anterior_tramo"] +
@@ -1917,16 +1928,32 @@ def revision_oficial_boe(ctx):
         api.Dato("demora_documentada", "Si hay demora imputable, consta el mes previsto en el programa contractual", "si_no", False),
         api.Dato("mes_previsto", "Mes contractual previsto si hay demora (AAAA-MM)", "texto", ""),
         api.Dato("provisional", "Permitir cálculo provisional con últimos índices publicados", "si_no", False),
-        api.Dato("regimen_confirmado", "Confirmo régimen ordinario y base contractual sin modificaciones", "si_no", False),
+        api.Dato("regimen_confirmado", "Confirmo régimen ordinario aplicable al expediente", "si_no", False),
         api.Dato("orden_base", "BOE-A de índices base (opcional)", "texto", ""),
         api.Dato("orden_mes", "BOE-A de índices del mes real (opcional)", "texto", ""),
         api.Dato("orden_previsto", "BOE-A de índices del mes previsto (opcional)", "texto", "")],
         texto="Art. 103 LCSP y RD 55/2017. Seleccione el régimen temporal aplicable al expediente. "
-              "Aplica el art. 104 si se acredita demora. Permite períodos mixtos con desglose documentado. No automatiza supuestos excepcionales ni contratos modificados.")
+              "Aplica el art. 104 si se acredita demora. Permite períodos mixtos con desglose documentado. Admite variaciones documentadas de unidades existentes a precios iniciales. Excluye unidades nuevas y supuestos excepcionales.")
     if d is None:
         return
-    if any(x["tipo"] in ("modificacion", "rectificacion") for x in _movimientos_cert(p.ajustes, contrato, registros)):
-        raise api.ErrorComplemento("Contrato modificado o rectificado: requiere comprobación individual del importe de referencia.")
+    movimientos = _movimientos_cert(p.ajustes, contrato, registros)
+    if any(x["tipo"] == "rectificacion" for x in movimientos):
+        raise api.ErrorComplemento("Hay rectificaciones económicas: requiere comprobación individual de la ejecución.")
+    contexto_modificado = None
+    modificaciones = [x for x in movimientos if x["tipo"] == "modificacion"]
+    if modificaciones:
+        estado = _estado_modificaciones(contrato, movimientos)
+        respuesta = ctx.pedir_datos("Revisión de contrato modificado: unidades existentes", [
+            api.Dato("referencia_modificaciones", "Referencia del informe o expediente que justifica el criterio", "texto", ""),
+            api.Dato("unidades_existentes", "Todas las modificaciones afectan exclusivamente a unidades existentes a precios iniciales", "si_no", False),
+            api.Dato("sin_unidades_nuevas", "No hay unidades nuevas, precios contradictorios ni prestaciones con base de revisión independiente", "si_no", False),
+            api.Dato("criterio_precio_inicial", "Confirmo que procede mantener la adjudicación inicial como referencia del 20 %", "si_no", False)],
+            texto="Adjudicación inicial: " + estado["importe_inicial"] + " €. Importe actualizado según movimientos: "
+                  + estado["importe_actualizado"] + " €. El control no recalcula revisiones históricas ni trata como nueva "
+                  "adjudicación una modificación de mediciones a precios iniciales. Si hay unidades nuevas, utilice el flujo manual.")
+        if respuesta is None:
+            return
+        contexto_modificado = _contexto_modificado(respuesta, contrato, movimientos)
     n = int(d["certificacion"])
     reg = registros[n-1][0]
     inicio, fin = _fecha_cert(reg["desde"]), _fecha_cert(reg["hasta"])
@@ -2005,6 +2032,7 @@ def revision_oficial_boe(ctx):
                "indices_aplicados": detalle, "provisional_confirmado": situacion == "Provisional",
                **({"demora_documentada": True, "mes_previsto": d["mes_previsto"],
                    "sha_previsto": hashlib.sha256(html_previsto.encode("utf-8")).hexdigest()} if demora else {}),
+               **({"contexto_modificado": contexto_modificado} if contexto_modificado is not None else {}),
                "sha_base": hashlib.sha256(html_base.encode("utf-8")).hexdigest(),
                "sha_mes": hashlib.sha256(html_mes.encode("utf-8")).hexdigest()}
     r = ctx.pedir_datos("Confirmación documental de revisión BOE", [
@@ -2344,3 +2372,43 @@ def _validar_coherencia_desglose(revision, previos, cert):
                 "inicio_expediente", "mes_base", "limite", "formula", "referencia_desglose")):
             raise api.ErrorComplemento("Las revisiones de una certificación mixta deben conservar el mismo desglose y régimen. "
                                       "Revierta antes los movimientos incompatibles.")
+
+
+# Interpretación de la Secretaría Técnica de la JCCP de Cataluña, 11/05/2023:
+# en modificaciones de unidades existentes se conserva el precio inicial como
+# referencia del 20 %. Nuevas unidades requieren un ámbito de cálculo propio.
+def _estado_modificaciones(contrato, movimientos):
+    mods = [{k:x[k] for k in ("numero", "fecha", "referencia", "base", "anula")}
+            for x in movimientos if x["tipo"] == "modificacion"]
+    inicial = _decimal_cert(contrato[_CONTRATO_IMPORTE])
+    neto = sum((_decimal_cert(x["base"]) for x in mods), Decimal(0))
+    return dict(importe_inicial=str(_red_cert(inicial)), modificaciones_netas=str(_red_cert(neto)),
+                importe_actualizado=str(_red_cert(inicial+neto)), movimientos=mods)
+
+
+def _contexto_modificado(datos, contrato, movimientos):
+    if not isinstance(datos, dict) or not all(datos.get(k) is True for k in
+            ("unidades_existentes", "sin_unidades_nuevas", "criterio_precio_inicial")):
+        raise api.ErrorComplemento("Solo se automatizan modificaciones de unidades existentes a precios iniciales, con criterio documentado.")
+    if any(x["tipo"] == "rectificacion" for x in movimientos):
+        raise api.ErrorComplemento("Hay rectificaciones económicas: requiere comprobación individual de la ejecución.")
+    estado = _estado_modificaciones(contrato, movimientos)
+    if not estado["movimientos"]:
+        raise api.ErrorComplemento("No existen modificaciones registradas.")
+    referencia = _texto_mov(datos.get("referencia_modificaciones"), "Referencia justificativa de modificaciones", 160)
+    return dict(**estado, referencia_modificaciones=referencia, unidades_existentes=True,
+                sin_unidades_nuevas=True, criterio_precio_inicial=True)
+
+
+def _validar_contexto_modificado(control, contrato, previos):
+    if any(x["tipo"] == "rectificacion" for x in previos):
+        raise api.ErrorComplemento("El control automático no abarca contratos rectificados.")
+    mods = [x for x in previos if x["tipo"] == "modificacion"]
+    contexto = control.get("contexto_modificado")
+    if not mods:
+        if contexto is not None:
+            raise api.ErrorComplemento("Contexto de modificación sin movimientos registrados.")
+        return
+    esperado = _contexto_modificado(contexto, contrato, previos)
+    if contexto != esperado:
+        raise api.ErrorComplemento("El contexto de modificaciones no coincide con los movimientos registrados al calcular.")
