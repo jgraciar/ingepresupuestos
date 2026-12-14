@@ -57,6 +57,7 @@ def registrar(app):
         ("certificacion-archivada", "Certificación archivada: detalle y resumen", certificacion_archivada),
         ("seguimiento-contrato", "Seguimiento económico del contrato y rectificaciones", seguimiento_contrato),
         ("revision-precios", "Revisión de precios: cálculo y registro", revision_precios),
+        ("catalogo-formulas-revision", "Catálogo español de fórmulas-tipo de revisión", catalogo_formulas_revision),
     ):
         app.reporte(clave, titulo, fn, formatos=("pdf", "xlsx"))
 
@@ -2102,3 +2103,22 @@ def _planta_publicada(mes):
         if inicio <= mes <= fin:
             return Decimal(valor), orden
     return None
+
+
+def catalogo_formulas_revision(p):
+    familias = dict(zip("12345678", ("Carreteras", "Ferrocarriles", "Puertos",
+                    "Aeropuertos", "Hidráulicas", "Costas", "Forestales", "Edificación")))
+    filas = []
+    for n, f in _catalogo_obras_boe().items():
+        expresion = " + ".join(v.replace(".",",") + " " + k + "t/" + k + "0"
+                               for k,v in f["pesos"].items())
+        expresion += " + " + f["fijo"].replace(".",",")
+        filas.append([n, familias[n[0]], f["titulo"], expresion])
+    return api.Documento("Catálogo español de fórmulas-tipo de revisión", [
+        api.Parrafo("RD 1359/2011, anexo II, apartados 1 a 8. 81 fórmulas de obras. "
+                    "Tipologías abreviadas; seleccione la fórmula prevista en el pliego."),
+        api.Parrafo("Fuente: https://www.boe.es/eli/es/rd/2011/10/07/1359/con"),
+        api.Tabla([api.Columna("Código",7),api.Columna("Familia",15),
+                   api.Columna("Tipología",28),api.Columna("Kt",50)],filas),
+        api.Parrafo("t: mes de ejecución; 0: mes de referencia conforme al régimen aplicable. "
+                    "La fórmula no implica por sí sola el derecho a revisión.")], horizontal=True)
