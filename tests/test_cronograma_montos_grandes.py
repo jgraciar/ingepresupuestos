@@ -128,11 +128,14 @@ def _tamanos_digitos(ruta) -> list:
 
 
 def _hojas_horizontales(pid, orient) -> tuple:
-    pr._BUILD_HTML_PAPER.update(paper='A4', orient=orient, periodos_por_pagina=0)
+    anteriores = dict(pr._BUILD_HTML_PAPER)
+    pr._BUILD_HTML_PAPER.update(paper='A4', orient=orient, escala='semana',
+                                periodos_por_pagina=0, show_fechas=False)
     try:
         _t, html, _p = pr._build_html_for('cronograma_valorizado', pid)
     finally:
-        pr._BUILD_HTML_PAPER['orient'] = 'portrait'
+        pr._BUILD_HTML_PAPER.clear()
+        pr._BUILD_HTML_PAPER.update(anteriores)
     n = int(re.search(r'Períodos: <b>(\d+)', html).group(1))
     h = int(re.search(r'horizontales: <b>(\d+)', html).group(1))
     return n, h

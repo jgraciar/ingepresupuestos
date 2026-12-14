@@ -170,6 +170,59 @@ def _ocultar_ventanas_del_modulo():
             w.hide()
 
 
+# El diálogo de informes cambia opciones de cronograma en un diccionario
+# global. Al ejecutar toda la suite, el mes elegido en otro módulo seguía
+# activo: se comprobaban informes semanales con una escala mensual. Eso
+# modifica el número de columnas, la legibilidad y el coste de maquetación.
+# Conservamos todos los asserts: cada módulo parte del estado de fábrica.
+_OPCIONES_REPORTE_PRUEBA = {
+    'paper': 'A4', 'orient': 'portrait', 'escala': 'semana',
+    'periodos_por_pagina': 0, 'show_fechas': False,
+}
+
+
+def _restablecer_opciones_reporte(pr):
+    pr._BUILD_HTML_PAPER.clear()
+    pr._BUILD_HTML_PAPER.update(_OPCIONES_REPORTE_PRUEBA)
+
+
+@pytest.fixture(autouse=True, scope='module')
+def _aislar_estado_reportes_del_modulo():
+    pr = sys.modules.get('core.pdf_reports')
+    pp = sys.modules.get('core.pdf_paralelo')
+    if pr is not None:
+        _restablecer_opciones_reporte(pr)
+        pr._FM_ITEM_CACHE.clear()
+        pr._CPM_CACHE.clear()
+    if pp is not None:
+        pp._soltar_pool()
+    yield
+    if pp is not None:
+        pp._soltar_pool()
+    if pr is not None:
+        _restablecer_opciones_reporte(pr)
+        pr._FM_ITEM_CACHE.clear()
+        pr._CPM_CACHE.clear()
+
+
+@pytest.fixture(autouse=True)
+def _opciones_reportes_independientes(request):
+    # Estos módulos comprueban la salida de fábrica y no pueden depender
+    # de la última orientación, escala o número de períodos de otra prueba.
+    if request.path.name not in {
+        'test_cronograma_montos_grandes.py', 'test_pdf_paralelo.py',
+        'test_temas.py',
+    }:
+        yield
+        return
+    from core import pdf_reports as pr, pdf_paralelo as pp
+    _restablecer_opciones_reporte(pr)
+    pp._soltar_pool()
+    yield
+    pp._soltar_pool()
+    _restablecer_opciones_reporte(pr)
+
+
 # Las pruebas de salida PDF que comprueban legibilidad y extracción
 # deben usar las fuentes que main.py registra en una sesión real.
 # Se limita a estos módulos; las pruebas de sustitución y huella de
