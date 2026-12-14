@@ -1632,6 +1632,16 @@ def revision_precios(p):
             bloques.append(api.Tabla([api.Columna("Certificación",35),
                 api.Columna("Ejecución de la unidad sin IVA (€)",65,"derecha",2)],
                 [[e["certificacion"],float(_decimal_cert(e["base"]))] for e in u["ejecucion"]]))
+            if u.get("tramos_unidad"):
+                bloques.append(api.Parrafo("Desglose temporal de la unidad: " + u["referencia_tramos"] +
+                    ". Ejecución anterior al tramo: " + u["anterior_tramo"] + " €; importe del tramo: " + u["importe_tramo"] + " €."))
+                bloques.append(api.Tabla([api.Columna("Mes",24),api.Columna("Antes del plazo (€)",38,"derecha",2),
+                    api.Columna("Desde el plazo (€)",38,"derecha",2)],
+                    [[e["mes"],float(_decimal_cert(e["antes"])),float(_decimal_cert(e["despues"]))] for e in u["tramos_unidad"]]))
+            di = u.get("indices_aplicados",{})
+            if u.get("sin_demora") is False:
+                bloques.append(api.Parrafo("Demora imputable de la unidad. Mes previsto: " + u["mes_previsto"] +
+                    "; Kt previsto: " + di["kt_previsto"] + "; Kt real: " + di["kt_real"] + ". Se aplica el menor."))
         if r.get("control_ordinario"):
             co = r["control_ordinario"]
             bloques.append(api.Parrafo("Control ordinario declarado: " + co["regimen"] +
@@ -2525,8 +2535,8 @@ def _control_nueva_unidad(datos, registros, previos, cert, revisable, mes):
         raise api.ErrorComplemento("Seleccione una modificación positiva vigente y no revertida.")
     if any(x["tipo"] == "rectificacion" for x in previos):
         raise api.ErrorComplemento("Las rectificaciones requieren comprobación individual de la ejecución.")
-    if not all(datos.get(k) is True for k in ("precio_actualizado", "criterio_confirmado", "desglose_confirmado", "sin_demora")):
-        raise api.ErrorComplemento("Confirme precio nuevo fijado a la aprobación del modificado, régimen, desglose y ausencia de demora.")
+    if not all(datos.get(k) is True for k in ("precio_actualizado", "criterio_confirmado", "desglose_confirmado")):
+        raise api.ErrorComplemento("Confirme precio nuevo fijado a la aprobación del modificado, régimen y desglose.")
     regimen = datos.get("regimen")
     if regimen not in ("LCSP: un año", "LCSP: dos años"):
         raise api.ErrorComplemento("Régimen no admitido para este control.")
@@ -2538,8 +2548,17 @@ def _control_nueva_unidad(datos, registros, previos, cert, revisable, mes):
         raise api.ErrorComplemento("El importe aprobado de la unidad debe ser positivo y no superar el adicional registrado.")
     r, _, montos = registros[cert - 1]
     inicio, fin = _fecha_cert(r["desde"]), _fecha_cert(r["hasta"])
-    if inicio < limite or inicio.strftime("%Y-%m") != fin.strftime("%Y-%m") or mes != inicio.strftime("%Y-%m"):
-        raise api.ErrorComplemento("La certificación de la unidad debe corresponder a un solo mes posterior a su propio plazo mínimo.")
+    if not inicio.strftime("%Y-%m") <= mes <= fin.strftime("%Y-%m"):
+        raise api.ErrorComplemento("El mes de revisión no pertenece a la certificación de la unidad.")
+    demora = datos.get("sin_demora") is False
+    if demora:
+        if datos.get("demora_documentada") is not True:
+            raise api.ErrorComplemento("Debe acreditar el mes previsto de la unidad y la demora imputable.")
+        previsto = _mes_revision(datos.get("mes_previsto"))
+        if not fecha.strftime("%Y-%m") <= previsto < mes:
+            raise api.ErrorComplemento("El mes previsto debe ser posterior o igual al mes base y anterior al real.")
+    elif datos.get("sin_demora") is not True:
+        raise api.ErrorComplemento("Declare la situación de demora de la unidad.")
     filas = datos.get("ejecucion")
     if not isinstance(filas, list) or len(filas) != cert or cert > 120:
         raise api.ErrorComplemento("Desglose todas las certificaciones desde la primera hasta la seleccionada (máximo 120).")
@@ -2560,7 +2579,28 @@ def _control_nueva_unidad(datos, registros, previos, cert, revisable, mes):
     if sum(ejec.values(),Decimal(0)) > importe:
         raise api.ErrorComplemento("La ejecución acumulada de la unidad supera su importe aprobado.")
     anterior = sum((b for n,b in ejec.items() if n < cert),Decimal(0))
-    maximo = max(Decimal(0),min(ejec[cert], anterior + ejec[cert] - importe*Decimal("0.20")))
+    mixto = inicio < limite or inicio.strftime("%Y-%m") != fin.strftime("%Y-%m")
+    detalle = {}
+    if mixto:
+        if datos.get("tramos_confirmados") is not True:
+            raise api.ErrorComplemento("El período mixto de la unidad requiere desglose mensual y temporal documentado.")
+        ref_tramos = _texto_mov(datos.get("referencia_tramos"),"Referencia del desglose de la unidad",160)
+        tramos = _desglose_revision_periodo(datos.get("tramos_unidad"),inicio,fin,limite,ejec[cert])
+        anterior_tramo = anterior
+        for fila in tramos:
+            antes, despues = _decimal_cert(fila["antes"]), _decimal_cert(fila["despues"])
+            if fila["mes"] == mes:
+                anterior_tramo += antes
+                importe_tramo = despues
+                break
+            anterior_tramo += antes + despues
+        detalle = dict(tramos_unidad=tramos,tramos_confirmados=True,referencia_tramos=ref_tramos,
+                       anterior_tramo=str(_red_cert(anterior_tramo)),importe_tramo=str(_red_cert(importe_tramo)))
+    else:
+        if datos.get("tramos_unidad"):
+            raise api.ErrorComplemento("No se precisa desglose temporal para un único mes posterior al plazo.")
+        anterior_tramo, importe_tramo = anterior, ejec[cert]
+    maximo = max(Decimal(0),min(importe_tramo, anterior_tramo + importe_tramo - importe*Decimal("0.20")))
     maximo = maximo.quantize(Decimal("0.01"),rounding=ROUND_FLOOR)
     if not 0 < _importe_mov(revisable) <= maximo:
         raise api.ErrorComplemento("La base supera el máximo revisable de la unidad tras excluir su primer 20 %.")
@@ -2573,6 +2613,12 @@ def _control_nueva_unidad(datos, registros, previos, cert, revisable, mes):
             if (u["importe_unidad"] != str(importe) or u["regimen"] != regimen
                     or u["referencia"] != referencia or u["unidad"] != datos["unidad"]):
                 raise api.ErrorComplemento("La unidad debe conservar su identificación, importe, régimen y referencia.")
+            if x["certificacion"] == cert and (u.get("tramos_unidad") != detalle.get("tramos_unidad")
+                    or u.get("referencia_tramos") != detalle.get("referencia_tramos")):
+                raise api.ErrorComplemento("No se puede alterar el desglose temporal histórico de la unidad.")
+            if x["certificacion"] == cert and x["revision"]["mes"] == mes and (
+                    u["sin_demora"] != (not demora) or u.get("mes_previsto") != (previsto if demora else None)):
+                raise api.ErrorComplemento("Conserve la situación de demora y el mes previsto; revierta antes la revisión incompatible.")
             for e in u["ejecucion"]:
                 n = e["certificacion"]
                 if n <= cert and ejec[n] != _decimal_cert(e["base"]):
@@ -2607,7 +2653,8 @@ def _control_nueva_unidad(datos, registros, previos, cert, revisable, mes):
                 referencia=referencia, importe_unidad=str(importe), fecha_base=fecha.isoformat(),
                 regimen=regimen, limite=limite.isoformat(), anterior=str(_red_cert(anterior)),maximo=str(maximo),
                 ejecucion=[dict(certificacion=n,base=str(ejec[n])) for n in sorted(ejec)],
-                precio_actualizado=True,criterio_confirmado=True,desglose_confirmado=True,sin_demora=True)
+                precio_actualizado=True,criterio_confirmado=True,desglose_confirmado=True,sin_demora=not demora,
+                **({"demora_documentada":True,"mes_previsto":previsto} if demora else {}),**detalle)
 
 
 def _validar_nueva_unidad(revision, contrato, registros, previos, cert):
@@ -2655,12 +2702,15 @@ def revision_unidades_nuevas(ctx):
         api.Dato("precio_actualizado","Precio nuevo referido a la fecha de aprobación; coincide con la fecha del movimiento","si_no",False),
         api.Dato("criterio_confirmado","Consta derecho a revisión, fórmula y aplicación separada de plazo y 20 % en el expediente","si_no",False),
         api.Dato("sin_demora","Sin demora imputable de esta unidad","si_no",False),
+        api.Dato("demora_documentada","Si hay demora, consta el mes previsto contractual de la unidad","si_no",False),
+        api.Dato("mes_previsto","Mes previsto contractual (AAAA-MM)","texto",""),
         api.Dato("provisional","Permitir últimos índices publicados si falta el mes real","si_no",False),
         api.Dato("orden_base","BOE-A de índices base (opcional)","texto",""),
-        api.Dato("orden_mes","BOE-A de índices del mes real (opcional)","texto","")],
+        api.Dato("orden_mes","BOE-A de índices del mes real (opcional)","texto",""),
+        api.Dato("orden_previsto","BOE-A de índices del mes previsto (opcional)","texto","")],
         texto="Solo unidades nuevas de una modificación positiva y a precios de su aprobación. "
               "Criterio separado STS 167/2020, sujeto al expediente y al régimen aplicable. "
-              "No admite períodos mixtos, demoras ni certificaciones con revisión global solapada.")
+              "Admite períodos mixtos y demora de la totalidad del tramo mensual revisado, si se documentan. Excluye revisión global solapada.")
     if d is None:
         return
     cert = int(d["certificacion"])
@@ -2683,22 +2733,49 @@ def revision_unidades_nuevas(ctx):
         api.Dato("desglose_confirmado","Confirmo importes documentados y no solapados con otras unidades","si_no",False)])
     if desglose is None:
         return
-    mes = registros[cert-1][0]["desde"][:7]
-    u = _control_nueva_unidad({**d,**desglose,"modificacion":mod},registros,movimientos,cert,d["revisable"],mes)
+    reg = registros[cert-1][0]
+    inicio, fin = _fecha_cert(reg["desde"]), _fecha_cert(reg["hasta"])
+    fecha = _fecha_cert(movimientos[mod-1]["fecha"])
+    limite = _anadir_meses(fecha,12 if d["regimen"] == "LCSP: un año" else 24)
+    mes = inicio.strftime("%Y-%m")
+    datos_tramos = {}
+    if inicio < limite or mes != fin.strftime("%Y-%m"):
+        previo_tramos = next((x["revision"]["control_nueva_unidad"] for x in _unidades_revision_activas(movimientos)
+                            if _ambito_revision(x["revision"]) == clave and x["certificacion"] == cert
+                            and x["revision"]["control_nueva_unidad"].get("tramos_unidad")),None)
+        meses = _meses_periodo_revision(inicio,fin)
+        datos_tramos = ctx.pedir_datos("Desglose temporal de la unidad nueva",[
+            api.Dato("mes","Mes de revisión","opcion",meses[-1],opciones=meses),
+            api.Dato("referencia_tramos","Referencia de mediciones fechadas","texto",
+                     previo_tramos["referencia_tramos"] if previo_tramos else ""),
+            api.Dato("tramos_unidad","Importes de esta unidad por mes y tramo","tabla",
+                     previo_tramos["tramos_unidad"] if previo_tramos else [dict(mes=m,antes=0,despues=0) for m in meses],
+                     columnas=[api.Dato("mes","Mes AAAA-MM","texto"),api.Dato("antes","Antes del plazo (€)","numero",0,decimales=2),
+                               api.Dato("despues","Desde el plazo (€)","numero",0,decimales=2)]),
+            api.Dato("tramos_confirmados","Confirmo ejecución documentada, sin prorrateo por días","si_no",False)],
+            texto="Fecha mínima propia: " + limite.isoformat() + ". Desglose toda la ejecución de esta unidad en la certificación seleccionada.")
+        if datos_tramos is None:
+            return
+        mes = _mes_revision(datos_tramos["mes"])
+    u = _control_nueva_unidad({**d,**desglose,**datos_tramos,"modificacion":mod},registros,movimientos,cert,d["revisable"],mes)
     if not ctx.preguntar("Consultar índices públicos del INE y BOE. No se envían datos de la obra. ¿Continuar?"):
         return
     id_base,id_mes = d["orden_base"].strip(),d["orden_mes"].strip()
-    serie = _leer_ine(ctx) if not id_base or not id_mes else None
+    demora = u["sin_demora"] is False
+    id_previsto = d.get("orden_previsto","").strip()
+    serie = _leer_ine(ctx) if not id_base or not id_mes or (demora and not id_previsto) else None
     html_base = _leer_boe(ctx,id_base) if id_base else serie
     html_mes = html_base if id_base == id_mes else (_leer_boe(ctx,id_mes) if id_mes else serie)
     base = _parsear_indices_boe(html_base) if id_base else _parsear_indices_ine(html_base)
     actual = _parsear_indices_boe(html_mes) if id_mes else _parsear_indices_ine(html_mes)
+    html_previsto = (_leer_boe(ctx,id_previsto) if id_previsto else serie) if demora else None
+    previsto = (_parsear_indices_boe(html_previsto) if id_previsto else _parsear_indices_ine(html_previsto)) if demora else None
     codigo = d["formula"].split(" — ",1)[0]
     f = catalogo[codigo]
     mes_base = u["fecha_base"][:7]
     plantas = []
     if "O" in f["pesos"]:
-        for serie_ind,fecha_ind in [(base,mes_base),(actual,mes)] + (
+        for serie_ind,fecha_ind in [(base,mes_base),(actual,mes)] + ([(previsto,u["mes_previsto"])] if demora else []) + (
                 [(actual,m) for m in sorted({m for m,k in actual}) if mes_base <= m < mes] if d.get("provisional") is True else []):
             if (fecha_ind,"O") not in serie_ind:
                 valor = _planta_publicada(fecha_ind)
@@ -2706,6 +2783,7 @@ def revision_unidades_nuevas(ctx):
                     serie_ind[fecha_ind,"O"],orden = valor
                     plantas.append(orden)
     calculo, detalle = _resolver_indices_revision(f,codigo,mes_base,mes,d["revisable"],base,actual,
+                                      mes_previsto=u.get("mes_previsto"),previsto=previsto,
                                       permitir_provisional=d.get("provisional") is True)
     situacion = "Provisional" if detalle["mes_indices_real"] != mes else "Definitiva"
     if situacion == "Provisional" and not ctx.preguntar("Confirme que " + detalle["mes_indices_real"] +
@@ -2715,6 +2793,9 @@ def revision_unidades_nuevas(ctx):
              sha_base=hashlib.sha256(html_base.encode("utf-8")).hexdigest(),
              sha_mes=hashlib.sha256(html_mes.encode("utf-8")).hexdigest())
     fuente = (id_base or "INE 77209") + " / " + (id_mes or "INE 77209")
+    if demora:
+        u["sha_previsto"] = hashlib.sha256(html_previsto.encode("utf-8")).hexdigest()
+        fuente += " / previsto: " + (id_previsto or "INE 77209")
     if plantas:
         fuente += " / O: " + ", ".join(sorted(set(plantas)))
     r = ctx.pedir_datos("Confirmación documental de revisión de unidad",[
