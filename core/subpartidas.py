@@ -279,8 +279,7 @@ def eliminar(conn, sub_id, forzar=False) -> list[int]:
 
 
 def no_usadas(conn, proyecto_id) -> list[dict]:
-    """Las sub-partidas del proyecto que ningún ACU usa: lo que «Purgar
-    análisis no usados» de PowerCost quitaría. En esta app cada partida del
+    """Las sub-partidas del proyecto que ningún ACU usa: los análisis que se pueden purgar sin afectar al presupuesto. En esta app cada partida del
     presupuesto lleva su ACU dentro, así que los únicos análisis que pueden
     quedar sueltos son las sub-partidas."""
     return [f for f in listar(conn, proyecto_id) if not f['n_usos']]
