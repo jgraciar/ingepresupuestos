@@ -62,6 +62,8 @@ def registrar(app):
     app.accion("facturar-certificacion-final", "Informes de España: registrar factura final…", facturar_certificacion_final)
     app.accion("cobrar-certificacion-final", "Informes de España: registrar cobro final…", cobrar_certificacion_final)
     app.accion("revertir-tramite-final", "Informes de España: revertir trámite final…", revertir_tramite_final)
+    app.accion("configurar-garantia-obra", "Informes de España: registrar plazo de garantía de obra…", configurar_garantia_obra)
+    app.accion("registrar-actuacion-garantia", "Informes de España: registrar actuación durante garantía…", registrar_actuacion_garantia)
     for clave, tipo, titulo in CUADROS:
         def reporte(p, tipo=tipo, titulo=titulo):
             return cuadro(p, tipo, titulo)
@@ -93,6 +95,7 @@ def registrar(app):
         ("intereses-demora", "Intereses de demora y costes de cobro", informe_intereses_demora),
         ("certificacion-final", "Medición general y propuesta de certificación final", informe_certificacion_final),
         ("tramites-finales", "Certificación final: aprobación, factura y cobros", informe_tramites_finales),
+        ("garantia-obra", "Período de garantía y estado de las obras", informe_garantia_obra),
     ):
         app.reporte(clave, titulo, fn, formatos=("pdf", "xlsx"))
 
@@ -6387,4 +6390,283 @@ def informe_tramites_finales(p):
                  for x in filas])])
     bloques.append(api.Parrafo("Los plazos son nominales salvo fecha de control acreditada. "
         "No equivale a devolución de garantías, cálculo de intereses, factura electrónica ni liquidación definitiva."))
+    return api.Documento(titulo,bloques,horizontal=True)
+
+
+# Garantía de obra: LCSP arts. 243 y 244 y RGLCAP art. 167.
+# No confundir plazo de garantía con garantía definitiva constituida.
+_GARANTIA_OBRA="cert_garantia_obra"
+_ACT_GARANTIA="cert_garantia_act_"
+
+
+def _datos_garantia_obra(d,contrato):
+    if not isinstance(d,dict) or d.get("recepcion_confirmada") is not True or d.get("pliego_confirmado") is not True:
+        raise api.ErrorComplemento("Acredite recepción total conforme y plazo previsto en el PCAP.")
+    inicio=_fecha_cert(d.get("recepcion"))
+    meses=_entero_control(d.get("meses"),1,120)
+    excepcion=""
+    if meses<12:
+        excepcion=_texto_mov(d.get("excepcion"),"Justificación del caso especial de garantía inferior a un año",240)
+    fin=_anadir_meses(inicio,meses)
+    return dict(version=1,contrato=contrato,recepcion=inicio.isoformat(),
+        ref_recepcion=_texto_mov(d.get("ref_recepcion"),"Acta de recepción",160),
+        ref_pliego=_texto_mov(d.get("ref_pliego"),"Cláusula del PCAP",160),
+        meses=meses,excepcion=excepcion,recepcion_confirmada=True,pliego_confirmado=True,
+        vencimiento=fin.isoformat(),inicio_informe=(fin-timedelta(days=15)).isoformat())
+
+
+def _garantia_obra(p):
+    if _GARANTIA_OBRA not in p.ajustes:
+        if any(k.startswith(_ACT_GARANTIA) for k in p.ajustes):
+            raise api.ErrorComplemento("Falta configuración de garantía de obra.")
+        return None
+    try:
+        g=json.loads(p.ajustes[_GARANTIA_OBRA])
+        if _datos_garantia_obra(g,_contrato_cert(p.ajustes))!=g:
+            raise ValueError()
+    except (ValueError,TypeError,KeyError,AttributeError,api.ErrorComplemento) as e:
+        raise api.ErrorComplemento("Configuración de garantía ilegible o inconsistente.") from e
+    return g
+
+
+def _estado_garantia(filas):
+    activos=_tramites_activos(filas)
+    incidencias={x["numero"]:x for x in activos if x["clase"]=="incidencia"}
+    cerradas={x["incidencia"]:x for x in activos if x["clase"]=="subsanacion"}
+    pendientes={k:v for k,v in incidencias.items() if k not in cerradas}
+    informes=[x for x in activos if x["clase"]=="informe"]
+    ultimo=informes[-1] if informes else None
+    return pendientes,cerradas,ultimo
+
+
+def _validar_actuacion_garantia(d,g,previos):
+    if not isinstance(d,dict) or d.get("version")!=1 or type(d.get("numero")) is not int or d["numero"]!=len(previos)+1:
+        raise api.ErrorComplemento("Numeración de actuaciones de garantía inconsistente.")
+    huella=hashlib.sha256(_json_cert(g).encode("utf-8")).hexdigest()
+    if d.get("huella_garantia")!=huella:
+        raise api.ErrorComplemento("La actuación no corresponde al plazo de garantía registrado.")
+    fecha=_fecha_cert(d.get("fecha"))
+    if fecha<_fecha_cert(g["recepcion"]) or (previos and fecha<_fecha_cert(previos[-1]["fecha"])):
+        raise api.ErrorComplemento("Fecha anterior a la recepción o a la última actuación.")
+    ref=_texto_mov(d.get("referencia"),"Referencia documental única",160)
+    motivo=_texto_mov(d.get("motivo"),"Descripción y alcance",600)
+    if d.get("confirmado") is not True or any(x["referencia"].casefold()==ref.casefold() for x in previos):
+        raise api.ErrorComplemento("Actuación no acreditada o referencia documental repetida.")
+    clase=d.get("clase")
+    comun=dict(version=1,numero=d["numero"],huella_garantia=huella,clase=clase,
+        fecha=fecha.isoformat(),referencia=ref,motivo=motivo,confirmado=True)
+    activos=_tramites_activos(previos)
+    pendientes,cerradas,ultimo=_estado_garantia(previos)
+    if clase=="reversion":
+        n=d.get("anula")
+        if type(n) is not int or not activos or activos[-1]["numero"]!=n:
+            raise api.ErrorComplemento("Solo se revierte la última actuación vigente; conserve el orden de dependencias.")
+        return dict(**comun,anula=n)
+    if ultimo and ultimo["resultado"]=="Favorable" and fecha>_fecha_cert(g["vencimiento"]):
+        raise api.ErrorComplemento("Existe informe favorable y plazo vencido; las responsabilidades posteriores requieren expediente independiente.")
+    if clase=="incidencia":
+        causa=d.get("causa")
+        if causa not in ("Deficiencia de ejecución","Uso o conservación","Pendiente de determinar"):
+            raise api.ErrorComplemento("Clasifique la incidencia según el expediente.")
+        plazo=""
+        instrucciones=""
+        if causa=="Deficiencia de ejecución":
+            instrucciones=_texto_mov(d.get("instrucciones"),"Instrucciones documentadas de la dirección facultativa",240)
+            limite=_fecha_cert(d.get("limite_reparacion"))
+            if limite<fecha:
+                raise api.ErrorComplemento("El plazo concedido no puede preceder a la instrucción.")
+            plazo=limite.isoformat()
+        return dict(**comun,causa=causa,instrucciones=instrucciones,limite_reparacion=plazo)
+    if clase=="subsanacion":
+        n=d.get("incidencia")
+        if type(n) is not int or n not in pendientes or d.get("verificada") is not True:
+            raise api.ErrorComplemento("Seleccione una incidencia pendiente y acredite su resolución por la dirección facultativa.")
+        inc=pendientes[n]
+        return dict(**comun,incidencia=n,verificada=True,
+            fuera_plazo=bool(inc["limite_reparacion"] and comun["fecha"]>inc["limite_reparacion"]))
+    if clase=="informe":
+        resultado=d.get("resultado")
+        if resultado not in ("Favorable","Desfavorable") or d.get("direccion_confirmada") is not True:
+            raise api.ErrorComplemento("Acredite el informe de la dirección facultativa.")
+        if fecha<_fecha_cert(g["inicio_informe"]):
+            raise api.ErrorComplemento("El informe de fin de garantía se registra desde los quince días anteriores al vencimiento.")
+        if resultado=="Favorable" and pendientes:
+            raise api.ErrorComplemento("No se admite informe favorable con incidencias pendientes de resolución.")
+        if resultado=="Desfavorable" and not pendientes:
+            raise api.ErrorComplemento("Registre primero las incidencias que motivan el informe desfavorable.")
+        return dict(**comun,resultado=resultado,direccion_confirmada=True,
+            informe_tardio=not ultimo and fecha>_fecha_cert(g["vencimiento"]),
+            incidencias_pendientes=sorted(pendientes))
+    raise api.ErrorComplemento("Tipo de actuación de garantía no válido.")
+
+
+def _actuaciones_garantia(p,g=None):
+    if g is None:
+        g=_garantia_obra(p)
+    datos=[]
+    for k,v in p.ajustes.items():
+        if k.startswith(_ACT_GARANTIA):
+            try:
+                d=json.loads(v)
+                if type(d.get("numero")) is not int or k!=_ACT_GARANTIA+str(d["numero"]):
+                    raise ValueError()
+                datos.append(d)
+            except (ValueError,TypeError,AttributeError) as e:
+                raise api.ErrorComplemento("Actuación de garantía ilegible.") from e
+    if datos and not g:
+        raise api.ErrorComplemento("Falta configuración de garantía.")
+    salida=[]
+    for d in sorted(datos,key=lambda x:x["numero"]):
+        x=_validar_actuacion_garantia(d,g,salida)
+        if x!=d:
+            raise api.ErrorComplemento("Historial de garantía inconsistente.")
+        salida.append(x)
+    return salida
+
+
+def _comprobar_recepcion_garantia(p,g):
+    if _FINAL in p.ajustes:
+        f=_recuperar_propuesta_final(p)
+        if f["recepcion"]!=g["recepcion"] or f["ref_recepcion"]!=g["ref_recepcion"]:
+            raise api.ErrorComplemento("La recepción de garantía no coincide con la propuesta final.")
+
+
+def _guardar_garantia_obra(ctx,p,d):
+    a=dict(p.ajustes)
+    if p.estado!="ejecutado":
+        raise api.ErrorComplemento("El registro exige obra en ejecución.")
+    if _actuaciones_garantia(p):
+        raise api.ErrorComplemento("El plazo de garantía con actuaciones históricas no puede sustituirse.")
+    g=_datos_garantia_obra(d,_contrato_cert(a))
+    _comprobar_recepcion_garantia(p,g)
+    if not ctx.preguntar("Registrar plazo de garantía hasta "+g["vencimiento"]+"? No cancela garantías económicas."):
+        return
+    q=ctx.presupuesto
+    if dict(q.ajustes)!=a:
+        raise api.ErrorComplemento("Los datos han cambiado; vuelva a abrir la acción.")
+    _comprobar_recepcion_garantia(q,g)
+    ctx.guardar_ajustes_obra({**a,_GARANTIA_OBRA:_json_cert(g)},esperados=a)
+    ctx.avisar("Plazo de garantía registrado.")
+
+
+def _guardar_actuacion_garantia(ctx,p,d):
+    a=dict(p.ajustes)
+    if p.estado!="ejecutado":
+        raise api.ErrorComplemento("El registro exige obra en ejecución.")
+    g=_garantia_obra(p)
+    if not g:
+        raise api.ErrorComplemento("Registre primero el plazo de garantía.")
+    _comprobar_recepcion_garantia(p,g)
+    previos=_actuaciones_garantia(p,g)
+    x=_validar_actuacion_garantia(dict(d,version=1,numero=len(previos)+1,
+        huella_garantia=hashlib.sha256(_json_cert(g).encode("utf-8")).hexdigest()),g,previos)
+    if not ctx.preguntar("Registrar actuación de garantía: "+x["referencia"]+"? No modifica la valoración de obra."):
+        return
+    q=ctx.presupuesto
+    if dict(q.ajustes)!=a:
+        raise api.ErrorComplemento("Los datos han cambiado; vuelva a abrir la acción.")
+    _comprobar_recepcion_garantia(q,g)
+    ctx.guardar_ajustes_obra({**a,_ACT_GARANTIA+str(x["numero"]):_json_cert(x)},esperados=a)
+    ctx.avisar("Actuación de garantía registrada.")
+
+
+def configurar_garantia_obra(ctx):
+    p=ctx.presupuesto
+    f=_recuperar_propuesta_final(p) if _FINAL in p.ajustes else {}
+    d=ctx.pedir_datos("Plazo de garantía de obra",[
+        api.Dato("recepcion","Recepción total conforme (AAAA-MM-DD)","texto",f.get("recepcion","")),
+        api.Dato("ref_recepcion","Acta de recepción","texto",f.get("ref_recepcion","")),
+        api.Dato("ref_pliego","Cláusula del PCAP","texto",""),
+        api.Dato("meses","Plazo contractual en meses","entero",12,minimo=1,maximo=120),
+        api.Dato("excepcion","Justificación del plazo inferior a un año, si procede","texto",""),
+        api.Dato("recepcion_confirmada","Recepción total conforme acreditada","si_no",False),
+        api.Dato("pliego_confirmado","Plazo contractual acreditado","si_no",False)],
+        texto="Art. 243 LCSP. No abarca recepciones parciales, ocupación anticipada o contratos sin plazo de garantía.")
+    if d is not None:
+        _guardar_garantia_obra(ctx,p,d)
+
+
+def registrar_actuacion_garantia(ctx):
+    p=ctx.presupuesto
+    g=_garantia_obra(p)
+    if not g:
+        raise api.ErrorComplemento("Registre primero el plazo de garantía.")
+    filas=_actuaciones_garantia(p,g)
+    pendientes,_,_=_estado_garantia(filas)
+    activos=_tramites_activos(filas)
+    tipos=["incidencia","informe"]
+    if pendientes:
+        tipos.append("subsanacion")
+    if activos:
+        tipos.append("reversion")
+    d=ctx.pedir_datos("Actuación de garantía",[
+        api.Dato("clase","Tipo","opcion","incidencia",opciones=tipos),
+        *_campos_documento_mov()],texto="Conservación, incidencias, subsanación verificada, informe facultativo o reversión documental.")
+    if d is None:
+        return
+    clase=d["clase"]
+    e={}
+    if clase=="incidencia":
+        e=ctx.pedir_datos("Incidencia",[
+            api.Dato("causa","Causa documentada","opcion","Pendiente de determinar",
+                opciones=("Deficiencia de ejecución","Uso o conservación","Pendiente de determinar")),
+            api.Dato("instrucciones","Instrucciones de reparación de la dirección facultativa","texto",""),
+            api.Dato("limite_reparacion","Plazo concedido (AAAA-MM-DD)","texto","")],
+            texto="Para deficiencias de ejecución son obligatorias las instrucciones y el plazo concedido.")
+    elif clase=="subsanacion":
+        opciones=[str(n) for n in pendientes]
+        e=ctx.pedir_datos("Subsanación o resolución",[
+            api.Dato("incidencia","Número de incidencia","opcion",opciones[0],opciones=opciones),
+            api.Dato("verificada","Resolución verificada por dirección facultativa","si_no",False)])
+        if e is not None:
+            e["incidencia"]=int(e["incidencia"])
+    elif clase=="informe":
+        e=ctx.pedir_datos("Informe sobre estado de las obras",[
+            api.Dato("resultado","Resultado","opcion","Favorable",opciones=("Favorable","Desfavorable")),
+            api.Dato("direccion_confirmada","Informe de dirección facultativa acreditado","si_no",False)],
+            texto="Ventana nominal: "+g["inicio_informe"]+" a "+g["vencimiento"]+
+                  ". Si el informe es desfavorable por ejecución deficiente, la conservación continúa durante el plazo concedido sin remuneración por ampliación.")
+    elif clase=="reversion":
+        e=dict(anula=activos[-1]["numero"])
+    if e is not None:
+        _guardar_actuacion_garantia(ctx,p,{**d,**e})
+
+
+def informe_garantia_obra(p):
+    titulo="Período de garantía y estado de las obras"
+    bloques=[_cabecera(p),api.Parrafo("REGISTRO DOCUMENTAL. Arts. 243 y 244 LCSP y 167 RGLCAP.",negrita=True)]
+    g=_garantia_obra(p)
+    if not g:
+        bloques.append(api.Parrafo("No se ha registrado el plazo de garantía de la obra."))
+        return api.Documento(titulo,bloques)
+    filas=_actuaciones_garantia(p,g)
+    pendientes,cerradas,ultimo=_estado_garantia(filas)
+    activos=_tramites_activos(filas)
+    bloques.append(api.Campos([("Recepción",g["recepcion"]+" / "+g["ref_recepcion"]),
+        ("PCAP",g["ref_pliego"]),("Plazo (meses)",str(g["meses"])),("Vencimiento nominal",g["vencimiento"]),
+        ("Inicio ventana nominal de informe",g["inicio_informe"]),
+        ("Caso especial",g["excepcion"] or "No"),("Incidencias pendientes",str(len(pendientes))),
+        ("Último informe",ultimo["resultado"]+" / "+ultimo["fecha"] if ultimo else "No registrado")]))
+    try:
+        _comprobar_recepcion_garantia(p,g)
+    except api.ErrorComplemento:
+        bloques.append(api.Parrafo("Recepción de garantía y propuesta final no conciliadas; revise el expediente.",negrita=True))
+    if ultimo and ultimo["resultado"]=="Favorable" and not pendientes:
+        bloques.append(api.Campos([("Fecha nominal de disponibilidad para liquidar",
+            max(g["vencimiento"],ultimo["fecha"]))]))
+    if ultimo and ultimo["informe_tardio"]:
+        bloques.append(api.Parrafo("Informe inicial registrado después del vencimiento nominal.",negrita=True))
+    if any(x["causa"]=="Deficiencia de ejecución" for x in pendientes.values()):
+        bloques.append(api.Parrafo("Reparaciones por deficiencia de ejecución pendientes. Si el informe es desfavorable por esa causa, continúa la conservación sin remuneración por la ampliación.",negrita=True))
+    if filas:
+        bloques.append(api.Tabla([api.Columna("N.º",6),api.Columna("Fecha",13),api.Columna("Actuación",15),
+            api.Columna("Documento",22),api.Columna("Detalle",32),api.Columna("Estado",12)],
+            [[x["numero"],x["fecha"],x["clase"],x["referencia"],
+                x["motivo"]+(" / "+x["causa"]+" / "+x["instrucciones"]+" / "+x["limite_reparacion"] if x["clase"]=="incidencia" else
+                " / Incidencia "+str(x["incidencia"])+(" / fuera de plazo" if x["fuera_plazo"] else "") if x["clase"]=="subsanacion" else
+                " / "+x["resultado"] if x["clase"]=="informe" else " / Anula "+str(x["anula"])),
+                "Reversión" if x["clase"]=="reversion" else "Revertido" if x not in activos else
+                "Pendiente" if x["numero"] in pendientes else "Resuelta" if x["numero"] in cerradas else "Vigente"]
+                for x in filas]))
+    bloques.append(api.Parrafo("Fechas nominales sujetas a calendario y expediente. No cancela garantías, no reconoce pagos y no extingue la responsabilidad por vicios ocultos."))
     return api.Documento(titulo,bloques,horizontal=True)
