@@ -1193,6 +1193,10 @@ def _validar_movimiento(d, contrato, registros, previos):
             control = revision["control_ordinario"]
             _validar_contexto_modificado(control, contrato, previos)
             base_registros = _registros_originales(control, contrato, registros, previos, cert)
+            if control.get("abonos_revision") is not None:
+                if any(x["tipo"] in ("modificacion","rectificacion") for x in previos) or control.get("reparto_original") or control.get("contexto_modificado"):
+                    raise api.ErrorComplemento("La revisión neta de abonos no admite contratos modificados, rectificados o con ámbitos separados.")
+                base_registros = _registros_netos_abonos(control["abonos_revision"],registros,cert)
             verificado = _control_revision_ordinaria({**control, "mes": revision["mes"],
                 "revisable": revision["revisable"]}, base_registros[cert-1], contrato, base_registros)
             if any(control.get(k) != v for k,v in verificado.items()):
@@ -1242,6 +1246,8 @@ def _movimientos_cert(a, contrato, registros):
     salida = []
     for d in sorted(datos, key=lambda x: x["numero"]):
         salida.append(_validar_movimiento(d, contrato, registros, salida))
+    if any(x["revision"].get("control_ordinario",{}).get("abonos_revision") for x in _revisiones_activas(salida)):
+        _comprobar_abonos_revision(salida,_abonos_cuenta(a,contrato,registros),registros)
     return salida
 
 
@@ -1278,7 +1284,11 @@ def _crear_movimiento(p, tipo, datos, *, anula=0):
              base=base, iva=iva, certificacion=cert, huella_cert=huella, anula=anula)
     if revision is not None:
         d["revision"] = revision
-    return _validar_movimiento(d, contrato, registros, previos)
+    validado = _validar_movimiento(d, contrato, registros, previos)
+    if tipo=="revision" and not anula:
+        abonos=_abonos_cuenta(p.ajustes,contrato,registros)
+        _comprobar_abonos_revision([validado],abonos,registros,exigir=True)
+    return validado
 
 
 def _campos_documento_mov():
@@ -1586,7 +1596,13 @@ def _validar_revision(datos, registro, previos, cert, anula):
         clave = (_ambito_revision(rev), rev["mes"])
         if clave != (ambito, calculo["mes"]):
             otros[clave] = _decimal_cert(rev["revisable"])
-    if sum(otros.values(), _decimal_cert(calculo["revisable"])) > montos[5]:
+    limite_base=montos[5]
+    if control and control.get("abonos_revision") is not None:
+        filas=control["abonos_revision"].get("filas") if isinstance(control["abonos_revision"],dict) else None
+        if not isinstance(filas,list) or len(filas)!=cert or not isinstance(filas[-1],dict):
+            raise api.ErrorComplemento("Desglose neto de abonos no válido.")
+        limite_base=_importe_mov(filas[-1].get("liquido"))
+    if sum(otros.values(), _decimal_cert(calculo["revisable"])) > limite_base:
         raise api.ErrorComplemento("La suma de bases mensuales revisables supera la base original de la certificación.")
     return calculo
 
@@ -1682,6 +1698,11 @@ def revision_precios(p):
             bloques.append(api.Parrafo("Control ordinario declarado: " + co["regimen"] +
                 ". Formalización: " + co["formalizacion"] + ". Fin ofertas: " + co["fin_ofertas"] +
                 ". Fecha mínima: " + co["limite"] + ". Base máxima: " + co["maximo"] + " €."))
+            if co.get("abonos_revision"):
+                ar = co["abonos_revision"]
+                bloques.append(api.Parrafo("Base líquida revisable con abonos y reintegros: "+ar["referencia"]+". No incluye anticipos recuperables."))
+                bloques.append(api.Tabla([api.Columna("Cert.",10),api.Columna("Obra (€)",22,"derecha",2),api.Columna("Abonos revisables (€)",23,"derecha",2),api.Columna("Reintegros revisables (€)",23,"derecha",2),api.Columna("Líquido (€)",22,"derecha",2)],
+                    [[e["certificacion"],float(_decimal_cert(e["obra"])),float(_decimal_cert(e["abonos"])),float(_decimal_cert(e["reintegros"])),float(_decimal_cert(e["liquido"]))] for e in ar["filas"]]))
             if co.get("reparto_original"):
                 ro = co["reparto_original"]
                 bloques.append(api.Parrafo("Revisión exclusiva de obra original. Reparto documentado: " + ro["referencia"] +
@@ -2051,7 +2072,24 @@ def revision_oficial_boe(ctx):
     if not 1 <= n <= len(registros):
         raise api.ErrorComplemento("Certificación no válida.")
     reparto_original = None
+    abonos_revision = None
     base_registros = registros
+    abonos = _abonos_cuenta(p.ajustes,contrato,registros)
+    if _abonos_relevantes(abonos,n):
+        if separado or modificaciones or d.get("sin_demora") is not True:
+            raise api.ErrorComplemento("La revisión con abonos revisables admite inicialmente contrato sin modificaciones, ámbito único y sin demora.")
+        # Las revisiones previas del mismo contrato no pueden haber computado otra base.
+        _comprobar_abonos_revision(movimientos,abonos,registros,exigir=True)
+        previo = next((x["revision"]["control_ordinario"]["abonos_revision"] for x in reversed(_revisiones_activas(movimientos))
+                       if x["revision"].get("control_ordinario",{}).get("abonos_revision")),None)
+        datos_abonos = ctx.pedir_datos("Revisión sobre líquido con abonos revisables",[
+            api.Dato("referencia","Referencia del detalle de abonos y criterio del expediente","texto",previo["referencia"] if previo else ""),
+            api.Dato("confirmado","Confirmo criterio de importe líquido, todos los acopios sin riesgo de deterioro y vínculo a sus relaciones valoradas","si_no",False)],
+            texto="Anexo XI RGLCAP: sumar abonos revisables y restar reintegros revisables. El criterio documentado computa ese líquido para el primer 20 %. Se excluyen operaciones recuperables. No admite abonos independientes sin certificación ni períodos que atraviesen el plazo mínimo.")
+        if datos_abonos is None:
+            return
+        abonos_revision = _contexto_abonos_revision(datos_abonos,abonos,registros,n)
+        base_registros = _registros_netos_abonos(abonos_revision,registros,n)
     if separado:
         reparto_original = _pedir_reparto_original(ctx, contrato, registros, movimientos, n)
         if reparto_original is None:
@@ -2062,6 +2100,8 @@ def revision_oficial_boe(ctx):
     if d["regimen"] in ("LCSP: un año", "LCSP: dos años"):
         limite = _anadir_meses(_fecha_cert(d["formalizacion"]), 12 if d["regimen"] == "LCSP: un año" else 24)
         if inicio < limite or inicio.strftime("%Y-%m") != fin.strftime("%Y-%m"):
+            if abonos_revision:
+                raise api.ErrorComplemento("Revisión con abonos: el período seleccionado debe ser de un mes posterior al plazo mínimo.")
             # Reutilizar el desglose documentado del mismo período si existe.
             previo = next((x["revision"]["control_ordinario"] for x in
                 _movimientos_cert(p.ajustes, contrato, registros)
@@ -2155,6 +2195,7 @@ def revision_oficial_boe(ctx):
                    "sha_previsto": hashlib.sha256(html_previsto.encode("utf-8")).hexdigest()} if demora else {}),
                **({"contexto_modificado": contexto_modificado} if contexto_modificado is not None else {}),
                **({"reparto_original": reparto_original} if reparto_original is not None else {}),
+               **({"abonos_revision": abonos_revision} if abonos_revision is not None else {}),
                **({"calendario_boe":calendario} if calendario is not None else {}),
                "sha_base": hashlib.sha256(html_base.encode("utf-8")).hexdigest(),
                "sha_mes": hashlib.sha256(html_mes.encode("utf-8")).hexdigest()}
@@ -2491,6 +2532,8 @@ def _validar_coherencia_desglose(revision, previos, cert):
         if _ambito_revision(x["revision"]) != _ambito_revision(revision):
             continue
         previo = x["revision"].get("control_ordinario", {})
+        if control.get("abonos_revision") != previo.get("abonos_revision"):
+            raise api.ErrorComplemento("Conserve el desglose de abonos y reintegros; revierta antes la revisión incompatible.")
         if bool(control.get("reparto_original")) != bool(previo.get("reparto_original")):
             raise api.ErrorComplemento("No se puede cambiar de revisión global a separada sin revertir la revisión anterior.")
         viejo = previo.get("desglose")
@@ -3178,6 +3221,8 @@ def simular_revision_excepcional(ctx):
         raise api.ErrorComplemento("La simulación requiere obra en ejecución, euros y céntimos.")
     contrato,registros=_contrato_y_registros(p.ajustes)
     movs=_movimientos_cert(p.ajustes,contrato,registros)
+    if _abonos_relevantes(_abonos_cuenta(p.ajustes,contrato,registros),len(registros)):
+        raise api.ErrorComplemento("La simulación excepcional con abonos revisables requiere conciliación específica.")
     if not registros:
         raise api.ErrorComplemento("Registre las certificaciones históricas.")
     catalogo=_catalogo_obras_boe()
@@ -3252,6 +3297,8 @@ def informe_revision_excepcional(p):
         sim=json.loads(a[_EXCEPCIONAL])
         contrato,registros=_contrato_y_registros(a)
         movs=_movimientos_cert(a,contrato,registros)
+        if _abonos_relevantes(_abonos_cuenta(a,contrato,registros),len(registros)):
+            raise api.ErrorComplemento("La simulación excepcional con abonos revisables requiere conciliación específica.")
         control=_datos_excepcional(sim["control"],contrato,registros,movs)
         serie={(e["mes"],e["codigo"]):_decimal_cert(e["valor"]) for e in sim["indices"]}
         if len(serie)!=len(sim["indices"]) or not re.fullmatch(r"[a-f0-9]{64}",sim["huella_fuente"]):
@@ -3881,6 +3928,11 @@ def _guardar_abono(ctx,p,clase,datos):
     contrato,registros=_contrato_y_registros(a)
     previos=_abonos_cuenta(a,contrato,registros)
     d=_validar_abono({**datos,"clase":clase,"version":1,"numero":len(previos)+1,"contrato":contrato},contrato,registros,previos)
+    movimientos=_movimientos_cert(a,contrato,registros)
+    for x in _revisiones_activas(movimientos):
+        n=x["certificacion"]
+        if _abonos_relevantes(previos,n)!=_abonos_relevantes([*previos,d],n):
+            raise api.ErrorComplemento("El abono/reintegro altera una base de revisión activa o su acumulado. Revierta primero las revisiones incompatibles.")
     if not ctx.preguntar(("Máximo comprobado: "+d["maximo"]+" €. " if clase=="abono" else "")+
             "Registrar "+clase+"; documento "+d["referencia"]+". No registra pagos. ¿Continuar?"):
         return
@@ -3992,7 +4044,7 @@ def informe_abonos_cuenta(p):
     b,i=_totales_abonos(abonos)
     bloques.extend([api.Titulo("Saldo conjunto",2),api.Campos([("Pendiente sin IVA (€)",str(b)),("IVA pendiente (€)",str(i)),("Total pendiente (€)",str(b+i))]),
         api.Parrafo("El reintegro permite solicitar cancelación total o parcial de garantía (art. 157.2 RGLCAP). Solo se registra la cancelación respaldada por documento; el informe no la tramita. "
-                    "La revisión de precios de acopios y operaciones no recuperables requiere conciliación específica; no se calcula automáticamente.")])
+                    "La revisión ordinaria con abonos revisables utiliza el líquido conciliado de las certificaciones si se cumplen los requisitos del flujo específico.")])
     return api.Documento(titulo,bloques,horizontal=True)
 
 
@@ -4129,3 +4181,76 @@ def revertir_abono_cuenta(ctx):
         n=int(r["anula"].split(" — ",1)[0])
         x=movs[n-1]
         _guardar_abono(ctx,p,"reversion",{**r,"anula":n,"abono":x["numero"] if x["clase"]=="abono" else x["abono"]})
+
+
+# Revisión sobre el líquido de certificación con abonos revisables:
+# anexo XI, notas 20–21 RGLCAP. Criterio interpretativo sobre acopios
+# (Informe 6/2016 de la Comisión Consultiva de Andalucía, legislación anterior).
+def _abonos_relevantes(abonos,cert):
+    activos=_abonos_activos(abonos)
+    revisables={x["numero"] for x in activos if x["clase"]=="abono" and not x["recuperable"]}
+    resultado=[]
+    for x in activos:
+        n=x["numero"] if x["clase"]=="abono" else x["abono"]
+        if n in revisables and x["certificacion"]<=cert:
+            resultado.append({k:x[k] for k in ("numero","clase","certificacion","base","huella_cert","fecha","referencia")} |
+                             {"abono":n})
+    return resultado
+
+
+def _contexto_abonos_revision(datos,abonos,registros,cert):
+    if not isinstance(datos,dict) or datos.get("confirmado") is not True:
+        raise api.ErrorComplemento("Confirme la clasificación, vinculación y criterio de revisión de abonos.")
+    referencia=_texto_mov(datos.get("referencia"),"Referencia documental de abonos revisables",160)
+    movimientos=_abonos_relevantes(abonos,cert)
+    if not movimientos:
+        raise api.ErrorComplemento("No existen abonos revisables vinculados al período o acumulado.")
+    if any(x["certificacion"]==0 for x in movimientos):
+        raise api.ErrorComplemento("Abono revisable independiente: falta vincularlo a una relación valorada registrada.")
+    if not 1<=cert<=len(registros):
+        raise api.ErrorComplemento("Certificación no válida.")
+    filas=[]
+    for r,_,m in registros[:cert]:
+        n=r["numero"]
+        a=sum((_decimal_cert(x["base"]) for x in movimientos if x["clase"]=="abono" and x["certificacion"]==n),Decimal(0))
+        b=sum((_decimal_cert(x["base"]) for x in movimientos if x["clase"]=="reintegro" and x["certificacion"]==n),Decimal(0))
+        neto=m[5]+a-b
+        if m[5]<0 or neto<0:
+            raise api.ErrorComplemento("Líquido negativo: requiere conciliación individual.")
+        filas.append(dict(certificacion=n,obra=str(_red_cert(m[5])),abonos=str(_red_cert(a)),reintegros=str(_red_cert(b)),
+                          liquido=str(_red_cert(neto))))
+    return dict(referencia=referencia,confirmado=True,movimientos=movimientos,filas=filas)
+
+
+def _registros_netos_abonos(contexto,registros,cert):
+    if not isinstance(contexto,dict) or contexto.get("confirmado") is not True:
+        raise api.ErrorComplemento("Falta acreditar el criterio de revisión de abonos.")
+    _texto_mov(contexto.get("referencia"),"Referencia documental",160)
+    filas=contexto.get("filas")
+    if not isinstance(filas,list) or len(filas)!=cert or not 1<=cert<=len(registros):
+        raise api.ErrorComplemento("Desglose de abonos incompleto.")
+    salida=[]
+    for (r,co,m),e in zip(registros[:cert],filas):
+        if not isinstance(e,dict) or e.get("certificacion")!=r["numero"]:
+            raise api.ErrorComplemento("Numeración de abonos no válida.")
+        obra,a,b,neto=(_positivo_abono(e.get(k)) for k in ("obra","abonos","reintegros","liquido"))
+        if obra!=m[5] or obra+a-b!=neto:
+            raise api.ErrorComplemento("El líquido de abonos no concilia con la certificación.")
+        ms=list(m)
+        ms[5]=neto
+        salida.append((r,co,tuple(ms)))
+    return salida
+
+
+def _comprobar_abonos_revision(movimientos,abonos,registros,*,exigir=False):
+    for x in _revisiones_activas(movimientos):
+        cert=x["certificacion"]
+        control=x["revision"].get("control_ordinario",{})
+        contexto=control.get("abonos_revision")
+        relevantes=_abonos_relevantes(abonos,cert)
+        if contexto is not None:
+            esperado=_contexto_abonos_revision(contexto,abonos,registros,cert)
+            if contexto!=esperado:
+                raise api.ErrorComplemento("La base líquida de abonos ha cambiado; no concilia con la revisión registrada.")
+        elif relevantes and exigir:
+            raise api.ErrorComplemento("La revisión requiere conciliar los abonos revisables y su acumulado. Revierta antes revisiones incompatibles.")
