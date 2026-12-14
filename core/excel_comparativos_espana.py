@@ -189,6 +189,8 @@ def agregar_controles_espana(wb,archivo,proyectos,datos,acu,pie,tramos,totales,d
         _f(ficha,r,34,_red(f"M{r}-N{r}-O{r}-P{r}",d),d)
         no_salario="0" if sr<=4 else ("COUNTIFS("+_rango(salarios,"A",4,sr-1)+","+str(pid)+","+_rango(salarios,"M",4,sr-1)+',"Pendiente")+COUNTIFS('+_rango(salarios,"A",4,sr-1)+","+str(pid)+","+_rango(salarios,"M",4,sr-1)+',"Revisar*")')
         _f(ficha,r,35,no_salario,0)
+    from core.salarios_espana import agregar_referencias_salariales
+    agregar_referencias_salariales(wb,salarios,sr,archivo.ofertas[0].comparacion.moneda)
     ult=3+len(proyectos)
     lista(ficha,f"D4:D{ult}",REGIMENES)
     lista(ficha,f"L4:L{ult}",("No","Sí"))
