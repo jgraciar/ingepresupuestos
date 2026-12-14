@@ -636,3 +636,15 @@ def test_revision_meses_separados_no_superan_base(modulo):
     _anadir_mov(modulo, p, "revision", {**_datos_mov("FEB", certificacion=1, revision=datos),
                                        "fecha": "2026-03-02"})
     assert _conciliacion(modulo, p)["Revisión de precios sin IVA"] == 1.7
+
+
+def test_revision_definitiva_sin_diferencia_economica(modulo):
+    p = _obra_movimientos(modulo)
+    _anadir_mov(modulo, p, "revision", _datos_mov(certificacion=1, revision=_datos_revision()))
+    r = _anadir_mov(modulo, p, "revision", _datos_mov("DEF", certificacion=1,
+                        revision=_datos_revision(situacion="Definitiva")))
+    assert r["base"] == r["iva"] == "0.00"
+    assert _conciliacion(modulo, p)["Revisión de precios sin IVA"] == 1
+    with pytest.raises(api.ErrorComplemento):
+        modulo._crear_movimiento(p, "revision", _datos_mov("PROV", certificacion=1,
+                                                         revision=_datos_revision()))
