@@ -1145,7 +1145,7 @@ def test_revision_unidades_nuevas_independientes_regularizacion(modulo,monkeypat
     with pytest.raises(api.ErrorComplemento,match="histórica"):
         registrar("N02",11,5,"ALTERADO",0.24)
     with pytest.raises(api.ErrorComplemento,match="unidades nuevas"):
-        _anadir_mov(modulo,p,"revision",_datos_mov("GLOBAL",certificacion=1,revision=_datos_revision()))
+        _anadir_mov(modulo,p,"revision",_datos_mov("GLOBAL",certificacion=1,revision=_datos_revision(revisable=5)))
     with pytest.raises(api.ErrorComplemento,match="Revierta primero"):
         _anadir_mov(modulo,p,"",_datos_mov("REV-MOD"),anula=1)
     assert any("Revisión diferenciada" in b.texto for b in modulo.revision_precios(p).bloques
