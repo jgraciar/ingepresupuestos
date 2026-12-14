@@ -64,6 +64,8 @@ def registrar(app):
     app.accion("revertir-tramite-final", "Informes de España: revertir trámite final…", revertir_tramite_final)
     app.accion("configurar-garantia-obra", "Informes de España: registrar plazo de garantía de obra…", configurar_garantia_obra)
     app.accion("registrar-actuacion-garantia", "Informes de España: registrar actuación durante garantía…", registrar_actuacion_garantia)
+    app.accion("preparar-liquidacion-obra", "Informes de España: preparar propuesta de liquidación…", preparar_liquidacion_obra)
+    app.accion("aprobar-liquidacion-obra", "Informes de España: registrar aprobación de liquidación…", aprobar_liquidacion_obra)
     for clave, tipo, titulo in CUADROS:
         def reporte(p, tipo=tipo, titulo=titulo):
             return cuadro(p, tipo, titulo)
@@ -96,6 +98,7 @@ def registrar(app):
         ("certificacion-final", "Medición general y propuesta de certificación final", informe_certificacion_final),
         ("tramites-finales", "Certificación final: aprobación, factura y cobros", informe_tramites_finales),
         ("garantia-obra", "Período de garantía y estado de las obras", informe_garantia_obra),
+        ("liquidacion-obra", "Liquidación del contrato de obras", informe_liquidacion_obra),
     ):
         app.reporte(clave, titulo, fn, formatos=("pdf", "xlsx"))
 
@@ -6682,4 +6685,273 @@ def informe_garantia_obra(p):
                 "Pendiente" if x["numero"] in pendientes else "Resuelta" if x["numero"] in cerradas else "Vigente"]
                 for x in filas]))
     bloques.append(api.Parrafo("Fechas nominales sujetas a calendario y expediente. No cancela garantías, no reconoce pagos y no extingue la responsabilidad por vicios ocultos."))
+    return api.Documento(titulo,bloques,horizontal=True)
+
+
+# Liquidación ordinaria al término de la garantía. Art. 169 RGLCAP
+# y art. 243 LCSP. No confundir saldo de valoración con saldo de tesorería.
+_LIQ_OBRA="cert_liquidacion_propuesta"
+_LIQ_APROB="cert_liquidacion_aprobada"
+
+
+def _fuentes_liquidacion(p):
+    g=_garantia_obra(p)
+    if not g:
+        raise api.ErrorComplemento("Registre primero la garantía de obra.")
+    _comprobar_recepcion_garantia(p,g)
+    actuaciones=_actuaciones_garantia(p,g)
+    if not _garantia_apta_para_liquidar(actuaciones):
+        raise api.ErrorComplemento("Se exige informe favorable vigente y ausencia de incidencias pendientes.")
+    ultimo=_estado_garantia(actuaciones)[2]
+    habilitacion=max(g["vencimiento"],ultimo["fecha"])
+    contrato,regs,movs,abonos,ded,tramites=_contexto_tramites(p)
+    finales=_tramites_activos(_tramites_finales(p))
+    af=next((x for x in finales if x["clase"]=="aprobacion"),None)
+    if not af or not _snapshot_final_vigente(p,af["snapshot"]):
+        raise api.ErrorComplemento("Se exige aprobación de certificación final vigente y conciliada.")
+    activos=_tramites_activos(tramites)
+    filas=[]
+    fechas=[habilitacion]
+    fuentes=[]
+    for n in range(1,len(regs)+1):
+        propios=[x for x in activos if x["certificacion"]==n]
+        a=next((x for x in propios if x["clase"]=="aprobacion"),None)
+        if not a:
+            raise api.ErrorComplemento("Falta aprobación de certificación a cuenta "+str(n)+".")
+        s=_snapshot_vigente(a,propios)
+        cobro=_cobro_neto(propios)
+        if cobro<0 or cobro>_decimal_cert(s["liquido"]):
+            raise api.ErrorComplemento("Hay cobros a cuenta en exceso o negativos: concilie antes de liquidar.")
+        filas.append(dict(certificacion=str(n),referencia=a["referencia"],base=s["base"],iva=s["iva"],
+            deducciones=str(_importe_mov(_decimal_cert(s["deducciones"])-_decimal_cert(s["devoluciones"]))),
+            liquido=s["liquido"],cobrado=str(_importe_mov(cobro)),
+            pendiente=str(_importe_mov(_decimal_cert(s["liquido"])-cobro))))
+        documentos=[x for x in propios if x["clase"] in ("aprobacion","regularizacion")]
+        fuentes.extend(documentos)
+        fechas.extend(x["fecha"] for x in documentos)
+    s=af["snapshot"]
+    cobro=_cobro_neto(finales)
+    if cobro<0 or cobro>_decimal_cert(s["liquido"]):
+        raise api.ErrorComplemento("Cobros finales no conciliados.")
+    filas.append(dict(certificacion="Final",referencia=af["referencia"],base=s["base"],iva=s["iva"],
+        deducciones=s["deducciones"],liquido=s["liquido"],cobrado=str(_importe_mov(cobro)),
+        pendiente=str(_importe_mov(_decimal_cert(s["liquido"])-cobro))))
+    fuentes.append(af)
+    fechas.append(af["fecha"])
+    totales={k:str(_importe_mov(sum((_decimal_cert(x[k]) for x in filas),Decimal(0)))) for k in
+        ("base","iva","deducciones","liquido","cobrado","pendiente")}
+    final=_recuperar_propuesta_final(p)
+    huella=hashlib.sha256(_json_cert(dict(garantia=g,actuaciones=actuaciones,
+        reconocimientos=fuentes,propuesta_final=final)).encode("utf-8")).hexdigest()
+    return dict(contrato=contrato,habilitacion=habilitacion,fecha_fuentes=max(fechas),
+        informe=ultimo["referencia"],filas=filas,totales=totales,huella=huella)
+
+
+def _calculo_liquidacion(p,d):
+    f=_fuentes_liquidacion(p)
+    if not isinstance(d,dict) or not all(d.get(k) is True for k in
+            ("valoracion_confirmada","ajustes_confirmados","audiencia_confirmada")):
+        raise api.ErrorComplemento("Acredite valoración contractual definitiva, ajustes sin duplicidad y audiencia.")
+    fecha,notificacion=(_fecha_cert(d.get(k)) for k in ("fecha_propuesta","notificacion"))
+    if not _fecha_cert(f["fecha_fuentes"])<=fecha<=notificacion:
+        raise api.ErrorComplemento("Propuesta o notificación anterior a las fuentes o garantía.")
+    resultado=d.get("audiencia")
+    limite=notificacion+timedelta(days=10)
+    if resultado not in ("Conformidad","Reparos resueltos","Sin contestación"):
+        raise api.ErrorComplemento("Declare el resultado de la audiencia.")
+    if resultado=="Sin contestación":
+        if d.get("contestacion"):
+            raise api.ErrorComplemento("No indique contestación si no la hubo.")
+        contestacion=""
+        cierre=limite
+    else:
+        cont=_fecha_cert(d.get("contestacion"))
+        if cont<notificacion:
+            raise api.ErrorComplemento("Contestación anterior a la notificación.")
+        contestacion=cont.isoformat()
+        cierre=cont
+    ajustes=[]
+    entrada=d.get("ajustes",[])
+    if not isinstance(entrada,list) or len(entrada)>200:
+        raise api.ErrorComplemento("Relación de ajustes no válida.")
+    refs=set()
+    for x in entrada:
+        if not isinstance(x,dict):
+            raise api.ErrorComplemento("Fila de ajuste no válida.")
+        concepto=_texto_mov(x.get("concepto"),"Concepto del ajuste",160)
+        ref=_texto_mov(x.get("referencia"),"Documento justificativo único",160)
+        if ref.casefold() in refs:
+            raise api.ErrorComplemento("Referencia de ajuste repetida.")
+        refs.add(ref.casefold())
+        base,iva,ded=(_importe_mov(x.get(k,0)) for k in ("base","iva","deduccion"))
+        if not (base or iva or ded):
+            raise api.ErrorComplemento("Ajuste sin importe.")
+        ajustes.append(dict(concepto=concepto,referencia=ref,base=str(base),iva=str(iva),deduccion=str(ded),
+            liquido=str(_importe_mov(base+iva-ded))))
+    t=f["totales"]
+    ab,ai,ad=(sum((_decimal_cert(x[k]) for x in ajustes),Decimal(0)) for k in ("base","iva","deduccion"))
+    adicional=_importe_mov(ab+ai-ad)
+    definitiva={k:str(_importe_mov(_decimal_cert(t[k])+delta)) for k,delta in
+        (("base",ab),("iva",ai),("deducciones",ad),("liquido",adicional))}
+    if min(_decimal_cert(definitiva[k]) for k in ("base","iva","liquido"))<0:
+        raise api.ErrorComplemento("Valoración contractual definitiva negativa: requiere expediente individual.")
+    return dict(version=1,fecha_propuesta=fecha.isoformat(),notificacion=notificacion.isoformat(),
+        audiencia=resultado,contestacion=contestacion,fecha_cierre_audiencia=cierre.isoformat(),
+        ref_propuesta=_texto_mov(d.get("ref_propuesta"),"Propuesta de dirección facultativa",160),
+        ref_audiencia=_texto_mov(d.get("ref_audiencia"),"Notificación y resultado de audiencia",200),
+        valoracion_confirmada=True,ajustes_confirmados=True,audiencia_confirmada=True,ajustes=ajustes,
+        limite_propuesta=_anadir_meses(_fecha_cert(f["habilitacion"]),1).isoformat(),
+        limite_audiencia=limite.isoformat(),limite_reglamentario=_anadir_meses(cierre,2).isoformat(),
+        limite_pago_lcsp=(_fecha_cert(f["habilitacion"])+timedelta(days=60)).isoformat(),
+        fuente_huella=f["huella"],contrato=f["contrato"],informe=f["informe"],habilitacion=f["habilitacion"],
+        reconocido={k:t[k] for k in ("base","iva","deducciones","liquido")},
+        adicional_base=str(_importe_mov(ab)),adicional_iva=str(_importe_mov(ai)),
+        adicional_deduccion=str(_importe_mov(ad)),adicional_liquido=str(adicional),definitiva=definitiva)
+
+
+def _recuperar_liquidacion(p):
+    try:
+        s=json.loads(p.ajustes[_LIQ_OBRA])
+        r=_calculo_liquidacion(p,s["entrada"])
+        if s.get("version")!=1 or hashlib.sha256(_json_cert(r).encode("utf-8")).hexdigest()!=s["huella"]:
+            raise ValueError()
+    except (ValueError,TypeError,KeyError,AttributeError,api.ErrorComplemento) as e:
+        raise api.ErrorComplemento("Propuesta de liquidación ausente, desactualizada o inconsistente.") from e
+    return r
+
+
+def _guardar_liquidacion(ctx,p,d):
+    a=dict(p.ajustes)
+    if p.estado!="ejecutado" or p.moneda.nombre not in ("Euro","Euros") or p.decimales!=2:
+        raise api.ErrorComplemento("Se exige obra en ejecución, euros y céntimos.")
+    if _LIQ_APROB in a:
+        raise api.ErrorComplemento("La liquidación aprobada no se sustituye por este flujo.")
+    r=_calculo_liquidacion(p,d)
+    if not ctx.preguntar("Guardar propuesta de liquidación con adicional líquido de "+r["adicional_liquido"]+" €? No reconoce deuda."):
+        return
+    q=ctx.presupuesto
+    if dict(q.ajustes)!=a or _calculo_liquidacion(q,d)!=r:
+        raise api.ErrorComplemento("Las fuentes han cambiado.")
+    entrada={k:r[k] for k in ("fecha_propuesta","notificacion","audiencia","contestacion","ref_propuesta",
+        "ref_audiencia","valoracion_confirmada","ajustes_confirmados","audiencia_confirmada","ajustes")}
+    ctx.guardar_ajustes_obra({**a,_LIQ_OBRA:_json_cert(dict(version=1,entrada=entrada,
+        huella=hashlib.sha256(_json_cert(r).encode("utf-8")).hexdigest()))},esperados=a)
+    ctx.avisar("Propuesta de liquidación guardada.")
+
+
+def _guardar_aprobacion_liquidacion(ctx,p,d):
+    a=dict(p.ajustes)
+    if _LIQ_APROB in a:
+        raise api.ErrorComplemento("Ya existe liquidación aprobada; rectificaciones requieren expediente individual.")
+    r=_recuperar_liquidacion(p)
+    fecha=_fecha_cert(d.get("fecha"))
+    if d.get("confirmado") is not True or d.get("aprobada") is not True or fecha<_fecha_cert(r["fecha_cierre_audiencia"]):
+        raise api.ErrorComplemento("Se exige acuerdo acreditado posterior al cierre de audiencia.")
+    x=dict(version=1,fecha=fecha.isoformat(),referencia=_texto_mov(d.get("referencia"),"Acuerdo de liquidación",160),
+        motivo=_texto_mov(d.get("motivo"),"Alcance del acuerdo",600),confirmado=True,aprobada=True,snapshot=r,
+        huella=hashlib.sha256(_json_cert(r).encode("utf-8")).hexdigest())
+    if not ctx.preguntar("Registrar aprobación de liquidación por adicional de "+r["adicional_liquido"]+
+        " €? No realiza el pago ni cancela garantías."):
+        return
+    q=ctx.presupuesto
+    if dict(q.ajustes)!=a or _recuperar_liquidacion(q)!=r:
+        raise api.ErrorComplemento("Las fuentes han cambiado.")
+    ctx.guardar_ajustes_obra({**a,_LIQ_APROB:_json_cert(x)},esperados=a)
+    ctx.avisar("Aprobación de liquidación registrada.")
+
+
+def preparar_liquidacion_obra(ctx):
+    p=ctx.presupuesto
+    f=_fuentes_liquidacion(p)
+    d=ctx.pedir_datos("Propuesta de liquidación ordinaria",[
+        api.Dato("fecha_propuesta","Fecha propuesta de dirección facultativa","texto",f["habilitacion"]),
+        api.Dato("ref_propuesta","Referencia propuesta y valoración definitiva","texto",""),
+        api.Dato("notificacion","Notificación al contratista (AAAA-MM-DD)","texto",""),
+        api.Dato("audiencia","Resultado","opcion","Conformidad",opciones=("Conformidad","Reparos resueltos","Sin contestación")),
+        api.Dato("contestacion","Fecha contestación, si existe","texto",""),
+        api.Dato("ref_audiencia","Referencia de audiencia y resolución de reparos","texto",""),
+        api.Dato("valoracion_confirmada","Valoración definitiva según contrato y medición general acreditada","si_no",False),
+        api.Dato("ajustes_confirmados","Importes adicionales justificados, sin duplicar certificaciones ni revisiones","si_no",False),
+        api.Dato("audiencia_confirmada","Audiencia y cierre documentados; calendario comprobado","si_no",False),
+        api.Dato("ajustes","Solo diferencias documentadas no reconocidas anteriormente","tabla",[],columnas=[
+            api.Dato("concepto","Concepto","texto",""),api.Dato("referencia","Documento","texto",""),
+            api.Dato("base","Diferencia base (€)","numero",0,minimo=-1e12,maximo=1e12,decimales=2),
+            api.Dato("iva","Diferencia IVA (€)","numero",0,minimo=-1e12,maximo=1e12,decimales=2),
+            api.Dato("deduccion","Deducción adicional (+) / devolución (-) (€)","numero",0,minimo=-1e12,maximo=1e12,decimales=2)])],
+        texto="Art. 169 RGLCAP y art. 243 LCSP. Valor reconocido sin IVA: "+f["totales"]["base"]+
+            " €. No se vuelva a introducir el saldo pendiente de cobro. No se calcula automáticamente una revisión nueva de liquidación.")
+    if d is not None:
+        _guardar_liquidacion(ctx,p,d)
+
+
+def aprobar_liquidacion_obra(ctx):
+    p=ctx.presupuesto
+    r=_recuperar_liquidacion(p)
+    d=ctx.pedir_datos("Aprobación de liquidación",[
+        api.Dato("aprobada","Acuerdo del órgano competente acreditado","si_no",False),
+        *_campos_documento_mov()],texto="Adicional líquido: "+r["adicional_liquido"]+" €. No equivale al pago o devolución de garantía.")
+    if d is not None:
+        _guardar_aprobacion_liquidacion(ctx,p,d)
+
+
+def informe_liquidacion_obra(p):
+    titulo="Liquidación del contrato de obras"
+    bloques=[_cabecera(p),api.Parrafo("REGISTRO DOCUMENTAL. Liquidación ordinaria, art. 169 RGLCAP y art. 243 LCSP.",negrita=True)]
+    if _LIQ_OBRA not in p.ajustes and _LIQ_APROB not in p.ajustes:
+        bloques.append(api.Parrafo("No se ha registrado propuesta de liquidación."))
+        return api.Documento(titulo,bloques)
+    vigente=True
+    aprob=None
+    if _LIQ_APROB in p.ajustes:
+        try:
+            aprob=json.loads(p.ajustes[_LIQ_APROB])
+            r=aprob["snapshot"]
+            if aprob.get("version")!=1 or aprob.get("aprobada") is not True or aprob.get("confirmado") is not True or hashlib.sha256(_json_cert(r).encode("utf-8")).hexdigest()!=aprob["huella"]:
+                raise ValueError()
+        except (ValueError,TypeError,KeyError,AttributeError) as e:
+            raise api.ErrorComplemento("Aprobación de liquidación ilegible.") from e
+        try:
+            vigente=_recuperar_liquidacion(p)==r
+        except api.ErrorComplemento:
+            vigente=False
+        bloques.append(api.Campos([("Aprobación",aprob["fecha"]+" / "+aprob["referencia"])]))
+    else:
+        r=_recuperar_liquidacion(p)
+        bloques.append(api.Parrafo("Propuesta pendiente de aprobación.",negrita=True))
+    bloques.append(api.Campos([("Informe favorable",r["informe"]),("Fecha habilitante",r["habilitacion"]),
+        ("Propuesta",r["fecha_propuesta"]+" / "+r["ref_propuesta"]),("Notificación",r["notificacion"]),
+        ("Audiencia",r["audiencia"]+" / "+r["ref_audiencia"]),("Cierre audiencia",r["fecha_cierre_audiencia"]),
+        ("Límite nominal propuesta",r["limite_propuesta"]),("Límite nominal audiencia",r["limite_audiencia"]),
+        ("Referencia reglamentaria aprobación y pago",r["limite_reglamentario"]),
+        ("Referencia nominal 60 días LCSP",r["limite_pago_lcsp"])]))
+    if r["fecha_propuesta"]>r["limite_propuesta"] or (aprob and aprob["fecha"]>min(r["limite_reglamentario"],r["limite_pago_lcsp"])):
+        bloques.append(api.Parrafo("Plazo nominal superado; compruebe el cómputo y régimen aplicables.",negrita=True))
+    bloques.append(api.Tabla([api.Columna("Concepto",40),api.Columna("Reconocido (€)",20,"derecha",2),
+        api.Columna("Adicional (€)",20,"derecha",2),api.Columna("Definitivo (€)",20,"derecha",2)],
+        [[t,float(_decimal_cert(r["reconocido"][k])),float(_decimal_cert(r[a])),float(_decimal_cert(r["definitiva"][k]))]
+        for t,k,a in (("Base","base","adicional_base"),("IVA","iva","adicional_iva"),
+            ("Deducciones netas","deducciones","adicional_deduccion"),("Líquido","liquido","adicional_liquido"))]))
+    if r["ajustes"]:
+        bloques.append(api.Tabla([api.Columna("Concepto",26),api.Columna("Documento",22),
+            api.Columna("Base (€)",13,"derecha",2),api.Columna("IVA (€)",13,"derecha",2),
+            api.Columna("Deducción (€)",13,"derecha",2),api.Columna("Líquido (€)",13,"derecha",2)],
+            [[x["concepto"],x["referencia"],*[float(_decimal_cert(x[k])) for k in ("base","iva","deduccion","liquido")]]
+                for x in r["ajustes"]]))
+    if vigente:
+        f=_fuentes_liquidacion(p)
+        bloques.extend([api.Titulo("Conciliación de cobros previos",2),
+            api.Tabla([api.Columna("Certificación",16),api.Columna("Aprobación",24),
+                api.Columna("Líquido (€)",20,"derecha",2),api.Columna("Cobrado (€)",20,"derecha",2),
+                api.Columna("Pendiente (€)",20,"derecha",2)],
+                [[x["certificacion"],x["referencia"],*[float(_decimal_cert(x[k])) for k in ("liquido","cobrado","pendiente")]]
+                    for x in f["filas"]]),
+            api.Campos([("Cobros previos totales (€)",f["totales"]["cobrado"]),
+                ("Pendiente previamente reconocido (€)",f["totales"]["pendiente"]),
+                ("Adicional de liquidación (€)",r["adicional_liquido"]),
+                ("Saldo global estimado (€)",str(_importe_mov(_decimal_cert(f["totales"]["pendiente"])+_decimal_cert(r["adicional_liquido"]))))])])
+    else:
+        bloques.append(api.Parrafo("Las fuentes actuales difieren de la aprobación histórica. Conciliación de cobros suspendida.",negrita=True))
+    bloques.append(api.Parrafo("El adicional no repite cantidades ya reconocidas. El saldo global es informativo; "
+        "no compensa automáticamente deudas, no emite facturas, no registra pagos de liquidación y no devuelve garantías. "
+        "Los plazos son referencias nominales; prevalece el régimen legal aplicable."))
     return api.Documento(titulo,bloques,horizontal=True)
