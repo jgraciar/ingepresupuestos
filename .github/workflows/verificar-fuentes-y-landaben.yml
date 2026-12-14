@@ -74,7 +74,12 @@ jobs:
           print("Bytes:",len(b))
           print("SHA256:",hashlib.sha256(b).hexdigest())
           PY
+          echo "0aec68c19cef142e49fa000c9ebd07f2a62bf3b7139f7447938cb8bfa227a4e7  $RUNNER_TEMP/landaben.bc3" | sha256sum -c
           sha256sum "$RUNNER_TEMP/landaben.bc3" > evidencia/landaben-sha256.txt
+      - name: Diagnóstico de precisión y conciliación
+        run: |
+          set -o pipefail
+          LANDABEN_BC3="$RUNNER_TEMP/landaben.bc3" python -m pytest tests/test_comparativos_certificaciones.py -k diagnostico_landaben_precision_y_capitulos -v -s | tee evidencia/diagnostico.txt
       - name: Prueba con archivo original
         run: |
           set -o pipefail
