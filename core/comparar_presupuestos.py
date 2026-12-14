@@ -822,6 +822,10 @@ class OfertaArchivada:
     capitulos_originales: tuple[CapituloComparado, ...]
     recursos: ComparacionRecursos
     descompuestos: ComparacionDescompuestos
+    pie_base: tuple | None = None
+    pie_oferta: tuple | None = None
+    decimales_medicion: int = 2
+    decimales_acu: tuple = (("MO",4),("MAT",4),("EQ",4),("SC",4))
 
 
 @dataclass(frozen=True)
@@ -868,8 +872,13 @@ def _decodificar_archivo(x):
                 return d
         if set(x)=={"tipo","campos"} and isinstance(x["tipo"],str) and isinstance(x["campos"],dict):
             t = _tipos_archivo().get(x["tipo"])
-            if t and set(x["campos"])=={f.name for f in fields(t)}:
-                return t(**{k:_decodificar_archivo(v) for k,v in x["campos"].items()})
+            if t:
+                from dataclasses import MISSING
+                presentes = set(x["campos"])
+                permitidos = {f.name for f in fields(t)}
+                requeridos = {f.name for f in fields(t) if f.default is MISSING and f.default_factory is MISSING}
+                if requeridos <= presentes <= permitidos:
+                    return t(**{k:_decodificar_archivo(v) for k,v in x["campos"].items()})
         raise ComparacionInvalida("Formato de instantánea no reconocido.")
     if x is None or type(x) in (str,int,bool):
         return x
@@ -898,6 +907,28 @@ def guardar_comparacion_archivada(pid_base, proyectos, usuario, nombre, comparac
 def capturar_comparacion_vigente(pid_base, proyectos, usuario, comparaciones, ajustes=None):
     """Instantánea coherente para exportar, sin crear una versión ni escribir."""
     return _capturar_comparacion(pid_base,proyectos,usuario,"Comparación vigente",comparaciones,ajustes,archivar=False)
+
+
+def _capturar_pie_simulacion(conn,pid,proyecto,cd,total):
+    from core.pie import pie_efectivo
+    from core.paises import impuesto
+    lineas,resultado = pie_efectivo(conn,pid,float(cd),proyecto)
+    if _d(resultado)!=total:
+        raise ComparacionInvalida("El pie no concilia con el total capturado.")
+    # El pie simple omite líneas de importe cero; conservar sus parámetros
+    # para que sigan disponibles cuando cambie el coste directo.
+    if not conn.execute("SELECT 1 FROM pie_rubros WHERE proyecto_id=? LIMIT 1",(pid,)).fetchone():
+        return (("pct_cd","GG","Gastos generales",_d(proyecto.get("gf_pct")),Decimal(0)),
+                ("pct_cd","UTIL","Beneficio / utilidad",_d(proyecto.get("utilidad_pct")),Decimal(0)),
+                ("subtotal","SUB","Subtotal",Decimal(0),Decimal(0)),
+                ("pct_sub","IGV",impuesto()[0],_d(proyecto.get("igv_pct")),Decimal(0)))
+    salida = []
+    for l in lineas:
+        tipo = l["tipo"]
+        if tipo not in ("pct_cd","pct_sub","pct_util","subtotal"):
+            tipo = "fijo" if l["has_items"] else "pct_cd"
+        salida.append((tipo,l["codigo"],l["nombre"],_d(l["pct"]),_d(l["valor"]) if tipo=="fijo" else Decimal(0)))
+    return tuple(salida)
 
 
 def _capturar_comparacion(pid_base, proyectos, usuario, nombre, comparaciones, ajustes, *, archivar):
@@ -930,6 +961,10 @@ def _capturar_comparacion(pid_base, proyectos, usuario, nombre, comparaciones, a
         dec = get_decimales_ppto()
         r0 = _recursos_proyecto(conn,pid_base,cd0,dec)
         d0 = _descompuestos_proyecto(conn,pid_base,pa)
+        from core.database import get_decimales_metrado, get_decimales_cant_acu
+        pie0 = _capturar_pie_simulacion(conn,pid_base,p,cd0,t0)
+        dm = get_decimales_metrado()
+        da = tuple((tipo,get_decimales_cant_acu(tipo)) for tipo in ("MO","MAT","EQ","SC"))
         ofertas = []
         for pid,visible in zip(proyectos,comparaciones):
             if not isinstance(visible,Comparacion):
@@ -951,7 +986,8 @@ def _capturar_comparacion(pid_base, proyectos, usuario, nombre, comparaciones, a
             des = ComparacionDescompuestos(p["nombre"],q["nombre"],pid,moneda,dec,
                     tuple(_comparar_descompuesto(f,d0,d1,dec) for f in filas))
             ofertas.append(OfertaArchivada(pid,actual,decisiones,hom,
-                comparar_capitulos(actual),comparar_capitulos(actual,"original"),rec,des))
+                comparar_capitulos(actual),comparar_capitulos(actual,"original"),rec,des,
+                pie0,_capturar_pie_simulacion(conn,pid,q,cd1,t1),dm,da))
         fecha = datetime.now(timezone.utc).isoformat(timespec="seconds")
         if not archivar:
             return ComparacionArchivada(0,pid_base,nombre,0,fecha,tuple(ofertas))
