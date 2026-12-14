@@ -1,0 +1,17 @@
+name: Validar lectura nativa
+on:
+  push:
+    branches: [investigacion-importacion-nativa]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s tests -p test_lector_cyp.py -v
