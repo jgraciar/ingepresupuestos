@@ -769,6 +769,33 @@ def test_exportacion_comparativos_multiples_y_botones(obra,tmp_path):
 def _recalcular_calc(ruta,tmp_path):
     import os,shutil,subprocess
     from openpyxl import load_workbook
+    if os.environ.get("VALIDAR_EXCEL")=="1":
+        # Solo en sesión interactiva de Windows con Excel de escritorio
+        # instalado y activado. No simular el motor de cálculo de Microsoft.
+        import sys
+        assert sys.platform=="win32", "Se necesita Windows con Microsoft Excel."
+        import win32com.client
+        salida=tmp_path/("excel-"+ruta.stem)
+        salida.mkdir()
+        destino=salida/ruta.name
+        excel=win32com.client.DispatchEx("Excel.Application")
+        libro=None
+        try:
+            excel.Visible=False
+            excel.DisplayAlerts=False
+            excel.AutomationSecurity=3
+            print("Microsoft Excel",excel.Version,"build",excel.Build)
+            libro=excel.Workbooks.Open(str(ruta.resolve()),UpdateLinks=0,ReadOnly=True)
+            excel.Calculation=-4105
+            excel.CalculateFullRebuild()
+            assert excel.CalculationState==0
+            libro.SaveAs(str(destino.resolve()),FileFormat=51)
+        finally:
+            if libro is not None:
+                libro.Close(False)
+            excel.Quit()
+        assert destino.exists()
+        return load_workbook(destino,data_only=True)
     exe=shutil.which("libreoffice") or shutil.which("soffice")
     if not exe:
         if os.environ.get("VALIDAR_CALC")=="1":
@@ -930,6 +957,61 @@ def test_excel_dinamico_porcentajes_encadenados_calc(obra,tmp_path):
     wb=_recalcular_calc(mod,tmp_path)
     try:
         assert wb["Resumen"]["E4"].value==pytest.approx(144.6)
+        assert all(c.data_type!="e" for ws in wb for row in ws for c in row)
+    finally:
+        wb.close()
+
+
+def test_excel_dinamico_cuadrilla_jornada_rendimiento_calc(obra,tmp_path):
+    from openpyxl import load_workbook
+    from core.excel_comparativos import exportar_excel_dinamico
+    a,b,_,u=obra
+    conn=db.get_db()
+    try:
+        conn.execute("UPDATE proyectos SET jornada_laboral=7 WHERE id=?",(b,))
+        partida=conn.execute("SELECT id FROM partidas WHERE proyecto_id=? AND item='01.01'",(b,)).fetchone()["id"]
+        conn.execute("UPDATE partidas SET rendimiento=14,precio_unitario=9 WHERE id=?",(partida,))
+        for codigo,tipo,unidad,cuad,cant,precio in (
+                ("MO01","MO","hora",2,1,6),("EQ01","EQ","día",14,1,3)):
+            rid=conn.execute("INSERT INTO recursos (codigo,descripcion,tipo,unidad,precio) VALUES (?,?,?,?,?)",
+                             (codigo,codigo,tipo,unidad,precio)).lastrowid
+            conn.execute("INSERT INTO acu_items (partida_id,recurso_id,cuadrilla,cantidad,precio) VALUES (?,?,?,?,?)",
+                         (partida,rid,cuad,cant,precio))
+        conn.commit()
+    finally:
+        conn.close()
+    c=C.comparar_proyectos(a,b,u)
+    cap=C.capturar_comparacion_vigente(a,[b],u,(c,))
+    assert cap.ofertas[0].jornada_oferta==7
+    ruta=tmp_path/"rendimiento.xlsx"
+    exportar_excel_dinamico(cap,ruta)
+    wb=_recalcular_calc(ruta,tmp_path)
+    try:
+        assert wb["Resumen"]["E4"].value==114
+        assert all(row[2]==pytest.approx(0) for row in list(wb["Comprobaciones"].values)[3:])
+    finally:
+        wb.close()
+    wb=load_workbook(ruta)
+    datos=wb["Datos partidas"]
+    r=next(i for i in range(4,datos.max_row+1) if datos.cell(i,2).value==b and datos.cell(i,5).value=="01.01")
+    datos.cell(r,18,28)
+    jornadas=wb["Jornadas"]
+    j=next(i for i in range(4,jornadas.max_row+1) if jornadas.cell(i,1).value==b)
+    jornadas.cell(j,3,8)
+    acu=wb["Descompuestos"]
+    mo=next(i for i in range(4,acu.max_row+1) if acu.cell(i,4).value=="MO01")
+    eq=next(i for i in range(4,acu.max_row+1) if acu.cell(i,4).value=="EQ01")
+    acu.cell(mo,8,7)
+    mod=tmp_path/"rendimiento-mod.xlsx"
+    wb.save(mod)
+    wb.close()
+    wb=_recalcular_calc(mod,tmp_path)
+    try:
+        assert wb["Descompuestos"].cell(mo,25).value==2
+        assert wb["Descompuestos"].cell(eq,25).value==0.5
+        assert wb["Resumen"]["E4"].value==168
+        assert all(row[2]==pytest.approx(0) for row in list(wb["Comprobaciones"].values)[3:]
+                   if not row[1].startswith("Variación"))
         assert all(c.data_type!="e" for ws in wb for row in ws for c in row)
     finally:
         wb.close()
