@@ -508,3 +508,131 @@ def comparar_capitulos(comparacion, modo="referencia"):
             any(r.efecto_medicion+r.efecto_precio+r.otras_diferencias!=r.diferencia for r in salida)):
         raise ComparacionInvalida("No concilian los subtotales por capítulo.")
     return salida
+
+
+@dataclass(frozen=True)
+class RecursoComparado:
+    clave: tuple
+    codigo: str
+    descripcion: str
+    tipo: str
+    unidad: str
+    cantidad: Decimal | None
+    importe: Decimal
+
+    @property
+    def coste_unitario_atribuido(self):
+        if self.cantidad is None or self.cantidad <= 0:
+            return None
+        return self.importe / self.cantidad
+
+
+@dataclass(frozen=True)
+class DiferenciaRecurso:
+    base: RecursoComparado | None
+    oferta: RecursoComparado | None
+    diferencia: Decimal
+    efecto_cantidad: Decimal | None
+    efecto_coste_unitario: Decimal | None
+    estado: str
+
+
+@dataclass(frozen=True)
+class ComparacionRecursos:
+    nombre_base: str
+    nombre_oferta: str
+    proyecto_id: int
+    moneda: str
+    decimales: int
+    cd_base: Decimal
+    cd_oferta: Decimal
+    filas: tuple[DiferenciaRecurso, ...]
+
+
+def _recursos_proyecto(conn, pid, cd, dec):
+    from core.database import get_insumos_proyecto
+    datos = {}
+    for ins in get_insumos_proyecto(conn, pid):
+        codigo = ins.get("codigo") or ""
+        descripcion = ins.get("descripcion") or ""
+        tipo = ins.get("tipo") or "MAT"
+        unidad = ins.get("unidad") or ""
+        # Los recursos sin código se identifican solo por su ID de catálogo.
+        # Una descripción distinta no se fusiona por mera coincidencia de código.
+        identidad = ("codigo", _norm(codigo)) if codigo.strip() else ("id", str(ins["recurso_id"]))
+        clave = (tipo, _norm(unidad), identidad, _norm(descripcion))
+        q = None if not unidad.strip() or unidad.strip().startswith("%") else _d(ins["cantidad_total"])
+        imp = _d(ins["parcial_total"])
+        if clave in datos:
+            anterior = datos[clave]
+            q = anterior.cantidad + q if q is not None and anterior.cantidad is not None else None
+            imp += anterior.importe
+        datos[clave] = RecursoComparado(clave,codigo,descripcion,tipo,unidad,q,imp)
+    # El informe de insumos del núcleo no atribuye importes a partidas
+    # sin ACU útil. También puede usar una precisión monetaria distinta.
+    residuo = cd - sum((r.importe for r in datos.values()), Decimal(0))
+    if residuo:
+        clave = ("SIN_DESGLOSE", "", ("residuo", ""), "")
+        datos[clave] = RecursoComparado(clave,"","Coste no desglosado / ajuste de redondeo",
+            "SIN_DESGLOSE","",None,residuo)
+    return datos
+
+
+def _comparar_recursos(a,b,dec):
+    from decimal import ROUND_HALF_UP
+    filas = []
+    cero = Decimal(0)
+    quantum = Decimal(10) ** -dec
+    for k in sorted(a.keys() | b.keys()):
+        x,y = a.get(k),b.get(k)
+        delta = (y.importe if y else cero) - (x.importe if x else cero)
+        ec = ep = None
+        if k[0]=="SIN_DESGLOSE":
+            estado = "Sin desglose"
+        elif not x:
+            estado = "Alta"
+        elif not y:
+            estado = "Baja"
+        else:
+            estado = "Sin cambios" if (x.cantidad,x.importe)==(y.cantidad,y.importe) else "Modificado"
+            p0,p1 = x.coste_unitario_atribuido,y.coste_unitario_atribuido
+            if p0 is not None and p1 is not None:
+                intermedio = (y.cantidad*p0).quantize(quantum,rounding=ROUND_HALF_UP)
+                ec = intermedio-x.importe
+                ep = y.importe-intermedio
+        filas.append(DiferenciaRecurso(x,y,delta,ec,ep,estado))
+    return tuple(filas)
+
+
+def comparar_recursos_proyectos(pid_base, proyectos, usuario):
+    """Comparación del reparto de CD por recursos del núcleo, no precio de compra.
+
+    Lee nuevamente los proyectos en una única transacción. No supone
+    equivalencia de descripciones distintas ni suma porcentajes como cantidades.
+    """
+    if usuario is None or type(pid_base) is not int:
+        raise ComparacionInvalida("Seleccione un proyecto base en una sesión válida.")
+    if not isinstance(proyectos,(list,tuple)) or not 1<=len(proyectos)<=20:
+        raise ComparacionInvalida("Seleccione entre una y veinte ofertas.")
+    if any(type(n) is not int for n in proyectos) or len(set(proyectos))!=len(proyectos) or pid_base in proyectos:
+        raise ComparacionInvalida("Seleccione proyectos distintos del presupuesto base.")
+    conn = get_db()
+    try:
+        conn.execute("BEGIN")
+        a,_,cd0,_ = _leer(conn,pid_base,usuario)
+        moneda = a.get("moneda") or "Soles"
+        dec = get_decimales_ppto()
+        base = _recursos_proyecto(conn,pid_base,cd0,dec)
+        salida = []
+        for pid in proyectos:
+            b,_,cd1,_ = _leer(conn,pid,usuario)
+            if moneda != (b.get("moneda") or "Soles"):
+                raise ComparacionInvalida("Los presupuestos tienen monedas diferentes.")
+            oferta = _recursos_proyecto(conn,pid,cd1,dec)
+            filas = _comparar_recursos(base,oferta,dec)
+            if sum((f.diferencia for f in filas),Decimal(0))!=cd1-cd0:
+                raise ComparacionInvalida("No concilian las diferencias por recurso.")
+            salida.append(ComparacionRecursos(a["nombre"],b["nombre"],pid,moneda,dec,cd0,cd1,filas))
+        return tuple(salida)
+    finally:
+        conn.close()
