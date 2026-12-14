@@ -892,3 +892,44 @@ def test_excel_dinamico_pie_personalizado_y_omisiones_calc(obra,tmp_path):
         assert all(c.data_type!="e" for ws in wb for row in ws for c in row)
     finally:
         wb.close()
+
+
+def test_excel_dinamico_porcentajes_encadenados_calc(obra,tmp_path):
+    from openpyxl import load_workbook
+    from core.excel_comparativos import exportar_excel_dinamico
+    a,b,_,u=obra
+    _recursos_comparativos_prueba(a,b)
+    conn=db.get_db()
+    try:
+        partida=conn.execute("SELECT id FROM partidas WHERE proyecto_id=? AND item='01.01'",(b,)).fetchone()["id"]
+        for codigo,unidad,pct in (("CI","%CI",10),("PREV","%PREV",5)):
+            rid=conn.execute("INSERT INTO recursos (codigo,descripcion,tipo,unidad,precio) VALUES (?,?, 'EQ',?,0)",
+                (codigo,codigo,unidad)).lastrowid
+            conn.execute("INSERT INTO acu_items (partida_id,recurso_id,cantidad,precio) VALUES (?,?,?,0)",(partida,rid,pct))
+        conn.execute("UPDATE partidas SET precio_unitario=10.4 WHERE id=?",(partida,))
+        conn.commit()
+    finally:
+        conn.close()
+    c=C.comparar_proyectos(a,b,u)
+    cap=C.capturar_comparacion_vigente(a,[b],u,(c,))
+    ruta=tmp_path/"encadenados.xlsx"
+    exportar_excel_dinamico(cap,ruta)
+    wb=_recalcular_calc(ruta,tmp_path)
+    try:
+        assert wb["Resumen"]["E4"].value==pytest.approx(float(c.pem_nuevo))
+        assert all(row[2]==pytest.approx(0) for row in list(wb["Comprobaciones"].values)[3:])
+    finally:
+        wb.close()
+    wb=load_workbook(ruta)
+    acu=wb["Descompuestos"]
+    r=next(i for i in range(4,acu.max_row+1) if acu.cell(i,2).value==b and acu.cell(i,4).value=="MAT-01")
+    acu.cell(r,11,5)
+    mod=tmp_path/"encadenados-mod.xlsx"
+    wb.save(mod)
+    wb.close()
+    wb=_recalcular_calc(mod,tmp_path)
+    try:
+        assert wb["Resumen"]["E4"].value==pytest.approx(144.6)
+        assert all(c.data_type!="e" for ws in wb for row in ws for c in row)
+    finally:
+        wb.close()
