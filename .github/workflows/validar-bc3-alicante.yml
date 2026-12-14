@@ -10,7 +10,7 @@ permissions:
 jobs:
   alicante:
     runs-on: ubuntu-22.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       QT_QPA_PLATFORM: offscreen
       VALIDAR_CALC: '1'
@@ -27,6 +27,7 @@ jobs:
           from pathlib import Path
           p=Path(os.environ["RUNNER_TEMP"])/"alicante.zip"
           assert zipfile.is_zipfile(p),"El enlace oficial no devolvió un ZIP"
+          assert hashlib.sha256(p.read_bytes()).hexdigest()=="07b7afa5ec28f2a73c8a93f3b5992e6c4e0a4a06ae8e88f8f108fa5dcc171324","El fichero oficial ha cambiado; revisar antes de actualizar la huella."
           with zipfile.ZipFile(p) as z:
               c=[i for i in z.infolist() if i.filename.lower().endswith(".bc3") and not i.is_dir()]
               assert len(c)==1,"Se requiere identificar sin ambigüedad el BC3 del proyecto"
@@ -46,11 +47,11 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libreoffice-calc libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
-          python -m pip install -r requirements.txt pytest
-      - name: Contraste íntegro frente al PDF firmado
+          python -m pip install -r requirements.txt pytest pypdfium2 pillow
+      - name: Contraste íntegro frente al PDF firmado y comparación múltiple
         run: |
           set -o pipefail
-          ALICANTE_BC3="${RUNNER_TEMP}/alicante.zip" python -m pytest tests/test_comparativos_certificaciones.py -k alicante_bc3_integro -v -s --junitxml=evidencia/alicante.xml | tee evidencia/resultado.txt
+          ALICANTE_BC3="${RUNNER_TEMP}/alicante.zip" COMPARATIVOS_EVIDENCIA="$GITHUB_WORKSPACE/evidencia" python -m pytest tests/test_comparativos_certificaciones.py -k "alicante_bc3_integro or alicante_multiple_archivo" -v -s --junitxml=evidencia/alicante.xml | tee evidencia/resultado.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
