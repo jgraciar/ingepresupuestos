@@ -1109,7 +1109,7 @@ def test_api_certificaciones_lee_precios_cerrados_y_limita_proyecto(admin):
 
 
 def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
-    """Proyecto eléctrico aislado: carga real del complemento y 44 archivos."""
+    """Proyecto eléctrico aislado: carga real del complemento y 70 archivos."""
     from core import valorizacion as v
     from core import temas, paises
     from openpyxl import load_workbook
@@ -1149,7 +1149,7 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
         assert p.total == 86.39
         assert any(l.es_impuesto and 'IVA' in l.nombre for l in p.pie)
         assert p.certificacion(1).importe_periodo == 24
-        assert len(c.de('reporte')) == 33
+        assert len(c.de('reporte')) == 35
         from dataclasses import replace
         p = replace(p, ajustes=dict(cert_gg=13, cert_bi=6, cert_coef=0.9,
                                     cert_iva=21, cert_precios_proyecto=True,
@@ -1329,11 +1329,33 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
                         if r.clave == 'resumen-presupuesto':
                             texto = '\n'.join(page.extract_text() or '' for page in pdf.pages)
                             assert 'IVA' in texto and 'IGV' not in texto
+                        if r.clave in ("certificacion-capitulos", "hoja-economica-certificacion"):
+                            texto = '\n'.join(page.extract_text() or '' for page in pdf.pages)
+                            # Los importes se imprimen con los separadores de la moneda.
+                            if r.clave == "certificacion-capitulos":
+                                assert "Instalaciones" in texto and "TOTAL" in texto
+                                assert p.moneda.numero(60, 2) in texto
+                                assert p.moneda.numero(24, 2) in texto
+                                assert p.moneda.numero(36, 2) in texto
+                            else:
+                                assert "Total con IVA" in texto and "Condiciones registradas" in texto
+                                assert p.moneda.numero(31.10, 2) in texto
                 else:
                     wb = load_workbook(ruta)
-                    assert any(c.value is not None for fila in wb.active.iter_rows() for c in fila)
-                    wb.close()
-        assert len(list(carpeta.iterdir())) == 66
+                    try:
+                        assert any(c.value is not None for fila in wb.active.iter_rows() for c in fila)
+                        filas = list(wb.active.values)
+                        if r.clave == "certificacion-capitulos":
+                            fila, = [f for f in filas if f[2] == "TOTAL"]
+                            assert fila[3:9] == (60, 0, 24, 24, 36, 40)
+                        elif r.clave == "hoja-economica-certificacion":
+                            fila, = [f for f in filas if f[0] == "Total con IVA"]
+                            assert fila[1:4] == (0, 31.10, 31.10)
+                            condiciones, = [f for f in filas if f[0] == 1 and f[1] == 13]
+                            assert condiciones[:7] == (1, 13, 6, 0.9, 21, 24, 31.10)
+                    finally:
+                        wb.close()
+        assert len(list(carpeta.iterdir())) == 70
         assert contexto.presupuesto(pid, admin, c.id).total == p.total
         from core import exporter
         from core.ingepresupuestos_db_importer import importar_proyecto_db_directo
