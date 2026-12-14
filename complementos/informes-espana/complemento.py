@@ -55,6 +55,7 @@ def registrar(app):
     app.accion("revertir-tramite-certificacion", "Informes de España: revertir trámite documental…", revertir_tramite_certificacion)
     app.accion("regularizar-factura-certificacion", "Informes de España: registrar factura rectificativa…", regularizar_factura_certificacion)
     app.accion("registrar-reembolso-certificacion", "Informes de España: registrar devolución de cobro…", registrar_reembolso_certificacion)
+    app.accion("calcular-intereses-demora", "Informes de España: calcular intereses de demora y costes de cobro…", calcular_intereses_demora)
     for clave, tipo, titulo in CUADROS:
         def reporte(p, tipo=tipo, titulo=titulo):
             return cuadro(p, tipo, titulo)
@@ -83,6 +84,7 @@ def registrar(app):
         ("retenciones-deducciones", "Retenciones, penalidades y deducciones", informe_deducciones),
         ("penalidades-garantias", "Cálculo auxiliar de penalidades y reajuste de garantías", informe_penalidades_garantias),
         ("aprobaciones-pagos", "Aprobaciones, facturas, vencimientos y pagos", informe_aprobaciones_pagos),
+        ("intereses-demora", "Intereses de demora y costes de cobro", informe_intereses_demora),
     ):
         app.reporte(clave, titulo, fn, formatos=("pdf", "xlsx"))
 
@@ -5227,3 +5229,180 @@ def registrar_reembolso_certificacion(ctx):
         *_campos_documento_mov()],texto="No ordena la devolución. Solo registra la transferencia de devolución ya realizada.")
     if d is not None:
         _guardar_tramite(ctx,p,"reembolso",{**d,"certificacion":int(d["certificacion"])})
+
+
+# Tipos legales de interés de demora comercial, Ley 3/2004 art. 7.
+# No confundir con interés legal del dinero ni interés tributario.
+_TIPOS_MORA = {
+    "2021-1":("8.00","BOE-A-2020-17415"),
+    "2021-2":("8.00","BOE-A-2021-10869"),
+    "2022-1":("8.00","BOE-A-2021-21959"),
+    "2022-2":("8.00","BOE-A-2022-10844"),
+    "2023-1":("10.50","BOE-A-2022-24416"),
+    "2023-2":("12.00","BOE-A-2023-15221"),
+    "2024-1":("12.50","BOE-A-2023-26709"),
+    "2024-2":("12.25","BOE-A-2024-13089"),
+    "2025-1":("11.15","BOE-A-2024-27618"),
+    "2025-2":("10.15","BOE-A-2025-13217"),
+    "2026-1":("10.15","BOE-A-2025-27201"),
+    "2026-2":("10.40","BOE-A-2026-14327"),
+}
+_SIM_MORA="cert_calculo_mora"
+
+
+def _tramos_interes_mora(principal,vencimiento,corte,pagos,base_dias):
+    # Interés simple: desde el día siguiente al vencimiento hasta el
+    # cobro o corte inclusive. El cobro reduce el saldo al día siguiente.
+    if base_dias not in ("Actual/365","Actual/Actual"):
+        raise api.ErrorComplemento("Convención de días no admitida.")
+    if not date(2021,1,1)<=vencimiento<=corte<=date(2026,12,31):
+        raise api.ErrorComplemento("Fechas fuera de cobertura de tipos BOE 2021–2026.")
+    import calendar
+    saldo=principal
+    por_fecha={}
+    for pago in pagos:
+        dia=_fecha_cert(pago["fecha"])
+        if dia<=corte:
+            por_fecha[dia]=por_fecha.get(dia,Decimal(0))+_positivo_abono(pago["importe"])
+    if sum(por_fecha.values(),Decimal(0))>principal:
+        raise api.ErrorComplemento("Los cobros exceden el principal de la factura.")
+    for dia,importe in por_fecha.items():
+        if dia<=vencimiento:
+            saldo-=importe
+    desde=vencimiento+timedelta(days=1)
+    filas=[]
+    total=Decimal(0)
+    while desde<=corte and saldo>0:
+        semestre=1 if desde.month<=6 else 2
+        tipo,boe=_TIPOS_MORA[f"{desde.year}-{semestre}"]
+        fin_semestre=date(desde.year,6,30) if semestre==1 else date(desde.year,12,31)
+        hasta=min(corte,fin_semestre,min((d for d in por_fecha if d>=desde),default=corte))
+        dias=(hasta-desde).days+1
+        divisor=366 if base_dias=="Actual/Actual" and calendar.isleap(desde.year) else 365
+        interes=saldo*Decimal(tipo)*dias/(100*divisor)
+        total+=interes
+        filas.append(dict(desde=desde.isoformat(),hasta=hasta.isoformat(),dias=dias,
+                         principal=str(_red_cert(saldo)),tipo=tipo,boe=boe,divisor=divisor,
+                         interes=str(_red_cert(interes)),cobro=str(_red_cert(por_fecha.get(hasta,Decimal(0))))))
+        saldo-=por_fecha.get(hasta,Decimal(0))
+        desde=hasta+timedelta(days=1)
+    pendiente=principal-sum(por_fecha.values(),Decimal(0))
+    return dict(tramos=filas,interes=str(_red_cert(total)),pendiente=str(_red_cert(pendiente)),
+                dias_mora=sum(x["dias"] for x in filas))
+
+
+def _calculo_mora(datos,registros,tramites):
+    if not isinstance(datos,dict) or not all(datos.get(k) is True for k in ("regimen_confirmado","mora_acreditada","base_confirmada","criterio_confirmado")):
+        raise api.ErrorComplemento("Confirme el régimen, vencimiento, principal exigible y criterio de cómputo documentados.")
+    n=datos.get("certificacion")
+    if type(n) is not int or not 1<=n<=len(registros):
+        raise api.ErrorComplemento("Certificación no válida.")
+    corte=_fecha_cert(datos.get("fecha_control"))
+    activos=_tramites_activos(tramites)
+    propios=[x for x in activos if x["certificacion"]==n]
+    aprob=next((x for x in propios if x["clase"]=="aprobacion"),None)
+    factura=next((x for x in propios if x["clase"]=="factura"),None)
+    if not aprob or not factura or not factura["vencimiento_confirmado"]:
+        raise api.ErrorComplemento("Se exige aprobación, factura y vencimiento acreditado.")
+    if any(x["clase"] in ("regularizacion","reembolso") for x in propios):
+        raise api.ErrorComplemento("Facturas rectificativas o reembolsos requieren conciliación individual por deuda y vencimiento.")
+    vencimiento=_fecha_cert(factura["vencimiento_confirmado"])
+    if corte<_fecha_cert(factura["fecha"]):
+        raise api.ErrorComplemento("Fecha de control anterior a la presentación de factura.")
+    principal=_positivo_abono(aprob["snapshot"]["liquido"])
+    pagos=[{k:x[k] for k in ("numero","fecha","importe","referencia")} for x in propios
+           if x["clase"]=="pago" and x["fecha"]<=corte.isoformat()]
+    calculo=_tramos_interes_mora(principal,vencimiento,corte,pagos,datos.get("base_dias"))
+    referencia=_texto_mov(datos.get("referencia"),"Expediente y fundamento del cálculo",240)
+    adicionales=_positivo_abono(datos.get("costes_adicionales",0))
+    # Art. 8: fijo de 40 euros por deuda/operación, no por tramo o pago.
+    fijo=Decimal("40.00") if calculo["dias_mora"] else Decimal("0.00")
+    ref_costes=""
+    if adicionales:
+        if not fijo or datos.get("costes_acreditados") is not True:
+            raise api.ErrorComplemento("Costes adicionales requieren mora y acreditación, sin duplicar la cuantía fija.")
+        ref_costes=_texto_mov(datos.get("referencia_costes"),"Justificación de costes adicionales",240)
+    reconocidos=_positivo_abono(datos.get("ya_reconocido",0))
+    total=_decimal_cert(calculo["interes"])+fijo+adicionales
+    if reconocidos>total:
+        raise api.ErrorComplemento("Importe ya reconocido superior a la cuantía calculada; requiere conciliación individual.")
+    return dict(certificacion=n,fecha_control=corte.isoformat(),referencia=referencia,
+                regimen_confirmado=True,mora_acreditada=True,base_confirmada=True,criterio_confirmado=True,
+                base_dias=datos["base_dias"],factura=factura["numero_factura"],aprobacion=aprob["numero"],
+                tramite_factura=factura["numero"],huella=aprob["snapshot"]["huella"],vencimiento=vencimiento.isoformat(),
+                principal=str(principal),pagos=pagos,**calculo,indemnizacion_fija=str(fijo),
+                costes_adicionales=str(adicionales),costes_acreditados=bool(adicionales),
+                referencia_costes=ref_costes,ya_reconocido=str(reconocidos),total=str(_red_cert(total)),
+                diferencia=str(_red_cert(total-reconocidos)))
+
+
+def calcular_intereses_demora(ctx):
+    p=ctx.presupuesto
+    if p.estado!="ejecutado" or p.moneda.nombre not in ("Euro","Euros") or p.decimales!=2:
+        raise api.ErrorComplemento("El cálculo requiere obra en ejecución, euros y céntimos.")
+    a=dict(p.ajustes)
+    contrato,regs,_,_,_,tramites=_contexto_tramites(p)
+    nums=[str(x["certificacion"]) for x in _tramites_activos(tramites) if x["clase"]=="factura" and x["vencimiento_confirmado"]]
+    if not nums:
+        raise api.ErrorComplemento("Registre una factura con vencimiento acreditado.")
+    d=ctx.pedir_datos("Cálculo auxiliar de intereses de demora",[
+        api.Dato("certificacion","Certificación","opcion",nums[-1],opciones=nums),
+        api.Dato("fecha_control","Fecha de corte (AAAA-MM-DD)","texto",""),
+        api.Dato("base_dias","Convención de cálculo acreditada","opcion","Actual/365",opciones=("Actual/365","Actual/Actual")),
+        api.Dato("referencia","Expediente y fundamento del cálculo","texto",""),
+        api.Dato("costes_adicionales","Costes acreditados adicionales a los 40 euros (€)","numero",0,decimales=2),
+        api.Dato("costes_acreditados","Costes adicionales acreditados, no duplicados","si_no",False),
+        api.Dato("referencia_costes","Justificación de costes adicionales","texto",""),
+        api.Dato("ya_reconocido","Intereses e indemnización ya reconocidos para esta deuda (€)","numero",0,decimales=2),
+        *[api.Dato(k,t,"si_no",False) for k,t in (
+            ("regimen_confirmado","Régimen LCSP y Ley 3/2004 aplicable y requisitos acreditados"),
+            ("mora_acreditada","Vencimiento e imputabilidad del retraso comprobados"),
+            ("base_confirmada","Líquido aprobado coincide con el principal exigible, incluido IVA cuando proceda"),
+            ("criterio_confirmado","Convención de días y tratamiento del día de cobro confirmados"))]],
+        texto="Interés simple desde el día siguiente al vencimiento hasta el cobro/corte inclusive, "
+        "con tipos semestrales BOE 2021–2026. Una cuantía fija de 40 € por operación en mora, no por tramo. "
+        "No presume derecho ni registra intereses como cobros. Rectificativas requieren cálculo individual.")
+    if d is None:
+        return
+    r=_calculo_mora({**d,"certificacion":int(d["certificacion"])},regs,tramites)
+    if not ctx.preguntar("Intereses: "+r["interes"]+" €; indemnización fija: "+r["indemnizacion_fija"]+
+        " €. Guardar cálculo auxiliar (sustituye el anterior de esta certificación)?"):
+        return
+    if dict(ctx.presupuesto.ajustes)!=a:
+        raise api.ErrorComplemento("Los datos han cambiado; vuelva a calcular.")
+    ctx.guardar_ajustes_obra({**a,_SIM_MORA+"_"+str(r["certificacion"]):_json_cert(dict(version=1,contrato=contrato,resultado=r))},esperados=a)
+    ctx.avisar("Cálculo auxiliar de mora guardado.")
+
+
+def informe_intereses_demora(p):
+    titulo="Intereses de demora y costes de cobro"
+    bloques=[_cabecera(p),api.Parrafo("Cálculo auxiliar, no reconocimiento de derecho ni registro de pago. LCSP art. 198.4; Ley 3/2004 arts. 5–8.",negrita=True)]
+    claves=[k for k in p.ajustes if k.startswith(_SIM_MORA+"_")]
+    if not claves:
+        return api.Documento(titulo,[*bloques,api.Parrafo("No hay cálculos auxiliares guardados.")])
+    contrato,regs,_,_,_,tramites=_contexto_tramites(p)
+    calculos=[]
+    for k in claves:
+        try:
+            sim=json.loads(p.ajustes[k])
+            r=sim["resultado"]
+            if sim.get("version")!=1 or sim.get("contrato")!=contrato or k!=_SIM_MORA+"_"+str(r["certificacion"]) or _calculo_mora(r,regs,tramites)!=r:
+                raise ValueError()
+        except (ValueError,TypeError,KeyError,AttributeError,api.ErrorComplemento) as e:
+            raise api.ErrorComplemento("Cálculo de mora desactualizado o inconsistente: vuelva a calcular.") from e
+        calculos.append(r)
+    for r in sorted(calculos,key=lambda x:x["certificacion"]):
+        bloques.extend([api.Titulo("Certificación "+str(r["certificacion"])+" — factura "+r["factura"],2),
+            api.Campos([("Referencia",r["referencia"]),("Vencimiento acreditado",r["vencimiento"]),("Fecha de control",r["fecha_control"]),
+                ("Principal exigible (€)",r["principal"]),("Principal pendiente (€)",r["pendiente"]),("Convención",r["base_dias"])]),
+            api.Tabla([api.Columna("Desde",12),api.Columna("Hasta",12),api.Columna("Días",7),
+                api.Columna("Principal (€)",14,"derecha",2),api.Columna("Tipo (%)",9),api.Columna("Divisor",7),
+                api.Columna("BOE",17),api.Columna("Interés (€)",12,"derecha",2),api.Columna("Cobro (€)",10,"derecha",2)],
+                [[e["desde"],e["hasta"],e["dias"],float(_decimal_cert(e["principal"])),e["tipo"],e["divisor"],
+                    e["boe"],float(_decimal_cert(e["interes"])),float(_decimal_cert(e["cobro"]))] for e in r["tramos"]]),
+            api.Campos([("Intereses (€)",r["interes"]),("Indemnización fija (€)",r["indemnizacion_fija"]),
+                ("Costes adicionales (€)",r["costes_adicionales"]),("Total calculado (€)",r["total"]),
+                ("Ya reconocido (€)",r["ya_reconocido"]),("Diferencia (€)",r["diferencia"])])])
+    bloques.append(api.Parrafo("Se redondea el interés total, no cada tramo intermedio. Los tipos corresponden a operaciones comerciales, "
+        "no al interés legal del dinero. La cuantía fija no se multiplica por cobros parciales. Cobertura hasta 31/12/2026; no se extrapolan tipos posteriores."))
+    return api.Documento(titulo,bloques,horizontal=True)
