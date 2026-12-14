@@ -117,3 +117,21 @@ Cálculo polinómico con fórmula contractual introducida por el usuario: térmi
 El usuario confirma el importe total de revisión reconocido y su IVA según el documento; se registra solo el incremento respecto al saldo anterior del mismo mes. Se conservan las regularizaciones y reversiones en el libro de movimientos, y se muestra el cálculo teórico separado de los importes reconocidos. El informe de seguimiento añade los totales de revisión sin modificar la adjudicación ni las certificaciones originales.
 
 Referencias del marco español: artículo 103 de la Ley 9/2017 (https://www.boe.es/buscar/act.php?id=BOE-A-2017-12902) y Real Decreto 1359/2011 (https://www.boe.es/eli/es/rd/2011/10/07/1359/con). No incorpora selección automática de fórmulas-tipo, descarga de índices oficiales, determinación de procedencia jurídica, regímenes excepcionales, penalizaciones por demora ni revisión de bases corregidas superiores a la certificación original. No acredita aprobación ni pago. Usa API 6 y el límite de ajustes existente de 60 KB.
+
+
+### Ampliación 0.11.0 — fórmulas-tipo, índices oficiales y control ordinario
+
+El catálogo contiene las 81 fórmulas de obras de los apartados 1 a 8 del anexo II del RD 1359/2011 (carreteras, ferrocarriles, puertos, aeropuertos, hidráulicas, costas, forestales y edificación). Las ponderaciones se guardan en centésimas exactas y las denominaciones se abrevian. No se incluyen las fórmulas de suministros militares. La fórmula se selecciona según el pliego, sin asignarla automáticamente a partir de la descripción de la obra.
+
+La acción «revisión de precios con datos BOE» descarga y selecciona por material y mes la tabla de materiales generales del INE 77209 (base diciembre 2011), o las órdenes ministeriales BOE-A indicadas. Si no hay conexión, admite el CSV o HTML oficial previamente descargado. El índice O (plantas) se completa cuando falta con las series expresamente publicadas en las órdenes HAC/351/2026, HAC/423/2026, HAC/618/2026, HAC/725/2026 y HAC/976/2026, hasta marzo de 2026; no se extrapola. Se conserva fuente, valores y huellas SHA-256 de los documentos consultados.
+
+La comprobación conservadora del régimen ordinario de obras LCSP exige pliego, justificación, régimen temporal declarado y ausencia de demora imputable. Calcula fecha de referencia (formalización o fin de ofertas más tres meses), primer año o dos años según régimen confirmado y base máxima tras excluir el primer 20 % del contrato, usando las certificaciones originales registradas. Bloquea períodos que crucen el límite temporal o incluyan varios meses, importes negativos, contratos modificados o rectificados y supuestos ajenos al régimen ordinario. La selección de régimen requiere comprobar las disposiciones transitorias y el expediente; no constituye dictamen jurídico. Las revisiones excepcionales, los retrasos del artículo 104 y los índices aún no publicados requieren el flujo documentado manual. La comprobación no acredita aprobación, firma ni pago.
+
+Fuentes:
+- [RD 1359/2011, anexo II](https://www.boe.es/eli/es/rd/2011/10/07/1359/con).
+- [LCSP, artículos 103 a 105](https://www.boe.es/buscar/act.php?id=BOE-A-2017-12902).
+- [Ley 11/2023, disposición final séptima](https://www.boe.es/diario_boe/txt.php?id=BOE-A-2023-11022).
+- [RD 55/2017](https://www.boe.es/eli/es/rd/2017/02/03/55/con).
+- [INE, tabla 77209](https://www.ine.es/jaxiT3/Tabla.htm?t=77209) y [CSV](https://www.ine.es/jaxiT3/files/t/es/csv_bdsc/77209.csv).
+- [Orden HAC/351/2026, plantas](https://www.boe.es/buscar/doc.php?id=BOE-A-2026-8464).
+- [Orden HAC/976/2026, primer trimestre 2026](https://www.boe.es/diario_boe/txt.php?id=BOE-A-2026-19466).
