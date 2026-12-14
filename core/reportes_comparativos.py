@@ -163,8 +163,9 @@ def documento_comparativo(archivo, informe="completo"):
     secciones={"partidas":_partidas,"alcance":_alcance,"capitulos":_capitulos,
                "recursos":_recursos,"descompuestos":_descompuestos}
     if informe!="resumen":
-        for o in archivo.ofertas:
-            bloques.append(api.SaltoPagina())
+        for i,o in enumerate(archivo.ofertas):
+            if i or informe=="completo":
+                bloques.append(api.SaltoPagina())
             bloques.append(api.Titulo(o.comparacion.nombre_nuevo+" (#"+str(o.proyecto_id)+")",1))
             for clave,fn in secciones.items():
                 if informe in (clave,"completo"):
