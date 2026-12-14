@@ -43,7 +43,7 @@ def test_cuatro_cuadros_sin_mezclar_naturalezas(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == 'reporte']
-    assert len(registros) == 23
+    assert len(registros) == 24
     p = presupuesto()
     esperados = [(["M1", "M2"], 8.0), (["O1"], 40.0),
                  (["E1"], 30.0), (["S1"], 5.0)]
@@ -262,18 +262,18 @@ def test_catalogo_activo_no_simula_gestion_contractual(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == "reporte"]
-    assert len(registros) == 23
+    assert len(registros) == 24
     assert {r.clave for r in registros} == {
         "materiales", "mano-obra", "maquinaria", "subcontratas",
         "precios-auxiliares", "precios-descompuestos", "precios-1",
         "precios-2", "justificacion-precios", "estado-mediciones",
         "mediciones-presupuesto", "presupuesto-capitulos", "resumen-presupuesto",
         "certificacion-parcial", "certificacion-origen",
-        "certificacion-mediciones", "certificacion-economica", "registro-certificaciones", "certificacion-archivada", "seguimiento-contrato", "revision-precios", "catalogo-formulas-revision", "revision-excepcional"}
+        "certificacion-mediciones", "certificacion-economica", "registro-certificaciones", "certificacion-archivada", "seguimiento-contrato", "revision-precios", "catalogo-formulas-revision", "revision-excepcional", "abonos-cuenta"}
     assert {r.clave for r in app._registros if r.clase == "accion"} == {
         "configurar-presupuesto", "seleccionar-certificacion", "configurar-certificacion",
         "configurar-contrato", "registrar-certificacion", "seleccionar-archivo-certificacion",
-        "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion", "registrar-revision-precios", "revision-oficial-boe", "revision-unidades-nuevas", "simular-revision-excepcional", "actualizar-calendario-boe"}
+        "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion", "registrar-revision-precios", "revision-oficial-boe", "revision-unidades-nuevas", "simular-revision-excepcional", "actualizar-calendario-boe", "registrar-abono-cuenta", "amortizar-abono-cuenta"}
     assert not hasattr(modulo, "liquidacion_obra")
     assert all(r.extra["formatos"] == ("pdf", "xlsx") for r in registros)
 
@@ -1730,3 +1730,85 @@ def test_extension_rechaza_dos_ordenes_mismo_dia(modulo):
     b={**a,"orden":"BOE-A-2026-99992"}
     with pytest.raises(api.ErrorComplemento,match="mismo día"):
         modulo._validar_extension_boe(dict(version=1,hasta="2026-09-20",ordenes=[a,b]))
+
+
+def _datos_abono(**kw):
+    d=dict(tipo="Materiales acopiados",lote="AC-01",certificacion=0,
+           valoracion_ref="Valoración DF",recuperable=False,modo_coste="Coste inicial de proyecto",
+           coste_inicial=30,coef=0.9,gg=13,bi=6,credito_base=100,credito_total=121,
+           base=20,iva=4.2,garantia_ref="AV-01",garantia=24.2,plan="Plan aprobado 1",
+           pliego=True,autorizacion=True,posesion=True,recepcion=True,conservacion=True,
+           plan_confirmado=True,no_solapado=True,fecha="2025-12-01",
+           referencia="AB-01",motivo="Materiales útiles",confirmado=True)
+    return {**d,**kw}
+
+
+def test_limites_abonos_reglamentarios(modulo):
+    assert modulo._limite_abono(_datos_abono())["maximo"]=="24.09"
+    assert modulo._limite_abono(_datos_abono(credito_base=10))["maximo"]=="10.00"
+    with pytest.raises(api.ErrorComplemento,match="50 %"):
+        modulo._limite_abono(_datos_abono(modo_coste="Dirección de obra",precio_unidades=50))
+    assert modulo._limite_abono(_datos_abono(tipo="Instalaciones",amortizacion_fiscal=30,pendiente=40))["maximo"]=="20.00"
+    assert modulo._limite_abono(_datos_abono(tipo="Equipos",amortizacion_fiscal=30,pendiente=40))["maximo"]=="8.00"
+    assert modulo._limite_abono(_datos_abono(tipo="Equipos",amortizacion_fiscal=5,pendiente=40))["maximo"]=="5.00"
+
+
+def test_abonos_validacion_y_reintegro(modulo):
+    from decimal import Decimal as D
+    p=_obra_movimientos(modulo)
+    contrato,registros=modulo._contrato_y_registros(p.ajustes)
+    def validar(d,previos,clase="abono"):
+        return modulo._validar_abono({**d,"numero":len(previos)+1,"version":1,"contrato":contrato,"clase":clase},contrato,registros,previos)
+    for cambio in (dict(base=24.10,garantia=100),dict(garantia=24.19),
+                   dict(autorizacion=False),dict(plan_confirmado=False),dict(credito_total=24.19)):
+        with pytest.raises(api.ErrorComplemento):
+            validar(_datos_abono(**cambio),[])
+    a=validar(_datos_abono(),[])
+    assert a["maximo"]=="24.09"
+    assert modulo._saldo_abono([a],1)==(D("20"),D("4.2"))
+    for cambio in (dict(referencia="OTRO"),dict(referencia="OTRO",lote="AC-02")):
+        with pytest.raises(api.ErrorComplemento):
+            validar(_datos_abono(**cambio),[a])
+    r=dict(abono=1,certificacion=1,base=12,iva=2.52,plan_aplicado=True,
+           fecha="2026-02-05",referencia="RE-1",motivo="Deducción",confirmado=True)
+    b=validar(r,[a],"reintegro")
+    assert modulo._saldo_abono([a,b],1)==(D("8"),D("1.68"))
+    assert modulo._totales_abonos([a,b])==(D("8"),D("1.68"))
+    for cambio in (dict(base=8.01),dict(base=8,iva=1.67),dict(fecha="2025-11-30"),
+                   dict(certificacion=0),dict(plan_aplicado=False)):
+        with pytest.raises(api.ErrorComplemento):
+            validar({**r,"referencia":"RE-2",**cambio},[a,b],"reintegro")
+    ultimo=validar({**r,"referencia":"RE-2","base":8,"iva":1.68},[a,b],"reintegro")
+    assert modulo._totales_abonos([a,b,ultimo])==(D(0),D(0))
+    p.ajustes.update({modulo._ABONO+str(x["numero"]):modulo._json_cert(x) for x in (a,b,ultimo)})
+    assert modulo._abonos_cuenta(p.ajustes,contrato,registros)==[a,b,ultimo]
+    assert any("Saldo conjunto" in x.texto for x in modulo.informe_abonos_cuenta(p).bloques if isinstance(x,api.Titulo))
+    a["maximo"]="999"
+    p.ajustes[modulo._ABONO+"1"]=modulo._json_cert(a)
+    with pytest.raises(api.ErrorComplemento,match="inconsistente"):
+        modulo._abonos_cuenta(p.ajustes,contrato,registros)
+
+
+def test_abonos_flujo_acciones_y_conciliacion(modulo):
+    p=_obra_movimientos(modulo)
+    original=dict(p.ajustes)
+    d=_datos_abono()
+    respuestas=iter([{**d,"certificacion":"0"},d,
+        dict(abono="1 — AC-01; saldo 20.00 €",certificacion="1",base=12,iva=2.52,plan_aplicado=True,
+             fecha="2026-02-05",referencia="RE-01",motivo="Deducción",confirmado=True)])
+    class Contexto:
+        presupuesto=p
+        def pedir_datos(self,*args,**kwargs): return next(respuestas)
+        def preguntar(self,texto): return True
+        def guardar_ajustes_obra(self,ajustes,*,esperados):
+            assert p.ajustes==esperados
+            p.ajustes=ajustes
+        def avisar(self,texto): pass
+    ctx=Contexto()
+    modulo.registrar_abono_cuenta(ctx)
+    modulo.amortizar_abono_cuenta(ctx)
+    assert {k:v for k,v in p.ajustes.items() if not k.startswith(modulo._ABONO)}==original
+    doc=modulo.seguimiento_contrato(p)
+    assert any("Conciliación auxiliar de abonos" in x.texto for x in doc.bloques if isinstance(x,api.Titulo))
+    tablas=[b for b in doc.bloques if isinstance(b,api.Tabla)]
+    assert tablas[-1].filas[-1].celdas[1]==51.15
