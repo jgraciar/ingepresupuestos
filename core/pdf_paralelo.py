@@ -562,6 +562,9 @@ def _renderizar(renderer, partes, out_path) -> bool:
             hijos.append(_Hijo(clave, entorno))
         while len(hechos) < len(partes):
             if time.monotonic() > limite or not all(h.vivo() for h in hijos):
+                if os.environ.get('INGEPPTO_PDF_DIAGNOSTICO') == '1':
+                    print("PDF paralelo: proceso no disponible o vencimiento:",
+                          [h.proc.poll() for h in hijos], file=sys.stderr)
                 return False
             for h in hijos:
                 if pend and h.conectado() and h.ocupado is False:
@@ -578,6 +581,8 @@ def _renderizar(renderer, partes, out_path) -> bool:
                 h = next(x for x in listos if x.conn is c)
                 r = c.recv()
                 if not r.get('ok'):
+                    if os.environ.get('INGEPPTO_PDF_DIAGNOSTICO') == '1':
+                        print("PDF paralelo: tramo rechazado:", r.get('error', 'sin detalle'), file=sys.stderr)
                     return False
                 hechos[h.ocupado] = (r['hojas'], r['marcas'])
                 h.ocupado = False
@@ -599,7 +604,10 @@ def _renderizar(renderer, partes, out_path) -> bool:
             h.conn.send({'dibujar': [(i, inicios[i], salidas[i]) for i in h.tramos],
                          'total': total, 'subs': subs})
         for h in usados:
-            if not h.recibir(limite).get('ok'):
+            r = h.recibir(limite)
+            if not r.get('ok'):
+                if os.environ.get('INGEPPTO_PDF_DIAGNOSTICO') == '1':
+                    print("PDF paralelo: dibujo rechazado:", r.get('error', 'sin detalle'), file=sys.stderr)
                 return False
         _unir(salidas, out_path)
         return True

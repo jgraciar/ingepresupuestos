@@ -289,22 +289,29 @@ def test_sub_partida_completa_crear_usar_y_purgar(ops):
     assert huella() == h0
 
 
-def test_purgar_las_sueltas_y_no_contiene_otra(ops):
+def test_purgar_las_sueltas_y_dependencias_sin_ciclos(ops):
     a = llamar(ops, "create_subitem", project_id=PID, description="MEZCLA A",
                unit="m3")["subitem_id"]
     b = llamar(ops, "create_subitem", project_id=PID,
                from_item_id=con_planilla())["subitem_id"]
-    with pytest.raises(ErrorMCP, match="sub-partida"):
-        llamar(ops, "set_acu", item_id=a, mode="append",
-               resources=[{"subitem_id": b, "quantity": 1}])
+    # El núcleo admite auxiliares anidados; solo prohíbe ciclos.
+    llamar(ops, "set_acu", item_id=a, mode="append",
+           resources=[{"subitem_id": b, "quantity": 1}])
+    with pytest.raises(ErrorMCP, match="ciclo"):
+        llamar(ops, "set_acu", item_id=b, mode="append",
+               resources=[{"subitem_id": a, "quantity": 1}])
     with pytest.raises(ErrorMCP, match="Ya hay"):
         llamar(ops, "create_subitem", project_id=PID, description="mezcla a",
                unit="m3")
     sim = llamar(ops, "purge_subitems", project_id=PID, dry_run=True)
-    assert len(sim["would_return"]["deleted"]) == 2
+    assert {x["subitem_id"] for x in sim["would_return"]["deleted"]} == {a}
     assert len(llamar(ops, "list_subitems", project_id=PID)["subitems"]) == 2
+    r = llamar(ops, "purge_subitems", project_id=PID, subitem_ids=[a,b])
+    assert {x["subitem_id"] for x in r["deleted"]} == {a}
+    assert {x["subitem_id"] for x in r["skipped"]} == {b}
+    assert llamar(ops, "list_subitems", project_id=PID)["total"] == 1
     r = llamar(ops, "purge_subitems", project_id=PID)
-    assert {x["subitem_id"] for x in r["deleted"]} == {a, b}
+    assert {x["subitem_id"] for x in r["deleted"]} == {b}
     assert llamar(ops, "list_subitems", project_id=PID)["total"] == 0
 
 

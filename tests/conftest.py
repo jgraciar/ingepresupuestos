@@ -168,3 +168,38 @@ def _ocultar_ventanas_del_modulo():
     for w in _ventanas():
         if isValid(w):
             w.hide()
+
+
+# Las pruebas de salida PDF que comprueban legibilidad y extracción
+# deben usar las fuentes que main.py registra en una sesión real.
+# Se limita a estos módulos; las pruebas de sustitución y huella de
+# pdf_paralelo conservan su propio entorno tipográfico.
+@pytest.fixture(autouse=True, scope='module')
+def _fuentes_pdf_de_la_app(request):
+    if request.path.name not in {
+        'test_cronograma_montos_grandes.py', 'test_franjas_imagen.py',
+        'test_paginacion_sin_cortes.py', 'test_temas.py',
+    }:
+        yield
+        return
+    from PySide6.QtGui import QFontDatabase
+    from PySide6.QtWidgets import QApplication
+    from core import pdf_paralelo as pp, pdf_reports as pr
+    app = QApplication.instance() or QApplication([])
+    anteriores = list(pp.FUENTES_APP)
+    ids = []
+    try:
+        for nombre in ('Inter.ttf','Inter-Italic.ttf','Inter-Bold.ttf','Inter-BoldItalic.ttf'):
+            ruta = _FUENTES_APP / nombre
+            assert ruta.is_file(), ruta
+            fid = pp.registrar_fuente(ruta)
+            assert fid >= 0, ruta
+            ids.append(fid)
+        assert 'Inter' in QFontDatabase.families()
+        pr._FM_ITEM_CACHE.clear()
+        yield
+    finally:
+        for fid in reversed(ids):
+            QFontDatabase.removeApplicationFont(fid)
+        pp.FUENTES_APP[:] = anteriores
+        pr._FM_ITEM_CACHE.clear()

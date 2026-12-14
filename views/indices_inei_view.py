@@ -394,6 +394,11 @@ class IndicesINEIView(QWidget):
             f"  font-size:11px; font-weight:700; }}"
         )
         h = self.tbl.horizontalHeader()
+        # Las secciones Stretch no deben quedar por debajo de lo que
+        # necesita el editor de un índice de cinco cifras y dos decimales.
+        # Si la ventana es estrecha, se conserva el mínimo y se desplaza.
+        from PySide6.QtGui import QFontMetrics
+        h.setMinimumSectionSize(max(64, QFontMetrics(self.tbl.font()).horizontalAdvance("99999.99") + 12))
         for c in range(12):
             h.setSectionResizeMode(c, QHeaderView.Stretch)
         h.setSectionResizeMode(12, QHeaderView.Fixed)
