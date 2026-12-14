@@ -67,3 +67,8 @@ Revisión de contratos modificados exclusivamente en unidades existentes a preci
 ## Ampliación 0.15.0
 
 Revisión de unidades nuevas con precio referido a la aprobación del modificado: ámbito independiente por unidad, importe aprobado, plazo, 20 %, ejecución asignada, índices y saldo de regularización. Se comprueba la ausencia de solapamiento con otras unidades y revisiones globales. Pendientes: coexistencia de revisiones de la obra original y las nuevas unidades dentro de la misma certificación, unidades con base temporal distinta, períodos mixtos de unidades nuevas, demora imputable y revisión excepcional.
+
+
+## Ampliación 0.16.0
+
+Revisión de la obra original y las unidades nuevas dentro de una misma certificación mediante reparto documentado y conciliado. La parte nueva no computa en el acumulado original. Control de asignaciones, histórico, regularizaciones y reversiones independientes. No se clasifican partidas automáticamente y no se automatizan todavía los supuestos excepcionales ni la demora y los períodos mixtos de unidades nuevas.
