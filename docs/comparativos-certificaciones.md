@@ -43,3 +43,7 @@ Movimientos documentados de modificación contractual y rectificación económic
 ## Ampliación 0.10.0
 
 Revisión polinómica documentada por certificación y mes, regularización de importes provisionales y definitivos, reversión enlazada, informe de revisión y conciliación con el seguimiento económico. No automatiza el derecho a revisión ni sustituye las fórmulas del expediente. Se conservan los importes originales y se evita duplicar el total reconocido.
+
+## Ampliación 0.11.0
+
+Catálogo completo de las 81 fórmulas-tipo de obras del RD 1359/2011 (apartados 1–8), consulta automática INE 77209, importación de órdenes BOE, serie publicada de plantas y comprobación conservadora de requisitos ordinarios del artículo 103 LCSP. Se conservan las condiciones declaradas y las fuentes de índices. No se automatizan el régimen excepcional, la demora, los contratos modificados o rectificados ni el desglose de períodos mixtos. No equivale a aprobación jurídica.
