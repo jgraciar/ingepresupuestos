@@ -8,6 +8,7 @@ from dataclasses import dataclass
 import gzip
 import io
 import struct
+import zlib
 from pathlib import PureWindowsPath
 from types import MappingProxyType
 
@@ -72,7 +73,7 @@ def _descomprimir(fuente, limite):
     try:
         with gzip.GzipFile(fileobj=fuente, mode="rb") as f:
             datos = f.read(limite + 1)
-    except (OSError, EOFError, ValueError, struct.error) as e:
+    except (OSError, EOFError, ValueError, struct.error, zlib.error) as e:
         raise FormatoCYPInvalido("Contenedor comprimido no válido.") from e
     if len(datos) > limite:
         raise FormatoCYPInvalido("Contenedor superior al límite de descompresión.")
