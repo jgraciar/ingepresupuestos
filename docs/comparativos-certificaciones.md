@@ -126,3 +126,8 @@ Cálculo auxiliar de penalidad diaria ordinaria o específica del pliego, exclus
 ## Ampliación 0.27.0
 
 Aprobaciones documentadas con líquido y huella congelados, factura única conciliada, presentación correcta y plazos nominales, cobros parciales/totales, saldos y reversiones ordenadas. Informe 27 y conciliación de cobros. No tramita documentos, ni realiza pagos, ni calcula automáticamente mora legal; regularizaciones pospago, múltiples facturas, documentos independientes, cesiones y liquidación final requieren ampliación.
+
+
+## Ampliación 0.28.0
+
+Registro atómico de rectificación económica y factura rectificativa por diferencias, conservación de cobros originales y sucesivos líquidos, saldo pendiente separado del exceso a devolver, reembolsos efectivos acreditados. No emite ni anula facturas reales; no admite todavía sustitución, revisión de precios posaprobación, compensación entre certificaciones ni nuevo vencimiento automático de deudas rectificadas.
