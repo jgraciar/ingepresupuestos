@@ -273,7 +273,7 @@ def test_catalogo_activo_no_simula_gestion_contractual(modulo):
     assert {r.clave for r in app._registros if r.clase == "accion"} == {
         "configurar-presupuesto", "seleccionar-certificacion", "configurar-certificacion",
         "configurar-contrato", "registrar-certificacion", "seleccionar-archivo-certificacion",
-        "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion", "registrar-revision-precios", "revision-oficial-boe"}
+        "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion", "registrar-revision-precios", "revision-oficial-boe", "revision-unidades-nuevas"}
     assert not hasattr(modulo, "liquidacion_obra")
     assert all(r.extra["formatos"] == ("pdf", "xlsx") for r in registros)
 
@@ -1069,3 +1069,95 @@ def test_control_modificado_reversion_y_bloqueo_rectificacion(modulo):
     movs = modulo._movimientos_cert(p.ajustes,contrato,registros)
     with pytest.raises(api.ErrorComplemento,match="rectificados"):
         modulo._validar_contexto_modificado({"contexto_modificado":contexto},contrato,movs)
+
+
+def _obra_unidades_nuevas(modulo):
+    p = _obra_movimientos(modulo)
+    _anadir_mov(modulo,p,"modificacion",{**_datos_mov("MOD-UN",base=40),"fecha":"2024-10-01"})
+    return p
+
+
+def _datos_unidad(**cambios):
+    return {**dict(modificacion=1,unidad="N01",referencia="Precio nuevo aprobado N01",
+                  importe_unidad=20,regimen="LCSP: un año",precio_actualizado=True,
+                  criterio_confirmado=True,desglose_confirmado=True,sin_demora=True,
+                  ejecucion=[dict(certificacion=1,base=15)]),**cambios}
+
+
+def test_control_unidad_nueva_umbral_independiente(modulo):
+    p = _obra_unidades_nuevas(modulo)
+    contrato,registros = modulo._contrato_y_registros(p.ajustes)
+    movs = modulo._movimientos_cert(p.ajustes,contrato,registros)
+    u = modulo._control_nueva_unidad(_datos_unidad(),registros,movs,1,11,"2026-01")
+    assert u["maximo"] == "11.00"
+    assert u["limite"] == "2025-10-01"
+    assert u["fecha_base"] == "2024-10-01"
+    assert u["anterior"] == "0.00"
+    assert u["ejecucion"] == [dict(certificacion=1,base="15.00")]
+    for d,base in [(_datos_unidad(),11.01),(_datos_unidad(regimen="LCSP: dos años"),1),
+                   (_datos_unidad(criterio_confirmado=False),1),
+                   (_datos_unidad(importe_unidad=41),1),
+                   (_datos_unidad(ejecucion=[dict(certificacion=1,base=21)]),1),
+                   (_datos_unidad(ejecucion=[]),1),
+                   (_datos_unidad(ejecucion=[dict(certificacion=1,base=3)]),1)]:
+        with pytest.raises(api.ErrorComplemento):
+            modulo._control_nueva_unidad(d,registros,movs,1,base,"2026-01")
+
+
+def test_revision_unidades_nuevas_independientes_regularizacion(modulo,monkeypatch):
+    p = _obra_unidades_nuevas(modulo)
+    serie = ["Materiales;Periodo;Total\nMateriales electrónicos;2024M10;100\n"
+             "Materiales electrónicos;2025M12;110\n"]
+    monkeypatch.setattr(modulo,"_leer_ine",lambda ctx: serie[0])
+    def registrar(codigo,ejecucion,base,ref,reconocido,importe=20):
+        respuestas = iter([
+            {**_datos_unidad(unidad=codigo,referencia="Precio nuevo aprobado "+codigo,
+                              importe_unidad=importe),"modificacion":"1","certificacion":"1",
+             "revisable":base,"formula":"272 — Telecomunicaciones móviles: instalaciones",
+             "orden_base":"","orden_mes":"","provisional":True},
+            dict(ejecucion=[dict(certificacion=1,base=ejecucion)],desglose_confirmado=True),
+            dict(reconocido_base=reconocido,reconocido_iva=0,fecha="2026-02-10",
+                 referencia=ref,motivo="Prueba",confirmado=True)
+        ])
+        class Contexto:
+            presupuesto = p
+            def preguntar(self,texto): return True
+            def pedir_datos(self,*args,**kwargs): return next(respuestas)
+            def guardar_ajustes_obra(self,ajustes,*,esperados):
+                assert p.ajustes == esperados
+                p.ajustes = ajustes
+            def avisar(self,texto): pass
+        modulo.revision_unidades_nuevas(Contexto())
+    registrar("N01",15,10,"PROV-N01",0.24)
+    registrar("N02",10,5,"PROV-N02",0.12)
+    contrato,registros = modulo._contrato_y_registros(p.ajustes)
+    movs = modulo._movimientos_cert(p.ajustes,contrato,registros)
+    assert movs[-2]["revision"]["control_nueva_unidad"]["maximo"] == "11.00"
+    assert movs[-1]["revision"]["control_nueva_unidad"]["maximo"] == "6.00"
+    assert _conciliacion(modulo,p)["Revisión de precios sin IVA"] == 0.36
+    with pytest.raises(api.ErrorComplemento,match="suma de importes"):
+        registrar("N03",3,1,"EXCESO",0.02,importe=5)
+    serie[0] += "Materiales electrónicos;2026M01;120\n"
+    registrar("N01",15,10,"DEF-N01",0.48)
+    assert _conciliacion(modulo,p)["Revisión de precios sin IVA"] == 0.60
+    movs = modulo._movimientos_cert(p.ajustes,contrato,registros)
+    assert movs[-1]["base"] == "0.24"
+    with pytest.raises(api.ErrorComplemento,match="histórica"):
+        registrar("N02",11,5,"ALTERADO",0.24)
+    with pytest.raises(api.ErrorComplemento,match="unidades nuevas"):
+        _anadir_mov(modulo,p,"revision",_datos_mov("GLOBAL",certificacion=1,revision=_datos_revision()))
+    with pytest.raises(api.ErrorComplemento,match="Revierta primero"):
+        _anadir_mov(modulo,p,"",_datos_mov("REV-MOD"),anula=1)
+    assert any("Revisión diferenciada" in b.texto for b in modulo.revision_precios(p).bloques
+               if isinstance(b,api.Titulo))
+    _anadir_mov(modulo,p,"",_datos_mov("REV-DEF-N01"),anula=4)
+    assert _conciliacion(modulo,p)["Revisión de precios sin IVA"] == 0.36
+
+
+def test_unidad_nueva_no_se_solapa_con_revision_global(modulo):
+    p = _obra_unidades_nuevas(modulo)
+    _anadir_mov(modulo,p,"revision",_datos_mov("GLOBAL",certificacion=1,revision=_datos_revision()))
+    contrato,registros = modulo._contrato_y_registros(p.ajustes)
+    movs = modulo._movimientos_cert(p.ajustes,contrato,registros)
+    with pytest.raises(api.ErrorComplemento,match="revisión global activa"):
+        modulo._control_nueva_unidad(_datos_unidad(),registros,movs,1,1,"2026-01")
