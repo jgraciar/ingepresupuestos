@@ -166,3 +166,8 @@ Registro histórico independiente de aprobación de la certificación final, fac
 ## Ampliación 0.34.0
 
 Registro de plazo de garantía de obra (recepción total conforme y PCAP), ventana nominal de informe facultativo, incidencias, instrucciones y plazo de reparación, subsanación verificada, informe favorable o desfavorable y reversión documentada de la última actuación. Se exige informe favorable posterior a las últimas incidencias y ausencia de pendientes para identificar la fecha nominal de disponibilidad para liquidar. El informe 31 se exporta en PDF y XLSX. No devuelve garantías económicas, no reconoce pagos ni extingue responsabilidades por vicios ocultos. Ámbito: plazos de garantía expresados en meses de 1 a 120, con caso especial justificado si son inferiores a un año; no recepción parcial, ocupación anticipada o contratos sin garantía.
+
+
+## Ampliación 0.35.0
+
+Propuesta y aprobación documental de liquidación ordinaria tras el vencimiento de la garantía y el informe favorable vigente. Exige todas las certificaciones a cuenta y la final aprobadas y conciliadas. Separa importes reconocidos, cobros efectivos, pendientes y adicional de liquidación; admite diferencias documentadas con base, IVA y deducción firmados, sin cálculo automático de una nueva revisión. Conserva audiencia, referencias nominales de plazos y huella de las fuentes de reconocimiento, independiente de los cobros posteriores. Informe 32 PDF/XLSX. No ejecuta pagos, compensaciones, rectificaciones de liquidación aprobada ni devolución de garantía. El cierre y los pagos propios de liquidación quedan pendientes.
