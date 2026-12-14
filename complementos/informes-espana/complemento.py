@@ -5804,7 +5804,11 @@ _REV_FINAL = "cert_revision_final"
 
 def _calculo_revision_final(final, movimientos, d):
     if final.get("modificaciones"):
-        raise api.ErrorComplemento("La revisión del adicional de un contrato modificado requiere conciliación por ámbitos.")
+        return _calculo_revision_final_modificada(final,movimientos,d)
+    return _calculo_revision_final_ambito(final,movimientos,d)
+
+
+def _calculo_revision_final_ambito(final,movimientos,d,ambito=None):
     if not isinstance(d,dict) or not all(d.get(k) is True for k in
             ("meses_confirmados","base_confirmada","criterio_confirmado","iva_confirmado")):
         raise api.ErrorComplemento("Acredite todos los meses con derecho a revisión, base, criterio e IVA.")
@@ -5827,8 +5831,8 @@ def _calculo_revision_final(final, movimientos, d):
     for x in _revisiones_activas(movimientos):
         rev=x["revision"]
         control=rev.get("control_ordinario") or {}
-        if _ambito_revision(rev) is not None or control.get("abonos_revision") or control.get("modificaciones"):
-            raise api.ErrorComplemento("Las revisiones con ámbitos diferenciados, modificaciones o abonos requieren conciliación individual.")
+        if _ambito_revision(rev)!=ambito or control.get("abonos_revision"):
+            raise api.ErrorComplemento("Las revisiones de otro ámbito o con abonos requieren conciliación individual.")
         ultimos[(x["certificacion"],rev["mes"])]=x
     if not ultimos or {m for _,m in ultimos}!=set(meses):
         raise api.ErrorComplemento("Los meses documentados no coinciden con todos los meses de revisión activos.")
@@ -5850,7 +5854,7 @@ def _calculo_revision_final(final, movimientos, d):
         coeficientes[mes]=kt
         if r["situacion"]=="Provisional":
             provisionales.add(mes)
-        b,i=_saldo_revision(movimientos,cert,mes)
+        b,i=_saldo_revision(movimientos,cert,mes,ambito)
         calculado=_decimal_cert(r["calculado"])
         calculado_previo+=calculado
         reconocido_previo+=b
@@ -5892,8 +5896,12 @@ def _guardar_revision_final(ctx,p,d):
     resultado=_calculo_revision_final(_recuperar_propuesta_final(q),_fuentes_final(q)[2],d)
     if resultado!=r:
         raise api.ErrorComplemento("La propuesta o las revisiones han cambiado.")
-    entrada={k:r[k] for k in ("referencia","meses","base_revisable","meses_confirmados",
-        "base_confirmada","criterio_confirmado","iva_confirmado")}
+    claves=("referencia","meses_confirmados","base_confirmada","criterio_confirmado","iva_confirmado")
+    entrada={k:r[k] for k in claves}
+    if final.get("modificaciones"):
+        entrada["ambitos"]=r["ambitos_entrada"]
+    else:
+        entrada.update(meses=r["meses"],base_revisable=r["base_revisable"])
     huella=hashlib.sha256(_json_cert(r).encode("utf-8")).hexdigest()
     ctx.guardar_ajustes_obra({**a,_REV_FINAL:_json_cert(dict(version=1,entrada=entrada,huella=huella))},esperados=a)
     ctx.avisar("Cálculo auxiliar de revisión final guardado.")
@@ -5903,6 +5911,8 @@ def calcular_revision_final(ctx):
     p=ctx.presupuesto
     final=_recuperar_propuesta_final(p)
     movs=_fuentes_final(p)[2]
+    if final.get("modificaciones"):
+        return _pedir_revision_final_modificada(ctx,p,final,movs)
     meses=sorted({x["revision"]["mes"] for x in _revisiones_activas(movs)})
     if not meses:
         raise api.ErrorComplemento("No existen revisiones mensuales activas.")
@@ -5931,6 +5941,8 @@ def _bloques_revision_final(p,final):
     except (ValueError,TypeError,KeyError,AttributeError,api.ErrorComplemento):
         # No impedir imprimir la medición general si caduca el cálculo auxiliar.
         return [api.Parrafo("Revisión final desactualizada o inconsistente: recalcule antes de conciliar.",negrita=True)]
+    if final.get("modificaciones"):
+        return _informe_revision_final_modificada(r)
     return [api.Titulo("Revisión de precios del adicional final (art. 106 RGLCAP)",2),
         api.Campos([("Referencia",r["referencia"]),("Fórmula",r["formula"]),("Situación",r["situacion"]),
             ("Base revisable sin IVA (€)",r["base_revisable"]),("Media aritmética Kt",r["media"])]),
@@ -5947,3 +5959,128 @@ def _bloques_revision_final(p,final):
         api.Parrafo("Cálculo auxiliar: las diferencias previas se muestran frente a los importes reconocidos, "
             "no se registran como nuevos movimientos. Si cambian los índices o el adicional, recalcule; no extrapole "
             "el último coeficiente. No equivale a aprobación, factura, saldo bancario o liquidación.",negrita=True)]
+
+
+# Revisión diferenciada del adicional de contratos modificados.
+def _ambitos_final(final,movimientos):
+    condiciones=_condiciones_cert(final["condiciones"])
+    grupos={None:dict(nombre="Obra original",anterior=Decimal(0),final=Decimal(0))}
+    for x in final["filas"]:
+        mod=x["modificacion_alta"]
+        clave=(mod,x["codigo"].casefold()) if mod else None
+        if mod and clave in grupos:
+            raise api.ErrorComplemento("Código de unidad nueva ambiguo entre subpresupuestos.")
+        g=grupos.setdefault(clave,dict(nombre="Mod. "+str(mod)+" / "+x["codigo"],anterior=Decimal(0),final=Decimal(0)))
+        g["anterior"]+=_decimal_cert(x["importe_certificado"])
+        g["final"]+=_decimal_cert(x["importe_final"])
+    activos=_revisiones_activas(movimientos)
+    primeras={h["modificacion"]["numero"]:h["numero"] for h in final["archivos"] if "modificacion" in h}
+    altas=[primeras[k[0]] for k in grupos if k is not None]
+    for x in activos:
+        rev=x["revision"]
+        clave=_ambito_revision(rev)
+        co=rev.get("control_ordinario") or {}
+        if clave not in grupos:
+            raise api.ErrorComplemento("Una revisión activa no corresponde a una unidad del catálogo final.")
+        if co.get("abonos_revision"):
+            raise api.ErrorComplemento("Las revisiones con abonos requieren conciliación individual.")
+        if clave is None and altas and x["certificacion"]>=min(altas) and not co.get("reparto_original"):
+            raise api.ErrorComplemento("Se exige el reparto documentado de obra original y nueva en revisiones posteriores al alta.")
+    salida=[]
+    for n,(clave,g) in enumerate(grupos.items(),1):
+        a,b=(_importes_cert(g[k],condiciones)[5] for k in ("anterior","final"))
+        meses=sorted({x["revision"]["mes"] for x in activos if _ambito_revision(x["revision"])==clave})
+        salida.append(dict(numero=n,clave=clave,nombre=g["nombre"],anterior=str(a),final=str(b),
+                           adicional=str(b-a),meses=",".join(meses)))
+    return salida
+
+
+def _calculo_revision_final_modificada(final,movimientos,d):
+    if not isinstance(d,dict) or not all(d.get(k) is True for k in
+            ("meses_confirmados","base_confirmada","criterio_confirmado","iva_confirmado")):
+        raise api.ErrorComplemento("Para el contrato modificado, acredite reparto por ámbitos, meses, criterio e IVA.")
+    referencia=_texto_mov(d.get("referencia"),"Justificación del reparto y revisión diferenciada",200)
+    grupos=_ambitos_final(final,movimientos)
+    entradas=d.get("ambitos")
+    if not isinstance(entradas,list) or len(entradas)!=len(grupos):
+        raise api.ErrorComplemento("Introduzca todos los ámbitos, incluidos los no revisables.")
+    resultado=[]
+    detalle=[]
+    claves_totales=("revision","iva_revision","regularizacion_base","regularizacion_iva")
+    totales={k:Decimal(0) for k in claves_totales}
+    iva_pct=_condiciones_cert(final["condiciones"])[3]
+    for g,e in zip(grupos,entradas):
+        if not isinstance(e,dict) or type(e.get("numero")) is not int or e["numero"]!=g["numero"]:
+            raise api.ErrorComplemento("Numeración de ámbitos no conciliada.")
+        base=_importe_mov(e.get("base_revisable"))
+        meses=e.get("meses")
+        adicional=_decimal_cert(g["adicional"])
+        if abs(base)>abs(adicional) or (base and (base>0)!=(adicional>0)):
+            raise api.ErrorComplemento("Base revisable incompatible con el adicional de "+g["nombre"]+".")
+        if not g["meses"]:
+            if base or meses!="":
+                raise api.ErrorComplemento("No hay coeficientes registrados para "+g["nombre"]+".")
+            r=dict(situacion="Sin revisión",media="",formula="",coeficientes=[],filas=[],
+                   **{k:"0.00" for k in claves_totales})
+        else:
+            dif=["0"]*8
+            dif[5]=str(adicional)
+            dif[7]=str(_red_cert(adicional+_red_cert(adicional*iva_pct/100)))
+            parcial={**final,"diferencias":dif}
+            propios=[x for x in movimientos if x["tipo"]=="revision" and _ambito_revision(x["revision"])==g["clave"]]
+            r=_calculo_revision_final_ambito(parcial,propios,{**d,"meses":meses,"base_revisable":str(base)},g["clave"])
+            meses=r["meses"]
+        resultado.append(dict(numero=g["numero"],meses=meses,base_revisable=str(base)))
+        detalle.append({**g,"base_revisable":str(base),"meses":meses,
+            **{k:r[k] for k in (*claves_totales,"situacion","media","formula","coeficientes","filas")}})
+        for k in claves_totales:
+            totales[k]+=_decimal_cert(r[k])
+    residuo=_decimal_cert(final["diferencias"][5])-sum((_decimal_cert(g["adicional"]) for g in grupos),Decimal(0))
+    return dict(referencia=referencia,meses_confirmados=True,base_confirmada=True,criterio_confirmado=True,iva_confirmado=True,
+        ambitos_entrada=resultado,ambitos=detalle,residuo_no_revisado=str(_red_cert(residuo)),
+        situacion="Provisional" if any(g["situacion"]=="Provisional" for g in detalle) else "Definitiva",
+        **{k:str(_importe_mov(v)) for k,v in totales.items()},
+        total_estimado=str(_red_cert(_decimal_cert(final["diferencias"][7])+sum(totales.values(),Decimal(0)))),
+        huella_propuesta=hashlib.sha256(_json_cert(final).encode("utf-8")).hexdigest())
+
+
+def _pedir_revision_final_modificada(ctx,p,final,movs):
+    grupos=_ambitos_final(final,movs)
+    d=ctx.pedir_datos("Revisión diferenciada del adicional final",[
+        api.Dato("referencia","Referencia documental de reparto, fórmulas y criterios","texto",""),
+        api.Dato("ambitos","Base revisable y meses de cada ámbito","tabla",[
+            dict(numero=g["numero"],nombre=g["nombre"],adicional=g["adicional"],meses=g["meses"],base_revisable=0)
+            for g in grupos],columnas=[api.Dato("numero","N.º","entero",1),api.Dato("nombre","Ámbito","texto",""),
+                api.Dato("adicional","Adicional estimado (€)","texto",""),api.Dato("meses","Meses separados por comas","texto",""),
+                api.Dato("base_revisable","Base revisable (€)","numero",0,minimo=-1e12,maximo=1e12,decimales=2)]),
+        api.Dato("meses_confirmados","Todos los meses procedentes están acreditados por ámbito","si_no",False),
+        api.Dato("base_confirmada","Reparto, redondeos y bases revisables comprobados con expediente","si_no",False),
+        api.Dato("criterio_confirmado","Procede la aplicación diferenciada del criterio a cada ámbito","si_no",False),
+        api.Dato("iva_confirmado","IVA de condiciones archivadas aplicable a las diferencias","si_no",False)],
+        texto="Cada unidad nueva tiene su propia media. El reparto se estima a partir de PEM acumulados por ámbito; "
+              "cualquier residuo de redondeo respecto del adicional global queda fuera de revisión automática. "
+              "No sustituye el reparto aprobado ni reconoce deuda.")
+    if d is not None:
+        _guardar_revision_final(ctx,p,d)
+
+
+def _informe_revision_final_modificada(r):
+    bloques=[api.Titulo("Revisión diferenciada del adicional final",2),api.Parrafo("Referencia: "+r["referencia"]),
+        api.Parrafo("Cálculo auxiliar por ámbito, sujeto a acreditación del criterio y reparto. "
+                    "No constituye aprobación ni reconocimiento de deuda.",negrita=True)]
+    for g in r["ambitos"]:
+        bloques.extend([api.Titulo(g["nombre"],2),api.Campos([("Adicional estimado sin IVA (€)",g["adicional"]),
+            ("Base revisable (€)",g["base_revisable"]),("Fórmula",g["formula"] or "No aplicada"),
+            ("Situación",g["situacion"]),("Media Kt",g["media"] or "No aplicada"),
+            ("Revisión sin IVA (€)",g["revision"]),("IVA (€)",g["iva_revision"]),
+            ("Regularización previa sin IVA (€)",g["regularizacion_base"]),("IVA regularización (€)",g["regularizacion_iva"])])])
+        if g["coeficientes"]:
+            bloques.append(api.Tabla([api.Columna("Mes",25),api.Columna("Kt",40),api.Columna("Situación",35)],
+                [[x["mes"],x["kt"],x["situacion"]] for x in g["coeficientes"]]))
+            bloques.append(api.Tabla([api.Columna("Certificación",16),api.Columna("Mes",18),api.Columna("Movimiento",16),
+                api.Columna("Fuente de índices",50)],[[x["certificacion"],x["mes"],x["movimiento"],x["fuente"]] for x in g["filas"]]))
+    bloques.append(api.Campos([("Residuo sin IVA no revisado (€)",r["residuo_no_revisado"]),
+        ("Revisión total adicional (€)",r["revision"]),("IVA revisión (€)",r["iva_revision"]),
+        ("Regularización previa (€)",r["regularizacion_base"]),("IVA regularización (€)",r["regularizacion_iva"]),
+        ("Adicional total estimado con diferencias (€)",r["total_estimado"])]))
+    return bloques
