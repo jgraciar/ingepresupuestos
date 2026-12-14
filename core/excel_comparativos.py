@@ -165,7 +165,7 @@ def construir_excel_dinamico(archivo):
         ["Oferta ID","Código","Descripción","Ud.","Cantidad base","Cantidad oferta","Importe base",
          "Importe oferta","Diferencia","Efecto cantidad","Efecto coste unitario"])
     acu=_hoja(wb,"Descompuestos","Editar cantidad bruta, desperdicio y precio elemental. Las bases porcentuales se calculan "
-        "según el núcleo; en versiones antiguas sin orden, %PREV conserva su base capturada. Rendimiento y cuadrilla son informativos.",
+        "según el núcleo; en análisis antiguos con %PREV y sin orden, las bases porcentuales se conservan. Rendimiento y cuadrilla son informativos.",
         ["Partida ID","Proyecto ID","Código partida","Código recurso","Descripción","Tipo","Ud.","Cuadrilla",
          "Cantidad bruta / %","Desperdicio %","Precio elemental","Cantidad efectiva / %","Precio / base %",
          "Parcial unitario","Efectiva original","Parcial original","Grupo ID","Cantidad proyecto","Importe proyecto",
@@ -195,7 +195,7 @@ def construir_excel_dinamico(archivo):
         ("Recursos","Las hojas de simulación suman análisis directos; las subpartidas no se desarrollan. Recursos originales conserva el reparto proporcional."),
         ("Pie","Se conservan porcentajes sobre CD, subtotal y utilidad, y montos fijos. No se reconstruye el detalle de gastos generales."),
         ("Redondeos",f"Montos: {d}; mediciones: {dm}; cantidades ACU: {da}. Excel/Calc pueden diferir en empates binarios extremos."),
-        ("Archivos antiguos","Si no se archivó el pie, no se supone; las precisiones anteriores usan los valores por defecto. Sin orden BC3, %PREV conserva la base original."),
+        ("Archivos antiguos","Si no se archivó el pie, no se supone; las precisiones anteriores usan los valores por defecto. En ACU con %PREV sin orden, se conservan las bases porcentuales originales."),
         ("Integridad","Libro de simulación editable, no certificación, firma ni documento de adjudicación."),
         ("Compatibilidad","Fórmulas estándar de Excel/Calc; se recalculan al abrir. No contiene macros ni vínculos externos.")]
     for i,x in enumerate(notas,4):
@@ -280,7 +280,10 @@ def construir_excel_dinamico(archivo):
                     else:
                         expr=_sumif(acu,"F","N",ai,ar-1,'"'+b+'"')
                     _f(acu,ar,13,expr,8)
-                    _f(acu,ar,14,_red(f"L{ar}*M{ar}/100",d),d)
+                    parcial=_red(f"L{ar}*M{ar}/100",d)
+                    if prev and not orden_conocido:
+                        parcial=f"IF(I{ar}={float(bruto)!r},P{ar},{parcial})"
+                    _f(acu,ar,14,parcial,d)
                     _v(acu,ar,22,0)
                     _v(acu,ar,23,0)
                 _f(acu,ar,19,_red(f"N{ar}*"+_ref(datos,"Q",dr),d),d)
@@ -503,6 +506,16 @@ def construir_excel_dinamico(archivo):
             ("Recursos directos oferta + residuo − CD","+".join(recursos_n or ["0"])+"-"+_ref(res,"E",i)),
             ("Variación CD base frente original",_ref(res,"D",i)+"-"+_ref(res,"B",i)),
             ("Variación CD oferta frente original",_ref(res,"E",i)+"-"+_ref(res,"C",i))]
+        for modo in ("Referencia","Original"):
+            # SUMIFS sobre las raíces, evitando sumar simultáneamente
+            # padres e hijos y fórmulas largas en obras con muchos capítulos.
+            def total_raices(col):
+                if cr<=4:
+                    return "0"
+                return ("SUMIFS("+_rango(cap,col,4,cr-1)+","+_rango(cap,"A",4,cr-1)+","+str(pid)+
+                    ","+_rango(cap,"B",4,cr-1)+',"' + modo + '",'+_rango(cap,"D",4,cr-1)+",0)")
+            controles.extend([(f"Capítulos {modo} base − CD",total_raices("E")+"-"+_ref(res,"D",i)),
+                              (f"Capítulos {modo} oferta − CD",total_raices("F")+"-"+_ref(res,"E",i))])
         if t0 is not None:
             controles.append(("Variación total base frente original",_ref(res,"J",i)+"-"+_ref(res,"H",i)))
         if t1 is not None:
