@@ -11,6 +11,7 @@ jobs:
     timeout-minutes: 30
     env:
       QT_QPA_PLATFORM: offscreen
+      VALIDAR_CALC: '1'
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -21,6 +22,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
+          sudo apt-get install -y --no-install-recommends libreoffice-calc
           python -m pip install -r requirements.txt pytest pypdfium2
       - name: Comparativos y certificaciones económicas
         run: python -m pytest tests/test_comparativos_certificaciones.py -q --junitxml=comparativos.xml
