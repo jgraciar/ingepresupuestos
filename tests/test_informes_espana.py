@@ -43,7 +43,7 @@ def test_cuatro_cuadros_sin_mezclar_naturalezas(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == 'reporte']
-    assert len(registros) == 25
+    assert len(registros) == 26
     p = presupuesto()
     esperados = [(["M1", "M2"], 8.0), (["O1"], 40.0),
                  (["E1"], 30.0), (["S1"], 5.0)]
@@ -262,18 +262,18 @@ def test_catalogo_activo_no_simula_gestion_contractual(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == "reporte"]
-    assert len(registros) == 25
+    assert len(registros) == 26
     assert {r.clave for r in registros} == {
         "materiales", "mano-obra", "maquinaria", "subcontratas",
         "precios-auxiliares", "precios-descompuestos", "precios-1",
         "precios-2", "justificacion-precios", "estado-mediciones",
         "mediciones-presupuesto", "presupuesto-capitulos", "resumen-presupuesto",
         "certificacion-parcial", "certificacion-origen",
-        "certificacion-mediciones", "certificacion-economica", "registro-certificaciones", "certificacion-archivada", "seguimiento-contrato", "revision-precios", "catalogo-formulas-revision", "revision-excepcional", "abonos-cuenta", "retenciones-deducciones"}
+        "certificacion-mediciones", "certificacion-economica", "registro-certificaciones", "certificacion-archivada", "seguimiento-contrato", "revision-precios", "catalogo-formulas-revision", "revision-excepcional", "abonos-cuenta", "retenciones-deducciones", "penalidades-garantias"}
     assert {r.clave for r in app._registros if r.clase == "accion"} == {
         "configurar-presupuesto", "seleccionar-certificacion", "configurar-certificacion",
         "configurar-contrato", "registrar-certificacion", "seleccionar-archivo-certificacion",
-        "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion", "registrar-revision-precios", "revision-oficial-boe", "revision-unidades-nuevas", "simular-revision-excepcional", "actualizar-calendario-boe", "registrar-abono-cuenta", "amortizar-abono-cuenta", "plan-devolucion-abono", "liberar-garantia-abono", "revertir-abono-cuenta", "registrar-deduccion", "devolver-retencion", "revertir-deduccion"}
+        "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion", "registrar-revision-precios", "revision-oficial-boe", "revision-unidades-nuevas", "simular-revision-excepcional", "actualizar-calendario-boe", "registrar-abono-cuenta", "amortizar-abono-cuenta", "plan-devolucion-abono", "liberar-garantia-abono", "revertir-abono-cuenta", "registrar-deduccion", "devolver-retencion", "revertir-deduccion", "calcular-penalidad-demora", "calcular-reajuste-garantia"}
     assert not hasattr(modulo, "liquidacion_obra")
     assert all(r.extra["formatos"] == ("pdf", "xlsx") for r in registros)
 
@@ -2024,3 +2024,77 @@ def test_deducciones_flujo_y_liquido_certificado(modulo):
     assert tablas[-1].filas[0][-1]==28.47
     tablas=[b for b in modulo.seguimiento_contrato(p).bloques if isinstance(b,api.Tabla)]
     assert tablas[-1].filas[-1][1]==28.47
+
+
+def _datos_penalidad(**kw):
+    return {**dict(plazo="2025-12-31",desde="2026-01-01",hasta="2026-04-10",
+                  dias_excluidos=0,referencia="Informe de demora",modo="LCSP ordinaria",
+                  penalidades_previas=0,imputable=True,plazo_confirmado=True,
+                  precio_confirmado=True,no_solapado=True),**kw}
+
+
+def test_penalidad_demora_ordinaria_y_pliego(modulo):
+    p=_obra_movimientos(modulo)
+    contrato,registros=modulo._contrato_y_registros(p.ajustes)
+    d=_datos_penalidad()
+    r=modulo._calculo_penalidad_demora(d,contrato,[])
+    assert r["dias"]==100
+    assert r["diaria_exacta"]=="0.06426"
+    assert r["propuesta"]=="6.43"
+    assert r["hitos_nuevos"]==1
+    assert modulo._calculo_penalidad_demora(r,contrato,[])==r
+    r=modulo._calculo_penalidad_demora({**d,"modo":"Pliego: euros diarios","tasa":"0.2",
+        "pliego_justificado":True,"clausula":"PCAP y memoria","dias_excluidos":10,
+        "motivo_exclusion":"Suspensión documentada","penalidades_previas":5.36},contrato,[])
+    assert r["propuesta"]=="18.00" and r["acumulado"]=="23.36"
+    assert r["hitos_nuevos"]==3
+    for cambio in (dict(imputable=False),dict(desde="2025-12-31"),dict(dias_excluidos=101),
+                   dict(dias_excluidos=1),dict(modo="Pliego: euros diarios",tasa=1)):
+        with pytest.raises(api.ErrorComplemento):
+            modulo._calculo_penalidad_demora({**d,**cambio},contrato,[])
+    _anadir_mov(modulo,p,"modificacion",_datos_mov("MOD",base=40))
+    movs=modulo._movimientos_cert(p.ajustes,contrato,registros)
+    with pytest.raises(api.ErrorComplemento,match="períodos"):
+        modulo._calculo_penalidad_demora(d,contrato,movs)
+
+
+def test_reajuste_garantia_y_calculos_guardados(modulo):
+    p=_obra_movimientos(modulo)
+    class Contexto:
+        presupuesto=p
+        def preguntar(self,texto): return True
+        def guardar_ajustes_obra(self,ajustes,*,esperados):
+            assert p.ajustes==esperados
+            p.ajustes=ajustes
+        def avisar(self,texto): pass
+    ctx=Contexto()
+    modulo._guardar_deduccion(ctx,p,"deduccion",_datos_deduccion(modulo))
+    _anadir_mov(modulo,p,"modificacion",_datos_mov("MOD",base=40))
+    contrato,movs,ded=modulo._contexto_calculos(p)
+    d=dict(modificacion=1,notificacion="2026-02-05",fecha_control="2026-02-23",
+        tasa_garantia=5,garantia_externa=2.36,referencia="Acuerdo y notificación",
+        regimen_confirmado=True,saldo_confirmado=True,notificacion_confirmada=True,
+        vencimiento_confirmado="2026-02-20",calendario_confirmado=True)
+    r=modulo._calculo_reajuste_garantia(d,contrato,movs,ded)
+    assert r["garantia_anterior_teorica"]=="5.36"
+    assert r["garantia_objetivo"]=="7.36"
+    assert r["retencion_neta"]=="3.00"
+    assert r["diferencia"]=="2.00"
+    assert r["plazo_nominal"]=="2026-02-20"
+    assert r["fuera_plazo"] is True
+    assert modulo._calculo_reajuste_garantia(r,contrato,movs,ded)==r
+    assert not modulo._calculo_reajuste_garantia({**d,"vencimiento_confirmado":""},contrato,movs,ded)["fuera_plazo"]
+    with pytest.raises(api.ErrorComplemento):
+        modulo._calculo_reajuste_garantia({**d,"tasa_garantia":10},contrato,movs,ded)
+    original=dict(p.ajustes)
+    modulo._guardar_calculo_auxiliar(ctx,p,modulo._SIM_GARANTIA,d)
+    modulo._guardar_calculo_auxiliar(ctx,p,modulo._SIM_PENALIDAD,
+        _datos_penalidad(plazo="2026-02-05",desde="2026-02-06",hasta="2026-02-15"))
+    assert {k:v for k,v in p.ajustes.items() if k not in (modulo._SIM_GARANTIA,modulo._SIM_PENALIDAD)}==original
+    doc=modulo.informe_penalidades_garantias(p)
+    assert len([b for b in doc.bloques if isinstance(b,api.Titulo)])==2
+    sim=json.loads(p.ajustes[modulo._SIM_GARANTIA])
+    sim["resultado"]["diferencia"]="200.00"
+    p.ajustes[modulo._SIM_GARANTIA]=modulo._json_cert(sim)
+    with pytest.raises(api.ErrorComplemento,match="inconsistente"):
+        modulo.informe_penalidades_garantias(p)
