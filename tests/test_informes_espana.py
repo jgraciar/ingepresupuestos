@@ -738,3 +738,20 @@ def test_revision_ine_flujo_completo_con_control(modulo, monkeypatch):
     doc = modulo.revision_precios(p)
     assert any("Control ordinario declarado" in b.texto for b in doc.bloques if isinstance(b, api.Parrafo))
     assert _conciliacion(modulo,p)["Revisión de precios sin IVA"] == 0.24
+
+
+def test_catalogo_reconoce_html_boe(modulo):
+    # Reproduce la estructura HTML: encabezado, subíndices, coma decimal.
+    catalogo = modulo._catalogo_obras_boe()
+    trozos = []
+    for n,f in catalogo.items():
+        terminos = [f'{v.replace(".",",")}{k}<sub>t</sub>/{k}<sub>0</sub>'
+                    for k,v in f["pesos"].items()]
+        trozos.append(f'<p>FÓRMULA {n}. {f["titulo"]}.</p>'
+                      + '<p>K<sub>t</sub> = ' + " + ".join(terminos)
+                      + " + " + f["fijo"].replace(".",",") + "</p>")
+    html = "\n".join(trozos)
+    extraido = modulo._parsear_formulas_boe(html)
+    assert set(extraido) == set(catalogo)
+    assert all(extraido[k]["pesos"] == f["pesos"] and extraido[k]["fijo"] == f["fijo"]
+               for k,f in catalogo.items())
