@@ -63,11 +63,11 @@ def insertar_desde_biblioteca(conn, pid: int, cu_id: int, item: str,
     nuevo = conn.execute(
         """INSERT INTO partidas
            (proyecto_id, item, descripcion, unidad, metrado, precio_unitario,
-            nivel, es_titulo, rendimiento, sub_presupuesto_id)
-           VALUES (?,?,?,?,0,?,?,0,?,?)""",
+            nivel, es_titulo, rendimiento, sub_presupuesto_id, especificaciones)
+           VALUES (?,?,?,?,0,?,?,0,?,?,?)""",
         (pid, item, cu['descripcion'], cu['unidad'] or '',
          cu['costo_unitario'] or 0, len(item.split('.')),
-         cu['rendimiento'] or 1, sub_id)).lastrowid
+         cu['rendimiento'] or 1, sub_id, cu['especificaciones'] or '')).lastrowid
     copiar_acu_biblioteca(conn, pid, nuevo, cu_id, solo_estructura)
     return nuevo
 
