@@ -266,6 +266,74 @@ jobs:
                   import traceback
                   traceback.print_exc()
                   errores.append('fallo durante la prueba de colisiones')
+              # Rechazar cambios de precisión sin tocar la instalación.
+              def estado(c):
+                  return {t: collections.Counter(tuple(r) for r in c.execute(f'SELECT * FROM "{t}"'))
+                          for t, in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
+              with closing(get_db()) as c:
+                  antes=estado(c)
+              incompatible=str(pathlib.Path(tmp)/'precision.db')
+              exportar_proyecto_db(pid,incompatible)
+              with closing(conexion(incompatible)) as c:
+                  assert c.execute("SELECT COUNT(*) FROM configuracion WHERE clave LIKE 'decimales_%'").fetchone()[0]>=6
+                  c.execute("UPDATE configuracion SET valor=CASE WHEN valor='6' THEN '5' ELSE '6' END WHERE clave='decimales_presupuesto'")
+                  c.commit()
+              try:
+                  importar_proyecto_db_directo(incompatible,pid)
+                  errores.append('precisión: se aceptó una configuración incompatible')
+              except ValueError as exc:
+                  if 'Precisión económica incompatible' not in str(exc):
+                      errores.append(f'precisión: excepción inesperada: {exc}')
+                  else:
+                      print('Precisión incompatible rechazada')
+              with closing(get_db()) as c:
+                  if estado(c)!=antes: errores.append('precisión: destino modificado')
+              # Fallo real a mitad de importación: referencia no declarada
+              # como FK en el almacén, que el copiador tiene que detectar.
+              corrupto=str(pathlib.Path(tmp)/'referencia.db')
+              exportar_proyecto_db(pid,corrupto)
+              with closing(conexion(corrupto)) as c:
+                  c.execute('UPDATE almacen_ingreso SET recurso_id=999999999')
+                  c.commit()
+              try:
+                  importar_proyecto_db_directo(corrupto,pid)
+                  errores.append('reversión: se aceptó un recurso inexistente')
+              except ValueError as exc:
+                  if 'Recurso de ejecución inexistente' not in str(exc):
+                      errores.append(f'reversión: excepción inesperada: {exc}')
+                  else: print('Reversión de importación incompleta comprobada')
+              with closing(get_db()) as c:
+                  if estado(c)!=antes: errores.append('reversión: destino modificado')
+              # Inyectar un fallo después de generar los datos del fichero.
+              import core.intercambio_ejecucion as ejecucion
+              atomico=pathlib.Path(tmp)/'atomico.db'
+              exportar_proyecto_db(pid,str(atomico))
+              anterior=atomico.read_bytes()
+              original=ejecucion.exportar_ejecucion
+              def fallo(*args):
+                  original(*args)
+                  raise RuntimeError('Fallo de escritura simulado')
+              ejecucion.exportar_ejecucion=fallo
+              try:
+                  try:
+                      exportar_proyecto_db(pid,str(atomico))
+                      errores.append('atomicidad: fallo no propagado')
+                  except RuntimeError as exc:
+                      if str(exc)!='Fallo de escritura simulado': raise
+              finally:
+                  ejecucion.exportar_ejecucion=original
+              if atomico.read_bytes()!=anterior:
+                  errores.append('atomicidad: archivo anterior alterado')
+              if list(pathlib.Path(tmp).glob('.ingepresupuestos-*')):
+                  errores.append('atomicidad: archivo temporal abandonado')
+              print('Exportación anterior conservada tras fallo:',atomico.read_bytes()==anterior)
+              try:
+                  exportar_proyecto_db(pid,str(DB_PATH))
+                  errores.append('atomicidad: se permitió sobrescribir la base activa')
+              except ValueError as exc:
+                  if 'base de datos activa' not in str(exc): raise
+              with closing(get_db()) as c:
+                  if estado(c)!=antes: errores.append('atomicidad: base activa alterada')
               assert hashlib.sha256(seed.read_bytes()).hexdigest()==sha
           print('INCIDENCIAS:',len(errores))
           for e in errores: print(' -',e)
