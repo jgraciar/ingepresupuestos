@@ -2054,7 +2054,7 @@ def test_catalogo_salarial_territorial_alicante():
     assert se[2]=="41000915011982" and se[5]==D("42.30")
     assert se[6]==D("20.60") and se[10]==D("1988.98")
     assert se[9] is None and se[11] is None and se[12] is None
-    assert se[13] is None and se[22]==D("6.69")
+    assert se[13]==1736 and se[22]==D("6.69")
     assert "BOP-SE-2026-035033" in se[23] and se[25]=="Construcción y obras públicas"
     assert por_id["41-2025-Mensual-M08"][5]==D("1731.37")
     assert por_id["41-2026-Diario-D06"][9]==D("20.59")
@@ -2069,7 +2069,7 @@ def test_catalogo_salarial_territorial_alicante():
     assert ma[2]=="29000095011982" and ma[5]==D("44.45")
     assert ma[7]==D("8.86") and ma[17]==D("7.48")
     assert ma[9]==D("16.44") and ma[10]==D("2187.70")
-    assert ma[11] is None and ma[12]==D("501.82") and ma[13] is None
+    assert ma[11] is None and ma[12]==D("501.82") and ma[13]==1736
     assert por_id["29-2025-Mensual-II"][12]==D("592.80")
     assert por_id["29-2026-Mensual-VIII"][5]==D("1358.79")
     assert por_id["29-2026-Diario-JE-VIII"][12]==D("506.21")
@@ -2083,10 +2083,12 @@ def test_catalogo_salarial_territorial_alicante():
     assert all(r[3]==2025 for r in filas if r[1]=="Cádiz")
     co=por_id["14-2026-Diario-VIII"]
     assert co[5]==D("42.87") and co[17]==D("26.68") and co[10]==D("2205.28")
-    assert co[12] is None
+    assert co[12] is None and co[13]==1736
+    assert "base 0.93; actividad 0.58" in co[24] and "47.85" in co[24]
     ja=por_id["23-2026-Diario-VIII"]
     assert ja[5]==D("38.30") and ja[6]==D("11.89") and ja[7]==D("5.99")
     assert ja[10]==D("1942.64") and ja[12]==D("272.08")
+    assert ja[13]==al[13]==1736
     assert all(r[11] is None for r in filas if r[1] in ("Almería","Cádiz","Córdoba","Jaén","Huelva"))
     hu=por_id["21-2026-Diario-VIII"]
     assert hu[5]==D("42.55") and hu[6]==D("21.05") and hu[22]==D("7.43")
@@ -2233,7 +2235,7 @@ def test_excel_dinamico_tabla_territorial_calc(obra,tmp_path):
         ws=wb["España - coste horario"]
         assert ws["Z4"].value in (None,"")
         assert ws["AA4"].value in (None,"")
-        assert ws["AB4"].value in (None,"")
+        assert ws["AB4"].value==1736
         assert ws["AC4"].value=="Pendiente / revisar"
         assert ws["W4"].value=="Pendiente / revisar"
         assert wb["España - mano de obra"]["M4"].value=="Pendiente"
@@ -2260,7 +2262,7 @@ def test_excel_dinamico_tabla_territorial_calc(obra,tmp_path):
         ws=wb["España - coste horario"]
         assert ws["Z4"].value in (None,"")
         assert ws["AA4"].value==pytest.approx(501.82)
-        assert ws["AB4"].value in (None,"")
+        assert ws["AB4"].value==1736
         assert ws["AC4"].value=="Pendiente / revisar"
         assert ws["W4"].value=="Pendiente / revisar"
         assert wb["España - mano de obra"]["M4"].value=="Pendiente"
@@ -2283,7 +2285,7 @@ def test_catalogo_salarial_json_validacion_y_ampliacion(tmp_path,monkeypatch):
            "publicacion":"2026-12-01","fuente":"https://example.org/tabla",
            "referencia":"Caso sintético","notas":"No es una tabla oficial.",
            "filas":[{"id":"41-2027-Prueba-A","ejercicio":2027,
-                    "categoria":"Categoría de prueba / Mensual","base":"1000.00"}]}
+                    "categoria":"Categoría de prueba / Mensual","base":"1000.00","nota":"Nota individual de prueba."}]}
     local=tmp_path/"salarios_territoriales"
     local.mkdir()
     archivo=local/"prueba.json"
@@ -2294,6 +2296,7 @@ def test_catalogo_salarial_json_validacion_y_ampliacion(tmp_path,monkeypatch):
     assert len(filas)==1 and len(filas[0])==26
     assert filas[0][5]==D("1000.00") and filas[0][11] is None
     assert filas[0][25]=="Sector de prueba"
+    assert "Nota individual de prueba." in filas[0][24]
     with pytest.raises(CatalogoSalarialInvalido,match="ya existente"):
         combinar_catalogos_salariales(filas,local)
     monkeypatch.setattr(config,"USER_DATA_DIR",tmp_path)
