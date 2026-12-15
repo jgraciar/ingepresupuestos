@@ -110,11 +110,13 @@ class _ExportWorker(QThread):
     finished_ok = Signal(str)   # ruta del archivo final
     failed = Signal(str)
 
-    def __init__(self, tipo: str, proyecto_id: int, destino: str, parent=None):
+    def __init__(self, tipo: str, proyecto_id: int, destino: str, parent=None, *, proyectos=None, usuario=None):
         super().__init__(parent)
         self.tipo = tipo
         self.pid = proyecto_id
         self.destino = destino
+        self.proyectos = proyectos
+        self.usuario = usuario
 
     def run(self):
         try:
@@ -132,6 +134,11 @@ class _ExportWorker(QThread):
                 finally:
                     dst.close()
                     src.close()
+
+            elif self.tipo == "db_grupo":
+                self.progreso.emit(tr("Exportando proyectos e históricos relacionados…"))
+                from core.intercambio_grupo_db import exportar_grupo_db
+                exportar_grupo_db(self.proyectos, self.destino, self.usuario)
 
             elif self.tipo == "db":
                 self.progreso.emit(tr("Replicando esquema y datos del proyecto…"))
@@ -223,8 +230,9 @@ class ExportarView(QWidget):
 
     volver = Signal()
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, usuario=None, **kwargs):
         super().__init__(*args, **kwargs)
+        self.usuario = usuario
         self.setProperty("vista_nombre", "exportar")
         self._worker: _ExportWorker | None = None
         self._build()
@@ -449,6 +457,10 @@ class ExportarView(QWidget):
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
         v.addLayout(grid)
+        self.btn_grupo = QPushButton(tr("SQLite — Proyectos relacionados e históricos"))
+        self.btn_grupo.setToolTip(tr("Exporta los proyectos seleccionados y sus históricos propios. Incluye las ofertas relacionadas."))
+        self.btn_grupo.clicked.connect(self._exportar_grupo)
+        v.addWidget(self.btn_grupo)
         v.addStretch(1)
 
         return fr
@@ -494,10 +506,17 @@ class ExportarView(QWidget):
     # ── carga de proyectos ──────────────────────────────────────────────────
     def _cargar_proyectos(self):
         conn = get_db()
-        rows = conn.execute(
-            "SELECT id, nombre, cliente FROM proyectos ORDER BY nombre"
-        ).fetchall()
-        conn.close()
+        try:
+            if self.usuario is not None and not self.usuario.es_admin:
+                rows = conn.execute(
+                    "SELECT id,nombre,cliente FROM proyectos WHERE usuario_id=? OR usuario_id IS NULL ORDER BY nombre",
+                    (self.usuario.id,)).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT id, nombre, cliente FROM proyectos ORDER BY nombre"
+                ).fetchall()
+        finally:
+            conn.close()
 
         self.cmb_proy.blockSignals(True)
         self.cmb_proy.clear()
@@ -526,6 +545,9 @@ class ExportarView(QWidget):
         habilitar = pid is not None and self._worker is None
         for c in self._cards.values():
             c.setEnabled(habilitar)
+        if hasattr(self, 'btn_grupo'):
+            self.btn_grupo.setEnabled(habilitar and self.usuario is not None
+                                      and not self.usuario.es_invitado)
 
     # ── acciones ────────────────────────────────────────────────────────────
     def _guardar_backup(self):
@@ -632,6 +654,28 @@ class ExportarView(QWidget):
                 backup_path=backup_path, db_path=db_path, n_proy=n_proy)
         )
 
+    def _exportar_grupo(self):
+        if self._worker is not None or self.usuario is None or self.usuario.es_invitado:
+            return
+        from views.importar_view import _SelectPptoDialog
+        from PySide6.QtWidgets import QDialog
+        proys = [dict(id_ppto=self.cmb_proy.itemData(n),
+                      nombre=self.cmb_proy.itemData(n,Qt.ToolTipRole) or self.cmb_proy.itemText(n),
+                      fecha='',cd=0,localidad='')
+                 for n in range(self.cmb_proy.count()) if self.cmb_proy.itemData(n) is not None]
+        if not proys:
+            return
+        dlg = _SelectPptoDialog(proys,self,origen_texto=tr("instalación actual"),para_exportar=True)
+        if dlg.exec()!=QDialog.Accepted or not dlg.ids_seleccionados:
+            return
+        destino,_=QFileDialog.getSaveFileName(
+            self,tr("Guardar grupo de proyectos"),"proyectos_relacionados.db","SQLite (*.db)")
+        if not destino:
+            return
+        if not destino.lower().endswith(".db"):
+            destino+=".db"
+        self._lanzar_worker("db_grupo",None,destino,proyectos=tuple(dlg.ids_seleccionados))
+
     def _exportar_tipo(self, spec: dict):
         pid = self.cmb_proy.currentData()
         if pid is None:
@@ -669,7 +713,7 @@ class ExportarView(QWidget):
         self._lanzar_worker(spec["id"], pid, destino)
 
     # ── worker control ──────────────────────────────────────────────────────
-    def _lanzar_worker(self, tipo: str, pid: int, destino: str):
+    def _lanzar_worker(self, tipo: str, pid: int, destino: str, *, proyectos=None):
         if self._worker is not None:
             return
         for c in self._cards.values():
@@ -677,7 +721,8 @@ class ExportarView(QWidget):
         self.bar.setVisible(True)
         self.lbl_estado.setText(tr("Iniciando…"))
 
-        self._worker = _ExportWorker(tipo, pid, destino, self)
+        self.btn_grupo.setEnabled(False)
+        self._worker = _ExportWorker(tipo, pid, destino, self, proyectos=proyectos, usuario=self.usuario)
         self._worker.progreso.connect(self.lbl_estado.setText)
         self._worker.finished_ok.connect(self._on_ok)
         self._worker.failed.connect(self._on_fail)
