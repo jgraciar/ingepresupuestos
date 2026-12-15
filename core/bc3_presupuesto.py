@@ -78,6 +78,12 @@ def agregar_descomposicion(filas,k,ds,agregar,resolver_normal,referencia, prefij
 
 
 def modelo_presupuesto(conn, pid, *, permitir_mediciones_equivalentes=False):
+    from core.precision_proyecto import proyecto
+    with proyecto(conn,pid):
+        return _modelo_presupuesto(conn,pid,permitir_mediciones_equivalentes=permitir_mediciones_equivalentes)
+
+
+def _modelo_presupuesto(conn, pid, *, permitir_mediciones_equivalentes=False):
     """Construye el modelo a partir de una única transacción de lectura."""
     proyecto=conn.execute('SELECT * FROM proyectos WHERE id=?',(pid,)).fetchone()
     if proyecto is None:
@@ -159,7 +165,9 @@ def modelo_presupuesto(conn, pid, *, permitir_mediciones_equivalentes=False):
     # La planilla de acero conserva parciales con cuatro decimales.
     # DSP es común a todo el BC3; si otra línea no concilia a esa
     # precisión, el generador rechazará el archivo.
-    dsp=dm
+    from core.precision_proyecto import actual
+    perfil=actual()
+    dsp=perfil.parciales_medicion if perfil is not None else dm
     def detalle(p):
         nonlocal dsp
         acero=conn.execute('SELECT * FROM acero_detalle WHERE partida_id=? ORDER BY orden,id',
@@ -184,7 +192,7 @@ def modelo_presupuesto(conn, pid, *, permitir_mediciones_equivalentes=False):
                             if f[k] is not None)
             return (f['descripcion'] or '')+(' — ' if f['descripcion'] else '')+datos
         if acero:
-            dsp=max(dm,4)
+            dsp=max(dsp,dm,4)
             for f in acero:
                 claves=(('n_estructuras','N. estr.'),('n_elementos','N. elem.'),
                         ('n_veces','Veces'),('longitud','Longitud'),('kg_ml','kg/m'))
