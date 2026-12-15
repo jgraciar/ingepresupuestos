@@ -32,6 +32,7 @@ class Componente:
     codigo: str
     factor: Decimal = Decimal(1)
     cantidad: Decimal = Decimal(1)
+    porcentajes: tuple = ()  # códigos de porcentajes que cubren esta línea
 
 
 @dataclass(frozen=True)
@@ -71,7 +72,7 @@ def _campo(valor, multil=False):
 
 
 def _codigo(c):
-    if not isinstance(c,str) or not re.fullmatch(r'[A-Za-z0-9ñÑ.$_-]{1,20}#{0,2}',c):
+    if not isinstance(c,str) or not re.fullmatch(r'[A-Za-z0-9ñÑ.$_%&-]{1,20}#{0,2}',c):
         raise ErrorExportacionBC3(f'Código no admitido: {c!r}')
     return c.rstrip('#')
 
@@ -133,12 +134,33 @@ def generar_bc3(conceptos, descomp, mediciones=(), *, divisa='EUR',
         if not items:
             continue
         total = Decimal(0)
+        previos = []
+        pcts = {it.codigo for it in items if '%' in it.codigo or '&' in it.codigo}
+        for it in items:
+            if len(set(it.porcentajes)) != len(it.porcentajes) or not set(it.porcentajes)<=pcts:
+                raise ErrorExportacionBC3('Referencia de porcentaje inválida: '+p)
         for it in items:
             h = _codigo(it.codigo)
             factor = Decimal(_numero(it.factor,dr))
-            cantidad = Decimal(_numero(it.cantidad,dm if cs[p].codigo.endswith('#') else dr))
+            es_pct = h in pcts
+            cantidad = Decimal(_numero(it.cantidad,6 if es_pct else dm if cs[p].codigo.endswith('#') else dr))
             precio = Decimal(_numero(cs[h].precio,dp))
-            total += (factor*cantidad*precio).quantize(q,rounding=ROUND_HALF_UP)
+            if es_pct:
+                if cs[p].codigo.endswith('#') or cs[h].unidad != '%' or h in relaciones:
+                    raise ErrorExportacionBC3('Concepto porcentual inválido: '+h)
+                base = sum((importe for anterior,importe in previos if h in anterior.porcentajes),Decimal(0))
+                if not any(h in anterior.porcentajes for anterior,_ in previos):
+                    raise ErrorExportacionBC3('Porcentaje sin base anterior: '+h)
+                if precio != factor*cantidad*100:
+                    raise ErrorExportacionBC3('Tasa porcentual discordante: '+h)
+                importe = (base*factor*cantidad).quantize(q,rounding=ROUND_HALF_UP)
+            else:
+                importe = (factor*cantidad*precio).quantize(q,rounding=ROUND_HALF_UP)
+            previos.append((it,importe))
+            total += importe
+        for n,(it,_) in enumerate(previos):
+            if any(not any(j.codigo==pct for j,_ in previos[n+1:]) for pct in it.porcentajes):
+                raise ErrorExportacionBC3('El porcentaje debe seguir a su base: '+p)
         if total != Decimal(_numero(cs[p].precio,dp)):
             raise ErrorExportacionBC3('Precio y descomposición discordantes: '+p)
     def sub(v):
@@ -158,10 +180,17 @@ def generar_bc3(conceptos, descomp, mediciones=(), *, divisa='EUR',
         if not items:
             continue
         campos = []
+        completos = []
         for it in items:
-            campos.extend((_codigo(it.codigo),_numero(it.factor,dr),
-                           _numero(it.cantidad,dm if cs[p].codigo.endswith('#') else dr)))
-        reg('D',p,sub(campos))
+            h = _codigo(it.codigo)
+            linea = (h,_numero(it.factor,dr),
+                     _numero(it.cantidad,6 if '%' in h or '&' in h else dm if cs[p].codigo.endswith('#') else dr))
+            campos.extend(linea)
+            completos.extend((*linea,';'.join(it.porcentajes)))
+        if any(it.porcentajes for it in items):
+            reg('D',p,sub(campos),sub(completos))
+        else:
+            reg('D',p,sub(campos))
     if presupuesto and not mediciones:
         raise ErrorExportacionBC3('El presupuesto requiere registros de medición')
     if not presupuesto and mediciones:
