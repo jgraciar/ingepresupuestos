@@ -53,7 +53,7 @@ def modelo_biblioteca(conn, *, grupos=None, divisa, nombre='Biblioteca de precio
             ds.setdefault('BIBLIOTECA',[]).append(Componente(g))
         g=capitulos[grupo]
         k='CU'+str(cu['id'])
-        agregar(Concepto(k,cu['unidad'] or 'ud',cu['descripcion'],
+        agregar(Concepto(k,cu['unidad'] or '',cu['descripcion'],
             _decimal(cu['costo_unitario']),texto=(cu['especificaciones'] or '').strip()))
         ds.setdefault(g,[]).append(Componente(k,cantidad=Decimal(0)))
         filas=[dict(r) for r in conn.execute(
