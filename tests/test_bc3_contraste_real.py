@@ -18,6 +18,8 @@ from core.bc3_importer import leer_bc3, guardar_presupuesto_bc3, import_bibliote
 from core.bc3_presupuesto import exportar_presupuesto_bc3
 from core.bc3_biblioteca import exportar_biblioteca_bc3
 
+pytestmark = pytest.mark.skipif(not os.environ.get('BC3_REAL'), reason='Requiere documento oficial BC3_REAL')
+
 
 @pytest.fixture
 def bd(tmp_path, monkeypatch):
