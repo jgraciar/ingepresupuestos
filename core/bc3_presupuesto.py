@@ -27,6 +27,55 @@ def _decimal(n):
     return Decimal(str(n if n is not None else 0))
 
 
+def agregar_descomposicion(filas,k,ds,agregar,resolver_normal,referencia, prefijo_pct=''):
+    """Correspondencia común de bases porcentuales para proyecto y biblioteca."""
+    def enlace(p,h,cantidad):
+        ds.setdefault(p,[]).append(Componente(h,cantidad=cantidad))
+    normales=[it for it in filas if not (it['unidad'] or '').startswith('%')]
+    porcentajes=[it for it in filas if (it['unidad'] or '').startswith('%')]
+    if any(db.base_overhead(it['unidad'])=='PREV' for it in porcentajes):
+        ordenadas=sorted(filas,key=lambda it:it['id'])
+    else:
+        # FIEBDC necesita que las bases precedan al porcentaje. CI
+        # directo antes de otros porcentajes permite conservarlo dinámico.
+        ordenadas=normales+sorted(porcentajes,key=lambda it:db.base_overhead(it['unidad'])!='CI')
+    anteriores=[]
+    for it in ordenadas:
+        if (it['unidad'] or '').startswith('%'):
+            from dataclasses import replace
+            base=db.base_overhead(it['unidad'])
+            if it['unidad'].lower().strip() not in ('%mo','%mt','%mat','%eq','%ci','%prev','%ci_prev'):
+                raise ErrorExportacionBC3(f"{referencia}: porcentaje no representable: {it['unidad']}")
+            if base=='PREV':
+                cubiertas=list(range(len(anteriores)))
+            elif base=='CI':
+                cubiertas=[n for n,x in enumerate(anteriores) if not (x['unidad'] or '').startswith('%')]
+                if len(cubiertas)!=len(normales) or len(cubiertas)!=len(anteriores):
+                    raise ErrorExportacionBC3(f"{referencia}: CI directo con secuencia no representable")
+            else:
+                cubiertas=[n for n,x in enumerate(anteriores)
+                           if x['tipo']==base and not (x['unidad'] or '').startswith('%')]
+                if len(cubiertas)!=sum(x['tipo']==base for x in normales):
+                    raise ErrorExportacionBC3(f"{referencia}: base porcentual posterior")
+            if not cubiertas:
+                raise ErrorExportacionBC3(f"{referencia}: porcentaje sin base")
+            tasa=_decimal(it['cantidad'])
+            h=('%CI_' if base=='CI' or it['unidad'].lower().strip()=='%ci_prev' else '%P_')+prefijo_pct+str(it['id'])
+            importe=sum((_decimal(anteriores[n]['parcial']) for n in cubiertas),Decimal(0))
+            if (importe*tasa/100).quantize(Decimal('.01'),rounding=ROUND_HALF_UP)!=_decimal(it['parcial']):
+                raise ErrorExportacionBC3(f"{referencia}: base porcentual no concilia")
+            agregar(Concepto(h,'%',it['descripcion'],tasa))
+            for n in cubiertas:
+                anterior=ds[k][n]
+                ds[k][n]=replace(anterior,porcentajes=anterior.porcentajes+(h,))
+            enlace(k,h,tasa/100)
+            anteriores.append(it)
+            continue
+        h=resolver_normal(it)
+        enlace(k,h,_decimal(it['cantidad']))
+        anteriores.append(it)
+
+
 def modelo_presupuesto(conn, pid):
     """Construye el modelo a partir de una única transacción de lectura."""
     proyecto=conn.execute('SELECT * FROM proyectos WHERE id=?',(pid,)).fetchone()
@@ -67,46 +116,7 @@ def modelo_presupuesto(conn, pid):
         agregar(Concepto(k,p['unidad'] or 'ud',p['descripcion'],
             _decimal(p['precio_unitario']),texto=(p['especificaciones'] or '').strip()))
         filas,_=db.get_acu_items(conn,p['id'])
-        normales=[it for it in filas if not (it['unidad'] or '').startswith('%')]
-        porcentajes=[it for it in filas if (it['unidad'] or '').startswith('%')]
-        if any(db.base_overhead(it['unidad'])=='PREV' for it in porcentajes):
-            ordenadas=sorted(filas,key=lambda it:it['id'])
-        else:
-            # FIEBDC necesita que las bases precedan al porcentaje. CI
-            # directo antes de otros porcentajes permite conservarlo dinámico.
-            ordenadas=normales+sorted(porcentajes,key=lambda it:db.base_overhead(it['unidad'])!='CI')
-        anteriores=[]
-        for it in ordenadas:
-            if (it['unidad'] or '').startswith('%'):
-                from dataclasses import replace
-                base=db.base_overhead(it['unidad'])
-                if it['unidad'].lower().strip() not in ('%mo','%mt','%mat','%eq','%ci','%prev','%ci_prev'):
-                    raise ErrorExportacionBC3(f"{p['item']}: porcentaje no representable: {it['unidad']}")
-                if base=='PREV':
-                    cubiertas=list(range(len(anteriores)))
-                elif base=='CI':
-                    cubiertas=[n for n,x in enumerate(anteriores) if not (x['unidad'] or '').startswith('%')]
-                    if len(cubiertas)!=len(normales) or len(cubiertas)!=len(anteriores):
-                        raise ErrorExportacionBC3(f"{p['item']}: CI directo con secuencia no representable")
-                else:
-                    cubiertas=[n for n,x in enumerate(anteriores)
-                               if x['tipo']==base and not (x['unidad'] or '').startswith('%')]
-                    if len(cubiertas)!=sum(x['tipo']==base for x in normales):
-                        raise ErrorExportacionBC3(f"{p['item']}: base porcentual posterior")
-                if not cubiertas:
-                    raise ErrorExportacionBC3(f"{p['item']}: porcentaje sin base")
-                tasa=_decimal(it['cantidad'])
-                h=('%CI_' if base=='CI' or it['unidad'].lower().strip()=='%ci_prev' else '%P_')+str(it['id'])
-                importe=sum((_decimal(anteriores[n]['parcial']) for n in cubiertas),Decimal(0))
-                if (importe*tasa/100).quantize(Decimal('.01'),rounding=ROUND_HALF_UP)!=_decimal(it['parcial']):
-                    raise ErrorExportacionBC3(f"{p['item']}: base porcentual no concilia")
-                agregar(Concepto(h,'%',it['descripcion'],tasa))
-                for n in cubiertas:
-                    anterior=ds[k][n]
-                    ds[k][n]=replace(anterior,porcentajes=anterior.porcentajes+(h,))
-                enlace(k,h,tasa/100)
-                anteriores.append(it)
-                continue
+        def resolver_normal(it):
             if it.get('sub_partida_id') is not None:
                 auxiliar=conn.execute('SELECT * FROM partidas WHERE id=? AND proyecto_id=?',
                     (it['sub_partida_id'],pid)).fetchone()
@@ -129,8 +139,8 @@ def modelo_presupuesto(conn, pid):
                     agregar(Concepto(h,it['unidad'] or 'ud',it['descripcion'],
                         _decimal(it['precio']),tipo))
                 h=recursos[clave]
-            enlace(k,h,_decimal(it['cantidad']))
-            anteriores.append(it)
+            return h
+        agregar_descomposicion(filas,k,ds,agregar,resolver_normal,p['item'])
         pila.remove(p['id'])
 
     def detalle(p):
