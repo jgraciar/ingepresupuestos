@@ -219,3 +219,31 @@ def test_receptor_no_autorizado(datos,tmp_path):
         importar_grupo_db(origen,[a,b],u.id,v)
     with pytest.raises(C.ComparacionInvalida):
         importar_grupo_db(origen,[a,b],u.id,SimpleNamespace(id=1,es_invitado=True,es_admin=False))
+
+
+def test_attach_solo_lectura_uri(datos,tmp_path):
+    import sqlite3
+    # Espacios, caracteres no ASCII y delimitadores URI deben escaparse
+    # correctamente en Windows y Linux.
+    origen=tmp_path/'origen con medición #1%.db'
+    conn=db.get_db()
+    try:
+        copia=sqlite3.connect(origen)
+        try:
+            conn.backup(copia)
+        finally:
+            copia.close()
+    finally:
+        conn.close()
+    sha=hashlib.sha256(origen.read_bytes()).hexdigest()
+    conn=db.get_db(uri=True)
+    try:
+        conn.execute("ATTACH DATABASE ? AS src",(origen.resolve().as_uri()+'?mode=ro',))
+        assert conn.execute("SELECT COUNT(*) FROM src.proyectos").fetchone()[0]==4
+        with pytest.raises(sqlite3.OperationalError,match='readonly'):
+            conn.execute("UPDATE src.proyectos SET nombre='No permitido'")
+        conn.rollback()
+        conn.execute("DETACH DATABASE src")
+    finally:
+        conn.close()
+    assert hashlib.sha256(origen.read_bytes()).hexdigest()==sha
