@@ -3905,8 +3905,7 @@ def exportar_proyecto_db(proyecto_id: int, dest_path: str) -> str:
                         pass
 
             for tabla in ("gastos_generales", "pie_rubros", "sub_presupuestos",
-                          "formula_monomios", "formula_periodos",
-                          "pie_presupuesto", "bim_modelos"):
+                          "formula_periodos", "pie_presupuesto", "bim_modelos"):
                 try:
                     for row in conn_src.execute(
                         f"SELECT * FROM {tabla} WHERE proyecto_id=?",
@@ -3952,6 +3951,8 @@ def exportar_proyecto_db(proyecto_id: int, dest_path: str) -> str:
 
             from core.intercambio_ejecucion import exportar_ejecucion
             exportar_ejecucion(conn_src, conn_dst, proyecto_id)
+            from core.intercambio_formulas import exportar_formulas
+            exportar_formulas(conn_src, conn_dst, proyecto_id)
 
             conn_dst.commit()
         finally:
