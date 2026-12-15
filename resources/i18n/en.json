@@ -3516,5 +3516,20 @@
   "El enlace produciría un ciclo entre sub-partidas.": "The link would create a cycle between subitems.",
   "El análisis de origen contiene un ciclo entre sub-partidas.": "The source analysis contains a cycle between subitems.",
   "Falta una sub-partida del análisis de origen.": "A subitem is missing from the source analysis.",
-  "Comparar presupuestos…": "Compare budgets…"
+  "Comparar presupuestos…": "Compare budgets…",
+  "Comparación archivada": "Archived comparison",
+  "Escenarios financieros": "Financial scenarios",
+  "Escenarios financieros…": "Financial scenarios…",
+  "Fecha base (AAAA-MM-DD)": "Base date (YYYY-MM-DD)",
+  "Hipótesis de tesorería": "Cash flow assumptions",
+  "Introduzca fechas e importes expresos. No se modifican los presupuestos ni se efectúan pagos.": "Enter explicit dates and amounts. Budgets are not modified and no payments are made.",
+  "Nombre de serie": "Series name",
+  "Origen de ofertas": "Bid source",
+  "Saldo inicial": "Opening balance",
+  "Sensibilidad de ofertas": "Bid sensitivity analysis",
+  "Simulación de sensibilidad no archivada. No modifica las entradas originales.": "Unarchived sensitivity simulation. It does not modify the original inputs.",
+  "Simular línea de crédito renovable": "Simulate revolving credit facility",
+  "Tasa efectiva anual (%)": "Effective annual rate (%)",
+  "Tasas efectivas anuales (%), separadas por punto y coma": "Effective annual rates (%), separated by semicolons",
+  "Una fila por hipótesis. Las tasas se modifican en puntos porcentuales; los costes, en porcentaje relativo.": "One row per assumption. Rates change in percentage points; costs change by a relative percentage."
 }
