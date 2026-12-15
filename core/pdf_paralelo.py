@@ -422,9 +422,13 @@ class _Hijo:
         extra = {}
         if sys.platform == 'win32':
             extra['creationflags'] = 0x08000000        # sin ventana de consola
+        diagnostico = env.get('INGEPPTO_PDF_DIAGNOSTICO') == '1'
+        if diagnostico:
+            print('PDF paralelo: ejecutable:', cmd[0],
+                  'sitios:', extra_ent.get('sitios', []), file=sys.stderr, flush=True)
         self.proc = subprocess.Popen(cmd, env=env, stdin=subprocess.DEVNULL,
                                      stdout=subprocess.DEVNULL,
-                                     stderr=subprocess.DEVNULL, **extra)
+                                     stderr=None if diagnostico else subprocess.DEVNULL, **extra)
         self.conn = None
         self.ocupado = False
         self.tramos = []            # los que maquetó (índices)
@@ -738,6 +742,9 @@ def proceso_hijo():
         codigo = _hijo(conn, ent)
     except Exception:                                   # noqa: BLE001
         import traceback
+        if os.environ.get('INGEPPTO_PDF_DIAGNOSTICO') == '1':
+            traceback.print_exc()
+            sys.stderr.flush()
         try:
             if conn is not None:
                 conn.send({'ok': False, 'error': traceback.format_exc()})
@@ -792,7 +799,8 @@ def _hijo(conn, ent) -> int:
             if os.environ.get('INGEPPTO_PDF_DIAGNOSTICO') == '1':
                 detalle += (f'; familias padre={esperada[3]!r}, hijo={local[3]!r}; '
                             f'longitudes={len(esperada)}/{len(local)}; '
-                            f'primeros índices distintos={diferencias[:12]}')
+                            f'primeros índices distintos={diferencias[:12]}; '
+                            f'muestra de diferencias={[(i, esperada[i], local[i]) for i in diferencias[:3]]!r}')
             conn.send({'ok': False, 'error': detalle})
             return 1
         conn.send({'ok': True, 'listo': True})
