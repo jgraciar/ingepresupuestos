@@ -51,7 +51,7 @@ def importar_grupo_db(filepath, proyectos, propietario_origen, usuario):
         raise ValueError("El origen no es un archivo")
     with archivo.open('rb') as f:
         huella_archivo = hashlib.file_digest(f,'sha256').hexdigest()
-    conn = get_db()
+    conn = get_db(uri=True)
     try:
         # El modo de solo lectura evita escribir en el paquete recibido.
         conn.execute("ATTACH DATABASE ? AS src", (archivo.as_uri()+'?mode=ro',))
