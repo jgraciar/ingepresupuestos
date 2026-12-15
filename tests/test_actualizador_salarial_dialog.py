@@ -43,6 +43,7 @@ def entorno(tmp_path,monkeypatch):
 def test_previsualizar_confirmar_y_restaurar(entorno,monkeypatch):
     raiz,p1,p2=entorno
     dlg=ActualizadorSalarialDialog()
+    monkeypatch.setattr(dlg,"_mensaje",lambda e,*_:pytest.fail(str(e)))
     try:
         almacen=abrir_almacen_local(raiz)
         assert dlg.btn_local.isEnabled() and not dlg.btn_red.isEnabled()
