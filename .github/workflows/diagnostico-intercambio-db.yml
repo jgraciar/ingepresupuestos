@@ -1,0 +1,154 @@
+name: Diagnóstico de intercambio nativo
+on:
+  push:
+    branches: [diagnostico-intercambio-db]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  intercambio:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Preparar Qt en Linux
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
+      - name: Instalar dependencias
+        run: python -m pip install -r requirements.txt
+      - name: Ejecutar migración y transferencia con funciones reales
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidencia
+          python -u - <<'PY' 2>&1 | tee evidencia/intercambio.txt
+          import collections
+          import hashlib
+          import json
+          import os
+          import pathlib
+          import sqlite3
+          import tempfile
+          from decimal import Decimal
+          seed = pathlib.Path('presupuestos_seed.db').resolve()
+          assert seed.is_file(), 'Falta la base semilla del repositorio'
+          sha = hashlib.sha256(seed.read_bytes()).hexdigest()
+          print('SHA256 semilla:', sha)
+          print('Coincide con muestra de referencia:', sha == '166770845cc31ded91bf4960d9b84d09a2e4cce55ad9111911fbe154b74378a1')
+          def conexion(path):
+              c = sqlite3.connect(path)
+              c.row_factory = sqlite3.Row
+              c.execute('PRAGMA foreign_keys=ON')
+              return c
+          def datos_economicos(c):
+              return collections.Counter(tuple(r) for r in c.execute('SELECT proyecto_id,item,es_titulo,metrado,precio_unitario FROM partidas'))
+          def comprobar(c, contexto, errores):
+              r = c.execute('PRAGMA integrity_check').fetchone()[0]
+              fk = list(c.execute('PRAGMA foreign_key_check'))
+              print(contexto, 'integridad:', r, 'FK:', len(fk), dict(collections.Counter(x[0] for x in fk)))
+              if r != 'ok' or fk:
+                  errores.append(contexto + ': integridad')
+          def foto(c,pid):
+              partes = list(c.execute('SELECT * FROM partidas WHERE proyecto_id=? ORDER BY id',(pid,)))
+              ids = {p['id']:n for n,p in enumerate(partes)}
+              subs = list(c.execute('SELECT * FROM sub_presupuestos WHERE proyecto_id=? ORDER BY id',(pid,)))
+              sm = {s['id']:n for n,s in enumerate(subs)}
+              def normalizar(r, excluir=(), mapas=None):
+                  d = dict(r)
+                  for k in excluir: d.pop(k,None)
+                  for k,m in (mapas or {}).items():
+                      if d.get(k) is not None: d[k] = m.get(d[k], 'REFERENCIA_NO_RESUELTA')
+                  return d
+              p = c.execute('SELECT * FROM proyectos WHERE id=?',(pid,)).fetchone()
+              datos = {'proyecto': normalizar(p,('id','modificado_en','usuario_id','portafolio_id')),
+                       'cartera': None,
+                       'sub_presupuestos': [normalizar(r,('id','proyecto_id')) for r in subs],
+                       'partidas': [normalizar(r,('id','proyecto_id'),{'sub_presupuesto_id':sm}) for r in partes]}
+              if p['portafolio_id'] is not None:
+                  pf=c.execute('SELECT nombre,color,descripcion FROM portafolios WHERE id=?',(p['portafolio_id'],)).fetchone()
+                  datos['cartera']=tuple(pf) if pf else 'REFERENCIA_NO_RESUELTA'
+              for tabla in ('acu_items','metrados_detalle','acero_detalle','cronograma_partidas','spec_imagenes'):
+                  filas=c.execute(f'SELECT t.* FROM {tabla} t JOIN partidas p ON p.id=t.partida_id WHERE p.proyecto_id=? ORDER BY t.id',(pid,)).fetchall()
+                  lista=[]
+                  for r in filas:
+                      d=normalizar(r,('id',),{'partida_id':ids,'sub_partida_id':ids} if tabla=='acu_items' else {'partida_id':ids})
+                      if tabla=='acu_items':
+                          rec=c.execute('SELECT descripcion,tipo,unidad,precio,indice_inei FROM recursos WHERE id=?',(d.pop('recurso_id'),)).fetchone()
+                          d['recurso']=tuple(rec) if rec else 'REFERENCIA_NO_RESUELTA'
+                          if rec and d.get('precio') is None: d['precio_efectivo']=rec['precio']
+                      lista.append(json.dumps(d,sort_keys=True,default=str))
+                  datos[tabla]=collections.Counter(lista)
+              for tabla in ('pie_rubros','gastos_generales','formula_monomios','formula_periodos','pie_presupuesto'):
+                  filas=c.execute(f'SELECT * FROM {tabla} WHERE proyecto_id=?',(pid,)).fetchall()
+                  datos[tabla]=collections.Counter(json.dumps(normalizar(r,('id','proyecto_id')),sort_keys=True,default=str) for r in filas)
+              return datos
+          errores=[]
+          with tempfile.TemporaryDirectory(prefix='diagnostico-db-') as tmp:
+              os.environ['XDG_DATA_HOME']=tmp
+              os.environ['APPDATA']=tmp
+              from core.config import DB_PATH
+              from core.database import init_db, get_db
+              from core.exporter import exportar_proyecto_db
+              from core.ingepresupuestos_db_importer import importar_proyecto_db_directo
+              assert pathlib.Path(DB_PATH).resolve().is_relative_to(pathlib.Path(tmp).resolve())
+              assert pathlib.Path(DB_PATH).is_file()
+              with conexion(seed) as c:
+                  inicial=datos_economicos(c)
+                  comprobar(c,'semilla',errores)
+              init_db()
+              with get_db() as c:
+                  comprobar(c,'migrada',errores)
+                  print('tablas migradas:',c.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchone()[0])
+                  migrada=datos_economicos(c)
+                  print('diferencias económicas en filas:',sum((inicial-migrada).values()),sum((migrada-inicial).values()))
+                  if migrada!=inicial: errores.append('migración: datos económicos distintos')
+                  pids=[r[0] for r in c.execute('SELECT id FROM proyectos ORDER BY id')]
+                  originales={pid:foto(c,pid) for pid in pids}
+              assert pids, 'No hay proyectos de ejemplo'
+              for pid in pids:
+                  try:
+                      destino=str(pathlib.Path(tmp)/f'obra-{pid}.db')
+                      exportar_proyecto_db(pid,destino)
+                      with conexion(destino) as c:
+                          comprobar(c,f'exportación {pid}',errores)
+                          f=foto(c,pid)
+                          dif=[k for k in f if f[k]!=originales[pid][k]]
+                          print('exportación',pid,'diferencias:',dif)
+                          if dif: errores.append(f'exportación {pid}: {dif}')
+                          claves={r[0] for r in c.execute('SELECT clave FROM configuracion')}
+                          if 'cron_pred_numbering' not in claves:
+                              errores.append(f'exportación {pid}: sin versión de precedencias')
+                      nuevo=importar_proyecto_db_directo(destino,pid)
+                      assert nuevo not in pids
+                      with get_db() as c:
+                          comprobar(c,f'importación {pid}',errores)
+                          f=foto(c,nuevo)
+                          dif=[k for k in f if f[k]!=originales[pid][k]]
+                          print('importación',pid,'diferencias:',dif)
+                          if dif: errores.append(f'importación {pid}: {dif}')
+                          for viejo in pids:
+                              if foto(c,viejo)!=originales[viejo]:
+                                  errores.append(f'proyecto preexistente {viejo} modificado')
+                  except Exception as e:
+                      import traceback
+                      traceback.print_exc()
+                      errores.append(f'intercambio {pid}: {type(e).__name__}')
+              assert hashlib.sha256(seed.read_bytes()).hexdigest()==sha
+          print('INCIDENCIAS:',len(errores))
+          for e in errores: print(' -',e)
+          assert not errores, 'La transferencia no conserva todos los datos comprobados'
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: intercambio-${{ matrix.os }}
+          path: evidencia/
