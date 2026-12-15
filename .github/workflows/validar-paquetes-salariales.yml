@@ -6,6 +6,11 @@ on:
       - 'core/catalogo_salarial_datos.py'
       - 'core/paquetes_salariales.py'
       - 'core/almacen_salarial.py'
+      - 'core/descarga_salarial.py'
+      - 'views/actualizador_salarial_dialog.py'
+      - 'views/complementos_dialog.py'
+      - 'tests/test_descarga_salarial.py'
+      - 'tests/test_actualizador_salarial_dialog.py'
       - 'core/salarios_territoriales.py'
       - 'resources/salarios_territoriales/**'
       - 'scripts/paquete_salarial.py'
@@ -35,7 +40,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install "cryptography>=42.0.0" pytest
-      - run: python -m pytest --noconftest tests/test_paquetes_salariales.py tests/test_catalogo_salarial_versionado.py tests/test_vigilar_convenios.py -q --junitxml=salarios.xml
+      - run: python -m pytest --noconftest tests/test_paquetes_salariales.py tests/test_catalogo_salarial_versionado.py tests/test_vigilar_convenios.py tests/test_descarga_salarial.py -q --junitxml=salarios.xml
       - run: python scripts/paquete_salarial.py --help
       - uses: actions/upload-artifact@v4
         if: always()
