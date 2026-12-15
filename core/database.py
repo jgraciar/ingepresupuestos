@@ -862,6 +862,8 @@ def init_db():
         ('longitud',      "ALTER TABLE proyectos ADD COLUMN longitud REAL"),
         ('altitud',       "ALTER TABLE proyectos ADD COLUMN altitud REAL"),
         ('bib_precio',    "ALTER TABLE biblioteca_acu_items ADD COLUMN precio REAL"),
+        ('acu_codigo_bc3', "ALTER TABLE acu_items ADD COLUMN codigo_bc3_origen TEXT"),
+        ('bib_codigo_bc3', "ALTER TABLE biblioteca_acu_items ADD COLUMN codigo_bc3_origen TEXT"),
         # % de desperdicio por insumo (issue #59): ver `cantidad_efectiva`.
         ('desperdicio',     "ALTER TABLE acu_items ADD COLUMN desperdicio REAL DEFAULT 0"),
         ('bib_desperdicio', "ALTER TABLE biblioteca_acu_items ADD COLUMN desperdicio REAL DEFAULT 0"),
@@ -1835,7 +1837,7 @@ def get_acu_items(conn, part_id: int) -> list[dict]:
     """
     items = conn.execute(
         """SELECT ai.id, ai.recurso_id, ai.cuadrilla, ai.cantidad,
-                  COALESCE(ai.desperdicio, 0) AS desperdicio,
+                  COALESCE(ai.desperdicio, 0) AS desperdicio, ai.codigo_bc3_origen,
                   COALESCE(sp.item, r.codigo) AS codigo,
                   COALESCE(sp.descripcion, r.descripcion) AS descripcion, r.tipo,
                   COALESCE(sp.unidad, r.unidad) AS unidad, r.indice_inei,
