@@ -174,9 +174,15 @@ def generar_bc3(conceptos, descomp, mediciones=(), *, divisa='EUR',
     reg('K',sub([dm,dm,dm,dr,dp,dp,dp,dp,divisa]),
         sub([0,_numero(gg,6),_numero(bi,6),0,_numero(iva,6)]),sub([dr,dp,'',dr,dr,'',dp,dp,dp,max(dm,dsp),max(dm,dsp),dm,dsp,dp,divisa]))
     for k,c in cs.items():
-        reg('C',c.codigo,_campo(c.unidad),_campo(c.resumen),_numero(c.precio,dp),'',str(c.tipo))
+        try:
+            reg('C',c.codigo,_campo(c.unidad),_campo(c.resumen),_numero(c.precio,dp),'',str(c.tipo))
+        except ErrorExportacionBC3 as e:
+            raise ErrorExportacionBC3(f'{k}: registro C ({c.resumen[:80]}): {e}') from e
         if c.texto:
-            reg('T',k,_campo(c.texto,True))
+            try:
+                reg('T',k,_campo(c.texto,True))
+            except ErrorExportacionBC3 as e:
+                raise ErrorExportacionBC3(f'{k}: registro T ({c.resumen[:80]}): {e}') from e
     for p,items in relaciones.items():
         if not items:
             continue
