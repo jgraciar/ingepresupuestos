@@ -2127,7 +2127,7 @@ def acu_de_pool(conn, origen: str, ref_id: int) -> dict | None:
         if not cu:
             return None
         items = conn.execute(
-            "SELECT recurso_id, cuadrilla, cantidad, precio, desperdicio "
+            "SELECT recurso_id, cuadrilla, cantidad, precio, desperdicio, codigo_bc3_origen "
             "FROM biblioteca_acu_items WHERE cu_id=? ORDER BY id", (ref_id,)).fetchall()
         return {'rendimiento': cu['rendimiento'],
                 'costo_unitario': cu['costo_unitario'],
@@ -2138,7 +2138,7 @@ def acu_de_pool(conn, origen: str, ref_id: int) -> dict | None:
     if not p:
         return None
     items = conn.execute(
-        "SELECT recurso_id, cuadrilla, cantidad, precio, sub_partida_id, desperdicio "
+        "SELECT recurso_id, cuadrilla, cantidad, precio, sub_partida_id, desperdicio, codigo_bc3_origen "
         "FROM acu_items WHERE partida_id=? ORDER BY id", (ref_id,)).fetchall()
     return {'rendimiento': p['rendimiento'],
             'costo_unitario': p['precio_unitario'],
@@ -2171,7 +2171,7 @@ def copiar_items_acu(conn, partida_id: int, items, *, proyecto_id: int,
             if enlazar_copia(conn, partida_id, it['sub_partida_id'],
                              it.get('cantidad') or 0, proyecto_id,
                              solo_estructura=solo_estructura, recurso_id=rid,
-                             orden=it.get('orden')):
+                             orden=it.get('orden'), codigo_bc3_origen=it.get('codigo_bc3_origen')):
                 n += 1
             continue
         precio = precio_recurso_en_proyecto(conn, proyecto_id, rid)
@@ -2184,9 +2184,9 @@ def copiar_items_acu(conn, partida_id: int, items, *, proyecto_id: int,
                     precio = 0.0
         conn.execute(
             "INSERT INTO acu_items (partida_id, recurso_id, cuadrilla, cantidad, precio,"
-            " desperdicio) VALUES (?,?,?,?,?,?)",
+            " desperdicio, codigo_bc3_origen) VALUES (?,?,?,?,?,?,?)",
             (partida_id, rid, it.get('cuadrilla') or 0, it.get('cantidad') or 0,
-             precio, it.get('desperdicio') or 0))
+             precio, it.get('desperdicio') or 0, it.get('codigo_bc3_origen')))
         n += 1
     return n
 
