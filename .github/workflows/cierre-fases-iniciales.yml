@@ -24,6 +24,31 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libreoffice-calc mdbtools unixodbc libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
           python -m pip install -r requirements.txt pytest pypdfium2
+      - name: Capturar HTML de la revisión independiente de referencia
+        run: |
+          set -euo pipefail
+          mkdir -p evidencia
+          ref=70ee609752cbc8412f38040c7cd0df041c834baa
+          git fetch --no-tags --depth=1 origin "$ref"
+          git worktree add --detach "$RUNNER_TEMP/referencia-html" "$ref"
+          export INGE_REFERENCIA_HTML="$GITHUB_WORKSPACE/evidencia/referencia-html.json"
+          cd "$RUNNER_TEMP/referencia-html"
+          cat >> tests/test_temas.py <<'PY'
+
+          def test_capturar_html_referencia_independiente():
+              foto = json.loads((RAIZ / 'tests/fixtures/reportes_antes_de_temas.json')
+                                .read_text(encoding='utf-8'))
+              assert _hash(pr._base_css()) == foto.pop('css')
+              ahora = {k: _hash(pr._build_html_for(k.split(':')[1], PIDS[int(k[0])])[1])
+                       for k in foto}
+              Path(os.environ['INGE_REFERENCIA_HTML']).write_text(
+                  json.dumps(ahora, sort_keys=True), encoding='utf-8')
+          PY
+          python -m pytest tests/test_temas.py -k test_capturar_html_referencia_independiente -q
+          test -s "$INGE_REFERENCIA_HTML"
+          echo "INGE_REFERENCIA_HTML=$INGE_REFERENCIA_HTML" >> "$GITHUB_ENV"
+          cd "$GITHUB_WORKSPACE"
+          git worktree remove --force "$RUNNER_TEMP/referencia-html"
       - name: Ejecutar todas las pruebas
         run: |
           mkdir -p evidencia
