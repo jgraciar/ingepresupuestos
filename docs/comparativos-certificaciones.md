@@ -519,3 +519,41 @@ de sustitución y fecha de efectos; no basta con generar otro ID, pues podría
 seguir seleccionándose el anterior. Falta implementar esta gestión de
 versiones, el instalador gráfico y el seguimiento periódico. El detector
 por sí solo no acredita autenticidad ni garantiza cobertura completa.
+
+
+### Versiones documentales y sustitución de referencias salariales
+
+Se amplía el esquema declarativo 1 con dos campos opcionales por fila:
+`sustituye` (ID de la referencia anterior) y `efectos_desde` (fecha ISO
+AAAA-MM-DD del ejercicio). Una corrección debe tener ID propio, fecha de
+efectos documentada y publicación posterior, sin cambiar provincia, código
+de convenio, ejercicio, categoría/régimen ni sector. No se admiten
+referencias huérfanas, bifurcaciones ni referencias paralelas de un mismo
+ámbito sin relación explícita. La ordenación de los ficheros no determina
+la prioridad.
+
+Se conservan todas las versiones. El selector anual de las nuevas
+exportaciones utiliza la última publicación conocida a la fecha local
+de exportación. Si una corrección tiene efectos desde el 1 de enero,
+sustituye la referencia anterior; si comienza en otra fecha, el ámbito
+queda excluido del contraste anual automático. Las referencias heredadas
+sin fecha de efectos conservan el ejercicio declarado, pero no se presume
+su fecha jurídica de entrada en vigor.
+
+La API `catalogo_territorial_versionado()` permite consultar las versiones,
+seleccionar referencias anuales a una fecha de conocimiento y consultar
+una fecha económica con otra fecha de conocimiento explícita. La consulta
+por fecha económica exige efectos documentados. No se prorratean salarios,
+ni se convierten tramos en totales anuales.
+
+La hoja «España - historial salarial» de cada nueva simulación conserva
+las filas, su antecedente, fecha de efectos y estado de selección anual.
+No alimenta las fórmulas del contraste salarial. Los Excel ya generados,
+los presupuestos y las certificaciones no se reescriben. La reexportación
+de un comparativo emplea el catálogo disponible al exportar; todavía no
+constituye una restauración reproducible de un paquete histórico firmado.
+
+Se añaden pruebas de retroactividad, modificación parcial, fechas
+desconocidas, cadenas inválidas y rechazo en Calc de un identificador
+sustituido. Sigue pendiente el instalador de paquetes firmados con
+versiones persistentes y restauración explícita de un catálogo anterior.
