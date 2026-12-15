@@ -7,7 +7,7 @@
   "publicacion": "2026-02-20",
   "fuente": "https://bopsevilla.dipusevilla.es/export/sites/bop/.galleries/Documentos-Anuncios-en-PDF/firmado-1771545702367-final-6e90c9c4.pdf",
   "referencia": "BOP 35/2026, CVE BOP-SE-2026-035033, pp. 5-9",
-  "notas": "Se excluyen formación y grupos con categorías sujetas a edad. La paga corresponde a cada uno de los conceptos junio, vacaciones y Navidad sin antigüedad. Plus de asistencia y extrasalarial por día trabajado. No se asignan horas extraordinarias a todos los integrantes de un grupo cuando el anuncio solo las publica para una categoría. No se publica cómputo anual ni aportación individual al plan de pensiones.",
+  "notas": "Se excluyen formación y grupos con categorías sujetas a edad. La paga corresponde a cada uno de los conceptos junio, vacaciones y Navidad sin antigüedad. Plus de asistencia y extrasalarial por día trabajado. No se asignan horas extraordinarias a todos los integrantes de un grupo cuando el anuncio solo las publica para una categoría. No se publica cómputo anual ni aportación individual al plan de pensiones. Calendario: BOP 21 de 02/02/2026, CVE BOP-SE-2026-021038, p. 3. Las horas indicadas son las de convenio ordinarias; no equivalen automáticamente a horas productivas de una empresa concreta.",
   "filas": [
     {
       "id": "41-2025-Diario-D01",
@@ -29,7 +29,8 @@
       "extrasalarial": "6.69",
       "paga": "1802.28",
       "extra": "19.64",
-      "extra_sabado_festivo": "22.12"
+      "extra_sabado_festivo": "22.12",
+      "horas": 1736
     },
     {
       "id": "41-2025-Diario-D02",
@@ -51,7 +52,8 @@
       "extrasalarial": "6.69",
       "paga": "1830.74",
       "extra": "19.94",
-      "extra_sabado_festivo": "22.47"
+      "extra_sabado_festivo": "22.47",
+      "horas": 1736
     },
     {
       "id": "41-2025-Diario-D03",
@@ -73,7 +75,8 @@
       "extrasalarial": "6.69",
       "paga": "1859.86",
       "extra": null,
-      "extra_sabado_festivo": null
+      "extra_sabado_festivo": null,
+      "horas": 1736
     },
     {
       "id": "41-2025-Diario-D04",
@@ -95,7 +98,8 @@
       "extrasalarial": "6.69",
       "paga": "1877.21",
       "extra": null,
-      "extra_sabado_festivo": null
+      "extra_sabado_festivo": null,
+      "horas": 1736
     },
     {
       "id": "41-2025-Diario-D05",
@@ -117,7 +121,8 @@
       "extrasalarial": "6.69",
       "paga": "1886.96",
       "extra": null,
-      "extra_sabado_festivo": null
+      "extra_sabado_festivo": null,
+      "horas": 1736
     },
     {
       "id": "41-2025-Diario-D06",
@@ -139,7 +144,8 @@
       "extrasalarial": "6.69",
       "paga": "1892.48",
       "extra": "20.59",
-      "extra_sabado_festivo": "23.18"
+      "extra_sabado_festivo": "23.18",
+      "horas": 1736
     },
     {
       "id": "41-2025-Diario-D07",
@@ -161,7 +167,8 @@
       "extrasalarial": "6.69",
       "paga": "1924.41",
       "extra": null,
-      "extra_sabado_festivo": null
+      "extra_sabado_festivo": null,
+      "horas": 1736
     },
     {
       "id": "41-2025-Diario-D08",
@@ -183,7 +190,8 @@
       "extrasalarial": "6.69",
       "paga": "1928.61",
       "extra": "20.94",
-      "extra_sabado_festivo": "23.59"
+      "extra_sabado_festivo": "23.59",
+      "horas": 1736
     },
     {
       "id": "41-2025-Diario-D09",
@@ -205,7 +213,8 @@
       "extrasalarial": "6.69",
       "paga": "1936.94",
       "extra": null,
-      "extra_sabado_festivo": null
+      "extra_sabado_festivo": null,
+      "horas": 1736
     },
     {
       "id": "41-2025-Diario-D10",
@@ -227,7 +236,8 @@
       "extrasalarial": "6.69",
       "paga": "1988.98",
       "extra": null,
-      "extra_sabado_festivo": null
+      "extra_sabado_festivo": null,
+      "horas": 1736
     },
     {
       "id": "41-2025-Diario-D11",
@@ -249,7 +259,8 @@
       "extrasalarial": "6.69",
       "paga": "2000.10",
       "extra": "21.72",
-      "extra_sabado_festivo": "24.92"
+      "extra_sabado_festivo": "24.92",
+      "horas": 1736
     },
     {
       "id": "41-2025-Diario-D12",
@@ -271,7 +282,8 @@
       "extrasalarial": "6.69",
       "paga": "2030.64",
       "extra": null,
-      "extra_sabado_festivo": null
+      "extra_sabado_festivo": null,
+      "horas": 1736
     },
     {
       "id": "41-2025-Diario-D13",
@@ -293,7 +305,8 @@
       "extrasalarial": "6.69",
       "paga": "2059.07",
       "extra": "22.31",
-      "extra_sabado_festivo": "25.15"
+      "extra_sabado_festivo": "25.15",
+      "horas": 1736
     },
     {
       "id": "41-2025-Diario-D14",
@@ -315,7 +328,8 @@
       "extrasalarial": "6.69",
       "paga": "2062.56",
       "extra": null,
-      "extra_sabado_festivo": null
+      "extra_sabado_festivo": null,
+      "horas": 1736
     },
     {
       "id": "41-2025-Diario-D15",
@@ -337,7 +351,8 @@
       "extrasalarial": "6.69",
       "paga": "2135.44",
       "extra": null,
-      "extra_sabado_festivo": null
+      "extra_sabado_festivo": null,
+      "horas": 1736
     },
     {
       "id": "41-2025-Diario-D16",
@@ -359,7 +374,8 @@
       "extrasalarial": "6.69",
       "paga": "2148.67",
       "extra": null,
-      "extra_sabado_festivo": null
+      "extra_sabado_festivo": null,
+      "horas": 1736
     },
     {
       "id": "41-2025-Diario-D17",
@@ -381,7 +397,8 @@
       "extrasalarial": "6.69",
       "paga": "2217.97",
       "extra": null,
-      "extra_sabado_festivo": null
+      "extra_sabado_festivo": null,
+      "horas": 1736
     },
     {
       "id": "41-2025-Diario-D18",
@@ -403,7 +420,8 @@
       "extrasalarial": "6.69",
       "paga": "2231.16",
       "extra": "24.06",
-      "extra_sabado_festivo": "27.18"
+      "extra_sabado_festivo": "27.18",
+      "horas": 1736
     },
     {
       "id": "41-2025-Mensual-M01",
@@ -425,7 +443,8 @@
       "extrasalarial": "6.69",
       "paga": "1830.84",
       "extra": null,
-      "extra_sabado_festivo": null
+      "extra_sabado_festivo": null,
+      "horas": 1736
     },
     {
       "id": "41-2025-Mensual-M02",
@@ -447,7 +466,8 @@
       "extrasalarial": "6.69",
       "paga": "1819.86",
       "extra": null,
-      "extra_sabado_festivo": null
+      "extra_sabado_festivo": null,
+      "horas": 1736
     },
     {
       "id": "41-2025-Mensual-M03",
@@ -469,7 +489,8 @@
       "extrasalarial": "6.69",
       "paga": "2001.58",
       "extra": null,
-      "extra_sabado_festivo": null
+      "extra_sabado_festivo": null,
+      "horas": 1736
     },
     {
       "id": "41-2025-Mensual-M04",
@@ -491,7 +512,8 @@
       "extrasalarial": "6.69",
       "paga": "2162.62",
       "extra": null,
-      "extra_sabado_festivo": null
+      "extra_sabado_festivo": null,
+      "horas": 1736
     },
     {
       "id": "41-2025-Mensual-M05",
@@ -513,7 +535,8 @@
       "extrasalarial": "6.69",
       "paga": "2349.38",
       "extra": null,
-      "extra_sabado_festivo": null
+      "extra_sabado_festivo": null,
+      "horas": 1736
     },
     {
       "id": "41-2025-Mensual-M06",
@@ -535,7 +558,8 @@
       "extrasalarial": "6.69",
       "paga": "2398.03",
       "extra": null,
-      "extra_sabado_festivo": null
+      "extra_sabado_festivo": null,
+      "horas": 1736
     },
     {
       "id": "41-2025-Mensual-M07",
@@ -557,7 +581,8 @@
       "extrasalarial": "6.69",
       "paga": "2473.18",
       "extra": null,
-      "extra_sabado_festivo": null
+      "extra_sabado_festivo": null,
+      "horas": 1736
     },
     {
       "id": "41-2025-Mensual-M08",
@@ -579,7 +604,8 @@
       "extrasalarial": "6.69",
       "paga": "2738.48",
       "extra": null,
-      "extra_sabado_festivo": null
+      "extra_sabado_festivo": null,
+      "horas": 1736
     },
     {
       "id": "41-2025-Mensual-M09",
@@ -601,7 +627,9 @@
       "extrasalarial": "6.69",
       "paga": "3536.02",
       "extra": null,
-      "extra_sabado_festivo": null
+      "extra_sabado_festivo": null,
+      "horas": 1736
     }
-  ]
+  ],
+  "fuente_calendario": "https://bopsevilla.dipusevilla.es/export/sites/bop/.galleries/Documentos-Anuncios-en-PDF/firmado-1769990519061-final-4ec233eb.pdf"
 }
