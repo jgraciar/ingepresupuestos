@@ -200,7 +200,14 @@ def referencias_territoriales():
                 base if regimen!="Mixto" else None,asistencia,None,None,extra,paga,
                 anual,pension,None,"2026-06-15",FUENTE_MURCIA,None,None,None,
                 suplidos,sabado,base if regimen=="Mixto" else None))
-    return tuple(filas)
+    from core.config import BASE_DIR, USER_DATA_DIR
+    from core.catalogo_salarial_datos import combinar_catalogos_salariales
+    # Los paquetes locales se incorporan como referencias adicionales, no
+    # sustituyen de oficio las existentes. Las fuentes se exportan como texto.
+    filas = [fila+(None,None,None,"Construcción y obras públicas") for fila in filas]
+    return combinar_catalogos_salariales(filas,
+        BASE_DIR / "resources" / "salarios_territoriales",
+        USER_DATA_DIR / "salarios_territoriales")
 
 
 def agregar_catalogo_territorial(wb, ws, sr):
@@ -209,17 +216,18 @@ def agregar_catalogo_territorial(wb, ws, sr):
     from openpyxl.styles import Alignment, Font, PatternFill
     cat = _hoja(wb,"España - tablas territoriales",
         "Referencias publicadas de construcción. Selección expresa por ámbito, código, ejercicio y nivel/régimen. "
-        "No son coste de empresa; no incluyen automáticamente cotizaciones. Alicante, Valencia, Castellón y Murcia, niveles ordinarios 2025-2026. Celdas vacías: concepto no publicado en la fuente incorporada.",
+        "No son coste de empresa; no incluyen automáticamente cotizaciones. Catálogo de referencias ordinarias, ampliable con ficheros JSON revisados. Celdas vacías: concepto no publicado o no verificado.",
         ["Referencia ID","Provincia","Código convenio","Ejercicio","Nivel / régimen",
          "Base EUR","Plus asistencia","Plus transporte","Hora normal","Hora extra",
          "Pagas extra / vacaciones","Cómputo anual","Plan pensiones","Horas anuales",
          "Publicación","Fuente tabla","Fuente calendario","Complemento actividad","Hora extra domingo/festiva/nocturna",
-         "Beneficios asistenciales y suplidos","Hora extra sábado/festivo","Base publicada (unidad pendiente)"])
+         "Beneficios asistenciales y suplidos","Hora extra sábado/festivo","Base publicada (unidad pendiente)",
+         "Plus extrasalarial","Referencia documental","Notas de interpretación","Sector"])
     for r,fila in enumerate(referencias_territoriales(),4):
         _fila(cat,r,fila)
-        for j in (*range(6,14),18,19,20,21,22):
+        for j in (*range(6,14),18,19,20,21,22,23):
             _v(cat,r,j,fila[j-1],dec=2)
-    for col in ("P","Q"):
+    for col in ("P","Q","X","Y"):
         cat.column_dimensions[col].width=75
     fin=cat.max_row
     for j,h in enumerate(("Referencia territorial opcional","Cómputo anual publicado",
@@ -256,6 +264,6 @@ def agregar_catalogo_territorial(wb, ws, sr):
     nota=wb["España - criterios"]
     _fila(nota,nota.max_row+1,["Tablas territoriales",
         "Elegir una referencia solo tras confirmar vigencia y aplicabilidad. Indicar provincia, código REGCON como texto y nivel/régimen exactos. "
-        "Cómputo anual, pensiones y horas son campos publicados, no costes empresariales automáticos. En Valencia el complemento de actividad se conserva separado del plus de asistencia; el transporte y las gratificaciones se interpretan según la fuente. En Castellón se excluyen las tablas específicas de mármoles y piedras. Los pluses y las pagas se interpretan con sus unidades y condiciones publicadas; no se suman automáticamente al salario anual. En Murcia se utiliza la remuneración bruta anual del anexo V y las pensiones subsanadas de junio de 2026; no se supone jornada anual. Los beneficios asistenciales y suplidos no equivalen a transporte. La base IX.b se conserva separada por su unidad dudosa. Sin cómputo anual publicado no se autoriza el contraste anual automático. No se asigna categoría por el nombre del recurso."])
+        "Cómputo anual, pensiones y horas son campos publicados, no costes empresariales automáticos. En Valencia el complemento de actividad se conserva separado del plus de asistencia; el transporte y las gratificaciones se interpretan según la fuente. En Castellón se excluyen las tablas específicas de mármoles y piedras. Los pluses y las pagas se interpretan con sus unidades y condiciones publicadas; no se suman automáticamente al salario anual. En Murcia se utiliza la remuneración bruta anual del anexo V y las pensiones subsanadas de junio de 2026; no se supone jornada anual. Los beneficios asistenciales y suplidos no equivalen a transporte. La base IX.b se conserva separada por su unidad dudosa. En Sevilla las pagas y pluses se expresan conforme al anuncio y no se presume el anual. Los catálogos JSON adicionales se comprueban estructuralmente, no se acredita su autenticidad por el mero hecho de cargarlos. Sin cómputo anual publicado no se autoriza el contraste anual automático. No se asigna categoría por el nombre del recurso."])
     nota.cell(nota.max_row,2).alignment=Alignment(wrap_text=True,vertical="top")
     nota.row_dimensions[nota.max_row].height=70
