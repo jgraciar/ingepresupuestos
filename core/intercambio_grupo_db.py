@@ -23,7 +23,102 @@ def _insertar(conn, tabla, fila):
         tuple(fila[c] for c in cols)).lastrowid
 
 
+_PROCEDENCIA = 'procedencia_intercambio_historico'
+_ANTECEDENTES = 'procedencia_intercambio_antecedentes'
+_MAX_SALTOS = 64
+_CAMPOS_PROCEDENCIA = ('id_origen','huella_archivo','documento_original',
+                       'huella_original','huella_adaptada')
+
+
+def _crear_procedencia(conn):
+    conn.execute("""CREATE TABLE IF NOT EXISTS procedencia_intercambio_historico (
+        clase TEXT NOT NULL CHECK(clase IN ('comparacion','escenario')),
+        id_destino INTEGER NOT NULL,
+        id_origen INTEGER NOT NULL,
+        huella_archivo TEXT NOT NULL,
+        documento_original TEXT NOT NULL,
+        huella_original TEXT NOT NULL,
+        huella_adaptada TEXT NOT NULL,
+        PRIMARY KEY(clase,id_destino))""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS procedencia_intercambio_antecedentes (
+        clase TEXT NOT NULL CHECK(clase IN ('comparacion','escenario')),
+        id_destino INTEGER NOT NULL,
+        orden INTEGER NOT NULL CHECK(orden>=1),
+        id_origen INTEGER NOT NULL,
+        huella_archivo TEXT NOT NULL,
+        documento_original TEXT NOT NULL,
+        huella_original TEXT NOT NULL,
+        huella_adaptada TEXT NOT NULL,
+        PRIMARY KEY(clase,id_destino,orden))""")
+
+
+def _cadena(conn, esquema, clase, fila):
+    """Valida la continuidad de huellas y devuelve los saltos anteriores.
+
+    No acredita la identidad del autor ni sustituye una firma electrónica.
+    Los identificadores de origen son locales a cada salto.
+    """
+    anteriores = []
+    if _tabla_existe(conn,esquema,_ANTECEDENTES):
+        anteriores = [dict(r) for r in conn.execute(
+            f"SELECT * FROM {esquema}.{_ANTECEDENTES} WHERE clase=? AND id_destino=? ORDER BY orden LIMIT ?",
+            (clase,fila['id'],_MAX_SALTOS+1))]
+        if [r['orden'] for r in anteriores] != list(range(1,len(anteriores)+1)):
+            raise C.ComparacionInvalida("Orden de procedencia incorrecto")
+    ultimo = None
+    if _tabla_existe(conn,esquema,_PROCEDENCIA):
+        ultimo = conn.execute(
+            f"SELECT * FROM {esquema}.{_PROCEDENCIA} WHERE clase=? AND id_destino=?",
+            (clase,fila['id'])).fetchone()
+    if anteriores and ultimo is None:
+        raise C.ComparacionInvalida("Cadena de procedencia incompleta")
+    cadena = anteriores + ([dict(ultimo)] if ultimo is not None else [])
+    if len(cadena)>_MAX_SALTOS:
+        raise C.ComparacionInvalida("Cadena de procedencia demasiado extensa")
+    anterior = None
+    try:
+        for salto in cadena:
+            for k in ('huella_archivo','huella_original','huella_adaptada'):
+                h = salto[k]
+                if not isinstance(h,str) or len(h)!=64 or any(c not in '0123456789abcdef' for c in h):
+                    raise ValueError()
+            texto = salto['documento_original']
+            if len(texto.encode('utf-8'))>64*1024*1024:
+                raise ValueError()
+            original = json.loads(texto)
+            if (original['id']!=salto['id_origen'] or original['huella']!=salto['huella_original']
+                    or hashlib.sha256(original['contenido'].encode('utf-8')).hexdigest()!=salto['huella_original']):
+                raise ValueError()
+            if anterior is not None and anterior!=salto['huella_original']:
+                raise ValueError()
+            anterior = salto['huella_adaptada']
+        if anterior is not None and anterior!=fila['huella']:
+            raise ValueError()
+    except (ValueError,TypeError,KeyError,AttributeError,RecursionError) as e:
+        raise C.ComparacionInvalida("Cadena de procedencia dañada") from e
+    return cadena
+
+
+def _guardar_antecedentes(conn,clase,nuevo,cadena):
+    for orden,salto in enumerate(cadena,1):
+        _insertar(conn,_ANTECEDENTES,dict(clase=clase,id_destino=nuevo,orden=orden,
+                  **{k:salto[k] for k in _CAMPOS_PROCEDENCIA}))
+
+
+def _copiar_procedencia(src,dst,clase,fila):
+    cadena = _cadena(src,'main',clase,fila)
+    if cadena:
+        _crear_procedencia(dst)
+        _guardar_antecedentes(dst,clase,fila['id'],cadena[:-1])
+        _insertar(dst,_PROCEDENCIA,dict(clase=clase,id_destino=fila['id'],
+                  **{k:cadena[-1][k] for k in _CAMPOS_PROCEDENCIA}))
+
+
 def _procedencia(conn, clase, nuevo, preparado, huella_archivo):
+    cadena = _cadena(conn,'src',clase,preparado['original'])
+    if len(cadena)>=_MAX_SALTOS:
+        raise C.ComparacionInvalida("Cadena de procedencia demasiado extensa")
+    _guardar_antecedentes(conn,clase,nuevo,cadena)
     original = preparado['original']
     conn.execute(
         "INSERT INTO procedencia_intercambio_historico "
@@ -62,15 +157,7 @@ def importar_grupo_db(filepath, proyectos, propietario_origen, usuario):
             if receptor is None or not receptor['activo'] or receptor['rol'] == 'invitado':
                 raise C.ComparacionInvalida("El propietario receptor no está autorizado")
             comprobar_precision(conn)
-            conn.execute("""CREATE TABLE IF NOT EXISTS procedencia_intercambio_historico (
-                clase TEXT NOT NULL CHECK(clase IN ('comparacion','escenario')),
-                id_destino INTEGER NOT NULL,
-                id_origen INTEGER NOT NULL,
-                huella_archivo TEXT NOT NULL,
-                documento_original TEXT NOT NULL,
-                huella_original TEXT NOT NULL,
-                huella_adaptada TEXT NOT NULL,
-                PRIMARY KEY(clase,id_destino))""")
+            _crear_procedencia(conn)
             mapa = {p:_do_import(conn,p,usuario_dst=usuario.id) for p in ids}
             C._autorizar_proyectos_archivo(conn,usuario,mapa.values())
             comparaciones = {}
@@ -155,8 +242,10 @@ def exportar_grupo_db(proyectos, dest_path, usuario):
     def finalizar(src,dst):
         for fila in filas_c:
             _insertar(dst,'comparaciones_archivadas',fila)
+            _copiar_procedencia(src,dst,'comparacion',fila)
         for fila in filas_f:
             _insertar(dst,'escenarios_financieros',fila)
+            _copiar_procedencia(src,dst,'escenario',fila)
         # Una huella identifica contenido, no acredita al propietario.
         dst.execute("CREATE TABLE intercambio_grupo (version INTEGER NOT NULL, propietario_origen INTEGER NOT NULL)")
         dst.execute("INSERT INTO intercambio_grupo VALUES (1,?)",(usuario.id,))
