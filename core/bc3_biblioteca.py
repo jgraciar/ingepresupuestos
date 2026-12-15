@@ -9,6 +9,7 @@ from pathlib import Path
 import os
 
 from core import database as db
+from core.bc3_codigos import CodigosBC3, codigo_origen
 from core.bc3_exporter import Concepto, Componente, ErrorExportacionBC3, guardar_bc3
 from core.bc3_presupuesto import agregar_descomposicion, _decimal, _TIPOS
 
@@ -35,6 +36,8 @@ def modelo_biblioteca(conn, *, grupos=None, divisa, nombre='Biblioteca de precio
         raise ErrorExportacionBC3('Grupo de biblioteca inexistente')
     cs,ds,recursos={}, {}, {}
     capitulos={}
+    origenes={cu['id']:codigo_origen(cu['especificaciones']) for cu in cus}
+    codigos=CodigosBC3(origenes.values(),reservados=['BIBLIOTECA'])
     def agregar(c):
         k=c.codigo.rstrip('#')
         if k in cs and cs[k]!=c:
@@ -47,12 +50,12 @@ def modelo_biblioteca(conn, *, grupos=None, divisa, nombre='Biblioteca de precio
     for cu in cus:
         grupo=cu['grupo'] or 'Sin grupo'
         if grupo not in capitulos:
-            g='G'+str(len(capitulos)+1)
+            g=codigos.asignar(None,'G'+str(len(capitulos)+1))
             capitulos[grupo]=g
             agregar(Concepto(g+'#','',grupo,Decimal(0)))
             ds.setdefault('BIBLIOTECA',[]).append(Componente(g))
         g=capitulos[grupo]
-        k='CU'+str(cu['id'])
+        k=codigos.asignar(origenes[cu['id']],'CU'+str(cu['id']))
         agregar(Concepto(k,cu['unidad'] or '',cu['descripcion'],
             _decimal(cu['costo_unitario']),texto=(cu['especificaciones'] or '').strip()))
         ds.setdefault(g,[]).append(Componente(k,cantidad=Decimal(0)))
@@ -94,7 +97,7 @@ def modelo_biblioteca(conn, *, grupos=None, divisa, nombre='Biblioteca de precio
                 raise ErrorExportacionBC3(f"{cu['descripcion']}: naturaleza de recurso no representada")
             clave=(it['recurso_id'],it['descripcion'],it['unidad'],tipo,_decimal(it['precio']))
             if clave not in recursos:
-                h=('SC_' if tipo==0 else 'R')+str(len(recursos)+1)
+                h=codigos.asignar(None,('SC_' if tipo==0 else 'R')+str(len(recursos)+1))
                 recursos[clave]=h
                 agregar(Concepto(h,it['unidad'] or 'ud',it['descripcion'],_decimal(it['precio']),tipo))
             return recursos[clave]
