@@ -3531,5 +3531,6 @@
   "Simular línea de crédito renovable": "Simulate revolving credit facility",
   "Tasa efectiva anual (%)": "Effective annual rate (%)",
   "Tasas efectivas anuales (%), separadas por punto y coma": "Effective annual rates (%), separated by semicolons",
-  "Una fila por hipótesis. Las tasas se modifican en puntos porcentuales; los costes, en porcentaje relativo.": "One row per assumption. Rates change in percentage points; costs change by a relative percentage."
+  "Una fila por hipótesis. Las tasas se modifican en puntos porcentuales; los costes, en porcentaje relativo.": "One row per assumption. Rates change in percentage points; costs change by a relative percentage.",
+  "Valor actual del coste; los alcances originales pueden diferir.": "Present value of cost; original scopes may differ."
 }
