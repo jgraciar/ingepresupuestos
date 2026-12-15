@@ -412,8 +412,7 @@ def _do_import(conn: sqlite3.Connection, pid_origen: int) -> int:
     copiar_proyecto(conn, pid_origen, pid_dst, map_partida, map_metrado, 'src')
 
     # ── 7. TABLAS DEPENDIENTES DE PROYECTO ────────────────────────────
-    for tabla in ('pie_rubros', 'gastos_generales', 'formula_monomios',
-                   'formula_periodos'):
+    for tabla in ('pie_rubros', 'gastos_generales', 'formula_periodos'):
         if not _tabla_existe(conn, 'src', tabla):
             continue
         # formula_periodos tiene proyecto_id como PK → INSERT OR REPLACE
@@ -454,6 +453,8 @@ def _do_import(conn: sqlite3.Connection, pid_origen: int) -> int:
 
     from core.intercambio_ejecucion import importar_ejecucion
     importar_ejecucion(conn, pid_origen, pid_dst, map_partida, map_recurso)
+    from core.intercambio_formulas import importar_formulas
+    importar_formulas(conn, pid_origen, pid_dst, map_subppto)
 
     # ── 8. ENRIQUECER BIBLIOTECA CU ───────────────────────────────────
     # Para cada partida-hoja con ACU que NO esté ya en biblioteca, agregar
