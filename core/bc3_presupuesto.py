@@ -76,7 +76,7 @@ def agregar_descomposicion(filas,k,ds,agregar,resolver_normal,referencia, prefij
         anteriores.append(it)
 
 
-def modelo_presupuesto(conn, pid):
+def modelo_presupuesto(conn, pid, *, permitir_mediciones_equivalentes=False):
     """Construye el modelo a partir de una única transacción de lectura."""
     proyecto=conn.execute('SELECT * FROM proyectos WHERE id=?',(pid,)).fetchone()
     if proyecto is None:
@@ -143,18 +143,62 @@ def modelo_presupuesto(conn, pid):
         agregar_descomposicion(filas,k,ds,agregar,resolver_normal,p['item'])
         pila.remove(p['id'])
 
+    # La planilla de acero conserva parciales con cuatro decimales.
+    # DSP es común a todo el BC3; si otra línea no concilia a esa
+    # precisión, el generador rechazará el archivo.
+    dsp=dm
     def detalle(p):
-        if conn.execute('SELECT 1 FROM acero_detalle WHERE partida_id=? LIMIT 1',
-                        (p['id'],)).fetchone():
-            raise ErrorExportacionBC3(f"{p['item']}: mediciones de acero pendientes de conversión")
+        nonlocal dsp
+        acero=conn.execute('SELECT * FROM acero_detalle WHERE partida_id=? ORDER BY orden,id',
+                           (p['id'],)).fetchall()
         filas=conn.execute('SELECT * FROM metrados_detalle WHERE partida_id=? ORDER BY orden,id',
                           (p['id'],)).fetchall()
+        if acero and filas:
+            raise ErrorExportacionBC3(f"{p['item']}: coexistencia de planillas de acero y ordinaria")
+        if acero and not permitir_mediciones_equivalentes:
+            raise ErrorExportacionBC3(f"{p['item']}: la planilla de acero requiere autorización de conversión equivalente")
         salida=[]
+        def producto(vs):
+            presentes=[_decimal(x) for x in vs if x is not None]
+            if not presentes:
+                return None
+            resultado=Decimal(1)
+            for x in presentes:
+                resultado*=x
+            return resultado
+        def descripcion(f,claves):
+            datos=', '.join(f"{nombre}={format(_decimal(f[k]),'f')}" for k,nombre in claves
+                            if f[k] is not None)
+            return (f['descripcion'] or '')+(' — ' if f['descripcion'] else '')+datos
+        if acero:
+            dsp=max(dm,4)
+            for f in acero:
+                claves=(('n_estructuras','N. estr.'),('n_elementos','N. elem.'),
+                        ('n_veces','Veces'),('longitud','Longitud'),('kg_ml','kg/m'))
+                texto=descripcion(f,claves)
+                if f['diametro']:
+                    texto+=(' — ' if texto else '')+'Diámetro '+f['diametro']
+                texto='Acero: '+texto
+                n=producto([f['n_estructuras'],f['n_elementos'],f['n_veces']])
+                if f['longitud'] is None or f['kg_ml'] is None:
+                    if f['parcial'] not in (None,0):
+                        raise ErrorExportacionBC3(f"{p['item']}: acero sin longitud o peso lineal")
+                    # Una anotación sin magnitudes conserva su comentario.
+                    if any(f[k] is not None for k,_ in claves):
+                        raise ErrorExportacionBC3(f"{p['item']}: fila de acero incompleta")
+                    salida.append((texto,None,None,None,None,0))
+                else:
+                    salida.append((texto,n,f['longitud'],f['kg_ml'],None,f['parcial']))
+            return tuple(salida)
         for f in filas:
+            n=f['n_elementos']
+            texto=f['descripcion'] or ''
             if f['n_estructuras'] not in (None,1) or f['area'] is not None:
-                raise ErrorExportacionBC3(f"{p['item']}: medición con factores adicionales")
-            salida.append((f['descripcion'] or '',f['n_elementos'],f['largo'],
-                f['ancho'],f['alto'],f['parcial']))
+                if not permitir_mediciones_equivalentes:
+                    raise ErrorExportacionBC3(f"{p['item']}: factores adicionales requieren autorización de conversión equivalente")
+                texto=descripcion(f,(('n_estructuras','N. estr.'),('n_elementos','N. elem.'),('area','Área')))
+                n=producto([f['n_estructuras'],f['n_elementos'],f['area']])
+            salida.append((texto,n,f['largo'],f['ancho'],f['alto'],f['parcial']))
         return tuple(salida)
 
     agregar(Concepto('OBRA##','',proyecto['nombre'],_decimal(db._rn(totales['cd'],dp))))
@@ -214,10 +258,10 @@ def modelo_presupuesto(conn, pid):
     # El ~K conserva las tasas nominales, no un pie arbitrario ni su estado
     # de activación. No se aplica automáticamente al PEM reimportado.
     return (tuple(cs.values()),ds,ms),dict(divisa=divisa,dp=dp,dm=dm,dr=dr,
-        gg=proyecto['gf_pct'],bi=proyecto['utilidad_pct'],iva=proyecto['igv_pct'])
+        gg=proyecto['gf_pct'],bi=proyecto['utilidad_pct'],iva=proyecto['igv_pct'],dsp=dsp)
 
 
-def exportar_presupuesto_bc3(pid,destino,usuario=None):
+def exportar_presupuesto_bc3(pid,destino,usuario=None,*,permitir_mediciones_equivalentes=False):
     """Exporta el presupuesto, sin modificar la BD activa."""
     destino=Path(destino)
     activa=Path(db.DB_PATH)
@@ -230,7 +274,7 @@ def exportar_presupuesto_bc3(pid,destino,usuario=None):
         if usuario is not None:
             from core import comparar_presupuestos as C
             C._autorizar_proyectos_archivo(conn,usuario,(pid,))
-        args,opciones=modelo_presupuesto(conn,pid)
+        args,opciones=modelo_presupuesto(conn,pid,permitir_mediciones_equivalentes=permitir_mediciones_equivalentes)
         return guardar_bc3(destino,*args,**opciones)
     finally:
         conn.close()
