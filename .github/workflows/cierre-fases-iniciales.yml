@@ -1,7 +1,7 @@
 name: Cierre integrado de las fases iniciales
 on:
   push:
-    branches: [cierre-fases-iniciales]
+    branches: [cierre-fases-iniciales, candidato-cierre-financiero]
   workflow_dispatch:
 permissions:
   contents: read
@@ -238,7 +238,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force evidencia | Out-Null
-          & (Join-Path $env:pythonLocation "python.exe") -m pytest tests/test_comparativos_certificaciones.py tests/test_informes_espana.py tests/test_complementos.py -q -rs --junitxml=evidencia/windows-calc.xml
+          & (Join-Path $env:pythonLocation "python.exe") -m pytest tests/test_comparativos_certificaciones.py tests/test_informes_espana.py tests/test_complementos.py tests/test_edicion_financiera.py -q -rs --junitxml=evidencia/windows-calc.xml
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & (Join-Path $env:pythonLocation "python.exe") -c "import xml.etree.ElementTree as ET; cs=list(ET.parse('evidencia/windows-calc.xml').iter('testcase')); assert len(cs)>=395, len(cs); assert not [(c.get('name'),t) for c in cs for t in ('skipped','failure','error') if c.find(t) is not None], 'Hay pruebas no superadas'"
       - uses: actions/upload-artifact@v4
