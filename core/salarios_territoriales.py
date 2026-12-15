@@ -109,6 +109,52 @@ XII 34.15 6.90 7.06 4.37 1658.19 13.42 18.33 20389.70 438.17""",
 }
 
 
+# Murcia: BORM 135, 15/06/2026, anuncio 2844, pp. 13866-13871.
+# Tablas subsanadas (incluyen pensiones corregidas para retribución diaria).
+# Subnivel, régimen, base, asistencia, beneficios/suplidos, paga, pensión,
+# extra laborable, extra sábado/festivo, remuneración bruta anual (anexo V).
+# VI.b distingue las dos aportaciones publicadas. IX.b: la periodicidad
+# de la base no es inequívoca en la tabla; se conserva aparte sin asignarla.
+FUENTE_MURCIA = "https://www.borm.es/services/anuncio/ano/2026/numero/2844/pdf?id=843526"
+CONVENIO_MURCIA = "30000345011981"
+_MURCIA = {
+    2025: """II Mensual 2687.49 - 53.23 3487.18 803.36 26.76 29.08 40609.62
+III.a Mensual 2278.09 - 53.23 2954.44 680.89 22.72 24.71 34507.66
+III.b Mensual 2053.76 - 53.23 2662.66 613.79 20.53 22.30 31164.95
+IV Mensual 1988.82 - 44.36 2574.67 594.16 19.83 21.53 30089.06
+V Mensual 1870.45 - 40.82 2419.21 558.66 18.62 20.25 28281.72
+VI.a Mensual 1815.43 - 39.00 2346.95 542.16 18.06 19.64 27439.61
+VI.b-adm Mensual 1743.90 - 38.14 2253.50 521.02 17.35 18.87 26362.99
+VI.b-prog Mensual 1743.90 - 38.14 2253.50 520.75 17.35 18.87 26362.99
+VII Mensual 1714.26 - 38.14 2215.01 511.88 17.08 18.55 25921.35
+VIII.a Mensual 1677.47 - 37.26 2166.76 500.84 16.71 18.15 25362.33
+VIII.b Diario 39.33 18.67 4.28 1730.80 453.83 15.38 16.72 23667.20
+IX.a Mensual 1566.55 - 35.46 2021.69 467.62 15.38 16.72 23687.25
+IX.b Mixto 1171.74 18.67 4.28 1701.08 450.34 15.14 16.46 23296.63
+IX.c Diario 38.31 18.67 4.28 1691.80 444.79 15.12 16.42 23250.34
+X Diario 36.97 18.67 4.28 1640.44 432.78 14.71 15.99 22642.64
+XI Diario 36.47 18.67 4.28 1619.63 428.23 14.57 15.84 22414.90
+XII Diario 35.76 18.67 4.28 1591.05 421.82 14.09 15.31 22091.75""",
+    2026: """II Mensual 2768.12 - 54.83 3591.80 907.57 27.56 29.95 41827.91
+III.a Mensual 2346.43 - 54.83 3043.08 769.22 23.40 25.45 35542.89
+III.b Mensual 2115.37 - 54.83 2742.54 693.41 21.14 22.97 32099.90
+IV Mensual 2048.49 - 45.69 2651.91 671.24 20.43 22.18 30991.73
+V Mensual 1926.57 - 42.05 2491.78 631.13 19.18 20.86 29130.17
+VI.a Mensual 1869.89 - 40.17 2417.36 612.49 18.60 20.23 28262.80
+VI.b-adm Mensual 1796.22 - 39.29 2321.10 588.57 17.87 19.44 27153.88
+VI.b-prog Mensual 1796.22 - 39.29 2321.10 588.30 17.87 19.44 27153.88
+VII Mensual 1765.68 - 39.29 2281.46 578.29 17.59 19.11 26698.99
+VIII.a Mensual 1727.80 - 38.38 2231.76 565.81 17.21 18.69 26123.20
+VIII.b Diario 40.50 19.23 4.41 1782.73 512.71 15.84 17.22 24377.22
+IX.a Mensual 1613.54 - 36.52 2082.34 528.28 15.84 17.22 24397.87
+IX.b Mixto 1206.89 19.23 4.41 1752.11 508.76 15.60 16.95 23995.53
+IX.c Diario 39.46 19.23 4.41 1742.56 502.49 15.58 16.92 23947.85
+X Diario 38.08 19.23 4.41 1689.65 488.93 15.16 16.47 23321.92
+XI Diario 37.56 19.23 4.41 1668.22 483.79 15.00 16.31 23087.35
+XII Diario 36.83 19.23 4.41 1638.78 476.54 14.51 15.77 22754.51""",
+}
+
+
 def referencias_territoriales():
     """Filas con ID inequívoco, vigencia y fuente. No extrapola ejercicios."""
     filas = []
@@ -139,6 +185,21 @@ def referencias_territoriales():
                 base,asistencia,transporte,None,extra,paga,anual,pension,
                 1736 if anio==2026 else None,"2026-01-03",FUENTE_CASTELLON,
                 FUENTE_CASTELLON if anio==2026 else None,actividad,especial))
+    # Mantener los índices de columnas existentes y extender las filas.
+    filas = [fila+(None,None,None) for fila in filas]
+    for anio, datos in _MURCIA.items():
+        for linea in datos.splitlines():
+            nivel, regimen, *importes = linea.split()
+            base, asistencia, suplidos, paga, pension, extra, sabado, anual = (
+                None if x=="-" else D(x) for x in importes)
+            nombre = {"VI.b-adm":"VI.b (oficial administrativo de 1ª)",
+                      "VI.b-prog":"VI.b (programador)",
+                      "IX.b":"IX.b (auxiliar administrativo de obra)"}.get(nivel,nivel)
+            filas.append((f"30-{anio}-{regimen}-{nivel}","Murcia",
+                CONVENIO_MURCIA,anio,f"Nivel {nombre} / {regimen}",
+                base if regimen!="Mixto" else None,asistencia,None,None,extra,paga,
+                anual,pension,None,"2026-06-15",FUENTE_MURCIA,None,None,None,
+                suplidos,sabado,base if regimen=="Mixto" else None))
     return tuple(filas)
 
 
@@ -148,14 +209,15 @@ def agregar_catalogo_territorial(wb, ws, sr):
     from openpyxl.styles import Alignment, Font, PatternFill
     cat = _hoja(wb,"España - tablas territoriales",
         "Referencias publicadas de construcción. Selección expresa por ámbito, código, ejercicio y nivel/régimen. "
-        "No son coste de empresa; no incluyen automáticamente cotizaciones. Alicante, Valencia y Castellón, niveles ordinarios 2025-2026. Celdas vacías: concepto no publicado en la fuente incorporada.",
+        "No son coste de empresa; no incluyen automáticamente cotizaciones. Alicante, Valencia, Castellón y Murcia, niveles ordinarios 2025-2026. Celdas vacías: concepto no publicado en la fuente incorporada.",
         ["Referencia ID","Provincia","Código convenio","Ejercicio","Nivel / régimen",
          "Base EUR","Plus asistencia","Plus transporte","Hora normal","Hora extra",
          "Pagas extra / vacaciones","Cómputo anual","Plan pensiones","Horas anuales",
-         "Publicación","Fuente tabla","Fuente calendario","Complemento actividad","Hora extra domingo/festiva/nocturna"])
+         "Publicación","Fuente tabla","Fuente calendario","Complemento actividad","Hora extra domingo/festiva/nocturna",
+         "Beneficios asistenciales y suplidos","Hora extra sábado/festivo","Base publicada (unidad pendiente)"])
     for r,fila in enumerate(referencias_territoriales(),4):
         _fila(cat,r,fila)
-        for j in (*range(6,14),18,19):
+        for j in (*range(6,14),18,19,20,21,22):
             _v(cat,r,j,fila[j-1],dec=2)
     for col in ("P","Q"):
         cat.column_dimensions[col].width=75
@@ -194,6 +256,6 @@ def agregar_catalogo_territorial(wb, ws, sr):
     nota=wb["España - criterios"]
     _fila(nota,nota.max_row+1,["Tablas territoriales",
         "Elegir una referencia solo tras confirmar vigencia y aplicabilidad. Indicar provincia, código REGCON como texto y nivel/régimen exactos. "
-        "Cómputo anual, pensiones y horas son campos publicados, no costes empresariales automáticos. En Valencia el complemento de actividad se conserva separado del plus de asistencia; el transporte y las gratificaciones se interpretan según la fuente. En Castellón se excluyen las tablas específicas de mármoles y piedras. Los pluses y las pagas se interpretan con sus unidades y condiciones publicadas; no se suman automáticamente al salario anual. Sin cómputo anual publicado no se autoriza el contraste anual automático. No se asigna categoría por el nombre del recurso."])
+        "Cómputo anual, pensiones y horas son campos publicados, no costes empresariales automáticos. En Valencia el complemento de actividad se conserva separado del plus de asistencia; el transporte y las gratificaciones se interpretan según la fuente. En Castellón se excluyen las tablas específicas de mármoles y piedras. Los pluses y las pagas se interpretan con sus unidades y condiciones publicadas; no se suman automáticamente al salario anual. En Murcia se utiliza la remuneración bruta anual del anexo V y las pensiones subsanadas de junio de 2026; no se supone jornada anual. Los beneficios asistenciales y suplidos no equivalen a transporte. La base IX.b se conserva separada por su unidad dudosa. Sin cómputo anual publicado no se autoriza el contraste anual automático. No se asigna categoría por el nombre del recurso."])
     nota.cell(nota.max_row,2).alignment=Alignment(wrap_text=True,vertical="top")
     nota.row_dimensions[nota.max_row].height=70
