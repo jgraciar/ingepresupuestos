@@ -97,6 +97,8 @@ def modelo_presupuesto(conn, pid, *, permitir_mediciones_equivalentes=False):
     titulos={}
     recursos={}
     pila=set()
+    # sub-partidas: incluidas; el exportador necesita sus códigos originales
+    # para resolver los auxiliares enlazados, sin incorporarlos al PEM.
     origenes={p['id']:codigo_origen(p['especificaciones']) for p in
               conn.execute('SELECT id,especificaciones FROM partidas WHERE proyecto_id=?',(pid,))}
     codigos=CodigosBC3(origenes.values(),reservados=['OBRA'])
