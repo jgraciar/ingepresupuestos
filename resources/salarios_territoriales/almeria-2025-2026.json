@@ -7,7 +7,7 @@
   "publicacion": "2026-02-17",
   "fuente": "https://dateas.s3.eu-west-2.amazonaws.com/boletin-oficial-provincia-de-almeria/2026/02/boletin-oficial-provincia-de-almeria-2026-02-17.pdf",
   "referencia": "BOP Almería 32, 17/02/2026, anuncio 247/26, pp. 39-43. Verificación: https://ov.dipalme.org/csv?id=GZ4b09KDYReA7P9VJvb9_g==",
-  "notas": "Copia del BOP firmado. Se conserva la base mensual o diaria publicada y las pagas de junio y Navidad. En nivel II la retribución de vacaciones es un céntimo inferior (2522,96 en 2025 y 2598,65 en 2026); no se computa automáticamente. Plus único de asistencia y actividad por día trabajado: se registra una sola vez en asistencia. Pensión: contribución anual del anexo IV. No se infiere remuneración anual ni se aplica antigüedad. Excluidos contratos formativos y nivel I. Jornada pendiente de cotejo con calendario vigente.",
+  "notas": "Copia del BOP firmado. Se conserva la base mensual o diaria publicada y las pagas de junio y Navidad. En nivel II la retribución de vacaciones es un céntimo inferior (2522,96 en 2025 y 2598,65 en 2026); no se computa automáticamente. Plus único de asistencia y actividad por día trabajado: se registra una sola vez en asistencia. Pensión: contribución anual del anexo IV. No se infiere remuneración anual ni se aplica antigüedad. Excluidos contratos formativos y nivel I. Jornada máxima: acuerdo de 05/05/2026, resolución 13/05/2026, apartado segundo.1, reproducción del acuerdo. No se carga el reparto diario. Las horas indicadas son las de convenio ordinarias; no equivalen automáticamente a horas productivas de una empresa concreta.",
   "filas": [
     {
       "id": "04-2025-Mensual-II",
@@ -197,7 +197,8 @@
       "asistencia": "21.07",
       "transporte": "7.27",
       "paga": "2598.66",
-      "pension": "701.04"
+      "pension": "701.04",
+      "horas": 1736
     },
     {
       "id": "04-2026-Mensual-III",
@@ -207,7 +208,8 @@
       "asistencia": "21.07",
       "transporte": "7.27",
       "paga": "2042.58",
-      "pension": "570.66"
+      "pension": "570.66",
+      "horas": 1736
     },
     {
       "id": "04-2026-Mensual-IV",
@@ -217,7 +219,8 @@
       "asistencia": "21.07",
       "transporte": "7.27",
       "paga": "1990.16",
-      "pension": "558.40"
+      "pension": "558.40",
+      "horas": 1736
     },
     {
       "id": "04-2026-Mensual-V",
@@ -227,7 +230,8 @@
       "asistencia": "21.07",
       "transporte": "7.27",
       "paga": "1888.69",
-      "pension": "534.59"
+      "pension": "534.59",
+      "horas": 1736
     },
     {
       "id": "04-2026-Mensual-VI",
@@ -237,7 +241,8 @@
       "asistencia": "21.07",
       "transporte": "7.27",
       "paga": "1800.47",
-      "pension": "513.22"
+      "pension": "513.22",
+      "horas": 1736
     },
     {
       "id": "04-2026-Diario-VI",
@@ -247,7 +252,8 @@
       "asistencia": "21.07",
       "transporte": "7.27",
       "paga": "1800.47",
-      "pension": "513.22"
+      "pension": "513.22",
+      "horas": 1736
     },
     {
       "id": "04-2026-Mensual-VII",
@@ -257,7 +263,8 @@
       "asistencia": "21.07",
       "transporte": "7.27",
       "paga": "1740.16",
-      "pension": "498.98"
+      "pension": "498.98",
+      "horas": 1736
     },
     {
       "id": "04-2026-Diario-VII",
@@ -267,7 +274,8 @@
       "asistencia": "21.07",
       "transporte": "7.27",
       "paga": "1740.16",
-      "pension": "498.98"
+      "pension": "498.98",
+      "horas": 1736
     },
     {
       "id": "04-2026-Mensual-VIII",
@@ -277,7 +285,8 @@
       "asistencia": "21.07",
       "transporte": "7.27",
       "paga": "1711.42",
-      "pension": "492.50"
+      "pension": "492.50",
+      "horas": 1736
     },
     {
       "id": "04-2026-Diario-VIII",
@@ -287,7 +296,8 @@
       "asistencia": "21.07",
       "transporte": "7.27",
       "paga": "1711.42",
-      "pension": "492.50"
+      "pension": "492.50",
+      "horas": 1736
     },
     {
       "id": "04-2026-Mensual-IX",
@@ -297,7 +307,8 @@
       "asistencia": "21.07",
       "transporte": "7.27",
       "paga": "1677.64",
-      "pension": "484.62"
+      "pension": "484.62",
+      "horas": 1736
     },
     {
       "id": "04-2026-Diario-IX",
@@ -307,7 +318,8 @@
       "asistencia": "21.07",
       "transporte": "7.27",
       "paga": "1677.64",
-      "pension": "484.62"
+      "pension": "484.62",
+      "horas": 1736
     },
     {
       "id": "04-2026-Mensual-X",
@@ -317,7 +329,8 @@
       "asistencia": "21.07",
       "transporte": "7.27",
       "paga": "1647.47",
-      "pension": "477.67"
+      "pension": "477.67",
+      "horas": 1736
     },
     {
       "id": "04-2026-Diario-X",
@@ -327,7 +340,8 @@
       "asistencia": "21.07",
       "transporte": "7.27",
       "paga": "1647.47",
-      "pension": "477.67"
+      "pension": "477.67",
+      "horas": 1736
     },
     {
       "id": "04-2026-Mensual-XI",
@@ -337,7 +351,8 @@
       "asistencia": "21.07",
       "transporte": "7.27",
       "paga": "1619.45",
-      "pension": "472.47"
+      "pension": "472.47",
+      "horas": 1736
     },
     {
       "id": "04-2026-Diario-XI",
@@ -347,7 +362,8 @@
       "asistencia": "21.07",
       "transporte": "7.27",
       "paga": "1619.45",
-      "pension": "472.47"
+      "pension": "472.47",
+      "horas": 1736
     },
     {
       "id": "04-2026-Mensual-XII",
@@ -357,7 +373,8 @@
       "asistencia": "21.07",
       "transporte": "7.27",
       "paga": "1595.81",
-      "pension": "464.01"
+      "pension": "464.01",
+      "horas": 1736
     },
     {
       "id": "04-2026-Diario-XII",
@@ -367,7 +384,9 @@
       "asistencia": "21.07",
       "transporte": "7.27",
       "paga": "1595.81",
-      "pension": "464.01"
+      "pension": "464.01",
+      "horas": 1736
     }
-  ]
+  ],
+  "fuente_calendario": "https://noticias.juridicas.com/base_datos/Laboral/1000727-calendario-laboral-del-sector-de-la-construccion-para-el-ano-2026-de-almeria.html"
 }
