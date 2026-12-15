@@ -221,6 +221,51 @@ jobs:
                       import traceback
                       traceback.print_exc()
                       errores.append(f'intercambio {pid}: {type(e).__name__}')
+              # Prueba de colisión deliberada con un archivo exportado,
+              # nunca sobre la base semilla ni sobre los recursos del destino.
+              pid=pids[-1]
+              colision=str(pathlib.Path(tmp)/'colision.db')
+              exportar_proyecto_db(pid,colision)
+              with closing(conexion(colision)) as c:
+                  rs=c.execute("SELECT DISTINCT r.id,r.codigo,r.descripcion,r.precio FROM recursos r JOIN acu_items ai ON ai.recurso_id=r.id WHERE r.codigo<>'' ORDER BY r.id LIMIT 2").fetchall()
+                  assert len(rs)==2
+                  r1,r2=rs
+                  c.execute("UPDATE recursos SET descripcion=?,precio=? WHERE id=?",('Material diferente con mismo código',98765.4321,r1['id']))
+                  c.execute("UPDATE recursos SET precio=?,indice_inei=? WHERE id=?",(87654.321,'47',r2['id']))
+                  c.execute("UPDATE acu_items SET precio=NULL WHERE recurso_id IN (?,?)",(r1['id'],r2['id']))
+                  c.commit()
+                  esperado=foto(c,pid)
+                  rec_esperados={r['id']:dict(r) for r in c.execute("SELECT * FROM recursos WHERE id IN (?,?)",(r1['id'],r2['id']))}
+              with closing(get_db()) as c:
+                  catalogo={r['id']:dict(r) for r in c.execute('SELECT * FROM recursos')}
+                  obras={p:foto(c,p) for p in pids}
+              try:
+                  nuevo=importar_proyecto_db_directo(colision,pid)
+                  with closing(get_db()) as c:
+                      comprobar(c,'colisiones de catálogo',errores)
+                      f=foto(c,nuevo)
+                      dif=[k for k in f if f[k]!=esperado[k]]
+                      print('colisiones diferencias:',dif)
+                      if dif: errores.append(f'colisiones: {dif}')
+                      for p in pids:
+                          if foto(c,p)!=obras[p]:
+                              errores.append(f'colisiones: proyecto {p} modificado')
+                      for rid,datos in catalogo.items():
+                          actual=c.execute('SELECT * FROM recursos WHERE id=?',(rid,)).fetchone()
+                          if actual is None or dict(actual)!=datos:
+                              errores.append(f'colisiones: recurso previo {rid} alterado')
+                      for rid,datos in rec_esperados.items():
+                          columnas=[k for k in datos if k not in ('id','codigo')]
+                          condicion=' AND '.join(f'r.{k} IS ?' for k in columnas)
+                          filas=c.execute(f'SELECT DISTINCT r.id,r.codigo FROM recursos r JOIN acu_items a ON a.recurso_id=r.id JOIN partidas p ON p.id=a.partida_id WHERE p.proyecto_id=? AND a.precio IS NULL AND {condicion}',(nuevo,*(datos[k] for k in columnas))).fetchall()
+                          if len(filas)!=1 or filas[0]['id'] in catalogo or filas[0]['codigo']==datos['codigo']:
+                              errores.append(f'colisión {rid}: no se conserva un recurso independiente')
+                          else:
+                              print('Colisión resuelta: recurso',rid,'nuevo',filas[0]['id'])
+              except Exception:
+                  import traceback
+                  traceback.print_exc()
+                  errores.append('fallo durante la prueba de colisiones')
               assert hashlib.sha256(seed.read_bytes()).hexdigest()==sha
           print('INCIDENCIAS:',len(errores))
           for e in errores: print(' -',e)
