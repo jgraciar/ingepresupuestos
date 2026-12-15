@@ -134,3 +134,88 @@ def test_rechazar_huella_y_dependencias(datos):
     f['huella']=hashlib.sha256(f['contenido'].encode()).hexdigest()
     with pytest.raises(C.ComparacionInvalida,match='Motor'):
         preparar_escenario(f,mapa,v.id,{cap.id:(100,a,(b,))})
+
+
+def test_importacion_grupal_y_procedencia(datos,tmp_path):
+    import sqlite3
+    from core.intercambio_grupo_db import importar_grupo_db
+    a,b,c,d,u,v,cap,originales,fila,escenarios=datos
+    origen=tmp_path/'origen.db'
+    conn=db.get_db()
+    try:
+        # Cuenta local del receptor: no se obtiene del archivo de intercambio.
+        conn.execute("INSERT INTO usuarios (id,nombre,email,password_hash,rol,activo) VALUES (99,'Receptor','receptor@example.invalid','no-utilizable','usuario',1)")
+        conn.commit()
+        copia=sqlite3.connect(origen)
+        try:
+            conn.backup(copia)
+        finally:
+            copia.close()
+        antes={r[0] for r in conn.execute('SELECT id FROM proyectos')}
+    finally:
+        conn.close()
+    sha=hashlib.sha256(origen.read_bytes()).hexdigest()
+    # Debe revertirse incluso el primer proyecto, no solo el histórico.
+    with pytest.raises(C.ComparacionInvalida,match='Falta'):
+        importar_grupo_db(origen,[a],u.id,v)
+    conn=db.get_db()
+    try:
+        assert {r[0] for r in conn.execute('SELECT id FROM proyectos')}==antes
+        assert conn.execute("SELECT COUNT(*) FROM comparaciones_archivadas").fetchone()[0]==1
+        assert conn.execute("SELECT COUNT(*) FROM escenarios_financieros").fetchone()[0]==4
+    finally:
+        conn.close()
+    resultado=importar_grupo_db(origen,[a,b],u.id,v)
+    assert set(resultado['proyectos'])=={a,b}
+    assert set(resultado['comparaciones'])=={cap.id}
+    assert set(resultado['escenarios'])=={x.id for x in originales}
+    mapa=resultado['proyectos']
+    nueva=C.recuperar_comparacion_archivada(resultado['comparaciones'][cap.id],v)
+    assert nueva.proyecto_base_id==mapa[a]
+    assert nueva.ofertas[0].proyecto_id==mapa[b]
+    assert nueva.ofertas[0].comparacion==cap.ofertas[0].comparacion
+    for original in originales:
+        copia=F.recuperar_escenario(resultado['escenarios'][original.id],v)
+        assert copia.proyecto_id==mapa[a]
+        assert copia.version==original.version
+        if original.clase=='ofertas':
+            assert copia.resultado==tuple(replace(x,oferta_id=mapa[b]) for x in original.resultado)
+        else:
+            assert copia.resultado==original.resultado
+    conn=db.get_db()
+    try:
+        assert not conn.execute('PRAGMA foreign_key_check').fetchall()
+        assert {r[0] for r in conn.execute("SELECT usuario_id FROM proyectos WHERE id IN (?,?)",tuple(mapa.values()))}=={v.id}
+        registros=conn.execute('SELECT * FROM procedencia_intercambio_historico').fetchall()
+        assert len(registros)==5
+        esperados={('comparacion',fila['id']):fila,**{('escenario',f['id']):f for f in escenarios}}
+        for r in registros:
+            original=json.loads(r['documento_original'])
+            assert original==esperados[(r['clase'],r['id_origen'])]
+            assert r['huella_archivo']==sha
+            assert hashlib.sha256(original['contenido'].encode()).hexdigest()==r['huella_original']
+            tabla='comparaciones_archivadas' if r['clase']=='comparacion' else 'escenarios_financieros'
+            assert conn.execute(f'SELECT huella FROM {tabla} WHERE id=?',(r['id_destino'],)).fetchone()[0]==r['huella_adaptada']
+    finally:
+        conn.close()
+    assert hashlib.sha256(origen.read_bytes()).hexdigest()==sha
+
+
+def test_receptor_no_autorizado(datos,tmp_path):
+    import sqlite3
+    from core.intercambio_grupo_db import importar_grupo_db
+    a,b,_,_,u,v,*_=datos
+    origen=tmp_path/'origen.db'
+    conn=db.get_db()
+    try:
+        copia=sqlite3.connect(origen)
+        try:
+            conn.backup(copia)
+        finally:
+            copia.close()
+    finally:
+        conn.close()
+    with pytest.raises(C.ComparacionInvalida,match='receptor'):
+        importar_grupo_db(origen,[a,b],u.id,v)
+    with pytest.raises(C.ComparacionInvalida):
+        importar_grupo_db(origen,[a,b],u.id,SimpleNamespace(id=1,es_invitado=True,es_admin=False))
