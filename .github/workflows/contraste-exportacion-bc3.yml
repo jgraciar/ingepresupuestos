@@ -5,6 +5,10 @@ on:
     paths:
       - '.github/workflows/contraste-exportacion-bc3.yml'
       - 'core/bc3_*.py'
+      - 'core/precision_proyecto.py'
+      - 'core/database.py'
+      - 'core/importer.py'
+      - 'tests/test_precision_proyecto.py'
       - 'tests/test_bc3_contraste_real.py'
   workflow_dispatch:
 permissions:
