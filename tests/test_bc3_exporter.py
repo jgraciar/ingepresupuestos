@@ -445,3 +445,63 @@ def test_asignador_codigos_no_fusiona_apariciones():
     assert c.asignar('R1','P6')=='R1'
     assert c.asignar('SC_1','P7')=='P7'
     assert c.asignar(None,'OBRA')=='OBRA_1'
+
+
+def test_procedencia_bc3_en_copias_y_sqlite(tmp_path,monkeypatch):
+    from pathlib import Path
+    import shutil
+    from core import database as db, config, subpartidas
+    from core.partidas_ops import insertar_desde_biblioteca
+    from core.catalogos_json import exportar_biblioteca_json, importar_biblioteca_json
+    from core.exporter import exportar_proyecto_db
+    from core.ingepresupuestos_db_importer import importar_proyecto_db_directo
+    from PySide6.QtWidgets import QApplication
+    from views.biblioteca_view import BibliotecaView
+    bd=tmp_path/'copias.db'
+    shutil.copyfile(Path(__file__).resolve().parents[1]/'presupuestos_seed.db',bd)
+    monkeypatch.setattr(db,'DB_PATH',bd)
+    monkeypatch.setattr(config,'DB_PATH',bd)
+    db.init_db()
+    conn=db.get_db()
+    try:
+        pid=conn.execute("INSERT INTO proyectos(nombre,moneda) VALUES ('Copias de prueba','Euros')").lastrowid
+        rid=conn.execute("INSERT INTO recursos(codigo,descripcion,tipo,unidad,precio) VALUES ('0298765','Material copias BC3','MAT','ud',99)").lastrowid
+        cu=conn.execute("INSERT INTO biblioteca_cu(descripcion,unidad,grupo,costo_unitario,especificaciones) VALUES ('CU copias BC3','ud','Pruebas procedencia',15,'Código BC3: CU-ORIG')").lastrowid
+        conn.execute("INSERT INTO biblioteca_acu_items(cu_id,recurso_id,cantidad,precio,codigo_bc3_origen) VALUES (?,?,1,15,'MAT-ORIG')",(cu,rid))
+        p=insertar_desde_biblioteca(conn,pid,cu,'01',None)
+        assert conn.execute("SELECT especificaciones FROM partidas WHERE id=?",(p,)).fetchone()[0]=='Código BC3: CU-ORIG'
+        assert conn.execute("SELECT precio,codigo_bc3_origen FROM acu_items WHERE partida_id=?",(p,)).fetchone()[:]==(15,'MAT-ORIG')
+        aux=subpartidas.crear_desde_partida(conn,pid,p)
+        assert conn.execute("SELECT codigo_bc3_origen FROM acu_items WHERE partida_id=?",(aux,)).fetchone()[0]=='MAT-ORIG'
+        subpartidas.enlazar(conn,p,aux,1,codigo_bc3_origen='AUX-ORIG')
+        db._recalcular_pu(conn,p)
+        conn.commit()
+    finally:
+        conn.close()
+    json_path=tmp_path/'biblioteca.json'
+    assert exportar_biblioteca_json(str(json_path),[cu])==1
+    assert importar_biblioteca_json(str(json_path),modo='duplicar')['n_creados']==1
+    app=QApplication.instance() or QApplication([])
+    vista=BibliotecaView()
+    try:
+        vista._duplicar_id(cu)
+    finally:
+        vista.close()
+    conn=db.get_db()
+    try:
+        filas=conn.execute("SELECT i.precio,i.codigo_bc3_origen FROM biblioteca_acu_items i JOIN biblioteca_cu c ON c.id=i.cu_id WHERE c.grupo='Pruebas procedencia'").fetchall()
+        assert len(filas)==3 and all(tuple(f)==(15,'MAT-ORIG') for f in filas)
+    finally:
+        conn.close()
+    destino=tmp_path/'transferencia.db'
+    exportar_proyecto_db(pid,str(destino))
+    nuevo=importar_proyecto_db_directo(str(destino),pid)
+    conn=db.get_db()
+    try:
+        def foto(proyecto):
+            return sorted(tuple(f) for f in conn.execute(
+                "SELECT p.item,i.codigo_bc3_origen,i.precio,i.cantidad FROM acu_items i JOIN partidas p ON p.id=i.partida_id WHERE p.proyecto_id=?",(proyecto,)))
+        assert foto(pid)==foto(nuevo)
+        assert conn.execute('PRAGMA foreign_key_check').fetchall()==[]
+    finally:
+        conn.close()
