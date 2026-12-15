@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Preparar y comprobar paquetes salariales. No publica ni instala.
+"""Preparar, verificar, instalar y restaurar paquetes salariales. No publica.
 
 La clave privada debe ser un PEM Ed25519 cifrado; se solicita su contraseña
 de forma interactiva, nunca mediante argumentos de la línea de comandos.
@@ -30,6 +30,11 @@ def main():
     verificar=comandos.add_parser("verificar")
     verificar.add_argument("--clave-publica",required=True,type=Path)
     verificar.add_argument("paquete",type=Path)
+    instalar=comandos.add_parser("instalar")
+    instalar.add_argument("paquete",type=Path)
+    restaurar=comandos.add_parser("restaurar")
+    restaurar.add_argument("version",type=int)
+    comandos.add_parser("versiones")
     args=parser.parse_args()
     try:
         if args.accion=="crear":
@@ -49,13 +54,34 @@ def main():
             with args.salida.open("xb") as f:
                 f.write(paquete)
             print("Paquete firmado. No instalado ni publicado.")
-        else:
+        elif args.accion=="verificar":
             clave=serialization.load_pem_public_key(args.clave_publica.read_bytes())
             p=leer_paquete(args.paquete,clave)
             print(f"Firma verificada. Versión {p.version}, {p.referencias} referencias.")
             print(f"Huella de clave: {p.clave_id}")
             print(f"SHA-256 del paquete: {p.sha256}")
             print("La autenticidad del emisor no sustituye al cotejo documental.")
+        else:
+            from core import config
+            from core.almacen_salarial import abrir_almacen_local
+            from core.salarios_territoriales import catalogo_territorial_versionado
+            almacen=abrir_almacen_local(config.USER_DATA_DIR/"salarios_paquetes")
+            if args.accion=="versiones":
+                activo=almacen.activo()
+                for p in almacen.versiones():
+                    print(f"{p.version} | {p.publicado} | {p.sha256}"
+                          +(" | activa" if activo and p.sha256==activo.sha256 else ""))
+                if activo is None:
+                    print("Sin paquete activo.")
+            else:
+                base=catalogo_territorial_versionado(incluir_paquete=False)
+                if args.accion=="instalar":
+                    with args.paquete.open("rb") as f:
+                        p=almacen.instalar(f.read(16*1024*1024+1),base)
+                else:
+                    p=almacen.restaurar(args.version,base)
+                print(f"Paquete activo: versión {p.version}, SHA-256 {p.sha256}.")
+                print("No se han modificado presupuestos ni exportaciones anteriores.")
     except (OSError,ValueError,TypeError) as e:
         print(f"Operación rechazada: {e}",file=sys.stderr)
         return 1
