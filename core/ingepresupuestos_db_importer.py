@@ -452,6 +452,9 @@ def _do_import(conn: sqlite3.Connection, pid_origen: int) -> int:
                 "(proyecto_id, complemento, numero, contenido, huella) VALUES (?,?,?,?,?)",
                 (pid_dst, *r))
 
+    from core.intercambio_ejecucion import importar_ejecucion
+    importar_ejecucion(conn, pid_origen, pid_dst, map_partida, map_recurso)
+
     # ── 8. ENRIQUECER BIBLIOTECA CU ───────────────────────────────────
     # Para cada partida-hoja con ACU que NO esté ya en biblioteca, agregar
     # con sus items.
