@@ -111,8 +111,8 @@ def test_presupuesto_sqlite_exporta_y_reimporta(tmp_path,monkeypatch,porcentajes
         conn=db.get_db()
         try:
             pid=conn.execute("INSERT INTO proyectos(nombre,moneda,gf_pct,utilidad_pct,igv_pct) VALUES ('Obra de prueba','Euros',13,6,21)").lastrowid
-            conn.execute("INSERT INTO partidas(proyecto_id,item,descripcion,es_titulo,nivel) VALUES (?,'01','Capítulo',1,1)",(pid,))
-            p=conn.execute("INSERT INTO partidas(proyecto_id,item,descripcion,unidad,metrado,precio_unitario,nivel,especificaciones) VALUES (?,'01.01','Fábrica de ladrillo','m2',2,17.50,2,'Descripción técnica')",(pid,)).lastrowid
+            conn.execute("INSERT INTO partidas(proyecto_id,item,descripcion,es_titulo,nivel,especificaciones) VALUES (?,'01','Capítulo',1,1,?)",(pid,'Código BC3: CAP-ALB'))
+            p=conn.execute("INSERT INTO partidas(proyecto_id,item,descripcion,unidad,metrado,precio_unitario,nivel,especificaciones) VALUES (?,'01.01','Fábrica de ladrillo','m2',2,17.50,2,?)",(pid,'Código BC3: E07LAD001\n\nDescripción técnica')).lastrowid
             for nombre,tipo,unidad,precio,cantidad in [('Oficial','MO','h',20,.5),('Ladrillo','MAT','ud',7.5,1)]:
                 rid=conn.execute("INSERT INTO recursos(descripcion,tipo,unidad,precio) VALUES (?,?,?,?)",(nombre,tipo,unidad,precio)).lastrowid
                 conn.execute("INSERT INTO acu_items(partida_id,recurso_id,cantidad,precio) VALUES (?,?,?,?)",(p,rid,cantidad,precio))
@@ -143,6 +143,9 @@ def test_presupuesto_sqlite_exporta_y_reimporta(tmp_path,monkeypatch,porcentajes
         metrado={'ordinaria':2,'factores':6,'acero':115.30}[especial]
         total=db.parcial_wysiwyg(metrado,esperado)
         assert bc3['conceptos']['OBRA']['precio']==total
+        assert bc3['descomp']['OBRA'][0][0]=='CAP-ALB'
+        assert bc3['descomp']['CAP-ALB'][0][0]=='E07LAD001'
+        assert bc3['textos']['E07LAD001']=='Código BC3: E07LAD001\n\nDescripción técnica'
         assert bc3['k']['gg']==13 and bc3['k']['bi']==6 and bc3['k']['iva']==21
         linea=bc3['mediciones'][0]['lineas'][0]
         if especial=='ordinaria':
@@ -159,6 +162,7 @@ def test_presupuesto_sqlite_exporta_y_reimporta(tmp_path,monkeypatch,porcentajes
         partidas=[x for x in items if not x['partida']['es_titulo']]
         assert len(partidas)==1 and partidas[0]['partida']['precio_unitario']==esperado
         assert db._rn(partidas[0]['partida']['metrado'],2)==metrado and db._rn(totales['cd'],2)==total
+        assert partidas[0]['partida']['especificaciones']=='Código BC3: E07LAD001\n\nDescripción técnica'
         conn=db.get_db()
         try:
             filas,_=db.get_acu_items(conn,partidas[0]['partida']['id'])
@@ -420,3 +424,18 @@ def test_precision_declarada_en_registro_k(tmp_path):
                     if v and i%6 in (2,3,4,5):
                         assert len(v.partition('.')[2])<=int(largo[9] if i%6==2 else largo[10])
         assert leer_bc3(str(ruta))['conceptos']['OBRA']['precio']==10.13
+
+
+def test_asignador_codigos_no_fusiona_apariciones():
+    from core.bc3_codigos import CodigosBC3, codigo_origen
+    assert codigo_origen('Código BC3: E01#\n\nTexto')=='E01'
+    c=CodigosBC3(['E01','E02','E02','E03','e03','R1','SC_1'],reservados=['OBRA'])
+    assert c.asignar('E01','P1')=='E01'
+    assert c.asignar('E02','P2')=='P2'
+    assert c.asignar('E02','P3')=='P3'
+    assert c.asignar('E03','P4')=='P4'
+    assert c.asignar('e03','P5')=='P5'
+    assert c.asignar(None,'R1')=='R1_1'
+    assert c.asignar('R1','P6')=='R1'
+    assert c.asignar('SC_1','P7')=='P7'
+    assert c.asignar(None,'OBRA')=='OBRA_1'
