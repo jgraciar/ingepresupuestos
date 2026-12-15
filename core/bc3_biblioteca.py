@@ -94,7 +94,7 @@ def modelo_biblioteca(conn, *, grupos=None, divisa, nombre='Biblioteca de precio
                 raise ErrorExportacionBC3(f"{cu['descripcion']}: naturaleza de recurso no representada")
             clave=(it['recurso_id'],it['descripcion'],it['unidad'],tipo,_decimal(it['precio']))
             if clave not in recursos:
-                h='R'+str(len(recursos)+1)
+                h=('SC_' if tipo==0 else 'R')+str(len(recursos)+1)
                 recursos[clave]=h
                 agregar(Concepto(h,it['unidad'] or 'ud',it['descripcion'],_decimal(it['precio']),tipo))
             return recursos[clave]
