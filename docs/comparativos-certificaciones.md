@@ -423,3 +423,27 @@ fuentes. Se separan los pluses extrasalariales de transporte y suplidos.
 No se extienden las tarifas de horas extraordinarias a categorías agrupadas
 en la tabla base cuando el anuncio no las asigna a todas. El contraste anual
 permanece pendiente si no hay cómputo publicado.
+
+
+### Ampliación territorial de Andalucía
+
+El catálogo distribuido contiene 363 referencias territoriales y 55 mínimos
+estatales. Las ocho provincias andaluzas cuentan con referencias:
+Sevilla (54), Granada (22), Málaga (42), Almería (36), Cádiz (11),
+Córdoba (28), Jaén (32) y Huelva (32). Cádiz incluye únicamente 2025;
+el calendario publicado para 2026 no sustituye a su tabla retributiva.
+
+Las fuentes, ejercicios, conceptos y limitaciones se conservan en cada
+paquete JSON. En Córdoba no se infiere la aportación anual a pensiones
+a partir de componentes ni se presupone el resultado de la subsanación.
+Huelva utiliza la recopilación de CCOO de las tablas de febrero y la
+corrección de pensiones de marzo de 2026, contrastada con una segunda
+reproducción de la subsanación; el original del BOP no se ha podido
+consultar directamente. Las tarifas diferenciadas de horas extraordinarias
+no se convierten en una única tarifa genérica. Los campos no documentados
+quedan vacíos; el contraste anual no se activa con datos parciales.
+
+Se amplían las pruebas de recuento, unicidad, valores representativos,
+ausencia de cómputo anual y trazabilidad. La incorporación de datos
+no equivale a superar la regresión integral, que debe verificarse en
+la revisión final del candidato.
