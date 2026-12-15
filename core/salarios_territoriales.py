@@ -155,7 +155,7 @@ XII Diario 36.83 19.23 4.41 1638.78 476.54 14.51 15.77 22754.51""",
 }
 
 
-def referencias_territoriales():
+def catalogo_territorial_versionado():
     """Filas con ID inequívoco, vigencia y fuente. No extrapola ejercicios."""
     filas = []
     for (anio, regimen), datos in _DATOS.items():
@@ -201,13 +201,19 @@ def referencias_territoriales():
                 anual,pension,None,"2026-06-15",FUENTE_MURCIA,None,None,None,
                 suplidos,sabado,base if regimen=="Mixto" else None))
     from core.config import BASE_DIR, USER_DATA_DIR
-    from core.catalogo_salarial_datos import combinar_catalogos_salariales
+    from core.catalogo_salarial_datos import cargar_catalogo_versionado
     # Los paquetes locales se incorporan como referencias adicionales, no
     # sustituyen de oficio las existentes. Las fuentes se exportan como texto.
     filas = [fila+(None,None,None,"Construcción y obras públicas") for fila in filas]
-    return combinar_catalogos_salariales(filas,
+    return cargar_catalogo_versionado(filas,
         BASE_DIR / "resources" / "salarios_territoriales",
         USER_DATA_DIR / "salarios_territoriales")
+
+
+def referencias_territoriales():
+    """Referencias anuales seleccionables; se conserva el historial separado."""
+    from datetime import date
+    return catalogo_territorial_versionado().anuales(date.today())
 
 
 def agregar_catalogo_territorial(wb, ws, sr):
@@ -223,13 +229,32 @@ def agregar_catalogo_territorial(wb, ws, sr):
          "Publicación","Fuente tabla","Fuente calendario","Complemento actividad","Hora extra domingo/festiva/nocturna",
          "Beneficios asistenciales y suplidos","Hora extra sábado/festivo","Base publicada (unidad pendiente)",
          "Plus extrasalarial","Referencia documental","Notas de interpretación","Sector"])
-    for r,fila in enumerate(referencias_territoriales(),4):
+    from datetime import date
+    catalogo=catalogo_territorial_versionado()
+    corte=date.today()
+    seleccion=catalogo.anuales(corte)
+    seleccionados={f[0] for f in seleccion}
+    for r,fila in enumerate(seleccion,4):
         _fila(cat,r,fila)
         for j in (*range(6,14),18,19,20,21,22,23):
             _v(cat,r,j,fila[j-1],dec=2)
     for col in ("P","Q","X","Y"):
         cat.column_dimensions[col].width=75
     fin=cat.max_row
+    # El historial no alimenta el selector ni el contraste automático.
+    historial=_hoja(wb,"España - historial salarial",
+        "Versiones documentales conservadas. Corte de conocimiento: "+corte.isoformat()+
+        ". Una fecha de efectos vacía significa no documentada. No equivale a una declaración de vigencia jurídica.",
+        [cat.cell(3,j).value for j in range(1,27)]+
+        ["Sustituye a","Efectos desde","Selección anual"])
+    for r,v in enumerate(catalogo.versiones,4):
+        _fila(historial,r,v.fila+(v.sustituye,
+            v.efectos_desde.isoformat() if v.efectos_desde else None,
+            "Seleccionable" if v.fila[0] in seleccionados else "No seleccionable"))
+        for j in (*range(6,14),18,19,20,21,22,23):
+            _v(historial,r,j,v.fila[j-1],dec=2)
+    for col in ("P","Q","X","Y"):
+        historial.column_dimensions[col].width=75
     for j,h in enumerate(("Referencia territorial opcional","Cómputo anual publicado",
             "Plan de pensiones publicado","Horas convenio publicadas","Contraste territorial"),25):
         cel=_v(ws,3,j,h)
@@ -256,7 +281,7 @@ def agregar_catalogo_territorial(wb, ws, sr):
         if not isinstance(anterior,str) or not anterior.startswith("="):
             raise ValueError("No se reconoce la fórmula de referencia anual.")
         _f(ws,r,23,f'IF(AND({anterior[1:]}="Referencia documentada",OR(Y{r}="",AC{r}="Contraste aritmético OK")),"Referencia documentada","Pendiente / revisar")')
-    if sr>4:
+    if sr>4 and seleccion:
         dv=DataValidation(type="list",allow_blank=True,showErrorMessage=True)
         dv.formula1="INDIRECT(\"'España - tablas territoriales'!$A$4:$A$"+str(fin)+"\")"
         ws.add_data_validation(dv)
