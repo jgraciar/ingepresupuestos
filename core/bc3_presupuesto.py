@@ -113,7 +113,7 @@ def modelo_presupuesto(conn, pid, *, permitir_mediciones_equivalentes=False):
         if k in cs:
             return
         pila.add(p['id'])
-        agregar(Concepto(k,p['unidad'] or 'ud',p['descripcion'],
+        agregar(Concepto(k,p['unidad'] or '',p['descripcion'],
             _decimal(p['precio_unitario']),tipo=tipo,texto=(p['especificaciones'] or '').strip()))
         filas,_=db.get_acu_items(conn,p['id'])
         def resolver_normal(it):
