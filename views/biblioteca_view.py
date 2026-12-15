@@ -700,15 +700,15 @@ class BibliotecaView(CatalogoTablaMixin, QWidget):
         new_id = cur.lastrowid
         # Duplicar también los items ACU si los tiene
         items = conn.execute(
-            "SELECT recurso_id, cuadrilla, cantidad, desperdicio FROM biblioteca_acu_items "
+            "SELECT recurso_id, cuadrilla, cantidad, desperdicio, precio, codigo_bc3_origen FROM biblioteca_acu_items "
             "WHERE cu_id=?", (cu_id,)
         ).fetchall()
         for it in items:
             conn.execute(
                 "INSERT INTO biblioteca_acu_items (cu_id, recurso_id, cuadrilla, cantidad,"
-                " desperdicio) VALUES (?,?,?,?,?)",
+                " desperdicio, precio, codigo_bc3_origen) VALUES (?,?,?,?,?,?,?)",
                 (new_id, it['recurso_id'], it['cuadrilla'], it['cantidad'],
-                 it['desperdicio'] or 0)
+                 it['desperdicio'] or 0, it['precio'], it['codigo_bc3_origen'])
             )
         conn.commit()
         conn.close()
