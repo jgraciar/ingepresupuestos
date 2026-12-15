@@ -2325,3 +2325,80 @@ def test_catalogo_salarial_json_validacion_y_ampliacion(tmp_path,monkeypatch):
         leer_catalogo_salarial(archivo)
     archivo.unlink()
     assert len(referencias_territoriales())==363
+
+
+def test_excel_salarial_sustitucion_excluye_anterior(obra,tmp_path,monkeypatch):
+    from datetime import date
+    import json
+    from openpyxl import load_workbook
+    from core import config
+    from core.excel_comparativos import exportar_excel_dinamico
+    from core.salarios_territoriales import catalogo_territorial_versionado
+    a,b,_,u=obra
+    conn=db.get_db()
+    try:
+        partida=conn.execute("SELECT id FROM partidas WHERE proyecto_id=? AND item='01.01'",(b,)).fetchone()["id"]
+        rid=conn.execute("INSERT INTO recursos (codigo,descripcion,tipo,unidad,precio) VALUES ('MO-V','Oficial','MO','hora',25)").lastrowid
+        conn.execute("INSERT INTO acu_items (partida_id,recurso_id,cantidad,precio) VALUES (?,?,0.5,25)",(partida,rid))
+        conn.commit()
+    finally:
+        conn.close()
+    c=C.comparar_proyectos(a,b,u)
+    cap=C.capturar_comparacion_vigente(a,[b],u,(c,))
+    monkeypatch.setattr(config,"USER_DATA_DIR",tmp_path)
+    anterior=tmp_path/"antes.xlsx"
+    exportar_excel_dinamico(cap,anterior)
+    original=anterior.read_bytes()
+    carpeta=tmp_path/"salarios_territoriales"
+    carpeta.mkdir()
+    # Corrección SINTÉTICA únicamente para probar la integración.
+    viejo="03-2026-Diario-V"
+    nuevo="03-2026-Diario-V-ensayo"
+    datos={"esquema":1,"provincia":"Alicante","codigo_provincia":"03",
+           "convenio":"03000795011982","sector":"Construcción y obras públicas",
+           "publicacion":"2026-11-01","fuente":"https://example.org/ensayo",
+           "referencia":"Ensayo de corrección","notas":"Caso sintético, no oficial.",
+           "filas":[{"id":nuevo,"ejercicio":2026,"categoria":"Nivel V / Diario",
+                     "sustituye":viejo,"efectos_desde":"2026-01-01",
+                     "base":"49.00","anual":"28000.00"}]}
+    (carpeta/"ensayo.json").write_text(json.dumps(datos),encoding="utf-8")
+    cat=catalogo_territorial_versionado()
+    assert viejo in {r[0] for r in cat.anuales(date(2026,10,31))}
+    assert nuevo in {r[0] for r in cat.anuales(date(2026,11,1))}
+    ruta=tmp_path/"despues.xlsx"
+    exportar_excel_dinamico(cap,ruta)
+    assert anterior.read_bytes()==original
+    wb=load_workbook(ruta)
+    try:
+        activos={r[0] for r in wb["España - tablas territoriales"].iter_rows(min_row=4,values_only=True)}
+        historia={r[0]:r for r in wb["España - historial salarial"].iter_rows(min_row=4,values_only=True)}
+        assert viejo not in activos and nuevo in activos
+        assert historia[viejo][28]=="No seleccionable"
+        assert historia[nuevo][26:29]==(viejo,"2026-01-01","Seleccionable")
+        ws=wb["España - coste horario"]
+        for k,v in {"D4":"Alicante","E4":"03000795011982","F4":"Nivel V / Diario",
+                    "G4":2026,"H4":"Ensayo de corrección","J4":29000,"K4":0,
+                    "O4":7000,"P4":0,"Q4":0,"R4":"Ensayo","S4":1736,"V4":"Sí",
+                    "Y4":viejo}.items():
+            ws[k]=v
+        wb["España - mano de obra"]["N4"]="Anual"
+        obsoleto=tmp_path/"obsoleto.xlsx"
+        wb.save(obsoleto)
+        ws["Y4"]=nuevo
+        corregido=tmp_path/"corregido.xlsx"
+        wb.save(corregido)
+    finally:
+        wb.close()
+    wb=_recalcular_calc(obsoleto,tmp_path)
+    try:
+        assert wb["España - coste horario"]["W4"].value=="Pendiente / revisar"
+    finally:
+        wb.close()
+    wb=_recalcular_calc(corregido,tmp_path)
+    try:
+        ws=wb["España - coste horario"]
+        assert ws["Z4"].value==28000
+        assert ws["W4"].value=="Referencia documentada"
+        assert ws["U4"].value==pytest.approx(36000/1736)
+    finally:
+        wb.close()
