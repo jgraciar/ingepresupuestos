@@ -7,7 +7,7 @@
   "publicacion": "2026-02-06",
   "fuente": "https://bop.dipucordoba.es/visor-pdf/06-02-2026/BOP-A-2026-237.pdf",
   "referencia": "BOP Córdoba 25, 06/02/2026, anuncio 237, pp. 1599-1600.",
-  "notas": "Base según régimen diario o mensual; actividad por día de trabajo efectivo; paga igual al importe semestral de junio, Navidad y vacaciones publicado. Se excluyen niveles XIII y XIV. No se infiere cómputo anual ni aportación anual a pensiones: los importes por concepto requieren cálculo separado y la tabla de 2026 tiene subsanación posterior (BOP 10/07/2026). Los pluses de ropa y herramienta y las tarifas de horas extraordinarias (dos primeros días y restantes) quedan pendientes de campos específicos; consultar el original.",
+  "notas": "Base según régimen diario o mensual; actividad por día de trabajo efectivo; paga igual al importe semestral de junio, Navidad y vacaciones publicado. Se excluyen niveles XIII y XIV. No se infiere cómputo anual ni aportación anual a pensiones: los importes por concepto requieren cálculo separado y la subsanación BOP 132 de 10/07/2026, anuncio 2338 (https://bop.dipucordoba.es/visor-pdf/10-07-2026/BOP-A-2026-2338.pdf), contiene componentes por devengo para 2025 y 2026, no un total anual. Los pluses de ropa y herramienta y las tarifas de horas extraordinarias (dos primeros días y restantes) quedan pendientes de campos específicos; consultar el original. Calendario: BOP 25 de 06/02/2026, anuncio 235, p. 1593. Las horas indicadas son las de convenio ordinarias; no equivalen automáticamente a horas productivas de una empresa concreta.",
   "filas": [
     {
       "id": "14-2025-Diario-VII",
@@ -127,7 +127,8 @@
       "categoria": "Nivel VII / Diario",
       "base": "44.03",
       "paga": "2260.60",
-      "actividad": "26.68"
+      "actividad": "26.68",
+      "horas": 1736
     },
     {
       "id": "14-2026-Diario-VIII",
@@ -135,7 +136,8 @@
       "categoria": "Nivel VIII / Diario",
       "base": "42.87",
       "paga": "2205.28",
-      "actividad": "26.68"
+      "actividad": "26.68",
+      "horas": 1736
     },
     {
       "id": "14-2026-Diario-IX",
@@ -143,7 +145,8 @@
       "categoria": "Nivel IX / Diario",
       "base": "40.81",
       "paga": "2110.83",
-      "actividad": "26.68"
+      "actividad": "26.68",
+      "horas": 1736
     },
     {
       "id": "14-2026-Diario-X",
@@ -151,7 +154,8 @@
       "categoria": "Nivel X / Diario",
       "base": "39.83",
       "paga": "2066.59",
-      "actividad": "26.68"
+      "actividad": "26.68",
+      "horas": 1736
     },
     {
       "id": "14-2026-Diario-XI",
@@ -159,7 +163,8 @@
       "categoria": "Nivel XI / Diario",
       "base": "39.55",
       "paga": "2053.07",
-      "actividad": "26.68"
+      "actividad": "26.68",
+      "horas": 1736
     },
     {
       "id": "14-2026-Diario-XII",
@@ -167,7 +172,8 @@
       "categoria": "Nivel XII / Diario",
       "base": "39.10",
       "paga": "2030.76",
-      "actividad": "26.68"
+      "actividad": "26.68",
+      "horas": 1736
     },
     {
       "id": "14-2026-Mensual-II",
@@ -175,7 +181,8 @@
       "categoria": "Nivel II / Mensual",
       "base": "1831.31",
       "paga": "3056.18",
-      "actividad": "26.68"
+      "actividad": "26.68",
+      "horas": 1736
     },
     {
       "id": "14-2026-Mensual-III",
@@ -183,7 +190,8 @@
       "categoria": "Nivel III / Mensual",
       "base": "1576.27",
       "paga": "2658.31",
-      "actividad": "26.68"
+      "actividad": "26.68",
+      "horas": 1736
     },
     {
       "id": "14-2026-Mensual-IV",
@@ -191,7 +199,8 @@
       "categoria": "Nivel IV / Mensual",
       "base": "1530.65",
       "paga": "2594.11",
-      "actividad": "26.68"
+      "actividad": "26.68",
+      "horas": 1736
     },
     {
       "id": "14-2026-Mensual-V",
@@ -199,7 +208,8 @@
       "categoria": "Nivel V / Mensual",
       "base": "1449.90",
       "paga": "2528.51",
-      "actividad": "26.68"
+      "actividad": "26.68",
+      "horas": 1736
     },
     {
       "id": "14-2026-Mensual-VI",
@@ -207,7 +217,8 @@
       "categoria": "Nivel VI / Mensual",
       "base": "1362.85",
       "paga": "2326.06",
-      "actividad": "26.68"
+      "actividad": "26.68",
+      "horas": 1736
     },
     {
       "id": "14-2026-Mensual-VII",
@@ -215,7 +226,8 @@
       "categoria": "Nivel VII / Mensual",
       "base": "1320.75",
       "paga": "2260.75",
-      "actividad": "26.68"
+      "actividad": "26.68",
+      "horas": 1736
     },
     {
       "id": "14-2026-Mensual-VIII",
@@ -223,7 +235,8 @@
       "categoria": "Nivel VIII / Mensual",
       "base": "1285.43",
       "paga": "2205.25",
-      "actividad": "26.68"
+      "actividad": "26.68",
+      "horas": 1736
     },
     {
       "id": "14-2026-Mensual-IX",
@@ -231,7 +244,9 @@
       "categoria": "Nivel IX / Mensual",
       "base": "1224.39",
       "paga": "2110.83",
-      "actividad": "26.68"
+      "actividad": "26.68",
+      "horas": 1736
     }
-  ]
+  ],
+  "fuente_calendario": "https://bop.dipucordoba.es/visor-pdf/06-02-2026/BOP-A-2026-235.pdf"
 }
