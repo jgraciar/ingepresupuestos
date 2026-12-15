@@ -2005,7 +2005,8 @@ def test_diagnostico_landaben_precision_y_capitulos(obra,monkeypatch):
 def test_catalogo_salarial_territorial_alicante():
     from core.salarios_territoriales import referencias_territoriales
     filas=referencias_territoriales()
-    assert len(filas)==106
+    assert len(filas)==160
+    assert sum(r[1]=="Sevilla" for r in filas)==54
     assert sum(r[1]=="Murcia" for r in filas)==34
     assert sum(r[1]=="Castellón" for r in filas)==22
     assert sum(r[1]=="Alicante" for r in filas)==28
@@ -2042,7 +2043,15 @@ def test_catalogo_salarial_territorial_alicante():
     assert por_id["30-2026-Mensual-VI.b-prog"][12]==D("588.30")
     mixto=por_id["30-2026-Mixto-IX.b"]
     assert mixto[5] is None and mixto[21]==D("1206.89")
-    assert all(len(r)==22 for r in filas)
+    se=por_id["41-2026-Diario-D10"]
+    assert se[2]=="41000915011982" and se[5]==D("42.30")
+    assert se[6]==D("20.60") and se[10]==D("1988.98")
+    assert se[9] is None and se[11] is None and se[12] is None
+    assert se[13] is None and se[22]==D("6.69")
+    assert "BOP-SE-2026-035033" in se[23] and se[25]=="Construcción y obras públicas"
+    assert por_id["41-2025-Mensual-M08"][5]==D("1731.37")
+    assert por_id["41-2026-Diario-D06"][9]==D("20.59")
+    assert all(len(r)==26 for r in filas)
 
 
 def test_excel_dinamico_tabla_territorial_calc(obra,tmp_path):
@@ -2065,7 +2074,7 @@ def test_excel_dinamico_tabla_territorial_calc(obra,tmp_path):
     try:
         ws=wb["España - coste horario"]
         cat=wb["España - tablas territoriales"]
-        assert cat.max_row==109
+        assert cat.max_row==163
         assert cat["C4"].value=="03000795011982"
         assert not ws["Y4"].protection.locked
         assert ws["Z4"].protection.locked
@@ -2097,6 +2106,13 @@ def test_excel_dinamico_tabla_territorial_calc(obra,tmp_path):
             ws[k]=v
         murcia=tmp_path/"territorial-murcia.xlsx"
         wb.save(murcia)
+        for k,v in {"D4":"Sevilla","E4":"41000915011982",
+                    "F4":"Oficial de 1ª / auxiliar administrativo de obras / patrón de puerto / maquinista de 1ª / Diario",
+                    "G4":2026,"H4":"BOP-SE-2026-035033",
+                    "Y4":"41-2026-Diario-D10"}.items():
+            ws[k]=v
+        sevilla=tmp_path/"territorial-sevilla.xlsx"
+        wb.save(sevilla)
     finally:
         wb.close()
     wb=_recalcular_calc(mod,tmp_path)
@@ -2155,5 +2171,17 @@ def test_excel_dinamico_tabla_territorial_calc(obra,tmp_path):
         assert ws["W4"].value=="Referencia documentada"
         assert ws["U4"].value==pytest.approx(35512.71/1736)
         assert all(cell.data_type!="e" for w in wb for row in w for cell in row)
+    finally:
+        wb.close()
+
+    wb=_recalcular_calc(sevilla,tmp_path)
+    try:
+        ws=wb["España - coste horario"]
+        assert ws["Z4"].value in (None,"")
+        assert ws["AA4"].value in (None,"")
+        assert ws["AB4"].value in (None,"")
+        assert ws["AC4"].value=="Pendiente / revisar"
+        assert ws["W4"].value=="Pendiente / revisar"
+        assert wb["España - mano de obra"]["M4"].value=="Pendiente"
     finally:
         wb.close()
