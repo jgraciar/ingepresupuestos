@@ -557,3 +557,69 @@ Se añaden pruebas de retroactividad, modificación parcial, fechas
 desconocidas, cadenas inválidas y rechazo en Calc de un identificador
 sustituido. Sigue pendiente el instalador de paquetes firmados con
 versiones persistentes y restauración explícita de un catálogo anterior.
+
+
+### Paquetes salariales firmados y almacén local
+
+El formato de paquete 1 consiste en un manifiesto JSON canónico, un
+inventario de catálogos con tamaño y SHA-256, una firma Ed25519 del
+manifiesto con separación de dominio, y los catálogos declarativos en
+Base64. Se reutiliza `cryptography`, dependencia existente. El lector
+limita tamaños, nombres de archivo y número de documentos, rechaza
+claves JSON repetidas, inventarios incompletos, claves ajenas, firmas
+inválidas, modificaciones y referencias duplicadas. No admite rutas
+relativas, código ni macros. La clave pública se proporciona por un canal
+de confianza independiente del paquete.
+
+La clave privada de publicación debe pertenecer al responsable del
+proyecto, mantenerse fuera del repositorio y no incluirse en la
+distribución. No se ha generado ni provisionado una clave de producción.
+La firma acredita la procedencia e integridad del paquete, no la
+aplicabilidad jurídica de los datos.
+
+Preparación desde las fuentes, utilizando un PEM Ed25519 privado cifrado:
+
+    python scripts/paquete_salarial.py crear --version 1 --publicado AAAA-MM-DD --clave-privada privada.pem --salida paquete.json actualizaciones/*.json
+    python scripts/paquete_salarial.py verificar --clave-publica clave-publica.pem paquete.json
+
+Sustituir AAAA-MM-DD por la fecha real de publicación. La contraseña
+de la clave privada se solicita interactivamente; no se pasa en la línea
+de comandos. Los documentos del paquete son ampliaciones acumulativas
+de la base distribuida, no una copia de los catálogos ya incluidos.
+Las correcciones conservan un ID nuevo y el vínculo de sustitución.
+
+Instalación local desde el código fuente: provisionar previamente
+`USER_DATA_DIR/salarios_paquetes/clave-publica.pem` con la clave pública
+auténtica, comprobando su huella mediante un canal independiente. Después:
+
+    python scripts/paquete_salarial.py instalar paquete.json
+    python scripts/paquete_salarial.py versiones
+    python scripts/paquete_salarial.py restaurar 1
+
+La instalación valida la firma y los catálogos frente a la base
+distribuida y las ampliaciones locales. El paquete se archiva por número
+de versión y SHA-256. Una actualización debe superar el número de la
+última versión archivada y conservar byte a byte todos sus catálogos.
+La activación utiliza un puntero sustituido atómicamente; restaurar una
+versión es una acción explícita. Si hay una actualización interrumpida,
+se conserva el paquete anterior y se requiere revisar el almacén; no se
+elimina un bloqueo existente automáticamente. Las nuevas exportaciones
+leen y verifican el paquete activo. Una clave ausente o un paquete
+alterado impide utilizarlo: no se vuelve silenciosamente a otra tabla.
+No se modifica la base de presupuestos ni los archivos ya generados.
+
+Quedan pendientes la clave de publicación oficial, el canal de
+distribución y rotación de claves, la descarga desde una ubicación
+autorizada, la interfaz gráfica y la migración explícita de paquetes
+cuando una versión futura del programa incorpore referencias ya
+distribuidas por separado. Actualmente se rechazan duplicidades con la
+base incluida. La restauración selecciona un paquete anterior dentro de
+la base compatible instalada; no reconstruye una versión antigua del
+programa. No se afirma protección frente a un atacante con control
+completo del directorio local y de su ancla de confianza.
+
+Las pruebas usan claves generadas para cada ensayo y referencias
+sintéticas, no una identidad de publicación real. El flujo
+`validar-paquetes-salariales.yml` ejecuta las pruebas aisladas de
+versionado, firma, almacén y detector REGCON en Linux y Windows, además
+de las regresiones integrales existentes. No publica versiones.
