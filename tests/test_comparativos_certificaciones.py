@@ -2005,7 +2005,8 @@ def test_diagnostico_landaben_precision_y_capitulos(obra,monkeypatch):
 def test_catalogo_salarial_territorial_alicante():
     from core.salarios_territoriales import referencias_territoriales
     filas=referencias_territoriales()
-    assert len(filas)==331
+    assert len(filas)==363
+    assert sum(r[1]=="Huelva" for r in filas)==32
     assert sum(r[1]=="Almería" for r in filas)==36
     assert sum(r[1]=="Cádiz" for r in filas)==11
     assert sum(r[1]=="Córdoba" for r in filas)==28
@@ -2086,7 +2087,12 @@ def test_catalogo_salarial_territorial_alicante():
     ja=por_id["23-2026-Diario-VIII"]
     assert ja[5]==D("38.30") and ja[6]==D("11.89") and ja[7]==D("5.99")
     assert ja[10]==D("1942.64") and ja[12]==D("272.08")
-    assert all(r[11] is None for r in filas if r[1] in ("Almería","Cádiz","Córdoba","Jaén"))
+    assert all(r[11] is None for r in filas if r[1] in ("Almería","Cádiz","Córdoba","Jaén","Huelva"))
+    hu=por_id["21-2026-Diario-VIII"]
+    assert hu[5]==D("42.55") and hu[6]==D("21.05") and hu[22]==D("7.43")
+    assert hu[10]==D("1936.34") and hu[12]==D("537.95") and hu[20]==D("19.17")
+    assert por_id["21-2025-Mensual-II"][12]==D("620.44")
+    assert "23/03/2026" in hu[23] and "recopilación" in hu[24]
     assert all(len(r)==26 for r in filas)
 
 
@@ -2110,7 +2116,7 @@ def test_excel_dinamico_tabla_territorial_calc(obra,tmp_path):
     try:
         ws=wb["España - coste horario"]
         cat=wb["España - tablas territoriales"]
-        assert cat.max_row==334
+        assert cat.max_row==366
         assert cat["C4"].value=="03000795011982"
         assert not ws["Y4"].protection.locked
         assert ws["Z4"].protection.locked
@@ -2292,7 +2298,7 @@ def test_catalogo_salarial_json_validacion_y_ampliacion(tmp_path,monkeypatch):
         combinar_catalogos_salariales(filas,local)
     monkeypatch.setattr(config,"USER_DATA_DIR",tmp_path)
     ampliado=referencias_territoriales()
-    assert len(ampliado)==332 and ampliado[-1]==filas[0]
+    assert len(ampliado)==364 and ampliado[-1]==filas[0]
     for cambios in ({"base":"NaN"},{"base":123.45},{"base":"-1"},
                     {"horas":1736},{"id":"41-2027-*"},{"ejercicio":True},
                     {"campo_desconocido":1}):
@@ -2315,4 +2321,4 @@ def test_catalogo_salarial_json_validacion_y_ampliacion(tmp_path,monkeypatch):
     with pytest.raises(CatalogoSalarialInvalido,match="Clave JSON repetida"):
         leer_catalogo_salarial(archivo)
     archivo.unlink()
-    assert len(referencias_territoriales())==331
+    assert len(referencias_territoriales())==363
