@@ -636,6 +636,10 @@ def _texto_specs(bc3: dict, cod: str) -> str:
     en la base de origen) y el texto largo ~T."""
     txt = bc3['textos'].get(cod, '')
     cab = f"Código BC3: {cod}"
+    if bc3.get('programa')=='IngePresupuestos' and txt.startswith('Código BC3: '):
+        # La primera exportación puede haber asignado otro código a una
+        # aparición repetida. Conservar su procedencia sin acumular cabeceras.
+        return txt
     return f"{cab}\n\n{txt}" if txt else cab
 
 
@@ -975,6 +979,7 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
                 'metrado': 0, 'precio_unitario': 0,
                 'nivel': min(nivel, _NIVEL_MAX), 'es_titulo': 1,
             })
+            specs[item] = _texto_specs(bc3, cod)
             if cod in pila:
                 return
             if not d.get(cod) and con['precio'] != 0:
