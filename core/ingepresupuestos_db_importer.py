@@ -146,7 +146,7 @@ def importar_proyecto_db_directo(filepath: str, pid_origen: int) -> int:
         conn.close()
 
 
-def _do_import(conn: sqlite3.Connection, pid_origen: int) -> int:
+def _do_import(conn: sqlite3.Connection, pid_origen: int, usuario_dst=None) -> int:
     # ── 1. PROYECTO ────────────────────────────────────────────────────
     proy_src = conn.execute(
         "SELECT * FROM src.proyectos WHERE id=?", (pid_origen,)
@@ -184,14 +184,8 @@ def _do_import(conn: sqlite3.Connection, pid_origen: int) -> int:
                 )
                 new_portafolio_id = cur_pf.lastrowid
 
-    # usuario_id pertenece a la BD ORIGEN: si ese usuario no existe en la
-    # destino la FK falla (típico al compartir un .db entre instalaciones).
-    # Se conserva solo si el id existe acá; si no → NULL.
-    usuario_dst = None
-    if proy_src.get('usuario_id'):
-        if conn.execute("SELECT 1 FROM usuarios WHERE id=?",
-                        (proy_src['usuario_id'],)).fetchone():
-            usuario_dst = proy_src['usuario_id']
+    # Los identificadores de cuenta son locales a cada instalación.
+    # Solo el coordinador autorizado puede indicar un propietario receptor.
 
     # Inserción de proyecto con todas las columnas comunes
     cols_proy = _cols_comunes(conn, 'src', 'proyectos', excluir={'id'})
