@@ -115,7 +115,7 @@ def test_presupuesto_sqlite_exporta_y_reimporta(tmp_path,monkeypatch,porcentajes
             p=conn.execute("INSERT INTO partidas(proyecto_id,item,descripcion,unidad,metrado,precio_unitario,nivel,especificaciones) VALUES (?,'01.01','Fábrica de ladrillo','m2',2,17.50,2,?)",(pid,'Código BC3: E07LAD001\n\nDescripción técnica')).lastrowid
             for nombre,tipo,unidad,precio,cantidad in [('Oficial','MO','h',20,.5),('Ladrillo','MAT','ud',7.5,1)]:
                 rid=conn.execute("INSERT INTO recursos(descripcion,tipo,unidad,precio) VALUES (?,?,?,?)",(nombre,tipo,unidad,precio)).lastrowid
-                conn.execute("INSERT INTO acu_items(partida_id,recurso_id,cantidad,precio) VALUES (?,?,?,?)",(p,rid,cantidad,precio))
+                conn.execute("INSERT INTO acu_items(partida_id,recurso_id,cantidad,precio,codigo_bc3_origen) VALUES (?,?,?,?,?)",(p,rid,cantidad,precio,{'Oficial':'MO-ORIG','Ladrillo':'MAT-ORIG'}[nombre]))
             if porcentajes:
                 for nombre,tipo,unidad,tasa in [('Costes indirectos','SC','%ci',2),('Herramientas','EQ','%mo',10)]:
                     rid=conn.execute('INSERT INTO recursos(descripcion,tipo,unidad,precio) VALUES (?,?,?,0)',(nombre,tipo,unidad)).lastrowid
@@ -146,6 +146,7 @@ def test_presupuesto_sqlite_exporta_y_reimporta(tmp_path,monkeypatch,porcentajes
         assert bc3['descomp']['OBRA'][0][0]=='CAP-ALB'
         assert bc3['descomp']['CAP-ALB'][0][0]=='E07LAD001'
         assert bc3['textos']['E07LAD001']=='Código BC3: E07LAD001\n\nDescripción técnica'
+        assert {'MO-ORIG','MAT-ORIG'}<=set(bc3['conceptos'])
         assert bc3['k']['gg']==13 and bc3['k']['bi']==6 and bc3['k']['iva']==21
         linea=bc3['mediciones'][0]['lineas'][0]
         if especial=='ordinaria':
@@ -166,6 +167,7 @@ def test_presupuesto_sqlite_exporta_y_reimporta(tmp_path,monkeypatch,porcentajes
         conn=db.get_db()
         try:
             filas,_=db.get_acu_items(conn,partidas[0]['partida']['id'])
+            assert {x['codigo_bc3_origen'] for x in filas if not x['unidad'].startswith('%')}=={'MO-ORIG','MAT-ORIG'}
             assert sorted((x['descripcion'],x['tipo'],x['cantidad'],x['precio']) for x in filas if not x['unidad'].startswith('%'))==[
                 ('Ladrillo','MAT',1,7.5),('Oficial','MO',.5,20)]
             if porcentajes:
@@ -274,7 +276,7 @@ def test_biblioteca_seleccion_precio_de_uso_y_reimportacion(tmp_path,monkeypatch
             pct=conn.execute("INSERT INTO recursos(descripcion,tipo,unidad,precio) VALUES ('Varios prueba exportacion','EQ','%mt',0)").lastrowid
             for nombre,grupo,precio,cu in [('Unidad A','Grupo prueba A',10,10.5),('Unidad B','Grupo prueba B',20,21),('No seleccionado','Grupo fuera',30,30)]:
                 cid=conn.execute('INSERT INTO biblioteca_cu(descripcion,unidad,grupo,costo_unitario,especificaciones) VALUES (?,?,?,?,?)',(nombre,'' if nombre=='Unidad A' else 'ud',grupo,cu,'Texto de prueba')).lastrowid
-                conn.execute('INSERT INTO biblioteca_acu_items(cu_id,recurso_id,cantidad,precio) VALUES (?,?,1,?)',(cid,rid,precio))
+                conn.execute('INSERT INTO biblioteca_acu_items(cu_id,recurso_id,cantidad,precio,codigo_bc3_origen) VALUES (?,?,1,?,?)',(cid,rid,precio,'MAT-COMUN'))
                 if nombre!='No seleccionado':
                     conn.execute('INSERT INTO biblioteca_acu_items(cu_id,recurso_id,cantidad,precio) VALUES (?,?,5,0)',(cid,pct))
             conn.commit()
@@ -287,6 +289,9 @@ def test_biblioteca_seleccion_precio_de_uso_y_reimportacion(tmp_path,monkeypatch
         assert not b['mediciones']
         assert b['divisa']=='EUR'
         assert {c['precio'] for c in b['conceptos'].values() if c['resumen']=='Material prueba exportacion'}=={10,20}
+        assert 'MAT-COMUN' in b['conceptos']
+        from core.bc3_codigos import origen_recurso
+        assert {origen_recurso(b,k) for k,c in b['conceptos'].items() if c['resumen']=='Material prueba exportacion'}=={'MAT-COMUN'}
         assert not any(c['resumen']=='No seleccionado' for c in b['conceptos'].values())
         assert next(c for c in b['conceptos'].values() if c['resumen']=='Unidad A')['unidad']==''
         r=import_biblioteca_bc3(str(ruta),modo='duplicar',nombre_base='REIMPORTADA')
@@ -300,6 +305,7 @@ def test_biblioteca_seleccion_precio_de_uso_y_reimportacion(tmp_path,monkeypatch
             for f,precio in zip(filas,(10,20)):
                 ins=conn.execute("SELECT r.unidad,i.precio,i.cantidad FROM biblioteca_acu_items i JOIN recursos r ON r.id=i.recurso_id WHERE i.cu_id=? ORDER BY r.unidad",(f['id'],)).fetchall()
                 assert [tuple(x) for x in ins]==[('%mt',0,5),('ud',precio,1)]
+                assert conn.execute("SELECT i.codigo_bc3_origen FROM biblioteca_acu_items i JOIN recursos r ON r.id=i.recurso_id WHERE i.cu_id=? AND r.unidad='ud'",(f['id'],)).fetchone()[0]=='MAT-COMUN'
         finally:
             conn.close()
         from PySide6.QtWidgets import QApplication,QFileDialog,QMessageBox,QInputDialog
