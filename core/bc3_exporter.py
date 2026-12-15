@@ -40,6 +40,7 @@ class Medicion:
     hijo: str
     posicion: tuple
     total: Decimal
+    lineas: tuple = ()  # (comentario, N, L, A, H, parcial)
 
 
 def _numero(valor, precision):
@@ -76,11 +77,11 @@ def _codigo(c):
 
 
 def generar_bc3(conceptos, descomp, mediciones=(), *, divisa='EUR',
-                dp=2, dm=2, dr=4, presupuesto=True):
+                dp=2, dm=2, dr=4, presupuesto=True, gg=0, bi=0, iva=0):
     """Genera bytes ANSI, sin truncar ni redondear silenciosamente.
 
     El adaptador de almacenamiento debe entregar un modelo coherente.
-    En este primer subconjunto todas las mediciones son totales sin desglose.
+    Admite mediciones ordinarias de hasta cuatro dimensiones.
     """
     if any(type(n) is not int or not 0<=n<=6 for n in (dp,dm,dr)):
         raise ErrorExportacionBC3('Precisión fuera de rango')
@@ -148,7 +149,7 @@ def generar_bc3(conceptos, descomp, mediciones=(), *, divisa='EUR',
     reg('V','IngePresupuestos','FIEBDC-3/2024','IngePresupuestos','','ANSI','',
         '2' if presupuesto else '1')
     reg('K',sub([dm,dm,dm,dr,dp,dp,dp,dp,divisa]),
-        sub([0,0,0,0,0]),sub([dr,dp,'',dr,dr,'',dp,dp,dp,dm,dm,dm,dm,dp,divisa]))
+        sub([0,_numero(gg,6),_numero(bi,6),0,_numero(iva,6)]),sub([dr,dp,'',dr,dr,'',dp,dp,dp,dm,dm,dm,dm,dp,divisa]))
     for k,c in cs.items():
         reg('C',c.codigo,_campo(c.unidad),_campo(c.resumen),_numero(c.precio,dp),'',str(c.tipo))
         if c.texto:
@@ -186,7 +187,29 @@ def generar_bc3(conceptos, descomp, mediciones=(), *, divisa='EUR',
         usados.add(pos)
         if Decimal(_numero(m.total,dm)) != Decimal(str(it.factor))*Decimal(str(it.cantidad)):
             raise ErrorExportacionBC3('Medición y rendimiento discordantes')
-        reg('M',p+'\\'+h,sub(pos),_numero(m.total,dm))
+        campos = [p+'\\'+h,sub(pos),_numero(m.total,dm)]
+        if m.lineas:
+            detalle = []
+            suma = Decimal(0)
+            for comentario,n,l,a,altura,parcial in m.lineas:
+                dims = [n,l,a,altura]
+                valores = [Decimal(_numero(x,dm)) for x in dims if x is not None]
+                if valores:
+                    producto = Decimal(1)
+                    for x in valores:
+                        producto *= x
+                    producto = producto.quantize(Decimal(1).scaleb(-dm),rounding=ROUND_HALF_UP)
+                    if producto != Decimal(_numero(parcial,dm)):
+                        raise ErrorExportacionBC3('Parcial de medición discordante: '+h)
+                    suma += producto
+                elif parcial not in (0,None):
+                    raise ErrorExportacionBC3('Medición sin dimensiones: '+h)
+                detalle.extend(['',_campo(comentario),*[
+                    '' if x is None else _numero(x,dm) for x in dims]])
+            if suma != Decimal(_numero(m.total,dm)):
+                raise ErrorExportacionBC3('Desglose y medición total discordantes: '+h)
+            campos.append(sub(detalle))
+        reg('M',*campos)
     if presupuesto:
         def exigir(p,ruta):
             for i,it in enumerate(relaciones.get(p,()),1):
