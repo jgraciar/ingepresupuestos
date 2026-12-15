@@ -231,7 +231,7 @@ def modelo_presupuesto(conn, pid, *, permitir_mediciones_equivalentes=False):
         if p['es_titulo']:
             k=codigos.asignar(origenes[p['id']], 'C'+str(p['id']))
             agregar(Concepto(k+'#','',p['descripcion'],
-                               _decimal(db._rn(x['total'],dp))))
+                               _decimal(db._rn(x['total'],dp)),texto=(p['especificaciones'] or '').strip()))
             titulos[clave]=k
         else:
             k=codigos.asignar(origenes[p['id']], 'P'+str(p['id']))
