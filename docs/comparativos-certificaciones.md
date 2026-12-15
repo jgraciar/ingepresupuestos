@@ -623,3 +623,32 @@ sintéticas, no una identidad de publicación real. El flujo
 `validar-paquetes-salariales.yml` ejecuta las pruebas aisladas de
 versionado, firma, almacén y detector REGCON en Linux y Windows, además
 de las regresiones integrales existentes. No publica versiones.
+
+
+### Actualizador gráfico y origen de descarga
+
+El gestor de complementos incluye el acceso «Catálogo salarial de España»,
+reservado a administradores y deshabilitado en modo seguro. Permite comprobar
+un archivo local, consultar el paquete publicado en un origen configurado,
+examinar versión, fecha, huellas e inventario, instalar mediante confirmación
+y restaurar una versión archivada. Comprobar o descargar no activa nada.
+La instalación vuelve a comprobar la firma, el catálogo base y el historial.
+
+El origen se configura por separado en
+`USER_DATA_DIR/salarios_paquetes/origen.txt` (una URL HTTPS de un paquete
+acumulativo) y la clave pública Ed25519 en `clave-publica.pem` del mismo
+directorio. No se incluye todavía un origen oficial ni una clave de
+producción. La interfaz permite trabajar con paquetes locales aunque no
+exista origen de descarga. No descarga sin una acción del usuario. La
+descarga utiliza un hilo separado, límites de tamaño y tiempos de red,
+y rechaza redirecciones a otros dominios. El servidor de distribución
+deberá entregar directamente el paquete en su dominio o mediante una
+redirección autorizada del mismo origen. Las pruebas de red simulan la
+respuesta y no dependen de un servidor externo. No se envían presupuestos
+ni credenciales. Se conservan las limitaciones del almacén local y la
+necesidad de revisar documentalmente los datos publicados.
+
+Sigue pendiente aprovisionar la identidad de publicación del proyecto,
+establecer el canal oficial de distribución y automatizar la detección
+periódica de boletines. La compatibilidad visual y el funcionamiento
+contra el servidor de producción requieren pruebas adicionales.
