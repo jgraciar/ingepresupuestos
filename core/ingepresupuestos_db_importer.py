@@ -113,8 +113,8 @@ def importar_proyecto_db_directo(filepath: str, pid_origen: int) -> int:
     Preserva: partidas con descripciones, especificaciones técnicas, ACUs con
     cuadrillas/cantidades/precios, metrados detallados, metrados de acero,
     cronograma, imágenes de specs, pie de presupuesto, gastos generales,
-    sub-presupuestos, fórmula polinómica. Los recursos se mergean en el
-    catálogo por código (no se duplican) y los portafolios por nombre.
+    sub-presupuestos, fórmula polinómica. Solo se reutilizan recursos
+    equivalentes; los conflictos de código se resuelven sin alterar el catálogo.
 
     Devuelve el `id` del nuevo proyecto en la BD destino.
     """
@@ -257,90 +257,47 @@ def _do_import(conn: sqlite3.Connection, pid_origen: int) -> int:
         )
         map_partida[part_id_orig] = cur.lastrowid
 
-    # ── 4. RECURSOS (merge por código) ────────────────────────────────
-    # Antes de tocar acu_items, asegurar que todos los recursos referenciados
-    # existan en destino. Si no, crear desde origen.
+    # ── 4. RECURSOS ────────────────────────────────────────────────────
+    # El precio de catálogo también es parte de la identidad: las líneas
+    # con precio NULL heredan ese valor. No mezclar insumos distintos por
+    # coincidencia parcial de código, descripción, tipo o unidad.
     map_recurso: dict[int, int] = {}
-    # Reúso por insumo (tipo, desc_norm, unidad) en el catálogo destino: un
-    # mismo insumo se mantiene como UN solo recurso compartido (estilo
-    # PowerCost), aunque venga con otro código. Evita que cada import sume
-    # otra copia (PEON con otro código, etc.). El precio NO se comparte —
-    # vive por línea en acu_items.precio, así que cada proyecto conserva el
-    # suyo. `scope_rec` es caché de esta importación.
-    scope_rec: dict = {}
     recursos_referenciados = conn.execute(
         "SELECT DISTINCT r.* FROM src.acu_items ai "
         "JOIN src.recursos r ON r.id=ai.recurso_id "
         "JOIN src.partidas p ON p.id=ai.partida_id "
-        "WHERE p.proyecto_id=?", (pid_origen,)
+        "WHERE p.proyecto_id=? ORDER BY r.id", (pid_origen,)
     ).fetchall()
-    src_cols_rec = [c[0] for c in conn.execute(
-        "SELECT * FROM src.recursos WHERE 1=0"
-    ).description]
     cols_rec_comunes = _cols_comunes(conn, 'src', 'recursos', excluir={'id'})
-    # Categorías y cuadrillas con FSR (#76): su recurso es de la copia, no se
-    # mezcla con el catálogo (recalcular uno movería al otro).
     from core import cuadrillas as _cuadrillas
     derivados = _cuadrillas.recursos_derivados(conn, pid_origen, 'src')
+    usados = set()
     for r in recursos_referenciados:
-        d = dict(zip(src_cols_rec, r))
-        rec_orig_id = d['id']
-        if rec_orig_id in derivados:
-            d['codigo'] = _siguiente_codigo_inei(conn, d.get('indice_inei') or '47')
-            vals = [d.get(c) for c in cols_rec_comunes]
-            map_recurso[rec_orig_id] = conn.execute(
-                f"INSERT INTO recursos ({','.join(cols_rec_comunes)}) "
-                f"VALUES ({','.join('?' * len(cols_rec_comunes))})", vals).lastrowid
-            continue
-        cod = (d.get('codigo') or '').strip()
-        desc_n = (d.get('descripcion') or '').strip().upper()
-        und_n = (d.get('unidad') or '').strip()
-        skey = (d.get('tipo'), desc_n, und_n)
-        # 1. Caché de la importación en curso.
-        if desc_n and skey in scope_rec:
-            map_recurso[rec_orig_id] = scope_rec[skey]
-            continue
-        # 2. Reúso por insumo en el catálogo destino (tipo+desc+unidad).
-        match = None
-        if desc_n:
-            match = conn.execute(
-                "SELECT id FROM recursos WHERE tipo=? "
-                "AND UPPER(TRIM(descripcion))=? AND TRIM(unidad)=? "
-                "ORDER BY id LIMIT 1",
-                (d.get('tipo'), desc_n, und_n)
-            ).fetchone()
-        # 3. Si no, por código exacto en destino — solo si es el mismo tipo
-        #    de insumo con la misma unidad. Los códigos de los insumos que
-        #    crea el usuario salen de un correlativo por índice INEI
-        #    (`_siguiente_codigo_inei`): en otra instalación el mismo código
-        #    es casi siempre OTRO insumo, y el ACU importado acababa con,
-        #    p. ej., un operador de grúa (MO, hh) en lugar de un aditivo.
-        codigo_ocupado = False
-        if not match and cod:
-            for cand in conn.execute(
-                    "SELECT id, tipo, unidad FROM recursos WHERE codigo=?"
-                    " ORDER BY id", (cod,)).fetchall():
-                codigo_ocupado = True
-                if (cand['tipo'] == d.get('tipo')
-                        and (cand['unidad'] or '').strip().lower()
-                        == und_n.lower()):
-                    match = cand
-                    break
-        if match:
-            map_recurso[rec_orig_id] = match[0]
-        else:
-            if codigo_ocupado:
-                d['codigo'] = _siguiente_codigo_inei(
-                    conn, d.get('indice_inei') or cod[:2] or '47')
-            vals = [d.get(c) for c in cols_rec_comunes]
-            ph = ",".join("?" * len(cols_rec_comunes))
+        d = {col: r[col] for col in cols_rec_comunes}
+        rec_orig_id = r['id']
+        # Reutilizar únicamente un registro equivalente en todos los campos
+        # comunes; las categorías y cuadrillas derivadas siempre son propias.
+        nuevo = None
+        if rec_orig_id not in derivados:
+            condicion = ' AND '.join(f"{col} IS ?" for col in cols_rec_comunes)
+            candidatos = conn.execute(
+                f"SELECT id FROM recursos WHERE {condicion} ORDER BY id",
+                tuple(d.values())).fetchall()
+            nuevo = next((f[0] for f in candidatos if f[0] not in usados), None)
+        if nuevo is None:
+            codigo = d.get('codigo')
+            ocupado = codigo and conn.execute(
+                "SELECT 1 FROM recursos WHERE codigo=?", (codigo,)).fetchone()
+            if rec_orig_id in derivados or ocupado:
+                iu = d.get('indice_inei') or '47'
+                d['codigo'] = _siguiente_codigo_inei(conn, iu)
             cur = conn.execute(
                 f"INSERT INTO recursos ({','.join(cols_rec_comunes)}) "
-                f"VALUES ({ph})", vals
-            )
-            map_recurso[rec_orig_id] = cur.lastrowid
-        if desc_n:
-            scope_rec[skey] = map_recurso[rec_orig_id]
+                f"VALUES ({','.join('?' for _ in cols_rec_comunes)})",
+                tuple(d.values()))
+            nuevo = cur.lastrowid
+        map_recurso[rec_orig_id] = nuevo
+        usados.add(nuevo)
 
     # ── 5. ACU_ITEMS ──────────────────────────────────────────────────
     cols_acu = _cols_comunes(conn, 'src', 'acu_items',
