@@ -1308,9 +1308,9 @@ def guardar_importacion(info: dict, partidas_data: list, acus_data: dict = None,
             it['recurso_id'] = rec_id
             conn.execute(
                 "INSERT INTO acu_items (partida_id, recurso_id, cuadrilla, "
-                "cantidad, precio) VALUES (?,?,?,?,?)",
+                "cantidad, precio, codigo_bc3_origen) VALUES (?,?,?,?,?,?)",
                 (part_id, rec_id, it['cuadrilla'], it['cantidad'],
-                 it.get('precio', 0) or 0)
+                 it.get('precio', 0) or 0, it.get('codigo_bc3_origen',it.get('codigo_bc3')))
             )
 
     # Rellenar precios faltantes desde otros acu_items del mismo recurso
@@ -1421,11 +1421,12 @@ def guardar_importacion(info: dict, partidas_data: list, acus_data: dict = None,
                 precio = rec['precio']
             conn.execute(
                 "INSERT INTO biblioteca_acu_items "
-                "(cu_id, recurso_id, cuadrilla, cantidad, precio) VALUES (?,?,?,?,?)",
+                "(cu_id, recurso_id, cuadrilla, cantidad, precio, codigo_bc3_origen) VALUES (?,?,?,?,?,?)",
                 (cu_id, rec['id'],
                  float(it.get('cuadrilla') or 0),
                  float(it.get('cantidad') or 0),
-                 float(precio) if precio is not None else None)
+                 float(precio) if precio is not None else None,
+                 it.get('codigo_bc3_origen',it.get('codigo_bc3')))
             )
 
     # Un capítulo de más de 99 partidas llega como «01.100»: mismo ancho.
