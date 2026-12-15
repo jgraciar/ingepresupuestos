@@ -194,6 +194,7 @@ class BibliotecaView(CatalogoTablaMixin, QWidget):
         super().__init__(*args, **kwargs)
         self.setProperty("vista_nombre", "biblioteca")
         self._cu_id_actual: int | None = None
+        self._export_bc3_worker = None
         self._build()
         self.cargar()
 
@@ -228,6 +229,9 @@ class BibliotecaView(CatalogoTablaMixin, QWidget):
         )
         self.btn_export_json.clicked.connect(self._exportar_json)
         top.addWidget(self.btn_export_json)
+        self.btn_export_bc3 = self._mk_btn(tr("Exportar BC3"), icon_name="exportar", on_dark=True)
+        self.btn_export_bc3.clicked.connect(self._exportar_bc3)
+        top.addWidget(self.btn_export_bc3)
         # ── KPIs ──
         self.kpi_total = self._mk_kpi(tr("Total CU"), "0", SLATE_500)
         self.kpi_grupos = self._mk_kpi(tr("Grupos"), "0", TIPO_TEXTO['MAT'])
@@ -757,6 +761,54 @@ class BibliotecaView(CatalogoTablaMixin, QWidget):
         self.cargar()
 
     # ── Import / Export JSON ───────────────────────────────────────────────
+    def _exportar_bc3(self):
+        from datetime import datetime
+        from PySide6.QtWidgets import QFileDialog, QInputDialog
+        from core.bc3_presupuesto import _DIVISAS
+        from views.exportar_view import _ExportWorker
+        if self._export_bc3_worker is not None:
+            return
+        grupo = self.cmb_grupo.currentData()
+        alcance = grupo or tr("Todos los grupos")
+        divisas = sorted(set(_DIVISAS.values()))
+        divisa, ok = QInputDialog.getItem(self, tr("Exportar BC3"),
+            tr("Confirme la divisa de todos los precios seleccionados. No se convierte moneda."),
+            divisas, divisas.index("EUR"), False)
+        if not ok:
+            return
+        if QMessageBox.question(self, tr("Exportar BC3"),
+                tr("Se exportarán los grupos indicados, sin aplicar los demás filtros de pantalla: {grupos}. Los precios sin desglose o no representables bloquearán la exportación. ¿Continuar?").format(grupos=alcance),
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+            return
+        path, _ = QFileDialog.getSaveFileName(self, tr("Exportar BC3"),
+            f"biblioteca_cu_{datetime.now():%Y%m%d_%H%M}.bc3", "FIEBDC-3 (*.bc3)")
+        if not path:
+            return
+        if not path.lower().endswith(".bc3"):
+            path += ".bc3"
+        self.btn_export_bc3.setEnabled(False)
+        worker = _ExportWorker("bc3_biblioteca", -1, path, self,
+            opciones_bc3=dict(divisa=divisa, grupos=[grupo] if grupo else None))
+        self._export_bc3_worker = worker
+        worker.finished_ok.connect(self._exportar_bc3_ok)
+        worker.failed.connect(self._exportar_bc3_fail)
+        worker.finished.connect(self._exportar_bc3_fin)
+        worker.start()
+
+    def _exportar_bc3_ok(self, path):
+        QMessageBox.information(self, tr("Exportado"),
+            tr("Archivo guardado:\n{destino}").format(destino=path))
+
+    def _exportar_bc3_fail(self, msg):
+        QMessageBox.critical(self, tr("Error al exportar"), msg)
+
+    def _exportar_bc3_fin(self):
+        worker = self._export_bc3_worker
+        self._export_bc3_worker = None
+        self.btn_export_bc3.setEnabled(True)
+        if worker is not None:
+            worker.deleteLater()
+
     def _exportar_json(self):
         from datetime import datetime as _dt
         from core.catalogos_json import exportar_biblioteca_json
