@@ -75,6 +75,40 @@ XII 33.28 17.99 1734.35 13.42 22.03""",
 }
 
 
+# Castellón: BOP 2, 03/01/2026, anuncio 05992-2025, pp. 2-4.
+# Copia del anuncio publicado alojada en el Instituto Valenciano de la Edificación.
+# Nivel, base diaria, asistencia, actividad, transporte, cada paga extra
+# (igual a vacaciones en estas tablas), extra ordinaria, extra especial,
+# salario anual y aportación al plan de pensiones.
+# Las tablas de mármoles y piedras tienen un ámbito distinto y no se mezclan.
+FUENTE_CASTELLON = "https://descargas.five.es/archivos/bdc/INTRODUCCION_BDC/2026/Cal_Castellon_2026.pdf"
+CONVENIO_CASTELLON = "12000525011973"
+_CASTELLON = {
+    2025: """II 55.45 14.72 6.85 4.24 2770.42 21.44 29.28 32488.23 641.48
+III 45.28 13.99 6.85 4.24 2334.62 16.70 22.81 27615.77 543.88
+IV 44.22 13.77 6.85 4.24 2285.02 16.14 22.05 27066.53 532.41
+V 41.00 13.33 6.85 4.24 2141.53 15.10 20.64 25458.54 500.64
+VI 37.01 13.22 6.85 4.24 1976.94 14.68 20.05 23603.87 463.48
+VII 36.31 12.39 6.85 4.24 1921.12 14.31 19.55 23023.19 451.84
+VIII 35.69 11.26 6.85 4.24 1859.37 13.96 19.08 22387.21 439.10
+IX 33.26 10.38 6.85 4.24 1731.99 13.37 18.26 20997.22 413.10
+X 33.15 9.19 6.85 4.24 1690.41 13.06 17.84 20579.54 402.91
+XI 33.15 7.50 6.85 4.24 1636.01 13.03 17.80 20047.94 392.26
+XII 33.15 6.69 6.85 4.24 1609.89 13.03 17.80 19795.82 387.19""",
+    2026: """II 57.11 15.17 7.06 4.37 2853.54 22.08 30.16 33462.87 725.14
+III 46.64 14.41 7.06 4.37 2404.65 17.20 23.49 28444.24 614.99
+IV 45.55 14.19 7.06 4.37 2353.57 16.63 22.71 27878.53 602.10
+V 42.23 13.72 7.06 4.37 2205.78 15.55 21.26 26222.30 566.20
+VI 38.12 13.61 7.06 4.37 2036.25 15.12 20.65 24311.98 524.26
+VII 37.40 12.76 7.06 4.37 1978.75 14.74 20.14 23713.88 511.13
+VIII 36.76 11.60 7.06 4.37 1915.16 14.37 19.65 23058.83 496.74
+IX 34.26 10.69 7.06 4.37 1783.94 13.77 18.81 21627.14 467.17
+X 34.15 9.47 7.06 4.37 1741.12 13.45 18.38 21196.92 455.90
+XI 34.15 7.72 7.06 4.37 1685.09 13.42 18.33 20649.38 443.88
+XII 34.15 6.90 7.06 4.37 1658.19 13.42 18.33 20389.70 438.17""",
+}
+
+
 def referencias_territoriales():
     """Filas con ID inequívoco, vigencia y fuente. No extrapola ejercicios."""
     filas = []
@@ -96,6 +130,15 @@ def referencias_territoriales():
                 gratificacion,None,None,1736 if anio==2026 else None,
                 "2025-12-05",FUENTE_VALENCIA,
                 CALENDARIO_VALENCIA if anio==2026 else None,actividad,extra_especial))
+    for anio, datos in _CASTELLON.items():
+        for linea in datos.splitlines():
+            nivel, *importes = linea.split()
+            base, asistencia, actividad, transporte, paga, extra, especial, anual, pension = map(D,importes)
+            filas.append((f"12-{anio}-Diario-{nivel}","Castellón",
+                CONVENIO_CASTELLON,anio,f"Nivel {nivel} / Diario",
+                base,asistencia,transporte,None,extra,paga,anual,pension,
+                1736 if anio==2026 else None,"2026-01-03",FUENTE_CASTELLON,
+                FUENTE_CASTELLON if anio==2026 else None,actividad,especial))
     return tuple(filas)
 
 
@@ -105,7 +148,7 @@ def agregar_catalogo_territorial(wb, ws, sr):
     from openpyxl.styles import Alignment, Font, PatternFill
     cat = _hoja(wb,"España - tablas territoriales",
         "Referencias publicadas de construcción. Selección expresa por ámbito, código, ejercicio y nivel/régimen. "
-        "No son coste de empresa; no incluyen automáticamente cotizaciones. Alicante y Valencia, niveles ordinarios 2025-2026. Celdas vacías: concepto no publicado en la fuente incorporada.",
+        "No son coste de empresa; no incluyen automáticamente cotizaciones. Alicante, Valencia y Castellón, niveles ordinarios 2025-2026. Celdas vacías: concepto no publicado en la fuente incorporada.",
         ["Referencia ID","Provincia","Código convenio","Ejercicio","Nivel / régimen",
          "Base EUR","Plus asistencia","Plus transporte","Hora normal","Hora extra",
          "Pagas extra / vacaciones","Cómputo anual","Plan pensiones","Horas anuales",
@@ -151,6 +194,6 @@ def agregar_catalogo_territorial(wb, ws, sr):
     nota=wb["España - criterios"]
     _fila(nota,nota.max_row+1,["Tablas territoriales",
         "Elegir una referencia solo tras confirmar vigencia y aplicabilidad. Indicar provincia, código REGCON como texto y nivel/régimen exactos. "
-        "Cómputo anual, pensiones y horas son campos publicados, no costes empresariales automáticos. En Valencia el complemento de actividad se conserva separado del plus de asistencia; el transporte y las gratificaciones se interpretan según la fuente. Sin cómputo anual publicado no se autoriza el contraste anual automático. No se asigna categoría por el nombre del recurso."])
+        "Cómputo anual, pensiones y horas son campos publicados, no costes empresariales automáticos. En Valencia el complemento de actividad se conserva separado del plus de asistencia; el transporte y las gratificaciones se interpretan según la fuente. En Castellón se excluyen las tablas específicas de mármoles y piedras. Los pluses y las pagas se interpretan con sus unidades y condiciones publicadas; no se suman automáticamente al salario anual. Sin cómputo anual publicado no se autoriza el contraste anual automático. No se asigna categoría por el nombre del recurso."])
     nota.cell(nota.max_row,2).alignment=Alignment(wrap_text=True,vertical="top")
     nota.row_dimensions[nota.max_row].height=70
