@@ -24,7 +24,7 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
       - name: Instalar dependencias
-        run: python -m pip install -r requirements.txt
+        run: python -m pip install -r requirements.txt pytest
       - name: Ejecutar migración y transferencia con funciones reales
         shell: bash
         run: |
@@ -339,6 +339,11 @@ jobs:
           for e in errores: print(' -',e)
           assert not errores, 'La transferencia no conserva todos los datos comprobados'
           PY
+      - name: Validar transformación de históricos financieros
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pytest -v tests/test_intercambio_historicos.py --junitxml=evidencia/historicos.xml 2>&1 | tee evidencia/historicos.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
