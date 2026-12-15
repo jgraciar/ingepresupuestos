@@ -280,6 +280,30 @@ class ConversionBC3Test(unittest.TestCase):
             self.assertEqual(detectar_bc3(str(ruta))["tipo"],"base")
             self.assertFalse(datos["mediciones"])
 
+    def test_resumen_largo_adaptado_sin_perdida(self):
+        from core.conversion_catalogo_bc3 import convertir_catalogo_bc3
+        from core.bc3_importer import leer_bc3
+        from dataclasses import replace
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        rev=self.revision()
+        conceptos=dict(rev.conceptos)
+        resumen="Descripción completa de una unidad de obra con más de sesenta y cuatro caracteres."
+        conceptos[b"IC003"]=replace(conceptos[b"IC003"],resumen=resumen)
+        rev=replace(rev,conceptos=conceptos)
+        with self.assertRaises(FormatoCYPInvalido):
+            convertir_catalogo_bc3(rev,(b"IC003",),divisa="BRL",tipos_confirmados={16:1})
+        r=convertir_catalogo_bc3(rev,(b"IC003",),divisa="BRL",tipos_confirmados={16:1},
+                                adaptar_resumenes=True)
+        self.assertEqual(r.resumenes_adaptados,(b"IC003",))
+        with TemporaryDirectory() as d:
+            ruta=Path(d)/"catalogo.bc3"
+            ruta.write_bytes(r.contenido)
+            datos=leer_bc3(str(ruta))
+            self.assertLessEqual(len(datos["conceptos"]["003"]["resumen"]),64)
+            self.assertEqual(datos["textos"]["003"],
+                             "Resumen original: "+resumen+"\n\nDescripcion extensa")
+
     def test_conversion_rechazos(self):
         from core.conversion_catalogo_bc3 import convertir_catalogo_bc3
         casos=[
