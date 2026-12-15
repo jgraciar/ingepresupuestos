@@ -21,7 +21,7 @@ class CodigosBC3:
     def __init__(self, preferidos=(), reservados=()):
         # Reutilizar un código original solo si identifica inequívocamente
         # una aparición. No fusionar dos análisis ni dos precios distintos.
-        self.frecuencias = Counter(x for x in preferidos if x)
+        self.frecuencias = Counter(x.upper() for x in preferidos if x)
         self.usados = {x.upper() for x in reservados}
         self.protegidos = {x.upper() for x in self.frecuencias if self._valido(x)}
 
@@ -30,7 +30,7 @@ class CodigosBC3:
         return bool(c and _RE_COD.fullmatch(c) and not c.upper().startswith('SC_'))
 
     def asignar(self, preferido, alternativo):
-        if (self._valido(preferido) and self.frecuencias[preferido]==1
+        if (self._valido(preferido) and self.frecuencias[preferido.upper()]==1
                 and preferido.upper() not in self.usados):
             self.usados.add(preferido.upper())
             return preferido
