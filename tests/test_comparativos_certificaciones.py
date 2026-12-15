@@ -2005,7 +2005,8 @@ def test_diagnostico_landaben_precision_y_capitulos(obra,monkeypatch):
 def test_catalogo_salarial_territorial_alicante():
     from core.salarios_territoriales import referencias_territoriales
     filas=referencias_territoriales()
-    assert len(filas)==72
+    assert len(filas)==106
+    assert sum(r[1]=="Murcia" for r in filas)==34
     assert sum(r[1]=="Castellón" for r in filas)==22
     assert sum(r[1]=="Alicante" for r in filas)==28
     assert sum(r[1]=="Valencia" for r in filas)==22
@@ -2032,7 +2033,16 @@ def test_catalogo_salarial_territorial_alicante():
     assert c[17]==D("7.06") and c[18]==D("30.16")
     assert por_id["12-2025-Diario-XII"][11]==D("19795.82")
     assert por_id["12-2026-Diario-XII"][12]==D("438.17")
-    assert all(len(r)==19 for r in filas)
+    m=por_id["30-2026-Diario-VIII.b"]
+    assert m[2]=="30000345011981" and m[5]==D("40.50")
+    assert m[11]==D("24377.22") and m[12]==D("512.71")
+    assert m[13] is None and m[19]==D("4.41") and m[20]==D("17.22")
+    assert por_id["30-2025-Diario-VIII.b"][12]==D("453.83")
+    assert por_id["30-2026-Mensual-VI.b-adm"][12]==D("588.57")
+    assert por_id["30-2026-Mensual-VI.b-prog"][12]==D("588.30")
+    mixto=por_id["30-2026-Mixto-IX.b"]
+    assert mixto[5] is None and mixto[21]==D("1206.89")
+    assert all(len(r)==22 for r in filas)
 
 
 def test_excel_dinamico_tabla_territorial_calc(obra,tmp_path):
@@ -2055,7 +2065,7 @@ def test_excel_dinamico_tabla_territorial_calc(obra,tmp_path):
     try:
         ws=wb["España - coste horario"]
         cat=wb["España - tablas territoriales"]
-        assert cat.max_row==75
+        assert cat.max_row==109
         assert cat["C4"].value=="03000795011982"
         assert not ws["Y4"].protection.locked
         assert ws["Z4"].protection.locked
@@ -2081,6 +2091,12 @@ def test_excel_dinamico_tabla_territorial_calc(obra,tmp_path):
             ws[k]=v
         castellon=tmp_path/"territorial-castellon.xlsx"
         wb.save(castellon)
+        for k,v in {"D4":"Murcia","E4":"30000345011981","F4":"Nivel VIII.b / Diario",
+                    "G4":2026,"H4":"BORM 135/2026, anuncio 2844",
+                    "Y4":"30-2026-Diario-VIII.b","P4":512.71}.items():
+            ws[k]=v
+        murcia=tmp_path/"territorial-murcia.xlsx"
+        wb.save(murcia)
     finally:
         wb.close()
     wb=_recalcular_calc(mod,tmp_path)
@@ -2125,6 +2141,19 @@ def test_excel_dinamico_tabla_territorial_calc(obra,tmp_path):
         assert ws["AC4"].value=="Contraste aritmético OK"
         assert ws["W4"].value=="Referencia documentada"
         assert ws["U4"].value==pytest.approx(35524.26/1736)
+        assert all(cell.data_type!="e" for w in wb for row in w for cell in row)
+    finally:
+        wb.close()
+
+    wb=_recalcular_calc(murcia,tmp_path)
+    try:
+        ws=wb["España - coste horario"]
+        assert ws["Z4"].value==pytest.approx(24377.22)
+        assert ws["AA4"].value==pytest.approx(512.71)
+        assert ws["AB4"].value in (None,"")
+        assert ws["AC4"].value=="Contraste aritmético OK"
+        assert ws["W4"].value=="Referencia documentada"
+        assert ws["U4"].value==pytest.approx(35512.71/1736)
         assert all(cell.data_type!="e" for w in wb for row in w for cell in row)
     finally:
         wb.close()
