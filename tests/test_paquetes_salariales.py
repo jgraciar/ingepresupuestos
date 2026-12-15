@@ -97,3 +97,105 @@ def test_json_duplicado_y_tamano(paquete):
         verificar_paquete(b'{"manifiesto":{},"manifiesto":{}}',clave.public_key())
     with pytest.raises(PaqueteSalarialInvalido,match="Tamaño"):
         verificar_paquete(b"x"*(16*1024*1024+1),clave.public_key())
+
+
+def catalogo_correccion():
+    d=json.loads(catalogo("41-2026-Ensayo-r2"))
+    d["publicacion"]="2026-05-01"
+    d["filas"][0].update(sustituye="41-2026-Ensayo",base="1050.00")
+    return json.dumps(d,ensure_ascii=False).encode("utf-8")
+
+
+def test_instalar_actualizar_restaurar_sin_perder_versiones(paquete,tmp_path):
+    from datetime import date
+    from core.almacen_salarial import AlmacenSalarial
+    from core.catalogo_salarial_datos import CatalogoVersionado
+    clave,archivos,datos=paquete
+    base=CatalogoVersionado(())
+    a=AlmacenSalarial(tmp_path,clave.public_key())
+    assert a.activo() is None and a.catalogo(base)==base
+    p1=a.instalar(datos,base)
+    assert a.activo()==p1 and len(a.catalogo(base).versiones)==1
+    archivos2={**archivos,"correccion.json":catalogo_correccion()}
+    datos2=crear_paquete(archivos2,2,"2026-05-02",clave)
+    p2=a.instalar(datos2,base)
+    assert a.activo()==p2 and len(a.catalogo(base).versiones)==2
+    assert a.catalogo(base).anuales(date(2026,6,1))[0][0]=="41-2026-Ensayo-r2"
+    assert [p.version for p in a.versiones()]==[1,2]
+    assert a.restaurar(1,base)==p1
+    assert a.catalogo(base).anuales(date(2026,6,1))[0][0]=="41-2026-Ensayo"
+    with pytest.raises(PaqueteSalarialInvalido,match="Versión no superior"):
+        a.instalar(datos2,base)
+    assert a.restaurar(2,base)==p2
+    assert (tmp_path/"versiones"/f"v1-{p1.sha256}.json").read_bytes()==datos
+    assert (tmp_path/"versiones"/f"v2-{p2.sha256}.json").read_bytes()==datos2
+
+
+def test_rechazar_perdida_del_historial_y_cadena_huerfana(paquete,tmp_path):
+    from core.almacen_salarial import AlmacenSalarial
+    from core.catalogo_salarial_datos import CatalogoVersionado, CatalogoSalarialInvalido
+    clave,archivos,datos=paquete
+    base=CatalogoVersionado(())
+    a=AlmacenSalarial(tmp_path,clave.public_key())
+    original=a.instalar(datos,base)
+    nuevo=crear_paquete({"otro.json":catalogo("41-2026-Otro")},
+                        2,"2026-05-02",clave)
+    # El contenido es firmado y estructuralmente válido, pero omite el anterior.
+    with pytest.raises(PaqueteSalarialInvalido,match="no conserva"):
+        a.instalar(nuevo,base)
+    huerfano=json.loads(catalogo_correccion())
+    huerfano["filas"][0]["sustituye"]="41-2026-NoExiste"
+    invalido=crear_paquete({**archivos,"correccion.json":json.dumps(huerfano).encode()},
+                           2,"2026-05-02",clave)
+    with pytest.raises(CatalogoSalarialInvalido,match="inexistente"):
+        a.instalar(invalido,base)
+    assert a.activo()==original and len(a.versiones())==1
+
+
+def test_manipulacion_almacen_se_rechaza(paquete,tmp_path):
+    from core.almacen_salarial import AlmacenSalarial
+    from core.catalogo_salarial_datos import CatalogoVersionado
+    clave,_,datos=paquete
+    a=AlmacenSalarial(tmp_path,clave.public_key())
+    base=CatalogoVersionado(())
+    p=a.instalar(datos,base)
+    ruta=tmp_path/"versiones"/f"v1-{p.sha256}.json"
+    ruta.write_bytes(datos+b" ")
+    # La firma del manifiesto sigue siendo válida, pero cambia el hash
+    # de la envoltura archivada: el nombre deja de coincidir.
+    with pytest.raises(PaqueteSalarialInvalido,match="huella"):
+        a.catalogo(base)
+
+
+def test_integracion_con_catalogo_distribuido(tmp_path,monkeypatch):
+    from datetime import date
+    from cryptography.hazmat.primitives import serialization
+    from core import config
+    from core.almacen_salarial import abrir_almacen_local
+    from core.salarios_territoriales import catalogo_territorial_versionado
+    monkeypatch.setattr(config,"USER_DATA_DIR",tmp_path)
+    base=catalogo_territorial_versionado(incluir_paquete=False)
+    assert len(base.versiones)==363
+    raiz=tmp_path/"salarios_paquetes"
+    raiz.mkdir()
+    clave=Ed25519PrivateKey.generate()
+    (raiz/"clave-publica.pem").write_bytes(clave.public_key().public_bytes(
+        serialization.Encoding.PEM,serialization.PublicFormat.SubjectPublicKeyInfo))
+    a=abrir_almacen_local(raiz)
+    # Paquete sintético que corrige solo la referencia de prueba.
+    d=json.loads(catalogo())
+    d.update(provincia="Alicante",codigo_provincia="03",
+             convenio="03000795011982",sector="Construcción y obras públicas",
+             publicacion="2026-11-01")
+    d["filas"][0].update(id="03-2026-Diario-V-ensayo",categoria="Nivel V / Diario",
+                          sustituye="03-2026-Diario-V",anual="30000.00")
+    datos=crear_paquete({"ensayo.json":json.dumps(d).encode()},1,"2026-11-02",clave)
+    a.instalar(datos,base)
+    c=catalogo_territorial_versionado()
+    assert len(c.versiones)==364
+    ids={r[0] for r in c.anuales(date(2026,12,1))}
+    assert "03-2026-Diario-V" not in ids and "03-2026-Diario-V-ensayo" in ids
+    assert len(catalogo_territorial_versionado(incluir_paquete=False).versiones)==363
+    (raiz/"clave-publica.pem").unlink()
+    with pytest.raises(PaqueteSalarialInvalido,match="clave pública"):
+        catalogo_territorial_versionado()
