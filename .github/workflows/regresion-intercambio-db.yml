@@ -26,6 +26,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libreoffice-calc mdbtools unixodbc libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
           python -m pip install -r requirements.txt pytest pypdfium2
+      - name: Verificar traducciones antes de la regresión
+        run: python -m pytest tests/test_i18n.py -q
       - name: Capturar HTML de la revisión independiente de referencia
         run: |
           set -euo pipefail
