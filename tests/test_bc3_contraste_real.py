@@ -88,6 +88,7 @@ def test_presupuesto_real(bd,tmp_path,monkeypatch):
     esperado=float(os.environ['PEM_OFICIAL'])
     print('PEM oficial:',esperado,'PEM importado:',a[3])
     print('Partidas y títulos:',len(a[0]),'ACU:',sum(a[1].values()),'Líneas medición:',sum(a[2].values()))
+    print('Naturalezas de ACU:',dict(Counter({t:sum(n for k,n in a[1].items() if k[2]==t) for t in {k[2] for k in a[1]}})))
     print('Advertencias de importación:',info['bc3_avisos'][:20])
     assert a[3]==esperado
     destino=tmp_path/'reexportado.bc3'
