@@ -382,3 +382,41 @@ def test_mediciones_redondeo_mixto_sin_alterar_dimensiones(tmp_path):
     with pytest.raises(ErrorExportacionBC3,match='ningún redondeo'):
         guardar_bc3(ruta,cs,ds,ms,dm=3,dsp=3)
     assert ruta.read_bytes()==original
+
+
+def test_precision_declarada_en_registro_k(tmp_path):
+    """Verificar el archivo bruto, sin depender del lector BC3 propio.
+    FIEBDC-3/2024, registro K y esquema de precisiones (págs. 5-7)."""
+    cs=[Concepto('OBRA##','','Obra',D('10.13')),
+        Concepto('P1','ud','Partida',D('10.13')),
+        Concepto('MAT1','ud','Material',D('10'),3),
+        Concepto('%P_1','%','Medios auxiliares',D('1.25'))]
+    ds={'OBRA':[Componente('P1')],
+        'P1':[Componente('MAT1',porcentajes=('%P_1',)),
+              Componente('%P_1',cantidad=D('.0125'))]}
+    ms=[Medicion('OBRA','P1',(1,),D('1'),(('Zona',1,None,None,None,1),))]
+    for dr in (3,4,6):
+        ruta=tmp_path/f'precision-{dr}.bc3'
+        guardar_bc3(ruta,cs,ds,ms,dm=3,dr=dr)
+        registros=[x.strip().split('|') for x in ruta.read_bytes().decode('cp1252').split('~') if x.strip()]
+        k=next(x for x in registros if x[0]=='K')
+        corto=k[1].split('\\')
+        largo=k[3].split('\\')
+        assert int(largo[4])==max(dr,4)
+        assert int(corto[3])>=int(largo[4])
+        assert int(largo[11])==3
+        for reg in registros:
+            if reg[0]=='D':
+                es_acu=reg[1]=='P1'
+                for campo,paso in [(reg[2],3)]+([(reg[3],4)] if len(reg)>4 and reg[3] else []):
+                    valores=campo.rstrip('\\').split('\\')
+                    for i in range(0,len(valores),paso):
+                        assert len(valores[i+1].partition('.')[2])<=int(largo[3])
+                        assert len(valores[i+2].partition('.')[2])<=int(largo[4] if es_acu else largo[11])
+            if reg[0]=='M':
+                assert len(reg[3].partition('.')[2])<=int(largo[11])
+                valores=reg[4].rstrip('\\').split('\\')
+                for i,v in enumerate(valores):
+                    if v and i%6 in (2,3,4,5):
+                        assert len(v.partition('.')[2])<=int(largo[9] if i%6==2 else largo[10])
+        assert leer_bc3(str(ruta))['conceptos']['OBRA']['precio']==10.13
