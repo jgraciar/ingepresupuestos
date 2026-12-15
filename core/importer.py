@@ -1155,6 +1155,9 @@ def guardar_importacion(info: dict, partidas_data: list, acus_data: dict = None,
          gf_def, util_def, impuesto()[1])
     )
     pid = cur.lastrowid
+    if info.get('precision_economica'):
+        from core.precision_proyecto import PrecisionProyecto, guardar
+        guardar(conn,pid,PrecisionProyecto.leer(info['precision_economica']))
 
     # Aplicar porcentajes del pie si vienen explícitos en el archivo origen.
     # Usamos `is not None` (no `or`) para respetar 0% explícito.
