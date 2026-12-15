@@ -5,6 +5,7 @@ El formato comprueba estructura y procedencia declarada, no autenticidad ni
 aplicabilidad jurídica. Las actualizaciones nunca sustituyen silenciosamente
 referencias existentes. Las fuentes y notas acompañan cada fila exportada.
 """
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 import json
@@ -67,8 +68,24 @@ def _importe(valor):
     return Decimal(valor)
 
 
-def leer_catalogo_salarial(ruta):
-    """Devuelve tuplas compatibles con la hoja territorial, sin rellenar ausentes."""
+@dataclass(frozen=True)
+class VersionSalarial:
+    fila: tuple
+    sustituye: str | None = None
+    efectos_desde: date | None = None
+
+
+def _fecha_iso(valor):
+    try:
+        if not isinstance(valor,str) or date.fromisoformat(valor).isoformat()!=valor:
+            _error("Fecha ISO no válida.")
+        return date.fromisoformat(valor)
+    except ValueError as e:
+        raise CatalogoSalarialInvalido("Fecha ISO no válida.") from e
+
+
+def leer_versiones_salariales(ruta):
+    """Conserva las relaciones de sustitución además de los datos publicados."""
     ruta=Path(ruta)
     try:
         with ruta.open("rb") as f:
@@ -105,7 +122,7 @@ def leer_catalogo_salarial(ruta):
         _error("Número de referencias fuera del intervalo admitido.")
     salida, ids = [], set()
     for f in filas:
-        if not isinstance(f,dict) or set(f)-({"id","ejercicio","categoria","nota"}|set(_CAMPOS)):
+        if not isinstance(f,dict) or set(f)-({"id","ejercicio","categoria","nota","sustituye","efectos_desde"}|set(_CAMPOS)):
             _error("Campos de referencia salarial desconocidos.")
         clave=f.get("id")
         anio=f.get("ejercicio")
@@ -127,17 +144,125 @@ def leer_catalogo_salarial(ruta):
             _error("Jornada anual no válida o sin fuente.")
         if not any(valores[k] is not None for k in ("base","anual","base_unidad_pendiente")):
             _error("Referencia sin salario base ni cómputo anual.")
-        salida.append((clave,provincia,convenio,anio,categoria,
+        anterior=f.get("sustituye")
+        if anterior is not None and (not isinstance(anterior,str)
+                or not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}",anterior)
+                or anterior.casefold()==normal):
+            _error("Identificador de referencia sustituida no válido.")
+        desde=f.get("efectos_desde")
+        desde=None if desde is None else _fecha_iso(desde)
+        if desde is not None and desde.year!=anio:
+            _error("La fecha de efectos debe pertenecer al ejercicio.")
+        if anterior is not None and desde is None:
+            _error("Una sustitución requiere fecha de efectos documentada.")
+        fila=(clave,provincia,convenio,anio,categoria,
             *(valores[k] for k in _CAMPOS[:8]),horas,pub,fuente,
             calendario if horas is not None else None,
-            *(valores[k] for k in _CAMPOS[9:]),referencia,nota_completa,sector))
+            *(valores[k] for k in _CAMPOS[9:]),referencia,nota_completa,sector)
+        salida.append(VersionSalarial(fila,anterior,desde))
     return tuple(salida)
 
 
-def combinar_catalogos_salariales(filas, *directorios):
-    """Agrega catálogos JSON en orden estable. Un conflicto impide exportar."""
-    salida=list(filas)
-    ids={f[0].casefold() for f in salida}
+def leer_catalogo_salarial(ruta):
+    """Compatibilidad: lectura de las filas, no selección de versiones."""
+    return tuple(v.fila for v in leer_versiones_salariales(ruta))
+
+
+def _ambito(v):
+    f=v.fila
+    return (f[1].casefold(),f[2],f[3],f[4].casefold(),f[25].casefold())
+
+
+@dataclass(frozen=True)
+class CatalogoVersionado:
+    versiones: tuple
+
+    def _cadenas(self):
+        por_id={v.fila[0].casefold():v for v in self.versiones}
+        if len(por_id)!=len(self.versiones):
+            _error("Identificadores duplicados.")
+        siguiente={}
+        for clave,v in por_id.items():
+            if v.sustituye is None:
+                continue
+            ant=v.sustituye.casefold()
+            if ant not in por_id:
+                _error("Referencia sustituida inexistente: "+v.sustituye)
+            a=por_id[ant]
+            if _ambito(a)!=_ambito(v):
+                _error("La sustitución cambia el ámbito de aplicación.")
+            if _fecha_iso(v.fila[14])<=_fecha_iso(a.fila[14]):
+                _error("La publicación sucesora debe ser posterior.")
+            if v.efectos_desde is None or v.efectos_desde.year!=v.fila[3]:
+                _error("Fecha de efectos de sustitución no válida.")
+            if ant in siguiente:
+                _error("Dos sustituciones directas de la misma referencia.")
+            siguiente[ant]=clave
+        raices=[k for k,v in por_id.items() if v.sustituye is None]
+        ambitos=set()
+        visitados=set()
+        cadenas=[]
+        for raiz in raices:
+            ambito=_ambito(por_id[raiz])
+            if ambito in ambitos:
+                _error("Referencias paralelas del mismo ámbito sin sustitución explícita.")
+            ambitos.add(ambito)
+            cadena=[]
+            k=raiz
+            while k is not None:
+                if k in visitados:
+                    _error("Ciclo de sustitución.")
+                visitados.add(k)
+                cadena.append(por_id[k])
+                k=siguiente.get(k)
+            cadenas.append(tuple(cadena))
+        if len(visitados)!=len(por_id):
+            _error("Cadena de sustitución sin origen.")
+        return tuple(cadenas)
+
+    def anuales(self, conocida_el=None):
+        """Solo referencias de ejercicio completo; las parciales no se anualizan.
+
+        Las filas antiguas sin fecha de efectos mantienen el alcance anual
+        declarado, no se presume una fecha jurídica de entrada en vigor.
+        """
+        salida=[]
+        for cadena in self._cadenas():
+            conocidas=[v for v in cadena if conocida_el is None
+                       or _fecha_iso(v.fila[14])<=conocida_el]
+            if not conocidas:
+                continue
+            ultima=conocidas[-1]
+            enero=date(ultima.fila[3],1,1)
+            if ultima.efectos_desde not in (None,enero):
+                continue
+            salida.append(ultima.fila)
+        return tuple(salida)
+
+    def por_fecha(self, fecha, conocida_el):
+        """Última publicación conocida aplicable en esa fecha económica.
+
+        Exige dos fechas para distinguir retroactividad de conocimiento
+        histórico. No calcula una remuneración anual a partir de tramos.
+        """
+        if type(fecha) is not date or type(conocida_el) is not date:
+            _error("Se requieren fechas de efectos y de conocimiento.")
+        resultado=[]
+        for cadena in self._cadenas():
+            posibles=[v for v in cadena if v.fila[3]==fecha.year
+                       and _fecha_iso(v.fila[14])<=conocida_el
+                       and v.efectos_desde is not None
+                       and v.efectos_desde<=fecha]
+            # No afirmar una fecha de efectos para referencias heredadas.
+            if posibles:
+                resultado.append(posibles[-1])
+        return tuple(resultado)
+
+
+def cargar_catalogo_versionado(filas, *directorios):
+    """Lee y valida todas las versiones antes de seleccionar una referencia."""
+    salida=[VersionSalarial(f) for f in filas]
+    ids={v.fila[0].casefold() for v in salida}
     if len(ids)!=len(salida):
         _error("Identificadores duplicados en el catálogo inicial.")
     for directorio in directorios:
@@ -148,12 +273,20 @@ def combinar_catalogos_salariales(filas, *directorios):
             _error("La ruta de catálogos no es un directorio.")
         for archivo in sorted(ruta.glob("*.json")):
             try:
-                nuevas=leer_catalogo_salarial(archivo)
-                for f in nuevas:
-                    if f[0].casefold() in ids:
-                        _error("Referencia ya existente: "+f[0])
-                    ids.add(f[0].casefold())
-                    salida.append(f)
+                nuevas=leer_versiones_salariales(archivo)
+                for v in nuevas:
+                    clave=v.fila[0].casefold()
+                    if clave in ids:
+                        _error("Referencia ya existente: "+v.fila[0])
+                    ids.add(clave)
+                    salida.append(v)
             except CatalogoSalarialInvalido as e:
                 raise CatalogoSalarialInvalido(f"{archivo.name}: {e}") from e
-    return tuple(salida)
+    catalogo=CatalogoVersionado(tuple(salida))
+    catalogo._cadenas()
+    return catalogo
+
+
+def combinar_catalogos_salariales(filas, *directorios):
+    """Selecciona referencias anuales sin perder las versiones de origen."""
+    return cargar_catalogo_versionado(filas,*directorios).anuales()
