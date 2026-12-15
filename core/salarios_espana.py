@@ -116,3 +116,5 @@ def agregar_referencias_salariales(wb,salarios,sr,moneda):
         _validar_numero(ws,[f"G4:G{end}"],1900,2100)
     for col in ("D","E","F","H","R","W"):
         ws.column_dimensions[col].width=32
+    from core.salarios_territoriales import agregar_catalogo_territorial
+    agregar_catalogo_territorial(wb,ws,sr)
