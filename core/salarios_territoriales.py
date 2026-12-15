@@ -155,7 +155,7 @@ XII Diario 36.83 19.23 4.41 1638.78 476.54 14.51 15.77 22754.51""",
 }
 
 
-def catalogo_territorial_versionado():
+def catalogo_territorial_versionado(*, incluir_paquete=True):
     """Filas con ID inequívoco, vigencia y fuente. No extrapola ejercicios."""
     filas = []
     for (anio, regimen), datos in _DATOS.items():
@@ -205,9 +205,14 @@ def catalogo_territorial_versionado():
     # Los paquetes locales se incorporan como referencias adicionales, no
     # sustituyen de oficio las existentes. Las fuentes se exportan como texto.
     filas = [fila+(None,None,None,"Construcción y obras públicas") for fila in filas]
-    return cargar_catalogo_versionado(filas,
+    base=cargar_catalogo_versionado(filas,
         BASE_DIR / "resources" / "salarios_territoriales",
         USER_DATA_DIR / "salarios_territoriales")
+    raiz=USER_DATA_DIR / "salarios_paquetes"
+    if incluir_paquete and (raiz / "activo").exists():
+        from core.almacen_salarial import abrir_almacen_local
+        return abrir_almacen_local(raiz).catalogo(base)
+    return base
 
 
 def referencias_territoriales():
