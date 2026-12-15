@@ -183,6 +183,32 @@ def test_presupuesto_sqlite_exporta_y_reimporta(tmp_path,monkeypatch,porcentajes
             assert conn.execute("SELECT moneda FROM proyectos WHERE id=?",(nuevo,)).fetchone()[0]=='Euros'
         finally:
             conn.close()
+        if especial=='ordinaria' and not porcentajes:
+            from PySide6.QtWidgets import QApplication,QFileDialog,QMessageBox
+            from views.exportar_view import ExportarView,_ExportWorker
+            from models.usuario import Usuario
+            app=QApplication.instance() or QApplication([])
+            destino=tmp_path/'interfaz.bc3'
+            errores=[]
+            monkeypatch.setattr('views.aviso_partidas_dialog.confirmar_salida',lambda *a:True)
+            monkeypatch.setattr(QMessageBox,'question',lambda *a,**k:QMessageBox.No)
+            monkeypatch.setattr(QMessageBox,'information',lambda *a,**k:None)
+            monkeypatch.setattr(QMessageBox,'critical',lambda *a,**k:errores.append(a[-1]))
+            monkeypatch.setattr(QFileDialog,'getSaveFileName',lambda *a,**k:(str(destino),''))
+            monkeypatch.setattr(_ExportWorker,'start',lambda self:self.run())
+            vista=ExportarView(usuario=Usuario(id=1,nombre='Prueba',rol='admin'))
+            try:
+                vista.cmb_proy.setCurrentIndex(vista.cmb_proy.findData(pid))
+                assert vista._cards['bc3'].isEnabled()
+                vista._cards['bc3'].click()
+                assert not destino.exists()
+                respuestas=iter([QMessageBox.Yes,QMessageBox.No])
+                monkeypatch.setattr(QMessageBox,'question',lambda *a,**k:next(respuestas))
+                vista._cards['bc3'].click()
+                assert not errores
+                assert destino.read_bytes()==ruta.read_bytes()
+            finally:
+                vista.close()
         original=ruta.read_bytes()
         with pytest.raises(ErrorExportacionBC3,match='base activa'):
             exportar_presupuesto_bc3(pid,bd)
@@ -271,6 +297,34 @@ def test_biblioteca_seleccion_precio_de_uso_y_reimportacion(tmp_path,monkeypatch
                 assert [tuple(x) for x in ins]==[('%mt',0,5),('ud',precio,1)]
         finally:
             conn.close()
+        from PySide6.QtWidgets import QApplication,QFileDialog,QMessageBox,QInputDialog
+        from views.biblioteca_view import BibliotecaView
+        from views.exportar_view import _ExportWorker
+        app=QApplication.instance() or QApplication([])
+        destino=tmp_path/'interfaz biblioteca.bc3'
+        errores=[]
+        monkeypatch.setattr(QInputDialog,'getItem',lambda *a,**k:('EUR',True))
+        monkeypatch.setattr(QMessageBox,'question',lambda *a,**k:QMessageBox.No)
+        monkeypatch.setattr(QMessageBox,'information',lambda *a,**k:None)
+        monkeypatch.setattr(QMessageBox,'critical',lambda *a,**k:errores.append(a[-1]))
+        monkeypatch.setattr(QFileDialog,'getSaveFileName',lambda *a,**k:(str(destino),''))
+        def ejecutar(worker):
+            worker.run()
+            worker.finished.emit()
+        monkeypatch.setattr(_ExportWorker,'start',ejecutar)
+        vista=BibliotecaView()
+        try:
+            vista.cmb_grupo.setCurrentIndex(vista.cmb_grupo.findData('Grupo prueba A'))
+            vista.btn_export_bc3.click()
+            assert not destino.exists()
+            monkeypatch.setattr(QMessageBox,'question',lambda *a,**k:QMessageBox.Yes)
+            vista.btn_export_bc3.click()
+            assert not errores and vista.btn_export_bc3.isEnabled()
+            b=leer_bc3(str(destino))
+            assert b['divisa']=='EUR'
+            assert {c['resumen'] for c in b['conceptos'].values() if c['resumen'].startswith('Unidad ')}=={'Unidad A'}
+        finally:
+            vista.close()
         original=ruta.read_bytes()
         with pytest.raises(ErrorExportacionBC3,match='Grupo'):
             exportar_biblioteca_bc3(ruta,divisa='EUR',grupos=['Grupo prueba A','INEXISTENTE'])
