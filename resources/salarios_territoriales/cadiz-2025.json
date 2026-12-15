@@ -1,0 +1,134 @@
+{
+  "esquema": 1,
+  "provincia": "Cádiz",
+  "codigo_provincia": "11",
+  "convenio": "11000735011981",
+  "sector": "Construcción y obras públicas",
+  "publicacion": "2026-01-05",
+  "fuente": "https://www.bopcadiz.es/export/sites/default/.boletines_pdf/2026/01_enero/BOP002_05-01-26.pdf",
+  "referencia": "BOP Cádiz 2, 05/01/2026, pp. 2-3, anexos III y IV.",
+  "notas": "Tabla salarial definitiva de 2025, no tabla 2026. Base diaria, plus extrasalarial y asistencia por día trabajado; paga por cada concepto de junio, diciembre o vacaciones. Horas extraordinarias sin antigüedad. Aportación anual a pensiones de 2025 según anexo III. No se infiere cómputo anual. Se excluye nivel XIII. El mismo acuerdo publica el calendario de 2026, pero no fija los importes salariales de ese ejercicio.",
+  "filas": [
+    {
+      "id": "11-2025-Diario-II",
+      "ejercicio": 2025,
+      "categoria": "Nivel II / Diario",
+      "base": "76.13",
+      "asistencia": "7.01",
+      "extrasalarial": "6.94",
+      "paga": "3554.80",
+      "pension": "750.67",
+      "extra": "30.13"
+    },
+    {
+      "id": "11-2025-Diario-III",
+      "ejercicio": 2025,
+      "categoria": "Nivel III / Diario",
+      "base": "54.78",
+      "asistencia": "7.01",
+      "extrasalarial": "6.94",
+      "paga": "2559.43",
+      "pension": "549.88",
+      "extra": "21.10"
+    },
+    {
+      "id": "11-2025-Diario-IV",
+      "ejercicio": 2025,
+      "categoria": "Nivel IV / Diario",
+      "base": "53.45",
+      "asistencia": "7.01",
+      "extrasalarial": "6.94",
+      "paga": "2493.90",
+      "pension": "537.05",
+      "extra": "21.04"
+    },
+    {
+      "id": "11-2025-Diario-V",
+      "ejercicio": 2025,
+      "categoria": "Nivel V / Diario",
+      "base": "51.77",
+      "asistencia": "7.01",
+      "extrasalarial": "6.94",
+      "paga": "2417.66",
+      "pension": "521.45",
+      "extra": "20.22"
+    },
+    {
+      "id": "11-2025-Diario-VI",
+      "ejercicio": 2025,
+      "categoria": "Nivel VI / Diario",
+      "base": "48.01",
+      "asistencia": "7.01",
+      "extrasalarial": "6.94",
+      "paga": "2241.21",
+      "pension": "486.03",
+      "extra": "18.64"
+    },
+    {
+      "id": "11-2025-Diario-VII",
+      "ejercicio": 2025,
+      "categoria": "Nivel VII / Diario",
+      "base": "45.26",
+      "asistencia": "7.01",
+      "extrasalarial": "6.94",
+      "paga": "2114.08",
+      "pension": "460.23",
+      "extra": "17.63"
+    },
+    {
+      "id": "11-2025-Diario-VIII",
+      "ejercicio": 2025,
+      "categoria": "Nivel VIII / Diario",
+      "base": "44.43",
+      "asistencia": "7.01",
+      "extrasalarial": "6.94",
+      "paga": "2076.38",
+      "pension": "452.48",
+      "extra": "17.18"
+    },
+    {
+      "id": "11-2025-Diario-IX",
+      "ejercicio": 2025,
+      "categoria": "Nivel IX / Diario",
+      "base": "43.15",
+      "asistencia": "7.01",
+      "extrasalarial": "6.94",
+      "paga": "2017.80",
+      "pension": "440.43",
+      "extra": "16.57"
+    },
+    {
+      "id": "11-2025-Diario-X",
+      "ejercicio": 2025,
+      "categoria": "Nivel X / Diario",
+      "base": "42.15",
+      "asistencia": "7.01",
+      "extrasalarial": "6.94",
+      "paga": "1966.15",
+      "pension": "430.74",
+      "extra": "16.08"
+    },
+    {
+      "id": "11-2025-Diario-XI",
+      "ejercicio": 2025,
+      "categoria": "Nivel XI / Diario",
+      "base": "41.45",
+      "asistencia": "7.01",
+      "extrasalarial": "6.94",
+      "paga": "1933.81",
+      "pension": "424.19",
+      "extra": "15.55"
+    },
+    {
+      "id": "11-2025-Diario-XII",
+      "ejercicio": 2025,
+      "categoria": "Nivel XII / Diario",
+      "base": "41.01",
+      "asistencia": "7.01",
+      "extrasalarial": "6.94",
+      "paga": "1913.76",
+      "pension": "420.02",
+      "extra": "15.30"
+    }
+  ]
+}
