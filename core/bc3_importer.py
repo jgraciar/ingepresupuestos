@@ -537,6 +537,11 @@ class _Calculo:
         t = _TIPO_BC3.get(int(self.c.get(cod, {}).get('tipo') or 0))
         if t:
             return t
+        # FIEBDC tipo 0 es sin clasificar. El exportador propio identifica
+        # subcontratas simples con un código reservado; no reclasificar las
+        # procedentes de terceros por esta convención local.
+        if self.bc3.get('programa')=='IngePresupuestos' and cod.startswith('SC_'):
+            return 'SC'
         return 'SC' if self.es_descompuesto(cod) else 'MAT'
 
     def items_acu(self, cod: str) -> list[dict]:
