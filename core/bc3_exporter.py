@@ -91,6 +91,34 @@ def generar_bc3(conceptos, descomp, mediciones=(), *, divisa='EUR',
         raise ErrorExportacionBC3('Divisa no admitida')
     conceptos = tuple(conceptos)
     mediciones = tuple(mediciones)
+    # DS es el total de la medición; DSP corresponde al subtotal de cada
+    # línea. Una planilla importada puede contener parciales redondeados
+    # con criterios diferentes. Solo aceptar los que se puedan reproducir
+    # exactamente mediante una expresión FIEBDC, sin ajustar cantidades.
+    perfiles = {}
+    d_dim = max(dm,dsp)
+    for m in mediciones:
+        for i,(comentario,*resto) in enumerate(m.lineas):
+            dims,parcial=resto[:4],resto[4]
+            valores=[Decimal(str(v)) for v in dims if v is not None]
+            if not valores:
+                continue
+            if parcial is None:
+                raise ErrorExportacionBC3(f'{m.hijo}, línea {i+1}: falta el parcial')
+            esperado=Decimal(str(parcial))
+            producto=Decimal(1)
+            for v in valores:
+                producto*=v
+                d_dim=max(d_dim,max(0,-v.normalize().as_tuple().exponent))
+            compatibles=[n for n in range(7) if producto.quantize(
+                Decimal(1).scaleb(-n),rounding=ROUND_HALF_UP)==esperado]
+            if not compatibles:
+                raise ErrorExportacionBC3(f'{m.hijo}, línea {i+1} ({comentario}): '
+                    f'producto {producto}, parcial registrado {esperado}; ningún redondeo de 0 a 6 decimales concilia')
+            perfiles[(m.posicion,i)]=compatibles
+            dsp=max(dsp,min(compatibles))
+    if d_dim>6:
+        raise ErrorExportacionBC3('Dimensiones con más de seis decimales')
     cs = {}
     for c in conceptos:
         k = _codigo(c.codigo)
@@ -172,7 +200,7 @@ def generar_bc3(conceptos, descomp, mediciones=(), *, divisa='EUR',
     reg('V','IngePresupuestos','FIEBDC-3/2024','IngePresupuestos','','ANSI','',
         '2' if presupuesto else '1')
     reg('K',sub([dm,dm,dm,dr,dp,dp,dp,dp,divisa]),
-        sub([0,_numero(gg,6),_numero(bi,6),0,_numero(iva,6)]),sub([dr,dp,'',dr,dr,'',dp,dp,dp,max(dm,dsp),max(dm,dsp),dm,dsp,dp,divisa]))
+        sub([0,_numero(gg,6),_numero(bi,6),0,_numero(iva,6)]),sub([dr,dp,'',dr,dr,'',dp,dp,dp,d_dim,d_dim,dm,dsp,dp,divisa]))
     for k,c in cs.items():
         try:
             reg('C',c.codigo,_campo(c.unidad),_campo(c.resumen),_numero(c.precio,dp),'',str(c.tipo))
@@ -227,21 +255,33 @@ def generar_bc3(conceptos, descomp, mediciones=(), *, divisa='EUR',
         if m.lineas:
             detalle = []
             suma = Decimal(0)
-            for comentario,n,l,a,altura,parcial in m.lineas:
+            formulas=any(dsp not in perfiles.get((m.posicion,i),[dsp])
+                         for i in range(len(m.lineas)))
+            for i,(comentario,n,l,a,altura,parcial) in enumerate(m.lineas):
                 dims = [n,l,a,altura]
-                valores = [Decimal(_numero(x,max(dm,dsp))) for x in dims if x is not None]
+                valores = [Decimal(_numero(x,d_dim)) for x in dims if x is not None]
                 if valores:
+                    compatibles=perfiles[(m.posicion,i)]
+                    precision=dsp if dsp in compatibles else max(compatibles)
                     producto = Decimal(1)
                     for x in valores:
                         producto *= x
-                    producto = producto.quantize(Decimal(1).scaleb(-dsp),rounding=ROUND_HALF_UP)
+                    producto = producto.quantize(Decimal(1).scaleb(-precision),rounding=ROUND_HALF_UP)
                     if producto != Decimal(_numero(parcial,dsp)):
                         raise ErrorExportacionBC3('Parcial de medición discordante: '+h)
                     suma += producto
                 elif parcial not in (0,None):
                     raise ErrorExportacionBC3('Medición sin dimensiones: '+h)
-                detalle.extend(['',_campo(comentario),*[
-                    '' if x is None else _numero(x,max(dm,dsp)) for x in dims]])
+                dimensiones=['' if x is None else _numero(x,d_dim) for x in dims]
+                if formulas and valores:
+                    # La expresión tipo 3 sustituye al comentario. Una
+                    # línea de texto sin dimensiones conserva ese comentario
+                    # y permite recuperarlo en la propia aplicación.
+                    detalle.extend(['','IP-COMENTARIO: '+_campo(comentario),'','','',''])
+                    variables='*'.join(v for v,x in zip('abcd',dims) if x is not None)
+                    detalle.extend(['3',f'ROUND({variables}, {precision})',*dimensiones])
+                else:
+                    detalle.extend(['',_campo(comentario),*dimensiones])
             if suma.quantize(Decimal(1).scaleb(-dm),rounding=ROUND_HALF_UP) != Decimal(_numero(m.total,dm)):
                 raise ErrorExportacionBC3('Desglose y medición total discordantes: '+h)
             campos.append(sub(detalle))
