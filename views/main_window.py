@@ -833,13 +833,13 @@ class MainWindow(QMainWindow):
                 return BibliotecaView()
             case "importar":
                 from views.importar_view import ImportarView
-                v = ImportarView()
+                v = ImportarView(usuario=self.usuario)
                 v.proyecto_importado.connect(self._abrir_proyecto)
                 v.volver.connect(self._ir_a_dashboard)
                 return v
             case "exportar":
                 from views.exportar_view import ExportarView
-                v = ExportarView()
+                v = ExportarView(usuario=self.usuario)
                 v.volver.connect(self._ir_a_dashboard)
                 return v
             case "indices_inei":
