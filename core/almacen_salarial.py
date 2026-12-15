@@ -158,3 +158,22 @@ class AlmacenSalarial:
     def catalogo(self,base):
         p=self.activo()
         return base if p is None else combinar_paquete(base,p)
+
+
+def abrir_almacen_local(raiz):
+    """La clave se provisiona por separado del paquete, nunca por descarga de este."""
+    from cryptography.hazmat.primitives import serialization
+    from core.paquetes_salariales import huella_clave
+    raiz=Path(raiz)
+    ruta=raiz/"clave-publica.pem"
+    try:
+        with ruta.open("rb") as f:
+            datos=f.read(65537)
+        if len(datos)>65536:
+            raise ValueError("Clave pública demasiado grande.")
+        clave=serialization.load_pem_public_key(datos)
+        huella_clave(clave)
+    except (OSError,ValueError,TypeError) as e:
+        raise PaqueteSalarialInvalido(
+            "No se dispone de una clave pública Ed25519 de confianza válida.") from e
+    return AlmacenSalarial(raiz,clave)
