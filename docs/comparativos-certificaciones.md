@@ -447,3 +447,75 @@ Se amplían las pruebas de recuento, unicidad, valores representativos,
 ausencia de cómputo anual y trazabilidad. La incorporación de datos
 no equivale a superar la regresión integral, que debe verificarse en
 la revisión final del candidato.
+
+
+### Revisión documental de los pendientes de Andalucía y estrategia de actualización
+
+Fecha de contraste: 15/12/2026. Se mantienen 363 referencias territoriales
+y 55 mínimos estatales. No se asigna un ejercicio 2026 a una tabla de 2025.
+
+* Cádiz: la consulta pública REGCON 11000735011981 muestra, como trámite
+  posterior al acuerdo de 05/01/2026, una mediación publicada el 30/06/2026.
+  El complemento específico de operadores de grúas torre de 13 EUR por día
+  trabajado, con efectos desde 01/01/2026, no es una revisión general de
+  la tabla. Queda fuera del catálogo ordinario; no se ha localizado tabla
+  provincial general 2026. Fuente: BOP 123/2026.
+* Córdoba: BOP 132/2026, anuncio 2338, pp. 10460-10461, incorpora los
+  cuadros de pensiones de 2025 y 2026 por conceptos. Se conservan en las
+  notas individuales de 28 referencias, sin sumarlos como aportación anual.
+  Su cálculo anual exige datos de devengo y unidades de aplicación.
+* Sevilla, Córdoba, Jaén, Málaga y Almería: se incorporan las 1736 horas
+  ordinarias anuales para 2026, con fuente de calendario y advertencia de
+  que no equivalen a horas productivas reales. Málaga: la corrección del
+  06/02/2026 afecta al anexo de distribución, no a la cifra del acuerdo.
+* Huelva: cotejadas las aportaciones anuales de 2025 y 2026 con el anexo III
+  de la copia del BOP 56/2026, alojada por un tercero; consta CSV. Los
+  valores coinciden. Continúa pendiente el cotejo directo de la tabla
+  salarial de febrero y su calendario.
+* Murcia: no se ha localizado calendario sectorial provincial para 2026.
+  No confundir con el de derivados del cemento. El artículo 71 del VII
+  Convenio General (BOE-A-2023-19903) fija 1736 horas ordinarias anuales
+  durante su vigencia; no sustituye un calendario territorial ni la
+  estimación empresarial de horas productivas.
+* Las tablas parciales que no publican total anual no se transforman
+  automáticamente en salario anual. Tampoco se calculan cotizaciones,
+  antigüedad, complementos personales, tipos de contrato ni horas productivas
+  mediante presunciones. No se considera completa la cobertura nacional.
+
+Fuentes de detección: consulta pública de REGCON por código
+(`https://expinterweb.mites.gob.es/regcon/pub/consultaCodigoMapas?convenioMapa=CODIGO`),
+BOE API oficial para disposiciones estatales
+(`https://www.boe.es/datosabiertos/api/api.php`) y sumarios de los boletines
+territoriales, con adaptadores específicos. No se ha identificado una API
+pública documentada de tablas salariales normalizadas de REGCON. Los
+metadatos de vigencia de un expediente registral no son necesariamente
+los efectos económicos de sus tablas. Una corrección puede figurar como
+acuerdo parcial, modificación o incluso no aparecer como nuevo trámite.
+
+Prototipo de detección registral (no instalador ni actualizador automático):
+
+    python scripts/vigilar_convenios.py --salida regcon-inicial.json
+    python scripts/vigilar_convenios.py --anterior regcon-inicial.json --salida regcon-nuevo.json
+
+Opcionalmente, `--codigo` repetible restringe los convenios consultados.
+Se consulta únicamente la primera página visible de cada código. Se
+detectan altas y cambios de filas, pérdidas de la ventana visible y errores
+de consulta. Una pérdida de fila no significa derogación. Si se pierde el
+ancla común con la captura previa, se requiere revisar paginación.
+No se sobrescribe la captura anterior ni se modifica el catálogo. Las
+pruebas locales usan HTML sintético con la estructura observada; queda
+pendiente probar el cliente contra REGCON real en ejecución y desarrollar
+paginación/adaptadores BOP.
+
+Arquitectura de actualización propuesta: tarea periódica centralizada que
+detecte novedades por código y boletín; descarga de documentos identificados
+con URL, fecha, referencia, CSV y SHA-256; revisión humana de categoría,
+unidad, fecha de efectos y cifras; generación de JSON, diferencias y pruebas;
+publicación de un catálogo versionado con manifiesto firmado por el proyecto.
+El complemento comprobará dicho manifiesto antes de instalar una versión,
+conservará la versión anterior y no modificará presupuestos, certificaciones
+ni simulaciones históricas. Las futuras correcciones tendrán relación explícita
+de sustitución y fecha de efectos; no basta con generar otro ID, pues podría
+seguir seleccionándose el anterior. Falta implementar esta gestión de
+versiones, el instalador gráfico y el seguimiento periódico. El detector
+por sí solo no acredita autenticidad ni garantiza cobertura completa.
