@@ -91,7 +91,59 @@ jobs:
               for tabla in ('pie_rubros','gastos_generales','formula_monomios','formula_periodos','pie_presupuesto'):
                   filas=c.execute(f'SELECT * FROM {tabla} WHERE proyecto_id=?',(pid,)).fetchall()
                   datos[tabla]=collections.Counter(json.dumps(normalizar(r,('id','proyecto_id')),sort_keys=True,default=str) for r in filas)
+              # Documentos de ejecución: normalizar sus identificadores sin
+              # confundir las partidas ni los recursos de instalaciones distintas.
+              for padre, hijos in (
+                  ('valorizaciones', [('valorizacion_detalle','valorizacion_id')]),
+                  ('parte_diario', [('parte_diario_metrado','parte_id'),
+                     ('parte_diario_metrado_detalle','parte_id'),('parte_diario_recurso','parte_id')]),
+                  ('requerimientos', [('requerimiento_detalle','requerimiento_id')])):
+                  docs=list(c.execute(f'SELECT * FROM {padre} WHERE proyecto_id=? ORDER BY id',(pid,)))
+                  datos[padre]=[normalizar(r,('id','proyecto_id')) for r in docs]
+                  dm={r['id']:n for n,r in enumerate(docs)}
+                  for tabla,col in hijos:
+                      filas=c.execute(f'SELECT t.* FROM {tabla} t JOIN {padre} d ON d.id=t.{col} WHERE d.proyecto_id=?',(pid,))
+                      lista=[]
+                      for r in filas:
+                          d=normalizar(r,('id',),{col:dm,'partida_id':ids})
+                          if 'recurso_id' in d:
+                              rid=d.pop('recurso_id')
+                              rec=c.execute('SELECT codigo,descripcion,tipo,unidad,precio FROM recursos WHERE id=?',(rid,)).fetchone() if rid is not None else None
+                              d['recurso']=tuple(rec) if rec else ('REFERENCIA_NO_RESUELTA' if rid is not None else None)
+                          lista.append(json.dumps(d,sort_keys=True,default=str))
+                      datos[tabla]=collections.Counter(lista)
+              datos['curva_reprogramada']=collections.Counter(json.dumps(normalizar(r,('id','proyecto_id')),sort_keys=True) for r in c.execute('SELECT * FROM curva_reprogramada WHERE proyecto_id=?',(pid,)))
+              lista=[]
+              for r in c.execute('SELECT * FROM almacen_ingreso WHERE proyecto_id=?',(pid,)):
+                  d=normalizar(r,('id','proyecto_id'))
+                  rid=d.pop('recurso_id')
+                  rec=c.execute('SELECT codigo,descripcion,tipo,unidad,precio FROM recursos WHERE id=?',(rid,)).fetchone() if rid is not None else None
+                  d['recurso']=tuple(rec) if rec else ('REFERENCIA_NO_RESUELTA' if rid is not None else None)
+                  lista.append(json.dumps(d,sort_keys=True))
+              datos['almacen_ingreso']=collections.Counter(lista)
               return datos
+
+          def sembrar_ejecucion(c,pid):
+              partida=c.execute('SELECT id,precio_unitario FROM partidas WHERE proyecto_id=? AND es_titulo=0 ORDER BY id LIMIT 1',(pid,)).fetchone()
+              assert partida is not None
+              p=partida['id']
+              # Recurso que existe solamente durante la ejecución, sin ACU.
+              rid=c.execute("INSERT INTO recursos (codigo,descripcion,tipo,unidad,precio) VALUES (?,?,?,?,?)",
+                            (f'DIAG-{pid}','Material de prueba de ejecución','MAT','kg',12.5)).lastrowid
+              v=c.execute("INSERT INTO valorizaciones (proyecto_id,numero,periodo_desde,periodo_hasta,estado) VALUES (?,1,'2026-01-01','2026-01-31','cerrada')",(pid,)).lastrowid
+              c.execute("INSERT INTO valorizacion_detalle (valorizacion_id,partida_id,metrado_periodo,pu_cerrado,origen) VALUES (?,?,?,?,?)",(v,p,3,partida['precio_unitario'],'manual'))
+              d=c.execute("INSERT INTO parte_diario (proyecto_id,fecha,observaciones) VALUES (?,'2026-01-01','Registro sintético')",(pid,)).lastrowid
+              c.execute('INSERT INTO parte_diario_metrado (parte_id,partida_id,metrado_dia) VALUES (?,?,?)',(d,p,3))
+              c.execute("INSERT INTO parte_diario_metrado_detalle (parte_id,partida_id,descripcion,parcial) VALUES (?,?,'Medición de prueba',3)",(d,p))
+              c.execute("INSERT INTO parte_diario_recurso (parte_id,clase,recurso_id,descripcion,unidad,cantidad) VALUES (?,'insumo',?,'Material de prueba de ejecución','kg',3)",(d,rid))
+              c.execute("INSERT INTO parte_diario_recurso (parte_id,clase,descripcion,unidad,cantidad) VALUES (?,'mo','Recurso manual','hh',2)",(d,))
+              req=c.execute("INSERT INTO requerimientos (proyecto_id,numero,fecha) VALUES (?,1,'2026-01-01')",(pid,)).lastrowid
+              c.execute("INSERT INTO requerimiento_detalle (requerimiento_id,tipo,recurso_id,descripcion,unidad,cantidad) VALUES (?,'mat',?,'Material de prueba de ejecución','kg',10)",(req,rid))
+              c.execute("INSERT INTO almacen_ingreso (proyecto_id,recurso_id,descripcion,unidad,fecha,cantidad) VALUES (?,?,'Material de prueba de ejecución','kg','2026-01-01',10)",(pid,rid))
+              c.execute("INSERT INTO curva_reprogramada (proyecto_id,period_days,periodo_idx,pct,pct_prog,pct_real,label) VALUES (?,7,0,20,15,12,'Semana 1')",(pid,))
+              c.execute("INSERT INTO pie_presupuesto (proyecto_id,rol,nombre,cargo) VALUES (?,'firma','Firmante sintético','Técnico')",(pid,))
+              c.commit()
+              print('Datos sintéticos de ejecución incorporados al proyecto',pid)
           errores=[]
           with tempfile.TemporaryDirectory(prefix='diagnostico-db-') as tmp:
               os.environ['XDG_DATA_HOME']=tmp
@@ -113,6 +165,7 @@ jobs:
                   print('diferencias económicas en filas:',sum((inicial-migrada).values()),sum((migrada-inicial).values()))
                   if migrada!=inicial: errores.append('migración: datos económicos distintos')
                   pids=[r[0] for r in c.execute('SELECT id FROM proyectos ORDER BY id')]
+                  for pid in pids: sembrar_ejecucion(c,pid)
                   originales={pid:foto(c,pid) for pid in pids}
               assert pids, 'No hay proyectos de ejemplo'
               for pid in pids:
