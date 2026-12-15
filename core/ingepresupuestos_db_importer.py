@@ -127,6 +127,9 @@ def importar_proyecto_db_directo(filepath: str, pid_origen: int) -> int:
         # ATTACH del archivo origen como 'src'
         conn.execute(f"ATTACH DATABASE ? AS src", (filepath,))
         try:
+            conn.execute("BEGIN IMMEDIATE")
+            from core.intercambio_configuracion import comprobar_precision
+            comprobar_precision(conn)
             pid_dst = _do_import(conn, pid_origen)
             conn.commit()
             return pid_dst
