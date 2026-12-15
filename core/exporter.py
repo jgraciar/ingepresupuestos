@@ -3805,7 +3805,7 @@ def _exportar_db_atomico(dest_path, generar):
                                     dir=os.path.dirname(destino))
     os.close(fd)
     try:
-        _exportar_proyecto_db_temporal(proyecto_id, temporal)
+        generar(temporal)
         os.replace(temporal, destino)
     finally:
         if os.path.exists(temporal):
