@@ -2005,7 +2005,8 @@ def test_diagnostico_landaben_precision_y_capitulos(obra,monkeypatch):
 def test_catalogo_salarial_territorial_alicante():
     from core.salarios_territoriales import referencias_territoriales
     filas=referencias_territoriales()
-    assert len(filas)==160
+    assert len(filas)==182
+    assert sum(r[1]=="Granada" for r in filas)==22
     assert sum(r[1]=="Sevilla" for r in filas)==54
     assert sum(r[1]=="Murcia" for r in filas)==34
     assert sum(r[1]=="Castellón" for r in filas)==22
@@ -2051,6 +2052,13 @@ def test_catalogo_salarial_territorial_alicante():
     assert "BOP-SE-2026-035033" in se[23] and se[25]=="Construcción y obras públicas"
     assert por_id["41-2025-Mensual-M08"][5]==D("1731.37")
     assert por_id["41-2026-Diario-D06"][9]==D("20.59")
+    gr=por_id["18-2026-Diario-VIII"]
+    assert gr[2]=="18000115011982" and gr[5]==D("49.54")
+    assert gr[9]==D("19.54") and gr[11]==D("26867.56") and gr[12]==D("552.77")
+    assert gr[13]==1736 and gr[22]==D("6.40")
+    assert por_id["18-2025-Mensual-II"][11]==D("34029.94")
+    assert por_id["18-2026-Mensual-II"][12]==D("730.78")
+    assert "BOP-GRA-2026-018002" in gr[23]
     assert all(len(r)==26 for r in filas)
 
 
@@ -2074,7 +2082,7 @@ def test_excel_dinamico_tabla_territorial_calc(obra,tmp_path):
     try:
         ws=wb["España - coste horario"]
         cat=wb["España - tablas territoriales"]
-        assert cat.max_row==163
+        assert cat.max_row==185
         assert cat["C4"].value=="03000795011982"
         assert not ws["Y4"].protection.locked
         assert ws["Z4"].protection.locked
@@ -2113,6 +2121,12 @@ def test_excel_dinamico_tabla_territorial_calc(obra,tmp_path):
             ws[k]=v
         sevilla=tmp_path/"territorial-sevilla.xlsx"
         wb.save(sevilla)
+        for k,v in {"D4":"Granada","E4":"18000115011982",
+                    "F4":"Nivel VIII / Diario","G4":2026,"H4":"BOP-GRA-2026-018002",
+                    "Y4":"18-2026-Diario-VIII","P4":552.77}.items():
+            ws[k]=v
+        granada=tmp_path/"territorial-granada.xlsx"
+        wb.save(granada)
     finally:
         wb.close()
     wb=_recalcular_calc(mod,tmp_path)
@@ -2187,6 +2201,20 @@ def test_excel_dinamico_tabla_territorial_calc(obra,tmp_path):
         wb.close()
 
 
+    wb=_recalcular_calc(granada,tmp_path)
+    try:
+        ws=wb["España - coste horario"]
+        assert ws["Z4"].value==pytest.approx(26867.56)
+        assert ws["AA4"].value==pytest.approx(552.77)
+        assert ws["AB4"].value==1736
+        assert ws["AC4"].value=="Contraste aritmético OK"
+        assert ws["W4"].value=="Referencia documentada"
+        assert ws["U4"].value==pytest.approx(35552.77/1736)
+        assert all(cell.data_type!="e" for w in wb for row in w for cell in row)
+    finally:
+        wb.close()
+
+
 def test_catalogo_salarial_json_validacion_y_ampliacion(tmp_path,monkeypatch):
     from copy import deepcopy
     from pathlib import Path
@@ -2216,7 +2244,7 @@ def test_catalogo_salarial_json_validacion_y_ampliacion(tmp_path,monkeypatch):
         combinar_catalogos_salariales(filas,local)
     monkeypatch.setattr(config,"USER_DATA_DIR",tmp_path)
     ampliado=referencias_territoriales()
-    assert len(ampliado)==161 and ampliado[-1]==filas[0]
+    assert len(ampliado)==183 and ampliado[-1]==filas[0]
     for cambios in ({"base":"NaN"},{"base":123.45},{"base":"-1"},
                     {"horas":1736},{"id":"41-2027-*"},{"ejercicio":True},
                     {"campo_desconocido":1}):
@@ -2239,4 +2267,4 @@ def test_catalogo_salarial_json_validacion_y_ampliacion(tmp_path,monkeypatch):
     with pytest.raises(CatalogoSalarialInvalido,match="Clave JSON repetida"):
         leer_catalogo_salarial(archivo)
     archivo.unlink()
-    assert len(referencias_territoriales())==160
+    assert len(referencias_territoriales())==182
