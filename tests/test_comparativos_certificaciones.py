@@ -2185,3 +2185,58 @@ def test_excel_dinamico_tabla_territorial_calc(obra,tmp_path):
         assert wb["España - mano de obra"]["M4"].value=="Pendiente"
     finally:
         wb.close()
+
+
+def test_catalogo_salarial_json_validacion_y_ampliacion(tmp_path,monkeypatch):
+    from copy import deepcopy
+    from pathlib import Path
+    import json
+    from core import config
+    from core.catalogo_salarial_datos import (
+        leer_catalogo_salarial, combinar_catalogos_salariales, CatalogoSalarialInvalido)
+    from core.salarios_territoriales import referencias_territoriales
+    # Caso sintético. No representa un convenio publicado.
+    datos={"esquema":1,"provincia":"Provincia de prueba","codigo_provincia":"41",
+           "convenio":"41000915011982","sector":"Sector de prueba",
+           "publicacion":"2026-12-01","fuente":"https://example.org/tabla",
+           "referencia":"Caso sintético","notas":"No es una tabla oficial.",
+           "filas":[{"id":"41-2027-Prueba-A","ejercicio":2027,
+                    "categoria":"Categoría de prueba / Mensual","base":"1000.00"}]}
+    local=tmp_path/"salarios_territoriales"
+    local.mkdir()
+    archivo=local/"prueba.json"
+    def escribir(obj):
+        archivo.write_text(json.dumps(obj,ensure_ascii=False),encoding="utf-8")
+    escribir(datos)
+    filas=leer_catalogo_salarial(archivo)
+    assert len(filas)==1 and len(filas[0])==26
+    assert filas[0][5]==D("1000.00") and filas[0][11] is None
+    assert filas[0][25]=="Sector de prueba"
+    with pytest.raises(CatalogoSalarialInvalido,match="ya existente"):
+        combinar_catalogos_salariales(filas,local)
+    monkeypatch.setattr(config,"USER_DATA_DIR",tmp_path)
+    ampliado=referencias_territoriales()
+    assert len(ampliado)==161 and ampliado[-1]==filas[0]
+    for cambios in ({"base":"NaN"},{"base":123.45},{"base":"-1"},
+                    {"horas":1736},{"id":"41-2027-*"},{"ejercicio":True},
+                    {"campo_desconocido":1}):
+        invalido=deepcopy(datos)
+        invalido["filas"][0].update(cambios)
+        escribir(invalido)
+        with pytest.raises(CatalogoSalarialInvalido):
+            leer_catalogo_salarial(archivo)
+    invalido=deepcopy(datos)
+    invalido["filas"]*=2
+    escribir(invalido)
+    with pytest.raises(CatalogoSalarialInvalido,match="duplicado"):
+        leer_catalogo_salarial(archivo)
+    invalido=deepcopy(datos)
+    invalido["fuente"]="http://example.org/no-seguro"
+    escribir(invalido)
+    with pytest.raises(CatalogoSalarialInvalido):
+        leer_catalogo_salarial(archivo)
+    archivo.write_text('{"esquema":1,"esquema":1}',encoding="utf-8")
+    with pytest.raises(CatalogoSalarialInvalido,match="Clave JSON repetida"):
+        leer_catalogo_salarial(archivo)
+    archivo.unlink()
+    assert len(referencias_territoriales())==160
