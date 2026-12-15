@@ -1,0 +1,52 @@
+name: Validación PDF aislada
+on:
+  push:
+    branches: [validacion-muestras-sinteticas]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pdf:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Preparar entorno
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-dejavu-core fontconfig libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
+          python -m venv "$RUNNER_TEMP/pdf-venv"
+          "$RUNNER_TEMP/pdf-venv/bin/python" -m pip install -r requirements.txt pytest pypdfium2
+      - name: Ejecutar pruebas sin fuentes Inter del sistema
+        run: |
+          set -euo pipefail
+          mkdir -p evidencia "$RUNNER_TEMP/pdf-font-cache"
+          cat > "$RUNNER_TEMP/pdf-fonts.conf" <<EOF
+          <?xml version="1.0"?>
+          <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+          <fontconfig>
+            <dir>/usr/share/fonts/truetype/dejavu</dir>
+            <cachedir>$RUNNER_TEMP/pdf-font-cache</cachedir>
+          </fontconfig>
+          EOF
+          export FONTCONFIG_FILE="$RUNNER_TEMP/pdf-fonts.conf"
+          fc-list > evidencia/fuentes.txt
+          test -s evidencia/fuentes.txt
+          if grep -qi Inter evidencia/fuentes.txt; then exit 1; fi
+          "$RUNNER_TEMP/pdf-venv/bin/python" -m pytest tests/test_pdf_paralelo.py -v -rs --junitxml=evidencia/pdf.xml
+          "$RUNNER_TEMP/pdf-venv/bin/python" - <<'PY'
+          import xml.etree.ElementTree as ET
+          cs = list(ET.parse("evidencia/pdf.xml").iter("testcase"))
+          assert len(cs) == 13
+          assert all(c.find(t) is None for c in cs for t in ("skipped", "failure", "error"))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidencia-pdf-aislado
+          path: evidencia/
