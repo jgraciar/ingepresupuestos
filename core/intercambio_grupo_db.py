@@ -109,3 +109,57 @@ def importar_grupo_db(filepath, proyectos, propietario_origen, usuario):
             conn.execute("DETACH DATABASE src")
     finally:
         conn.close()
+
+
+def exportar_grupo_db(proyectos, dest_path, usuario):
+    """Exporta solo proyectos autorizados y los históricos propios de la sesión.
+
+    Las referencias de origen y las huellas permanecen intactas. Si un
+    comparativo requiere otro proyecto, se rechaza la selección incompleta.
+    """
+    from core import archivo_financiero as F
+    from core.exporter import _exportar_db_atomico, _exportar_proyectos_db_temporal
+    C._usuario_archivo(usuario, escritura=True)
+    ids = tuple(proyectos)
+    if not ids or any(type(p) is not int or p <= 0 for p in ids) or len(set(ids)) != len(ids):
+        raise ValueError("Selección de proyectos inválida")
+    mapa = dict.fromkeys(ids)
+    mapa = {p:p for p in mapa}
+    comparaciones = {}
+    filas_c = []
+    filas_f = []
+
+    def preparar(conn):
+        cuenta = conn.execute("SELECT rol,activo FROM usuarios WHERE id=?",(usuario.id,)).fetchone()
+        if cuenta is None or not cuenta['activo'] or cuenta['rol']=='invitado':
+            raise C.ComparacionInvalida("La cuenta exportadora no está autorizada")
+        C._autorizar_proyectos_archivo(conn,usuario,ids)
+        for fila in conn.execute(
+                "SELECT * FROM comparaciones_archivadas WHERE propietario_id=? ORDER BY id",
+                (usuario.id,)).fetchall():
+            if fila['proyecto_base_id'] not in mapa:
+                continue
+            C._leer_archivo_comparacion(conn,fila,usuario)
+            p = preparar_comparacion(fila,mapa,usuario.id)
+            comparaciones[fila['id']] = (fila['id'],fila['proyecto_base_id'],p['proyectos_oferta'])
+            filas_c.append(dict(fila))
+        for fila in conn.execute(
+                "SELECT * FROM escenarios_financieros WHERE propietario_id=? ORDER BY id",
+                (usuario.id,)).fetchall():
+            if fila['proyecto_id'] not in mapa:
+                continue
+            F._autorizar_fila(conn,fila,usuario)
+            preparar_escenario(fila,mapa,usuario.id,comparaciones)
+            filas_f.append(dict(fila))
+
+    def finalizar(src,dst):
+        for fila in filas_c:
+            _insertar(dst,'comparaciones_archivadas',fila)
+        for fila in filas_f:
+            _insertar(dst,'escenarios_financieros',fila)
+        # Una huella identifica contenido, no acredita al propietario.
+        dst.execute("CREATE TABLE intercambio_grupo (version INTEGER NOT NULL, propietario_origen INTEGER NOT NULL)")
+        dst.execute("INSERT INTO intercambio_grupo VALUES (1,?)",(usuario.id,))
+
+    return _exportar_db_atomico(dest_path,lambda temporal:
+        _exportar_proyectos_db_temporal(ids,temporal,preparar,finalizar))
