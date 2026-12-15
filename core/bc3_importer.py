@@ -994,7 +994,7 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
             # incluidos otros porcentajes que sean parte del precio base.
             otros = any(it['unidad'].startswith('%') or it.get('congelado') for it in items)
             unidad_ci = '%ci_prev' if otros else ('%ci_bruto' if base_bruta else '%ci')
-            items.append({'codigo_bc3': 'CI~K', 'descripcion': 'Costes indirectos (~K)',
+            items.append({'codigo_bc3': 'CI~K', 'descripcion': 'Costes indirectos (registro K)',
                           'tipo': 'SC', 'unidad': unidad_ci,
                           'precio': 0.0, 'cantidad': ci, 'cuadrilla': 0.0})
             pu = _rn(pu + indirecto, 2)
@@ -1064,7 +1064,7 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
                                   "decimales antes de multiplicar; total contrastado.")
                     specs[item] += ("\n\nBC3: dimensiones originales, antes del "
                                     "redondeo de mediciones:\n"
-                                    + "\n".join(" | ".join(ln) for ln in m['lineas']))
+                                    + "\n".join(" ; ".join(ln) for ln in m['lineas']))
             if filas and abs(_rn(suma, dm) - _rn(metrado, dm)) < 0.5 * 10**(-dm):
                 metrados[item] = filas
                 n_med_ok += 1
@@ -1076,7 +1076,7 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
                 specs[item] += ("\n\nBC3: medición original pendiente de conciliación. "
                                 f"Total ~D: {metrado:g}; total ~M: {m['total']}; "
                                 f"suma calculada: {suma:g}.\n"
-                                + "\n".join(" | ".join(ln) for ln in m['lineas']))
+                                + "\n".join(" ; ".join(ln) for ln in m['lineas']))
 
     k = 0
     for j, (h, fa, re_) in enumerate(tops, 1):
