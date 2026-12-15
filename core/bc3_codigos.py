@@ -42,3 +42,33 @@ class CodigosBC3:
             candidato=alternativo[:20-len(sufijo)]+sufijo
         self.usados.add(candidato.upper())
         return candidato
+
+
+    def asignar_recurso(self, preferido, alternativo, *, subcontrata=False):
+        if (not subcontrata and self._valido(preferido)
+                and preferido.upper() not in self.usados
+                and preferido.upper() not in self.protegidos):
+            self.usados.add(preferido.upper())
+            return preferido
+        return self.asignar(None, alternativo)
+
+
+def anotacion_recurso(origen, codigo):
+    """Metadato reversible en ~T cuando el código visible debe cambiar."""
+    if origen and origen!=codigo:
+        return 'IP-CODIGO-RECURSO: '+origen.encode('utf-8').hex()
+    return ''
+
+
+def origen_recurso(bc3, codigo):
+    if bc3.get('programa')=='IngePresupuestos':
+        texto=bc3['textos'].get(codigo,'')
+        m=re.fullmatch(r'IP-CODIGO-RECURSO: ([0-9a-f]{2,1024})',texto)
+        if m:
+            try:
+                origen=bytes.fromhex(m[1]).decode('utf-8')
+                if origen and not any(ord(c)<32 for c in origen):
+                    return origen
+            except (ValueError,UnicodeError):
+                pass
+    return codigo
