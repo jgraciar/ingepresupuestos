@@ -247,3 +247,63 @@ def test_attach_solo_lectura_uri(datos,tmp_path):
     finally:
         conn.close()
     assert hashlib.sha256(origen.read_bytes()).hexdigest()==sha
+
+
+def test_exportacion_grupal_y_reimportacion(datos,tmp_path):
+    import sqlite3
+    from core.intercambio_grupo_db import exportar_grupo_db, importar_grupo_db
+    from core.exporter import exportar_proyecto_db
+    a,b,c,d,u,v,cap,originales,fila,escenarios=datos
+    conn=db.get_db()
+    try:
+        for ident,rol in ((u.id,'admin'),(v.id,'usuario')):
+            conn.execute("INSERT INTO usuarios (id,nombre,email,password_hash,rol,activo) VALUES (?,?,?,?,?,1)",
+                         (ident,f'Cuenta {ident}',f'{ident}@example.invalid','NO EXPORTAR',rol))
+        conn.execute("UPDATE proyectos SET usuario_id=? WHERE id=?",(v.id,c))
+        conn.commit()
+    finally:
+        conn.close()
+    # Histórico privado de otro usuario, referido a proyectos compartidos.
+    otra=C.guardar_comparacion_archivada(a,[b],v,'Privado',(C.comparar_proyectos(a,b,v),))
+    salida=tmp_path/'grupo.db'
+    assert exportar_grupo_db([a,b],str(salida),u)==str(salida)
+    sha=hashlib.sha256(salida.read_bytes()).hexdigest()
+    conn=sqlite3.connect(salida)
+    conn.row_factory=sqlite3.Row
+    try:
+        assert {r[0] for r in conn.execute('SELECT id FROM proyectos')}=={a,b}
+        assert not conn.execute('SELECT 1 FROM usuarios').fetchone()
+        assert {r[0] for r in conn.execute('SELECT usuario_id FROM proyectos')}=={None}
+        assert [dict(r) for r in conn.execute('SELECT * FROM comparaciones_archivadas')]==[fila]
+        assert [dict(r) for r in conn.execute('SELECT * FROM escenarios_financieros ORDER BY id')]==escenarios
+        assert tuple(conn.execute('SELECT * FROM intercambio_grupo').fetchone())==(1,u.id)
+        assert not conn.execute('PRAGMA foreign_key_check').fetchall()
+        assert conn.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
+    finally:
+        conn.close()
+    with pytest.raises(C.ComparacionInvalida,match='Falta'):
+        exportar_grupo_db([a],str(salida),u)
+    assert hashlib.sha256(salida.read_bytes()).hexdigest()==sha
+    # Una sesión sin privilegios no puede exportar un proyecto ajeno.
+    with pytest.raises(C.ComparacionInvalida):
+        exportar_grupo_db([c],str(salida),SimpleNamespace(id=u.id,es_admin=False,es_invitado=False))
+    assert hashlib.sha256(salida.read_bytes()).hexdigest()==sha
+    resultado=importar_grupo_db(salida,[a,b],u.id,v)
+    mapa=resultado['proyectos']
+    assert set(resultado['comparaciones'])=={cap.id}
+    assert set(resultado['escenarios'])=={x.id for x in originales}
+    for original in originales:
+        copia=F.recuperar_escenario(resultado['escenarios'][original.id],v)
+        assert copia.proyecto_id==mapa[a]
+        assert copia.resultado==(tuple(replace(x,oferta_id=mapa[b]) for x in original.resultado)
+                                 if original.clase=='ofertas' else original.resultado)
+    assert hashlib.sha256(salida.read_bytes()).hexdigest()==sha
+    individual=tmp_path/'individual.db'
+    exportar_proyecto_db(a,str(individual))
+    conn=sqlite3.connect(individual)
+    try:
+        assert not conn.execute('SELECT 1 FROM comparaciones_archivadas').fetchone()
+        assert not conn.execute('SELECT 1 FROM escenarios_financieros').fetchone()
+        assert not conn.execute('SELECT 1 FROM usuarios').fetchone()
+    finally:
+        conn.close()
