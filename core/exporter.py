@@ -3950,6 +3950,9 @@ def exportar_proyecto_db(proyecto_id: int, dest_path: str) -> str:
                     "JOIN bim_modelos m ON m.id=e.modelo_id WHERE m.proyecto_id=? "
                     "ORDER BY e.rowid", (proyecto_id,)).fetchall())
 
+            from core.intercambio_ejecucion import exportar_ejecucion
+            exportar_ejecucion(conn_src, conn_dst, proyecto_id)
+
             conn_dst.commit()
         finally:
             conn_dst.close()
