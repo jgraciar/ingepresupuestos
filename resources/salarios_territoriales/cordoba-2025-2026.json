@@ -1,0 +1,237 @@
+{
+  "esquema": 1,
+  "provincia": "Córdoba",
+  "codigo_provincia": "14",
+  "convenio": "14000365011981",
+  "sector": "Construcción y obras públicas",
+  "publicacion": "2026-02-06",
+  "fuente": "https://bop.dipucordoba.es/visor-pdf/06-02-2026/BOP-A-2026-237.pdf",
+  "referencia": "BOP Córdoba 25, 06/02/2026, anuncio 237, pp. 1599-1600.",
+  "notas": "Base según régimen diario o mensual; actividad por día de trabajo efectivo; paga igual al importe semestral de junio, Navidad y vacaciones publicado. Se excluyen niveles XIII y XIV. No se infiere cómputo anual ni aportación anual a pensiones: los importes por concepto requieren cálculo separado y la tabla de 2026 tiene subsanación posterior (BOP 10/07/2026). Los pluses de ropa y herramienta y las tarifas de horas extraordinarias (dos primeros días y restantes) quedan pendientes de campos específicos; consultar el original.",
+  "filas": [
+    {
+      "id": "14-2025-Diario-VII",
+      "ejercicio": 2025,
+      "categoria": "Nivel VII / Diario",
+      "base": "42.75",
+      "paga": "2194.76",
+      "actividad": "25.91"
+    },
+    {
+      "id": "14-2025-Diario-VIII",
+      "ejercicio": 2025,
+      "categoria": "Nivel VIII / Diario",
+      "base": "41.62",
+      "paga": "2141.04",
+      "actividad": "25.91"
+    },
+    {
+      "id": "14-2025-Diario-IX",
+      "ejercicio": 2025,
+      "categoria": "Nivel IX / Diario",
+      "base": "39.62",
+      "paga": "2049.35",
+      "actividad": "25.91"
+    },
+    {
+      "id": "14-2025-Diario-X",
+      "ejercicio": 2025,
+      "categoria": "Nivel X / Diario",
+      "base": "38.67",
+      "paga": "2006.40",
+      "actividad": "25.91"
+    },
+    {
+      "id": "14-2025-Diario-XI",
+      "ejercicio": 2025,
+      "categoria": "Nivel XI / Diario",
+      "base": "38.40",
+      "paga": "1993.27",
+      "actividad": "25.91"
+    },
+    {
+      "id": "14-2025-Diario-XII",
+      "ejercicio": 2025,
+      "categoria": "Nivel XII / Diario",
+      "base": "37.96",
+      "paga": "1971.61",
+      "actividad": "25.91"
+    },
+    {
+      "id": "14-2025-Mensual-II",
+      "ejercicio": 2025,
+      "categoria": "Nivel II / Mensual",
+      "base": "1777.97",
+      "paga": "2967.16",
+      "actividad": "25.91"
+    },
+    {
+      "id": "14-2025-Mensual-III",
+      "ejercicio": 2025,
+      "categoria": "Nivel III / Mensual",
+      "base": "1530.36",
+      "paga": "2580.88",
+      "actividad": "25.91"
+    },
+    {
+      "id": "14-2025-Mensual-IV",
+      "ejercicio": 2025,
+      "categoria": "Nivel IV / Mensual",
+      "base": "1486.06",
+      "paga": "2518.55",
+      "actividad": "25.91"
+    },
+    {
+      "id": "14-2025-Mensual-V",
+      "ejercicio": 2025,
+      "categoria": "Nivel V / Mensual",
+      "base": "1407.67",
+      "paga": "2454.86",
+      "actividad": "25.91"
+    },
+    {
+      "id": "14-2025-Mensual-VI",
+      "ejercicio": 2025,
+      "categoria": "Nivel VI / Mensual",
+      "base": "1323.16",
+      "paga": "2258.31",
+      "actividad": "25.91"
+    },
+    {
+      "id": "14-2025-Mensual-VII",
+      "ejercicio": 2025,
+      "categoria": "Nivel VII / Mensual",
+      "base": "1282.28",
+      "paga": "2194.90",
+      "actividad": "25.91"
+    },
+    {
+      "id": "14-2025-Mensual-VIII",
+      "ejercicio": 2025,
+      "categoria": "Nivel VIII / Mensual",
+      "base": "1247.99",
+      "paga": "2141.02",
+      "actividad": "25.91"
+    },
+    {
+      "id": "14-2025-Mensual-IX",
+      "ejercicio": 2025,
+      "categoria": "Nivel IX / Mensual",
+      "base": "1188.72",
+      "paga": "2049.35",
+      "actividad": "25.91"
+    },
+    {
+      "id": "14-2026-Diario-VII",
+      "ejercicio": 2026,
+      "categoria": "Nivel VII / Diario",
+      "base": "44.03",
+      "paga": "2260.60",
+      "actividad": "26.68"
+    },
+    {
+      "id": "14-2026-Diario-VIII",
+      "ejercicio": 2026,
+      "categoria": "Nivel VIII / Diario",
+      "base": "42.87",
+      "paga": "2205.28",
+      "actividad": "26.68"
+    },
+    {
+      "id": "14-2026-Diario-IX",
+      "ejercicio": 2026,
+      "categoria": "Nivel IX / Diario",
+      "base": "40.81",
+      "paga": "2110.83",
+      "actividad": "26.68"
+    },
+    {
+      "id": "14-2026-Diario-X",
+      "ejercicio": 2026,
+      "categoria": "Nivel X / Diario",
+      "base": "39.83",
+      "paga": "2066.59",
+      "actividad": "26.68"
+    },
+    {
+      "id": "14-2026-Diario-XI",
+      "ejercicio": 2026,
+      "categoria": "Nivel XI / Diario",
+      "base": "39.55",
+      "paga": "2053.07",
+      "actividad": "26.68"
+    },
+    {
+      "id": "14-2026-Diario-XII",
+      "ejercicio": 2026,
+      "categoria": "Nivel XII / Diario",
+      "base": "39.10",
+      "paga": "2030.76",
+      "actividad": "26.68"
+    },
+    {
+      "id": "14-2026-Mensual-II",
+      "ejercicio": 2026,
+      "categoria": "Nivel II / Mensual",
+      "base": "1831.31",
+      "paga": "3056.18",
+      "actividad": "26.68"
+    },
+    {
+      "id": "14-2026-Mensual-III",
+      "ejercicio": 2026,
+      "categoria": "Nivel III / Mensual",
+      "base": "1576.27",
+      "paga": "2658.31",
+      "actividad": "26.68"
+    },
+    {
+      "id": "14-2026-Mensual-IV",
+      "ejercicio": 2026,
+      "categoria": "Nivel IV / Mensual",
+      "base": "1530.65",
+      "paga": "2594.11",
+      "actividad": "26.68"
+    },
+    {
+      "id": "14-2026-Mensual-V",
+      "ejercicio": 2026,
+      "categoria": "Nivel V / Mensual",
+      "base": "1449.90",
+      "paga": "2528.51",
+      "actividad": "26.68"
+    },
+    {
+      "id": "14-2026-Mensual-VI",
+      "ejercicio": 2026,
+      "categoria": "Nivel VI / Mensual",
+      "base": "1362.85",
+      "paga": "2326.06",
+      "actividad": "26.68"
+    },
+    {
+      "id": "14-2026-Mensual-VII",
+      "ejercicio": 2026,
+      "categoria": "Nivel VII / Mensual",
+      "base": "1320.75",
+      "paga": "2260.75",
+      "actividad": "26.68"
+    },
+    {
+      "id": "14-2026-Mensual-VIII",
+      "ejercicio": 2026,
+      "categoria": "Nivel VIII / Mensual",
+      "base": "1285.43",
+      "paga": "2205.25",
+      "actividad": "26.68"
+    },
+    {
+      "id": "14-2026-Mensual-IX",
+      "ejercicio": 2026,
+      "categoria": "Nivel IX / Mensual",
+      "base": "1224.39",
+      "paga": "2110.83",
+      "actividad": "26.68"
+    }
+  ]
+}
