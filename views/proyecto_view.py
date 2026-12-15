@@ -7557,7 +7557,7 @@ class ProyectoView(QWidget):
                         fusion = True
                     else:
                         conn.execute(
-                            "UPDATE acu_items SET recurso_id=? WHERE id=?",
+                            "UPDATE acu_items SET recurso_id=?, codigo_bc3_origen=NULL WHERE id=?",
                             (nuevo_id, viejo['id'])
                         )
                         if rn and not admite_desperdicio(rn['tipo'], rn['unidad']):
@@ -9129,9 +9129,9 @@ class ProyectoView(QWidget):
         for ai in conn.execute("SELECT * FROM acu_items WHERE partida_id=?", (part_id,)).fetchall():
             conn.execute(
                 "INSERT INTO acu_items (partida_id, recurso_id, cuadrilla, cantidad, precio, orden,"
-                " sub_partida_id, desperdicio) VALUES (?,?,?,?,?,?,?,?)",
+                " sub_partida_id, desperdicio, codigo_bc3_origen) VALUES (?,?,?,?,?,?,?,?,?)",
                 (new_id, ai['recurso_id'], ai['cuadrilla'], ai['cantidad'], ai['precio'],
-                 ai['orden'], ai['sub_partida_id'], ai['desperdicio'] or 0)
+                 ai['orden'], ai['sub_partida_id'], ai['desperdicio'] or 0, ai['codigo_bc3_origen'])
             )
         conn.commit()
         conn.close()
@@ -9976,7 +9976,7 @@ class ProyectoView(QWidget):
             acu_id = self._acu_row_ids[r]
             row = conn.execute(
                 "SELECT recurso_id, cuadrilla, cantidad, COALESCE(precio,0) as precio,"
-                " sub_partida_id, COALESCE(desperdicio,0) AS desperdicio"
+                " sub_partida_id, COALESCE(desperdicio,0) AS desperdicio, codigo_bc3_origen"
                 " FROM acu_items WHERE id=?", (acu_id,)
             ).fetchone()
             if row:
@@ -10020,7 +10020,8 @@ class ProyectoView(QWidget):
                 try:
                     entro = enlazar_copia(conn, self._partida_actual_id,
                                           it['sub_partida_id'], it['cantidad'] or 0,
-                                          partida['proyecto_id'], recurso_id=it['recurso_id'])
+                                          partida['proyecto_id'], recurso_id=it['recurso_id'],
+                                          codigo_bc3_origen=it.get('codigo_bc3_origen'))
                 except ValueError:
                     entro = False
                 if not entro:
@@ -10041,9 +10042,9 @@ class ProyectoView(QWidget):
                 precio_ins = it['precio']
             conn.execute(
                 "INSERT INTO acu_items (partida_id, recurso_id, cuadrilla, cantidad, precio,"
-                " desperdicio) VALUES (?,?,?,?,?,?)",
+                " desperdicio, codigo_bc3_origen) VALUES (?,?,?,?,?,?,?)",
                 (self._partida_actual_id, it['recurso_id'], cuad, cant, precio_ins,
-                 it.get('desperdicio') or 0)
+                 it.get('desperdicio') or 0, it.get('codigo_bc3_origen'))
             )
         _recalcular_pu(conn, self._partida_actual_id)
         conn.commit()
@@ -10451,7 +10452,7 @@ class ProyectoView(QWidget):
         conn.execute("DELETE FROM biblioteca_acu_items WHERE cu_id=?", (cu_id,))
         acu_items = conn.execute(
             "SELECT a.recurso_id, a.cuadrilla, a.cantidad, a.desperdicio, "
-            "       COALESCE(a.precio, r.precio) AS precio, a.sub_partida_id "
+            "       COALESCE(a.precio, r.precio) AS precio, a.sub_partida_id, a.codigo_bc3_origen "
             "FROM acu_items a JOIN recursos r ON r.id = a.recurso_id "
             "WHERE a.partida_id=?", (self._partida_actual_id,)
         ).fetchall()
@@ -10462,9 +10463,9 @@ class ProyectoView(QWidget):
                        if it['sub_partida_id'] else it['recurso_id'])
             conn.execute(
                 "INSERT INTO biblioteca_acu_items (cu_id, recurso_id, cuadrilla, cantidad, precio,"
-                " desperdicio) VALUES (?,?,?,?,?,?)",
+                " desperdicio, codigo_bc3_origen) VALUES (?,?,?,?,?,?,?)",
                 (cu_id, rid_bib, it['cuadrilla'], it['cantidad'], it['precio'],
-                 it['desperdicio'] or 0)
+                 it['desperdicio'] or 0, it['codigo_bc3_origen'])
             )
         conn.commit()
         conn.close()
