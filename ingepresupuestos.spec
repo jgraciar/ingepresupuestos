@@ -70,6 +70,7 @@ datas = [
     # Traducciones de la interfaz (utils/i18n.py): un JSON por idioma con el
     # texto en español como clave. Sin ellos la app sale toda en español.
     ('resources/i18n/*.json',                'resources/i18n'),
+    ('resources/salarios_territoriales/*.json', 'resources/salarios_territoriales'),
     # Mapa QML (QtLocation/OSM) para marcar la ubicación del proyecto.
     ('resources/map.qml',                    'resources'),
     # Escena 3D del visor BIM (views/bim_visor.py).
