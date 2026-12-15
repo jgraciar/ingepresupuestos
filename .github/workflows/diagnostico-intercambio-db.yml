@@ -88,9 +88,18 @@ jobs:
                           if rec and d.get('precio') is None: d['precio_efectivo']=rec['precio']
                       lista.append(json.dumps(d,sort_keys=True,default=str))
                   datos[tabla]=collections.Counter(lista)
-              for tabla in ('pie_rubros','gastos_generales','formula_monomios','formula_periodos','pie_presupuesto'):
+              for tabla in ('pie_rubros','gastos_generales','formula_periodos','pie_presupuesto'):
                   filas=c.execute(f'SELECT * FROM {tabla} WHERE proyecto_id=?',(pid,)).fetchall()
                   datos[tabla]=collections.Counter(json.dumps(normalizar(r,('id','proyecto_id')),sort_keys=True,default=str) for r in filas)
+              # Normalizar las referencias de las fórmulas por orden de cabecera.
+              fs=list(c.execute('SELECT * FROM formulas WHERE proyecto_id=? ORDER BY numero,id',(pid,)))
+              fm={r['id']:n for n,r in enumerate(fs)}
+              datos['formulas']=[normalizar(r,('id','proyecto_id')) for r in fs]
+              for tabla in ('formula_monomios','formula_monomio_iu'):
+                  filas=c.execute(f'SELECT * FROM {tabla} WHERE proyecto_id=?',(pid,))
+                  datos[tabla]=collections.Counter(json.dumps(normalizar(r,('id','proyecto_id'),{'formula_id':fm}),sort_keys=True) for r in filas)
+              filas=c.execute('SELECT a.* FROM formula_subpresupuestos a JOIN formulas f ON f.id=a.formula_id WHERE f.proyecto_id=?',(pid,))
+              datos['formula_subpresupuestos']=collections.Counter(json.dumps(normalizar(r,(),{'formula_id':fm,'sub_presupuesto_id':sm}),sort_keys=True) for r in filas)
               # Documentos de ejecución: normalizar sus identificadores sin
               # confundir las partidas ni los recursos de instalaciones distintas.
               for padre, hijos in (
@@ -122,6 +131,20 @@ jobs:
                   lista.append(json.dumps(d,sort_keys=True))
               datos['almacen_ingreso']=collections.Counter(lista)
               return datos
+
+          def sembrar_formulas(c,pid):
+              assert not c.execute('SELECT 1 FROM formulas WHERE proyecto_id=?',(pid,)).fetchone()
+              subs=[r[0] for r in c.execute('SELECT id FROM sub_presupuestos WHERE proyecto_id=? ORDER BY id',(pid,))]
+              for n in (1,2):
+                  f=c.execute('INSERT INTO formulas (proyecto_id,numero,nombre) VALUES (?,?,?)',(pid,n,f'Fórmula sintética {n}')).lastrowid
+                  sub=subs[n-1] if len(subs)>=n else None
+                  c.execute('INSERT INTO formula_subpresupuestos (formula_id,sub_presupuesto_id) VALUES (?,?)',(f,sub))
+                  for orden,simbolo,indice,coef in ((1,'A','47',0.4),(2,'B','39',0.6)):
+                      c.execute('INSERT INTO formula_monomios (proyecto_id,formula_id,orden,simbolo,descripcion,indice_inei,coeficiente) VALUES (?,?,?,?,?,?,?)',(pid,f,orden,simbolo,f'Monomio {simbolo}',indice,coef))
+                      c.execute('INSERT INTO formula_monomio_iu (proyecto_id,formula_id,orden,indice_inei,monto) VALUES (?,?,?,?,?)',(pid,f,orden,indice,coef*1000*n))
+              c.execute('INSERT OR REPLACE INTO formula_periodos (proyecto_id,oferta_anio,oferta_mes,reajuste_anio,reajuste_mes,area_inei) VALUES (?,2025,12,2026,1,?)',(pid,'01'))
+              c.commit()
+              print('Fórmulas sintéticas incorporadas al proyecto',pid)
 
           def sembrar_ejecucion(c,pid):
               partida=c.execute('SELECT id,precio_unitario FROM partidas WHERE proyecto_id=? AND es_titulo=0 ORDER BY id LIMIT 1',(pid,)).fetchone()
@@ -165,7 +188,9 @@ jobs:
                   print('diferencias económicas en filas:',sum((inicial-migrada).values()),sum((migrada-inicial).values()))
                   if migrada!=inicial: errores.append('migración: datos económicos distintos')
                   pids=[r[0] for r in c.execute('SELECT id FROM proyectos ORDER BY id')]
-                  for pid in pids: sembrar_ejecucion(c,pid)
+                  for pid in pids:
+                      sembrar_ejecucion(c,pid)
+                      sembrar_formulas(c,pid)
                   originales={pid:foto(c,pid) for pid in pids}
               assert pids, 'No hay proyectos de ejemplo'
               for pid in pids:
