@@ -269,7 +269,7 @@ def test_biblioteca_seleccion_precio_de_uso_y_reimportacion(tmp_path,monkeypatch
             rid=conn.execute("INSERT INTO recursos(descripcion,tipo,unidad,precio) VALUES ('Material prueba exportacion','MAT','ud',99)").lastrowid
             pct=conn.execute("INSERT INTO recursos(descripcion,tipo,unidad,precio) VALUES ('Varios prueba exportacion','EQ','%mt',0)").lastrowid
             for nombre,grupo,precio,cu in [('Unidad A','Grupo prueba A',10,10.5),('Unidad B','Grupo prueba B',20,21),('No seleccionado','Grupo fuera',30,30)]:
-                cid=conn.execute('INSERT INTO biblioteca_cu(descripcion,unidad,grupo,costo_unitario,especificaciones) VALUES (?,?,?,?,?)',(nombre,'ud',grupo,cu,'Texto de prueba')).lastrowid
+                cid=conn.execute('INSERT INTO biblioteca_cu(descripcion,unidad,grupo,costo_unitario,especificaciones) VALUES (?,?,?,?,?)',(nombre,'' if nombre=='Unidad A' else 'ud',grupo,cu,'Texto de prueba')).lastrowid
                 conn.execute('INSERT INTO biblioteca_acu_items(cu_id,recurso_id,cantidad,precio) VALUES (?,?,1,?)',(cid,rid,precio))
                 if nombre!='No seleccionado':
                     conn.execute('INSERT INTO biblioteca_acu_items(cu_id,recurso_id,cantidad,precio) VALUES (?,?,5,0)',(cid,pct))
@@ -284,14 +284,15 @@ def test_biblioteca_seleccion_precio_de_uso_y_reimportacion(tmp_path,monkeypatch
         assert b['divisa']=='EUR'
         assert {c['precio'] for c in b['conceptos'].values() if c['resumen']=='Material prueba exportacion'}=={10,20}
         assert not any(c['resumen']=='No seleccionado' for c in b['conceptos'].values())
+        assert next(c for c in b['conceptos'].values() if c['resumen']=='Unidad A')['unidad']==''
         r=import_biblioteca_bc3(str(ruta),modo='duplicar',nombre_base='REIMPORTADA')
         assert r['n_creados']==2 and r['n_cuadran']==2 and not r['descuadres']
         conn=db.get_db()
         try:
-            filas=conn.execute("SELECT id,descripcion,costo_unitario,grupo FROM biblioteca_cu WHERE grupo LIKE 'REIMPORTADA%' ORDER BY descripcion").fetchall()
-            assert [(f['descripcion'],f['costo_unitario'],f['grupo']) for f in filas]==[
-                ('Unidad A',10.5,'REIMPORTADA · Grupo prueba A'),
-                ('Unidad B',21,'REIMPORTADA · Grupo prueba B')]
+            filas=conn.execute("SELECT id,descripcion,unidad,costo_unitario,grupo FROM biblioteca_cu WHERE grupo LIKE 'REIMPORTADA%' ORDER BY descripcion").fetchall()
+            assert [(f['descripcion'],f['unidad'],f['costo_unitario'],f['grupo']) for f in filas]==[
+                ('Unidad A','',10.5,'REIMPORTADA · Grupo prueba A'),
+                ('Unidad B','ud',21,'REIMPORTADA · Grupo prueba B')]
             for f,precio in zip(filas,(10,20)):
                 ins=conn.execute("SELECT r.unidad,i.precio,i.cantidad FROM biblioteca_acu_items i JOIN recursos r ON r.id=i.recurso_id WHERE i.cu_id=? ORDER BY r.unidad",(f['id'],)).fetchall()
                 assert [tuple(x) for x in ins]==[('%mt',0,5),('ud',precio,1)]
