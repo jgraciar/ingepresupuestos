@@ -148,3 +148,29 @@ def test_presupuesto_sqlite_exporta_y_reimporta(tmp_path,monkeypatch):
         db.set_decimales_metrado(dm)
         for t,n in dc.items():
             db.set_decimales_cant_acu(n,t)
+
+
+def test_porcentajes_relectura_dinamica(tmp_path):
+    from dataclasses import replace
+    from core.bc3_importer import _Calculo
+    cs,ds,ms=modelo()
+    cs[0]=replace(cs[0],precio=D('37.70'))
+    cs[1]=replace(cs[1],precio=D('37.70'))
+    cs[2]=replace(cs[2],precio=D('18.85'))
+    cs.extend([Concepto('%CI_1','%','Costes indirectos',D('2')),
+               Concepto('%P_2','%','Herramientas',D('10'))])
+    ds['P1']=[Componente('MO1',cantidad=D('.5'),porcentajes=('%CI_1','%P_2')),
+              Componente('MAT1',porcentajes=('%CI_1',)),
+              Componente('%CI_1',cantidad=D('.02')),
+              Componente('%P_2',cantidad=D('.1'))]
+    p=tmp_path/'porcentajes.bc3'
+    guardar_bc3(p,cs,ds,ms)
+    calc=_Calculo(leer_bc3(str(p)))
+    assert calc.precio_calculado('P1')==18.85
+    items=calc.items_acu('P1')
+    assert [it['unidad'] for it in items[-2:]]==['%ci','%mo']
+    assert [it['cantidad'] for it in items[-2:]]==[2,10]
+    # Al cambiar un precio se recalculan ambos porcentajes.
+    calc.bc3['conceptos']['MO1']['precio']=40
+    nuevo=_Calculo(calc.bc3)
+    assert nuevo.precio_calculado('P1')==30.05
