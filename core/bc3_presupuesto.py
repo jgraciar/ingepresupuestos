@@ -10,6 +10,7 @@ from pathlib import Path
 import os
 
 from core import database as db
+from core.bc3_codigos import CodigosBC3, codigo_origen
 from core.bc3_exporter import (
     Concepto, Componente, Medicion, ErrorExportacionBC3, guardar_bc3,
 )
@@ -96,6 +97,11 @@ def modelo_presupuesto(conn, pid, *, permitir_mediciones_equivalentes=False):
     titulos={}
     recursos={}
     pila=set()
+    origenes={p['id']:codigo_origen(p['especificaciones']) for p in
+              conn.execute('SELECT id,especificaciones FROM partidas WHERE proyecto_id=?',(pid,))}
+    codigos=CodigosBC3(origenes.values(),reservados=['OBRA'])
+    aux_codigos={}
+    sub_codigos={}
     # Los códigos generados son inequívocos incluso si los ítems se repiten
     # entre subpresupuestos o un recurso tiene varios precios de uso.
     def agregar(c):
@@ -125,7 +131,10 @@ def modelo_presupuesto(conn, pid, *, permitir_mediciones_equivalentes=False):
                 tipo=_TIPOS.get(it['tipo'])
                 if tipo is None:
                     raise ErrorExportacionBC3('Naturaleza desconocida de auxiliar: '+str(it['tipo']))
-                h='A'+str(tipo)+'_'+str(auxiliar['id'])
+                clave_aux=(auxiliar['id'],tipo)
+                if clave_aux not in aux_codigos:
+                    aux_codigos[clave_aux]=codigos.asignar(origenes[auxiliar['id']], 'A'+str(tipo)+'_'+str(auxiliar['id']))
+                h=aux_codigos[clave_aux]
                 acu(auxiliar,h,tipo)
                 if cs[h].precio!=_decimal(it['precio']):
                     raise ErrorExportacionBC3('Precio de uso del auxiliar discordante')
@@ -135,7 +144,7 @@ def modelo_presupuesto(conn, pid, *, permitir_mediciones_equivalentes=False):
                     raise ErrorExportacionBC3(f"{p['item']}: naturaleza de recurso no representada todavía")
                 clave=(it['recurso_id'],it['descripcion'],it['unidad'],tipo,_decimal(it['precio']))
                 if clave not in recursos:
-                    h=('SC_' if tipo==0 else 'R')+str(len(recursos)+1)
+                    h=codigos.asignar(None,('SC_' if tipo==0 else 'R')+str(len(recursos)+1))
                     recursos[clave]=h
                     agregar(Concepto(h,it['unidad'] or 'ud',it['descripcion'],
                         _decimal(it['precio']),tipo))
@@ -220,11 +229,12 @@ def modelo_presupuesto(conn, pid, *, permitir_mediciones_equivalentes=False):
         if clave in titulos:
             raise ErrorExportacionBC3('Ítem duplicado: '+str(clave))
         if p['es_titulo']:
-            k=agregar(Concepto('C'+str(p['id'])+'#','',p['descripcion'],
+            k=codigos.asignar(origenes[p['id']], 'C'+str(p['id']))
+            agregar(Concepto(k+'#','',p['descripcion'],
                                _decimal(db._rn(x['total'],dp))))
             titulos[clave]=k
         else:
-            k='P'+str(p['id'])
+            k=codigos.asignar(origenes[p['id']], 'P'+str(p['id']))
             acu(p,k)
             titulos[clave]=None
         pendientes.append((p,k))
@@ -233,7 +243,9 @@ def modelo_presupuesto(conn, pid, *, permitir_mediciones_equivalentes=False):
         sid=p['sub_presupuesto_id']
         padre='OBRA'
         if sid is not None:
-            padre='S'+str(sid)
+            if sid not in sub_codigos:
+                sub_codigos[sid]=codigos.asignar(None,'S'+str(sid))
+            padre=sub_codigos[sid]
             if sid not in sub_creados:
                 agregar(Concepto(padre+'#','',subs[sid],grupos[sid]))
                 enlace('OBRA',padre)
