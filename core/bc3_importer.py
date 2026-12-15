@@ -618,6 +618,9 @@ class _Calculo:
             for it in items:
                 if it['unidad'] in ('%mo', '%mt', '%eq'):
                     it['tipo'] = 'SC'
+        from core.bc3_codigos import origen_recurso
+        for it in items:
+            it['codigo_bc3_origen']=origen_recurso(self.bc3,it['codigo_bc3'])
         return items
 
 
