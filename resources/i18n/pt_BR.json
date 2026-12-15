@@ -3530,5 +3530,6 @@
   "Simular línea de crédito renovable": "Simular linha de crédito rotativo",
   "Tasa efectiva anual (%)": "Taxa efetiva anual (%)",
   "Tasas efectivas anuales (%), separadas por punto y coma": "Taxas efetivas anuais (%), separadas por ponto e vírgula",
-  "Una fila por hipótesis. Las tasas se modifican en puntos porcentuales; los costes, en porcentaje relativo.": "Uma linha por hipótese. As taxas variam em pontos percentuais; os custos, em percentual relativo."
+  "Una fila por hipótesis. Las tasas se modifican en puntos porcentuales; los costes, en porcentaje relativo.": "Uma linha por hipótese. As taxas variam em pontos percentuais; os custos, em percentual relativo.",
+  "Valor actual del coste; los alcances originales pueden diferir.": "Valor presente do custo; os escopos originais podem ser diferentes."
 }
