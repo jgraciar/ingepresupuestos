@@ -3783,6 +3783,32 @@ def exportar_pdf(proyecto_id):
 # ─── EXPORTAR PROYECTO COMO .DB (SQLite individual) ──────────────────────────
 
 def exportar_proyecto_db(proyecto_id: int, dest_path: str) -> str:
+    """Genera y verifica una copia temporal antes de sustituir el destino."""
+    import tempfile
+    from core.config import DB_PATH
+    destino = os.path.abspath(os.fspath(dest_path))
+    activa = os.path.abspath(os.fspath(DB_PATH))
+    if (os.path.normcase(os.path.realpath(destino)) ==
+            os.path.normcase(os.path.realpath(activa)) or
+            (os.path.exists(destino) and os.path.exists(activa)
+             and os.path.samefile(destino, activa))):
+        raise ValueError("No se puede exportar sobre la base de datos activa")
+    # Una BD abierta con WAL o journal no se puede sustituir con seguridad.
+    if any(os.path.exists(destino + sufijo) for sufijo in ('-wal','-shm','-journal')):
+        raise ValueError("El archivo de destino tiene una transacción activa")
+    fd, temporal = tempfile.mkstemp(prefix='.ingepresupuestos-', suffix='.db',
+                                    dir=os.path.dirname(destino))
+    os.close(fd)
+    try:
+        _exportar_proyecto_db_temporal(proyecto_id, temporal)
+        os.replace(temporal, destino)
+    finally:
+        if os.path.exists(temporal):
+            os.unlink(temporal)
+    return dest_path
+
+
+def _exportar_proyecto_db_temporal(proyecto_id: int, dest_path: str) -> str:
     """Exporta un proyecto completo a un archivo SQLite ``.db`` independiente.
 
     Replica el esquema de la BD origen y copia únicamente las filas del
@@ -3798,30 +3824,23 @@ def exportar_proyecto_db(proyecto_id: int, dest_path: str) -> str:
     import sqlite3
     conn_src = get_db()
     try:
+        conn_src.execute("BEGIN")
         proy = conn_src.execute(
             "SELECT * FROM proyectos WHERE id=?", (proyecto_id,)
         ).fetchone()
         if not proy:
             raise ValueError(f"Proyecto {proyecto_id} no existe")
 
-        # Eliminar archivo destino si existe (sqlite3.connect crea o abre)
-        try:
-            os.remove(dest_path)
-        except FileNotFoundError:
-            pass
-
+        # El destino es un fichero temporal vacío, creado por el envoltorio.
         conn_dst = sqlite3.connect(dest_path)
         conn_dst.row_factory = sqlite3.Row
         try:
             # Replicar esquema completo desde origen
             for row in conn_src.execute(
                 "SELECT sql FROM sqlite_master "
-                "WHERE type='table' AND sql IS NOT NULL"
+                "WHERE type='table' AND sql IS NOT NULL AND name NOT LIKE 'sqlite_%'"
             ).fetchall():
-                try:
-                    conn_dst.execute(row['sql'])
-                except Exception:
-                    pass
+                conn_dst.execute(row['sql'])
             conn_dst.commit()
 
             def _insert(table_row):
@@ -3842,12 +3861,8 @@ def exportar_proyecto_db(proyecto_id: int, dest_path: str) -> str:
 
             # Conservar la versión de numeración de las precedencias para
             # impedir que una apertura posterior repita una migración antigua.
-            conn_dst.executemany(
-                "INSERT INTO configuracion (clave, valor) VALUES (?,?)",
-                conn_src.execute(
-                    "SELECT clave, valor FROM configuracion "
-                    "WHERE clave='cron_pred_numbering'"
-                ).fetchall())
+            from core.intercambio_configuracion import exportar_configuracion
+            exportar_configuracion(conn_src, conn_dst)
 
             valores_proy = dict(proy)
             valores_proy['usuario_id'] = None
@@ -3954,6 +3969,11 @@ def exportar_proyecto_db(proyecto_id: int, dest_path: str) -> str:
             from core.intercambio_formulas import exportar_formulas
             exportar_formulas(conn_src, conn_dst, proyecto_id)
 
+            errores_fk = conn_dst.execute("PRAGMA foreign_key_check").fetchall()
+            if errores_fk:
+                raise ValueError(f"Exportación con {len(errores_fk)} referencias inválidas")
+            if conn_dst.execute("PRAGMA integrity_check").fetchone()[0] != 'ok':
+                raise ValueError("El archivo exportado no supera la prueba de integridad")
             conn_dst.commit()
         finally:
             conn_dst.close()
