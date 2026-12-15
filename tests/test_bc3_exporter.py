@@ -87,7 +87,8 @@ def test_rechaza_perdida_y_conserva_archivo(tmp_path,defecto):
     assert list(tmp_path.iterdir())==[p]
 
 
-def test_presupuesto_sqlite_exporta_y_reimporta(tmp_path,monkeypatch):
+@pytest.mark.parametrize('porcentajes',[False,True])
+def test_presupuesto_sqlite_exporta_y_reimporta(tmp_path,monkeypatch,porcentajes):
     from pathlib import Path
     import shutil
     from core import database as db
@@ -114,6 +115,11 @@ def test_presupuesto_sqlite_exporta_y_reimporta(tmp_path,monkeypatch):
             for nombre,tipo,unidad,precio,cantidad in [('Oficial','MO','h',20,.5),('Ladrillo','MAT','ud',7.5,1)]:
                 rid=conn.execute("INSERT INTO recursos(descripcion,tipo,unidad,precio) VALUES (?,?,?,?)",(nombre,tipo,unidad,precio)).lastrowid
                 conn.execute("INSERT INTO acu_items(partida_id,recurso_id,cantidad,precio) VALUES (?,?,?,?)",(p,rid,cantidad,precio))
+            if porcentajes:
+                for nombre,tipo,unidad,tasa in [('Costes indirectos','SC','%ci',2),('Herramientas','EQ','%mo',10)]:
+                    rid=conn.execute('INSERT INTO recursos(descripcion,tipo,unidad,precio) VALUES (?,?,?,0)',(nombre,tipo,unidad)).lastrowid
+                    conn.execute('INSERT INTO acu_items(partida_id,recurso_id,cantidad,precio) VALUES (?,?,?,0)',(p,rid,tasa))
+                db._recalcular_pu(conn,p)
             conn.execute("INSERT INTO metrados_detalle(partida_id,orden,descripcion,n_elementos,largo,parcial) VALUES (?,1,'Muro norte',1,2,2)",(p,))
             conn.commit()
         finally:
@@ -121,19 +127,29 @@ def test_presupuesto_sqlite_exporta_y_reimporta(tmp_path,monkeypatch):
         ruta=tmp_path/'obra.bc3'
         exportar_presupuesto_bc3(pid,ruta)
         bc3=leer_bc3(str(ruta))
-        assert bc3['conceptos']['OBRA']['precio']==35
+        esperado=18.85 if porcentajes else 17.50
+        total=37.70 if porcentajes else 35
+        assert bc3['conceptos']['OBRA']['precio']==total
         assert bc3['k']['gg']==13 and bc3['k']['bi']==6 and bc3['k']['iva']==21
         assert bc3['mediciones'][0]['lineas']==[['','Muro norte','1.00','2.00','','']]
         nuevo,_,_=guardar_presupuesto_bc3(str(ruta))
         items,totales=db.calcular_totales(nuevo)
         partidas=[x for x in items if not x['partida']['es_titulo']]
-        assert len(partidas)==1 and partidas[0]['partida']['precio_unitario']==17.50
-        assert partidas[0]['partida']['metrado']==2 and totales['cd']==35
+        assert len(partidas)==1 and partidas[0]['partida']['precio_unitario']==esperado
+        assert partidas[0]['partida']['metrado']==2 and totales['cd']==total
         conn=db.get_db()
         try:
             filas,_=db.get_acu_items(conn,partidas[0]['partida']['id'])
-            assert sorted((x['descripcion'],x['tipo'],x['cantidad'],x['precio']) for x in filas)==[
+            assert sorted((x['descripcion'],x['tipo'],x['cantidad'],x['precio']) for x in filas if not x['unidad'].startswith('%'))==[
                 ('Ladrillo','MAT',1,7.5),('Oficial','MO',.5,20)]
+            if porcentajes:
+                assert {x['unidad']:x['cantidad'] for x in filas if x['unidad'].startswith('%')}=={'%ci':2,'%mo':10}
+                assert {x['unidad']:x['parcial'] for x in filas if x['unidad'].startswith('%')}=={'%ci':.35,'%mo':1.0}
+                for x in filas:
+                    if x['tipo']=='MO':
+                        conn.execute('UPDATE acu_items SET precio=40 WHERE id=?',(x['id'],))
+                assert db._recalcular_pu(conn,partidas[0]['partida']['id'])==30.05
+                conn.rollback()
             f=conn.execute("SELECT descripcion,n_elementos,largo,parcial FROM metrados_detalle WHERE partida_id=?",(partidas[0]['partida']['id'],)).fetchone()
             assert tuple(f)==('Muro norte',1,2,2)
             assert conn.execute("SELECT moneda FROM proyectos WHERE id=?",(nuevo,)).fetchone()[0]=='Euros'
