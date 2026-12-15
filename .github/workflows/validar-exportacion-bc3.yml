@@ -28,6 +28,8 @@ jobs:
         run: python -m pip install -r requirements.txt pytest
       - name: Pruebas específicas y regresión del importador
         run: python -m pytest tests/test_bc3_exporter.py tests/test_importador_bc3.py tests/test_i18n.py -q -rs --junitxml=bc3.xml
+      - name: Aislamiento económico por proyecto
+        run: python -m pytest tests/test_precision_proyecto.py -q -rs --junitxml=precision.xml
       - name: Regresión de operaciones de copia
         run: |
           python -m pytest tests/test_asignar_acu_biblioteca.py tests/test_subpartidas.py tests/test_arbol_niveles_y_duplicar.py -q -rs --junitxml=copias.xml
@@ -38,3 +40,4 @@ jobs:
           path: |
             bc3.xml
             copias.xml
+            precision.xml
