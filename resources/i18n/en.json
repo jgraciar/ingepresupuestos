@@ -3549,4 +3549,6 @@
   "🧠 memoria global (el LLM la usará)": "🧠 global memory (the LLM will use it)",
   "🧮 Calc": "🧮 Calc",
   "🧮 Totales": "🧮 Totals"
+,
+  "Entradas históricas recuperadas. Guarde una nueva versión para conservar los cambios.": "Historical inputs restored. Save a new version to keep your changes."
 }
