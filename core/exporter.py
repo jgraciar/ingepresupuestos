@@ -3783,9 +3783,14 @@ def exportar_pdf(proyecto_id):
 # ─── EXPORTAR PROYECTO COMO .DB (SQLite individual) ──────────────────────────
 
 def exportar_proyecto_db(proyecto_id: int, dest_path: str) -> str:
+    """Exporta un proyecto sin históricos privados ni cuentas."""
+    return _exportar_db_atomico(dest_path, lambda temporal: _exportar_proyecto_db_temporal(proyecto_id, temporal))
+
+
+def _exportar_db_atomico(dest_path, generar):
     """Genera y verifica una copia temporal antes de sustituir el destino."""
     import tempfile
-    from core.config import DB_PATH
+    from core.database import DB_PATH
     destino = os.path.abspath(os.fspath(dest_path))
     activa = os.path.abspath(os.fspath(DB_PATH))
     if (os.path.normcase(os.path.realpath(destino)) ==
@@ -3808,167 +3813,159 @@ def exportar_proyecto_db(proyecto_id: int, dest_path: str) -> str:
     return dest_path
 
 
-def _exportar_proyecto_db_temporal(proyecto_id: int, dest_path: str) -> str:
-    """Exporta un proyecto completo a un archivo SQLite ``.db`` independiente.
+def _copiar_proyecto_db(conn_src, conn_dst, proyecto_id):
+    """Copia las filas de un proyecto usando una instantánea común."""
+    import sqlite3
+    proy = conn_src.execute(
+        "SELECT * FROM proyectos WHERE id=?", (proyecto_id,)
+    ).fetchone()
+    if not proy:
+        raise ValueError(f"Proyecto {proyecto_id} no existe")
+    def _insert(table_row):
+        ph = ','.join(['?'] * len(table_row))
+        return tuple(table_row), ph
 
-    Replica el esquema de la BD origen y copia únicamente las filas del
-    proyecto y sus dependientes (partidas, acu_items, recursos referenciados,
-    metrados_detalle, acero_detalle, cronograma_partidas, spec_imagenes,
-    gastos_generales, pie_rubros, sub_presupuestos, formula_monomios,
-    formula_periodos, pie_presupuesto). Simétrico con lo que reimporta
-    ``ingepresupuestos_db_importer.importar_proyecto_db_directo``.
-    Retorna ``dest_path``.
+    # La cartera es una dependencia del proyecto, no una preferencia
+    # global. No exportar cuentas ni credenciales de otra instalación.
+    if proy['portafolio_id'] is not None:
+        cartera = conn_src.execute(
+            "SELECT * FROM portafolios WHERE id=?",
+            (proy['portafolio_id'],)
+        ).fetchone()
+        if cartera is None:
+            raise ValueError("El proyecto referencia una cartera inexistente")
+        tup, ph = _insert(cartera)
+        conn_dst.execute(f"INSERT OR IGNORE INTO portafolios VALUES ({ph})", tup)
 
-    Espejo de la ruta ``/proyecto/<pid>/exportar/proyecto-db`` del Flask.
-    """
+    valores_proy = dict(proy)
+    valores_proy['usuario_id'] = None
+    tup = tuple(valores_proy[c] for c in proy.keys())
+    ph = ','.join(['?'] * len(tup))
+    conn_dst.execute(f"INSERT INTO proyectos VALUES ({ph})", tup)
+
+    # sub-partidas: incluidas (no es un listado del presupuesto).
+    partidas = conn_src.execute(
+        "SELECT * FROM partidas WHERE proyecto_id=?", (proyecto_id,)
+    ).fetchall()
+    part_ids = []
+    for row in partidas:
+        tup, ph = _insert(row)
+        conn_dst.execute(f"INSERT INTO partidas VALUES ({ph})", tup)
+        part_ids.append(row['id'])
+
+    if part_ids:
+        marcs = ','.join(['?'] * len(part_ids))
+
+        acu_items = conn_src.execute(
+            f"SELECT * FROM acu_items WHERE partida_id IN ({marcs})",
+            part_ids
+        ).fetchall()
+        recurso_ids = list({r['recurso_id'] for r in acu_items})
+        for row in acu_items:
+            tup, ph = _insert(row)
+            conn_dst.execute(f"INSERT INTO acu_items VALUES ({ph})", tup)
+
+        if recurso_ids:
+            rmarcs = ','.join(['?'] * len(recurso_ids))
+            for row in conn_src.execute(
+                f"SELECT * FROM recursos WHERE id IN ({rmarcs})",
+                recurso_ids
+            ).fetchall():
+                tup, ph = _insert(row)
+                conn_dst.execute(
+                    f"INSERT OR IGNORE INTO recursos VALUES ({ph})", tup
+                )
+
+        # Tablas opcionales (saltar silenciosamente si no existen)
+        for tabla in ("metrados_detalle", "acero_detalle",
+                      "cronograma_partidas", "spec_imagenes",
+                      "bim_vinculos"):
+            try:
+                for row in conn_src.execute(
+                    f"SELECT * FROM {tabla} WHERE partida_id IN ({marcs})",
+                    part_ids
+                ).fetchall():
+                    tup, ph = _insert(row)
+                    conn_dst.execute(
+                        f"INSERT INTO {tabla} VALUES ({ph})", tup
+                    )
+            except sqlite3.OperationalError:
+                pass
+
+    for tabla in ("gastos_generales", "pie_rubros", "sub_presupuestos",
+                  "formula_periodos", "pie_presupuesto", "bim_modelos"):
+        try:
+            for row in conn_src.execute(
+                f"SELECT * FROM {tabla} WHERE proyecto_id=?",
+                (proyecto_id,)
+            ).fetchall():
+                tup, ph = _insert(row)
+                conn_dst.execute(f"INSERT INTO {tabla} VALUES ({ph})", tup)
+        except sqlite3.OperationalError:
+            pass
+    # Instantáneas de certificación: sin dependencias de partidas vivas.
+    for row in conn_src.execute(
+            "SELECT * FROM complementos_certificaciones WHERE proyecto_id=?",
+            (proyecto_id,)):
+        tup, ph = _insert(row)
+        conn_dst.execute(f"INSERT INTO complementos_certificaciones VALUES ({ph})", tup)
+    # Categorías con FSR y cuadrillas (#76): mismas ids, y sus
+    # recursos aunque ningún ACU los use todavía.
+    for tabla in ("fsr_parametros", "mo_categorias", "cuadrillas"):
+        for row in conn_src.execute(
+                f"SELECT * FROM {tabla} WHERE proyecto_id=?",
+                (proyecto_id,)).fetchall():
+            tup, ph = _insert(row)
+            conn_dst.execute(f"INSERT INTO {tabla} VALUES ({ph})", tup)
+    for row in conn_src.execute(
+            "SELECT m.* FROM cuadrilla_miembros m JOIN cuadrillas q"
+            " ON q.id=m.cuadrilla_id WHERE q.proyecto_id=?",
+            (proyecto_id,)).fetchall():
+        tup, ph = _insert(row)
+        conn_dst.execute(f"INSERT INTO cuadrilla_miembros VALUES ({ph})", tup)
+    from core.cuadrillas import recursos_derivados
+    for rid in recursos_derivados(conn_src, proyecto_id):
+        row = conn_src.execute("SELECT * FROM recursos WHERE id=?",
+                               (rid,)).fetchone()
+        if row:
+            tup, ph = _insert(row)
+            conn_dst.execute(f"INSERT OR IGNORE INTO recursos VALUES ({ph})", tup)
+    conn_dst.executemany(
+        "INSERT INTO bim_elementos VALUES (?,?,?)",
+        conn_src.execute(
+            "SELECT e.modelo_id, e.global_id, e.datos FROM bim_elementos e "
+            "JOIN bim_modelos m ON m.id=e.modelo_id WHERE m.proyecto_id=? "
+            "ORDER BY e.rowid", (proyecto_id,)).fetchall())
+
+    from core.intercambio_ejecucion import exportar_ejecucion
+    exportar_ejecucion(conn_src, conn_dst, proyecto_id)
+    from core.intercambio_formulas import exportar_formulas
+    exportar_formulas(conn_src, conn_dst, proyecto_id)
+
+
+
+def _exportar_proyectos_db_temporal(proyectos, dest_path, preparar=None, finalizar=None):
+    """Una instantánea SQLite para todo el grupo y sus históricos."""
     import sqlite3
     conn_src = get_db()
     try:
         conn_src.execute("BEGIN")
-        proy = conn_src.execute(
-            "SELECT * FROM proyectos WHERE id=?", (proyecto_id,)
-        ).fetchone()
-        if not proy:
-            raise ValueError(f"Proyecto {proyecto_id} no existe")
-
-        # El destino es un fichero temporal vacío, creado por el envoltorio.
+        if preparar is not None:
+            preparar(conn_src)
         conn_dst = sqlite3.connect(dest_path)
         conn_dst.row_factory = sqlite3.Row
         try:
-            # Replicar esquema completo desde origen
             for row in conn_src.execute(
-                "SELECT sql FROM sqlite_master "
-                "WHERE type='table' AND sql IS NOT NULL AND name NOT LIKE 'sqlite_%'"
+                "SELECT sql FROM sqlite_master WHERE type='table' "
+                "AND sql IS NOT NULL AND name NOT LIKE 'sqlite_%'"
             ).fetchall():
                 conn_dst.execute(row['sql'])
-            conn_dst.commit()
-
-            def _insert(table_row):
-                ph = ','.join(['?'] * len(table_row))
-                return tuple(table_row), ph
-
-            # La cartera es una dependencia del proyecto, no una preferencia
-            # global. No exportar cuentas ni credenciales de otra instalación.
-            if proy['portafolio_id'] is not None:
-                cartera = conn_src.execute(
-                    "SELECT * FROM portafolios WHERE id=?",
-                    (proy['portafolio_id'],)
-                ).fetchone()
-                if cartera is None:
-                    raise ValueError("El proyecto referencia una cartera inexistente")
-                tup, ph = _insert(cartera)
-                conn_dst.execute(f"INSERT INTO portafolios VALUES ({ph})", tup)
-
-            # Conservar la versión de numeración de las precedencias para
-            # impedir que una apertura posterior repita una migración antigua.
             from core.intercambio_configuracion import exportar_configuracion
             exportar_configuracion(conn_src, conn_dst)
-
-            valores_proy = dict(proy)
-            valores_proy['usuario_id'] = None
-            tup = tuple(valores_proy[c] for c in proy.keys())
-            ph = ','.join(['?'] * len(tup))
-            conn_dst.execute(f"INSERT INTO proyectos VALUES ({ph})", tup)
-
-            # sub-partidas: incluidas (no es un listado del presupuesto).
-            partidas = conn_src.execute(
-                "SELECT * FROM partidas WHERE proyecto_id=?", (proyecto_id,)
-            ).fetchall()
-            part_ids = []
-            for row in partidas:
-                tup, ph = _insert(row)
-                conn_dst.execute(f"INSERT INTO partidas VALUES ({ph})", tup)
-                part_ids.append(row['id'])
-
-            if part_ids:
-                marcs = ','.join(['?'] * len(part_ids))
-
-                acu_items = conn_src.execute(
-                    f"SELECT * FROM acu_items WHERE partida_id IN ({marcs})",
-                    part_ids
-                ).fetchall()
-                recurso_ids = list({r['recurso_id'] for r in acu_items})
-                for row in acu_items:
-                    tup, ph = _insert(row)
-                    conn_dst.execute(f"INSERT INTO acu_items VALUES ({ph})", tup)
-
-                if recurso_ids:
-                    rmarcs = ','.join(['?'] * len(recurso_ids))
-                    for row in conn_src.execute(
-                        f"SELECT * FROM recursos WHERE id IN ({rmarcs})",
-                        recurso_ids
-                    ).fetchall():
-                        tup, ph = _insert(row)
-                        conn_dst.execute(
-                            f"INSERT OR IGNORE INTO recursos VALUES ({ph})", tup
-                        )
-
-                # Tablas opcionales (saltar silenciosamente si no existen)
-                for tabla in ("metrados_detalle", "acero_detalle",
-                              "cronograma_partidas", "spec_imagenes",
-                              "bim_vinculos"):
-                    try:
-                        for row in conn_src.execute(
-                            f"SELECT * FROM {tabla} WHERE partida_id IN ({marcs})",
-                            part_ids
-                        ).fetchall():
-                            tup, ph = _insert(row)
-                            conn_dst.execute(
-                                f"INSERT INTO {tabla} VALUES ({ph})", tup
-                            )
-                    except sqlite3.OperationalError:
-                        pass
-
-            for tabla in ("gastos_generales", "pie_rubros", "sub_presupuestos",
-                          "formula_periodos", "pie_presupuesto", "bim_modelos"):
-                try:
-                    for row in conn_src.execute(
-                        f"SELECT * FROM {tabla} WHERE proyecto_id=?",
-                        (proyecto_id,)
-                    ).fetchall():
-                        tup, ph = _insert(row)
-                        conn_dst.execute(f"INSERT INTO {tabla} VALUES ({ph})", tup)
-                except sqlite3.OperationalError:
-                    pass
-            # Instantáneas de certificación: sin dependencias de partidas vivas.
-            for row in conn_src.execute(
-                    "SELECT * FROM complementos_certificaciones WHERE proyecto_id=?",
-                    (proyecto_id,)):
-                tup, ph = _insert(row)
-                conn_dst.execute(f"INSERT INTO complementos_certificaciones VALUES ({ph})", tup)
-            # Categorías con FSR y cuadrillas (#76): mismas ids, y sus
-            # recursos aunque ningún ACU los use todavía.
-            for tabla in ("fsr_parametros", "mo_categorias", "cuadrillas"):
-                for row in conn_src.execute(
-                        f"SELECT * FROM {tabla} WHERE proyecto_id=?",
-                        (proyecto_id,)).fetchall():
-                    tup, ph = _insert(row)
-                    conn_dst.execute(f"INSERT INTO {tabla} VALUES ({ph})", tup)
-            for row in conn_src.execute(
-                    "SELECT m.* FROM cuadrilla_miembros m JOIN cuadrillas q"
-                    " ON q.id=m.cuadrilla_id WHERE q.proyecto_id=?",
-                    (proyecto_id,)).fetchall():
-                tup, ph = _insert(row)
-                conn_dst.execute(f"INSERT INTO cuadrilla_miembros VALUES ({ph})", tup)
-            from core.cuadrillas import recursos_derivados
-            for rid in recursos_derivados(conn_src, proyecto_id):
-                row = conn_src.execute("SELECT * FROM recursos WHERE id=?",
-                                       (rid,)).fetchone()
-                if row:
-                    tup, ph = _insert(row)
-                    conn_dst.execute(f"INSERT OR IGNORE INTO recursos VALUES ({ph})", tup)
-            conn_dst.executemany(
-                "INSERT INTO bim_elementos VALUES (?,?,?)",
-                conn_src.execute(
-                    "SELECT e.modelo_id, e.global_id, e.datos FROM bim_elementos e "
-                    "JOIN bim_modelos m ON m.id=e.modelo_id WHERE m.proyecto_id=? "
-                    "ORDER BY e.rowid", (proyecto_id,)).fetchall())
-
-            from core.intercambio_ejecucion import exportar_ejecucion
-            exportar_ejecucion(conn_src, conn_dst, proyecto_id)
-            from core.intercambio_formulas import exportar_formulas
-            exportar_formulas(conn_src, conn_dst, proyecto_id)
-
+            for pid in proyectos:
+                _copiar_proyecto_db(conn_src, conn_dst, pid)
+            if finalizar is not None:
+                finalizar(conn_src, conn_dst)
             errores_fk = conn_dst.execute("PRAGMA foreign_key_check").fetchall()
             if errores_fk:
                 raise ValueError(f"Exportación con {len(errores_fk)} referencias inválidas")
@@ -3980,3 +3977,7 @@ def _exportar_proyecto_db_temporal(proyecto_id: int, dest_path: str) -> str:
     finally:
         conn_src.close()
     return dest_path
+
+
+def _exportar_proyecto_db_temporal(proyecto_id: int, dest_path: str) -> str:
+    return _exportar_proyectos_db_temporal((proyecto_id,), dest_path)
