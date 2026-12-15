@@ -1,0 +1,188 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Adaptador de presupuestos SQLite al modelo de exportación BC3.
+
+Se exporta el coste de ejecución del árbol, no el total con impuestos.
+Los porcentajes del pie simple viajan como información en ~K. Las
+situaciones todavía no representables provocan un error explícito.
+"""
+from decimal import Decimal
+from pathlib import Path
+import os
+
+from core import database as db
+from core.bc3_exporter import (
+    Concepto, Componente, Medicion, ErrorExportacionBC3, guardar_bc3,
+)
+
+_DIVISAS = {
+    'Euros':'EUR','Dólares':'USD','Soles':'PEN','Pesos Chilenos':'CLP',
+    'Pesos Colombianos':'COP','Bolivianos':'BOB','Reales':'BRL',
+    'Pesos Argentinos':'ARS','Guaraníes':'PYG','Pesos Uruguayos':'UYU',
+    'Pesos Mexicanos':'MXN',
+}
+_TIPOS = {'MO':1,'EQ':2,'MAT':3}
+
+
+def _decimal(n):
+    return Decimal(str(n if n is not None else 0))
+
+
+def modelo_presupuesto(conn, pid):
+    """Construye el modelo a partir de una única transacción de lectura."""
+    proyecto=conn.execute('SELECT * FROM proyectos WHERE id=?',(pid,)).fetchone()
+    if proyecto is None:
+        raise ErrorExportacionBC3('Proyecto inexistente')
+    divisa=_DIVISAS.get(proyecto['moneda'])
+    if divisa is None:
+        raise ErrorExportacionBC3('Divisa del proyecto no admitida')
+    dp,dm=db.get_decimales_ppto(),db.get_decimales_metrado()
+    dr=max(db.get_decimales_cant_acu(t) for t in ('MO','EQ','MAT','SC'))
+    if dp!=2:
+        raise ErrorExportacionBC3('La relectura actual de BC3 exige importes a dos decimales')
+    items,totales=db.calcular_totales(pid,conn)
+    cs={}
+    ds={}
+    ms=[]
+    pendientes=[]
+    titulos={}
+    recursos={}
+    pila=set()
+    # Los códigos generados son inequívocos incluso si los ítems se repiten
+    # entre subpresupuestos o un recurso tiene varios precios de uso.
+    def agregar(c):
+        k=c.codigo.rstrip('#')
+        if k in cs and cs[k]!=c:
+            raise ErrorExportacionBC3('Código repetido con distinto contenido: '+k)
+        cs[k]=c
+        return k
+    def enlace(p,h,cantidad=Decimal(1)):
+        ds.setdefault(p,[]).append(Componente(h,cantidad=cantidad))
+
+    def acu(p,k):
+        if p['id'] in pila:
+            raise ErrorExportacionBC3('Ciclo de auxiliares')
+        if k in cs:
+            return
+        pila.add(p['id'])
+        agregar(Concepto(k,p['unidad'] or 'ud',p['descripcion'],
+            _decimal(p['precio_unitario']),texto=(p['especificaciones'] or '').strip()))
+        filas,_=db.get_acu_items(conn,p['id'])
+        for it in filas:
+            if (it['unidad'] or '').startswith('%'):
+                raise ErrorExportacionBC3(f"{p['item']}: porcentaje pendiente de correspondencia FIEBDC")
+            if it.get('sub_partida_id') is not None:
+                auxiliar=conn.execute('SELECT * FROM partidas WHERE id=? AND proyecto_id=?',
+                    (it['sub_partida_id'],pid)).fetchone()
+                if auxiliar is None:
+                    raise ErrorExportacionBC3('Auxiliar ajeno o inexistente')
+                if it['tipo']!='SC':
+                    raise ErrorExportacionBC3('Auxiliar de naturaleza no representada todavía')
+                h='A'+str(auxiliar['id'])
+                acu(auxiliar,h)
+                if cs[h].precio!=_decimal(it['precio']):
+                    raise ErrorExportacionBC3('Precio de uso del auxiliar discordante')
+            else:
+                tipo=_TIPOS.get(it['tipo'])
+                if tipo is None:
+                    raise ErrorExportacionBC3(f"{p['item']}: naturaleza de recurso no representada todavía")
+                clave=(it['recurso_id'],it['descripcion'],it['unidad'],tipo,_decimal(it['precio']))
+                if clave not in recursos:
+                    h='R'+str(len(recursos)+1)
+                    recursos[clave]=h
+                    agregar(Concepto(h,it['unidad'] or 'ud',it['descripcion'],
+                        _decimal(it['precio']),tipo))
+                h=recursos[clave]
+            enlace(k,h,_decimal(it['cantidad']))
+        pila.remove(p['id'])
+
+    def detalle(p):
+        if conn.execute('SELECT 1 FROM acero_detalle WHERE partida_id=? LIMIT 1',
+                        (p['id'],)).fetchone():
+            raise ErrorExportacionBC3(f"{p['item']}: mediciones de acero pendientes de conversión")
+        filas=conn.execute('SELECT * FROM metrados_detalle WHERE partida_id=? ORDER BY orden,id',
+                          (p['id'],)).fetchall()
+        salida=[]
+        for f in filas:
+            if f['n_estructuras'] not in (None,1) or f['area'] is not None:
+                raise ErrorExportacionBC3(f"{p['item']}: medición con factores adicionales")
+            salida.append((f['descripcion'] or '',f['n_elementos'],f['largo'],
+                f['ancho'],f['alto'],f['parcial']))
+        return tuple(salida)
+
+    agregar(Concepto('OBRA##','',proyecto['nombre'],_decimal(db._rn(totales['cd'],dp))))
+    subs={r['id']:r['nombre'] for r in conn.execute(
+        'SELECT id,nombre FROM sub_presupuestos WHERE proyecto_id=?',(pid,))}
+    grupos={}
+    for x in items:
+        p=x['partida']
+        sid=p['sub_presupuesto_id']
+        if sid is not None and sid not in subs:
+            raise ErrorExportacionBC3('Subpresupuesto inexistente')
+        if sid is not None:
+            grupos[sid]=grupos.get(sid,Decimal(0))+(_decimal(db._rn(x['total'],dp)) if not p['es_titulo'] else 0)
+    for x in items:
+        p=x['partida']
+        sid=p['sub_presupuesto_id']
+        clave=(sid,p['item'])
+        if clave in titulos:
+            raise ErrorExportacionBC3('Ítem duplicado: '+str(clave))
+        if p['es_titulo']:
+            k=agregar(Concepto('C'+str(p['id'])+'#','',p['descripcion'],
+                               _decimal(db._rn(x['total'],dp))))
+            titulos[clave]=k
+        else:
+            k='P'+str(p['id'])
+            acu(p,k)
+            titulos[clave]=None
+        pendientes.append((p,k))
+    sub_creados=set()
+    for p,k in pendientes:
+        sid=p['sub_presupuesto_id']
+        padre='OBRA'
+        if sid is not None:
+            padre='S'+str(sid)
+            if sid not in sub_creados:
+                agregar(Concepto(padre+'#','',subs[sid],grupos[sid]))
+                enlace('OBRA',padre)
+                sub_creados.add(sid)
+        pref=p['item'].rsplit('.',1)[0] if '.' in p['item'] else None
+        while pref:
+            if titulos.get((sid,pref)):
+                padre=titulos[(sid,pref)]
+                break
+            pref=pref.rsplit('.',1)[0] if '.' in pref else None
+        enlace(padre,k,Decimal(1) if p['es_titulo'] else _decimal(db._rn(p['metrado'],dm)))
+    por_codigo={k:p for p,k in pendientes if not p['es_titulo']}
+    def rutas(p,ruta):
+        for i,it in enumerate(ds.get(p,()),1):
+            h=it.codigo
+            pos=ruta+(i,)
+            if cs[h].codigo.endswith('#'):
+                rutas(h,pos)
+            else:
+                partida=por_codigo[h]
+                ms.append(Medicion(p,h,pos,it.cantidad,detalle(partida)))
+    rutas('OBRA',())
+    # El ~K conserva las tasas nominales, no un pie arbitrario ni su estado
+    # de activación. No se aplica automáticamente al PEM reimportado.
+    return (tuple(cs.values()),ds,ms),dict(divisa=divisa,dp=dp,dm=dm,dr=dr,
+        gg=proyecto['gf_pct'],bi=proyecto['utilidad_pct'],iva=proyecto['igv_pct'])
+
+
+def exportar_presupuesto_bc3(pid,destino,usuario=None):
+    """Exporta el presupuesto, sin modificar la BD activa."""
+    destino=Path(destino)
+    activa=Path(db.DB_PATH)
+    if (destino.resolve()==activa.resolve() or
+            (destino.exists() and activa.exists() and os.path.samefile(destino,activa))):
+        raise ErrorExportacionBC3('No se puede sobrescribir la base activa')
+    conn=db.get_db()
+    try:
+        conn.execute('BEGIN')
+        if usuario is not None:
+            from core import comparar_presupuestos as C
+            C._autorizar_proyectos_archivo(conn,usuario,(pid,))
+        args,opciones=modelo_presupuesto(conn,pid)
+        return guardar_bc3(destino,*args,**opciones)
+    finally:
+        conn.close()
