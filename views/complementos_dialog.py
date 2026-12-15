@@ -756,6 +756,8 @@ class ComplementosDialog(QDialog):
         self.btn_zip = self._boton(fl, tr("Instalar .zip…"), self._de_zip, True)
         self.btn_carpeta = self._boton(fl, tr("Instalar carpeta…"), self._de_carpeta)
         self.btn_crear = self._boton(fl, tr("Crear complemento…"), self._crear)
+        self.btn_salarios = self._boton(fl, tr("Catálogo salarial de España"), self._actualizar_salarios)
+        self.btn_salarios.setEnabled(self.puede and not gestor.modo_seguro())
         self._boton(fl, tr("Abrir carpeta"), self._abrir_carpeta)
         self.btn_sinc = self._boton(fl, tr("Sincronizar"), self.sincronizar)
         self.btn_sinc.setToolTip(tr(
@@ -976,6 +978,12 @@ class ComplementosDialog(QDialog):
                 self._ofrecidos[i.id][1], self).exec())
             return
         DetallesDialog(i, self).exec()
+
+    def _actualizar_salarios(self):
+        if not gestor.puede_gestionar() or gestor.modo_seguro():
+            return
+        from views.actualizador_salarial_dialog import ActualizadorSalarialDialog
+        ActualizadorSalarialDialog(self).exec()
 
     def _de_zip(self):
         ruta, _ = QFileDialog.getOpenFileName(
