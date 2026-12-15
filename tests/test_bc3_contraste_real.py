@@ -95,6 +95,10 @@ def test_presupuesto_real(bd,tmp_path,monkeypatch):
     exportar_presupuesto_bc3(pid,destino,permitir_mediciones_equivalentes=True)
     bmeta=leer_bc3(str(destino))
     assert bmeta['decimales_medicion']==meta['decimales_medicion']
+    print('Precisión exportada DS:',bmeta['decimales_medicion'],
+          'DSP:',bmeta['decimales_linea_medicion'],
+          'Líneas con expresión:',sum(ln[0]=='3' for m in bmeta['mediciones'] for ln in m['lineas']))
+
     assert bmeta['conceptos'][bmeta['raiz']]['precio']==esperado
     print('SHA256 exportación:',hashlib.sha256(destino.read_bytes()).hexdigest())
     nuevo,_,_=guardar_presupuesto_bc3(str(destino))
