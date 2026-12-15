@@ -47,7 +47,7 @@ def _serializar_partida(conn, part_id: int, camino=frozenset()) -> dict:
 
     # ACU items con descripción/tipo/unidad del recurso
     acu = conn.execute(
-        """SELECT ai.cuadrilla, ai.cantidad, ai.orden, ai.sub_partida_id,
+        """SELECT ai.cuadrilla, ai.cantidad, ai.orden, ai.sub_partida_id, ai.codigo_bc3_origen,
                   COALESCE(ai.desperdicio, 0) AS desperdicio,
                   COALESCE(ai.precio, r.precio, 0) AS precio,
                   r.codigo, r.descripcion, r.tipo, r.unidad, r.indice_inei
@@ -418,7 +418,7 @@ def pegar(conn, pid_destino: int, sub_ppto_id: int | None,
                             ai.get('descripcion') or '', ai.get('tipo') or 'SC',
                             ai.get('unidad') or '', float(ai.get('precio') or 0))
                     enlazar(conn, new_pid, sid, ai.get('cantidad') or 0,
-                            ai.get('orden'), recurso_id=rid)
+                            ai.get('orden'), recurso_id=rid, codigo_bc3_origen=ai.get('codigo_bc3_origen'))
                     # Su costo puede ser otro aquí (precios del proyecto): solo
                     # entonces cambia el PU de la partida pegada.
                     pu = conn.execute("SELECT precio_unitario FROM partidas"
@@ -443,10 +443,10 @@ def pegar(conn, pid_destino: int, sub_ppto_id: int | None,
                     con_subs = True
                 conn.execute(
                     "INSERT INTO acu_items (partida_id, recurso_id, cuadrilla,"
-                    " cantidad, precio, orden, desperdicio) VALUES (?,?,?,?,?,?,?)",
+                    " cantidad, precio, orden, desperdicio, codigo_bc3_origen) VALUES (?,?,?,?,?,?,?,?)",
                     (new_pid, rec_id, ai.get('cuadrilla'),
                      ai.get('cantidad'), precio_dst, ai.get('orden'),
-                     ai.get('desperdicio') or 0)
+                     ai.get('desperdicio') or 0, ai.get('codigo_bc3_origen'))
                 )
 
             if con_subs:
