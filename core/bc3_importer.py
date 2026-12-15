@@ -224,6 +224,7 @@ def leer_bc3(ruta: str) -> dict:
         'k': {'ci': 0.0, 'gg': 0.0, 'bi': 0.0, 'baja': 0.0, 'iva': 0.0},
         'conceptos': {}, 'descomp': {}, 'textos': {}, 'mediciones': [],
         'decimales_medicion': 2, 'decimales_linea_medicion': 2,
+        'precision_medicion_explicita': False, 'precision_parcial_explicita': False,
         'rendimientos_vacios_exportador': 0,
         'raiz': None, 'capitulos': set(), 'alias': {},
     }
@@ -267,13 +268,19 @@ def leer_bc3(ruta: str) -> dict:
             corto = _sub(f[0]) if f else []
             largo = _sub(f[2]) if len(f)>2 else []
             ds = decimales(corto, 2, 2)
+            explicita_ds = len(corto)>2 and bool(re.fullmatch(r'[0-6]',corto[2]))
+            explicita_dsp = False
             if len(largo) >= 15 and re.fullmatch(r'[A-Za-z]{3}', largo[14]):
                 ds = decimales(largo, 11, ds)
                 dsp = decimales(largo, 12, 2)
+                explicita_ds = explicita_ds or bool(re.fullmatch(r'[0-6]',largo[11]))
+                explicita_dsp = bool(re.fullmatch(r'[0-6]',largo[12]))
             else:
                 dsp = 2
             bc3['decimales_medicion'] = ds
             bc3['decimales_linea_medicion'] = dsp
+            bc3['precision_medicion_explicita'] = explicita_ds
+            bc3['precision_parcial_explicita'] = explicita_dsp
             if len(f) > 1:
                 pct = _sub(f[1]) + [''] * 5
                 for i, k in enumerate(('ci', 'gg', 'bi', 'baja', 'iva')):
@@ -877,7 +884,31 @@ def _fmt(v: float) -> str:
 
 # ── Presupuesto → proyecto ───────────────────────────────────────────────────
 
+def _perfil_bc3_mediciones(bc3):
+    """Primera etapa: DS/DSP según el lector existente; importes a céntimos.
+
+    No se declaran resueltos los campos diferenciados de importes y ACU.
+    Se conserva el cálculo histórico de ACU hasta verificar esos campos.
+    """
+    from dataclasses import replace
+    from core.precision_proyecto import desde_configuracion
+    base=desde_configuracion()
+    return replace(base,importes=2,mediciones=bc3.get('decimales_medicion',2),
+                   parciales_medicion=bc3.get('decimales_linea_medicion',2),
+                   procedencia='bc3')
+
+
 def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
+    from core.precision_proyecto import contexto
+    bc3=bc3 if bc3 is not None else leer_bc3(ruta)
+    perfil=_perfil_bc3_mediciones(bc3)
+    with contexto(perfil):
+        resultado=_import_bc3_presupuesto(ruta,bc3)
+    resultado[0]['precision_economica']=perfil.serializar()
+    return resultado
+
+
+def _import_bc3_presupuesto(ruta: str, bc3: dict):
     """Devuelve ``(info, partidas, acus, recursos, metrados)`` como los demás
     importadores, listo para `importer.guardar_importacion`.
 
@@ -934,11 +965,14 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
     if bc3.get('rendimientos_vacios_exportador'):
         avisos.append(f"{bc3['rendimientos_vacios_exportador']} rendimientos vacíos "
                       "interpretados como cero según el exportador de origen.")
-    from core.database import get_decimales_metrado
-    if dm != get_decimales_metrado():
-        avisos.append(f"El BC3 declara {dm} decimales de medición; la configuración "
-                      f"activa usa {get_decimales_metrado()}. Revisar antes de valorar. "
-                      "No se modifica la configuración global de otros proyectos.")
+    if not bc3.get('precision_medicion_explicita'):
+        avisos.append(f"DS no consta explícitamente: se aplica el valor de lectura {dm}; "
+                      "precisión de origen no certificada.")
+    if not bc3.get('precision_parcial_explicita'):
+        avisos.append(f"DSP no consta explícitamente: se aplica el valor de lectura {dsp}.")
+    avisos.append('Perfil BC3 de mediciones asignado al proyecto; importes a 2 decimales '
+                  'y rendimientos de ACU según configuración inicial. Pendiente de '
+                  'compatibilidad con las precisiones diferenciadas de FIEBDC.')
 
     # Algunas exportaciones guardan los PU sin CI y el presupuesto y sus
     # capítulos con CI. Aceptar esa interpretación únicamente si todos
