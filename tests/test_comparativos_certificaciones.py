@@ -2005,7 +2005,11 @@ def test_diagnostico_landaben_precision_y_capitulos(obra,monkeypatch):
 def test_catalogo_salarial_territorial_alicante():
     from core.salarios_territoriales import referencias_territoriales
     filas=referencias_territoriales()
-    assert len(filas)==224
+    assert len(filas)==331
+    assert sum(r[1]=="Almería" for r in filas)==36
+    assert sum(r[1]=="Cádiz" for r in filas)==11
+    assert sum(r[1]=="Córdoba" for r in filas)==28
+    assert sum(r[1]=="Jaén" for r in filas)==32
     assert sum(r[1]=="Málaga" for r in filas)==42
     assert sum(r[1]=="Granada" for r in filas)==22
     assert sum(r[1]=="Sevilla" for r in filas)==54
@@ -2069,6 +2073,20 @@ def test_catalogo_salarial_territorial_alicante():
     assert por_id["29-2026-Mensual-VIII"][5]==D("1358.79")
     assert por_id["29-2026-Diario-JE-VIII"][12]==D("506.21")
     assert por_id["29-2026-Diario-JE-VIII"][9] is None
+    al=por_id["04-2026-Diario-VIII"]
+    assert al[5]==D("38.94") and al[6]==D("21.07") and al[7]==D("7.27")
+    assert al[10]==D("1711.42") and al[12]==D("492.50")
+    ca=por_id["11-2025-Diario-VIII"]
+    assert ca[5]==D("44.43") and ca[6]==D("7.01") and ca[22]==D("6.94")
+    assert ca[9]==D("17.18") and ca[10]==D("2076.38") and ca[12]==D("452.48")
+    assert all(r[3]==2025 for r in filas if r[1]=="Cádiz")
+    co=por_id["14-2026-Diario-VIII"]
+    assert co[5]==D("42.87") and co[17]==D("26.68") and co[10]==D("2205.28")
+    assert co[12] is None
+    ja=por_id["23-2026-Diario-VIII"]
+    assert ja[5]==D("38.30") and ja[6]==D("11.89") and ja[7]==D("5.99")
+    assert ja[10]==D("1942.64") and ja[12]==D("272.08")
+    assert all(r[11] is None for r in filas if r[1] in ("Almería","Cádiz","Córdoba","Jaén"))
     assert all(len(r)==26 for r in filas)
 
 
@@ -2092,7 +2110,7 @@ def test_excel_dinamico_tabla_territorial_calc(obra,tmp_path):
     try:
         ws=wb["España - coste horario"]
         cat=wb["España - tablas territoriales"]
-        assert cat.max_row==227
+        assert cat.max_row==334
         assert cat["C4"].value=="03000795011982"
         assert not ws["Y4"].protection.locked
         assert ws["Z4"].protection.locked
@@ -2274,7 +2292,7 @@ def test_catalogo_salarial_json_validacion_y_ampliacion(tmp_path,monkeypatch):
         combinar_catalogos_salariales(filas,local)
     monkeypatch.setattr(config,"USER_DATA_DIR",tmp_path)
     ampliado=referencias_territoriales()
-    assert len(ampliado)==225 and ampliado[-1]==filas[0]
+    assert len(ampliado)==332 and ampliado[-1]==filas[0]
     for cambios in ({"base":"NaN"},{"base":123.45},{"base":"-1"},
                     {"horas":1736},{"id":"41-2027-*"},{"ejercicio":True},
                     {"campo_desconocido":1}):
@@ -2297,4 +2315,4 @@ def test_catalogo_salarial_json_validacion_y_ampliacion(tmp_path,monkeypatch):
     with pytest.raises(CatalogoSalarialInvalido,match="Clave JSON repetida"):
         leer_catalogo_salarial(archivo)
     archivo.unlink()
-    assert len(referencias_territoriales())==224
+    assert len(referencias_territoriales())==331
