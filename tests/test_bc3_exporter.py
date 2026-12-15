@@ -88,7 +88,8 @@ def test_rechaza_perdida_y_conserva_archivo(tmp_path,defecto):
 
 
 @pytest.mark.parametrize('porcentajes',[False,True])
-def test_presupuesto_sqlite_exporta_y_reimporta(tmp_path,monkeypatch,porcentajes):
+@pytest.mark.parametrize('especial',['ordinaria','factores','acero'])
+def test_presupuesto_sqlite_exporta_y_reimporta(tmp_path,monkeypatch,porcentajes,especial):
     from pathlib import Path
     import shutil
     from core import database as db
@@ -120,23 +121,44 @@ def test_presupuesto_sqlite_exporta_y_reimporta(tmp_path,monkeypatch,porcentajes
                     rid=conn.execute('INSERT INTO recursos(descripcion,tipo,unidad,precio) VALUES (?,?,?,0)',(nombre,tipo,unidad)).lastrowid
                     conn.execute('INSERT INTO acu_items(partida_id,recurso_id,cantidad,precio) VALUES (?,?,?,0)',(p,rid,tasa))
                 db._recalcular_pu(conn,p)
-            conn.execute("INSERT INTO metrados_detalle(partida_id,orden,descripcion,n_elementos,largo,parcial) VALUES (?,1,'Muro norte',1,2,2)",(p,))
+            if especial=='acero':
+                conn.execute("INSERT INTO acero_detalle(partida_id,orden,descripcion,diametro,n_estructuras,n_elementos,n_veces,longitud,kg_ml,parcial) VALUES (?,1,'Barra','12',2,5,2,5.8,.994,115.304)",(p,))
+                conn.execute("UPDATE partidas SET metrado=115.30 WHERE id=?",(p,))
+            elif especial=='factores':
+                conn.execute("INSERT INTO metrados_detalle(partida_id,orden,descripcion,n_estructuras,n_elementos,area,largo,parcial) VALUES (?,1,'Muro norte',2,3,.5,2,6)",(p,))
+                conn.execute("UPDATE partidas SET metrado=6 WHERE id=?",(p,))
+            else:
+                conn.execute("INSERT INTO metrados_detalle(partida_id,orden,descripcion,n_elementos,largo,parcial) VALUES (?,1,'Muro norte',1,2,2)",(p,))
             conn.commit()
         finally:
             conn.close()
         ruta=tmp_path/'obra.bc3'
-        exportar_presupuesto_bc3(pid,ruta)
+        if especial!='ordinaria':
+            with pytest.raises(ErrorExportacionBC3,match='autorización'):
+                exportar_presupuesto_bc3(pid,ruta)
+            assert not ruta.exists()
+        exportar_presupuesto_bc3(pid,ruta,permitir_mediciones_equivalentes=especial!='ordinaria')
         bc3=leer_bc3(str(ruta))
         esperado=18.85 if porcentajes else 17.50
-        total=37.70 if porcentajes else 35
+        metrado={'ordinaria':2,'factores':6,'acero':115.30}[especial]
+        total=db.parcial_wysiwyg(metrado,esperado)
         assert bc3['conceptos']['OBRA']['precio']==total
         assert bc3['k']['gg']==13 and bc3['k']['bi']==6 and bc3['k']['iva']==21
-        assert bc3['mediciones'][0]['lineas']==[['','Muro norte','1.00','2.00','','']]
+        linea=bc3['mediciones'][0]['lineas'][0]
+        if especial=='ordinaria':
+            assert linea==['','Muro norte','1.00','2.00','','']
+        elif especial=='factores':
+            assert 'N. estr.=2' in linea[1] and 'Área=0.5' in linea[1]
+            assert linea[2:]==['3.00','2.00','','']
+        else:
+            assert bc3['decimales_medicion']==2 and bc3['decimales_linea_medicion']==4
+            assert 'Diámetro 12' in linea[1] and 'Veces=2' in linea[1]
+            assert linea[2:]==['20.0000','5.8000','0.9940','']
         nuevo,_,_=guardar_presupuesto_bc3(str(ruta))
         items,totales=db.calcular_totales(nuevo)
         partidas=[x for x in items if not x['partida']['es_titulo']]
         assert len(partidas)==1 and partidas[0]['partida']['precio_unitario']==esperado
-        assert partidas[0]['partida']['metrado']==2 and totales['cd']==total
+        assert db._rn(partidas[0]['partida']['metrado'],2)==metrado and db._rn(totales['cd'],2)==total
         conn=db.get_db()
         try:
             filas,_=db.get_acu_items(conn,partidas[0]['partida']['id'])
@@ -151,7 +173,13 @@ def test_presupuesto_sqlite_exporta_y_reimporta(tmp_path,monkeypatch,porcentajes
                 assert db._recalcular_pu(conn,partidas[0]['partida']['id'])==30.05
                 conn.rollback()
             f=conn.execute("SELECT descripcion,n_elementos,largo,parcial FROM metrados_detalle WHERE partida_id=?",(partidas[0]['partida']['id'],)).fetchone()
-            assert tuple(f)==('Muro norte',1,2,2)
+            if especial=='ordinaria':
+                assert tuple(f)==('Muro norte',1,2,2)
+            elif especial=='factores':
+                assert tuple(f)[1:]==(3,2,6)
+            else:
+                assert 'Diámetro 12' in f['descripcion']
+                assert tuple(f)[1:]==(20,5.8,115.304)
             assert conn.execute("SELECT moneda FROM proyectos WHERE id=?",(nuevo,)).fetchone()[0]=='Euros'
         finally:
             conn.close()
