@@ -1,0 +1,82 @@
+name: Contraste real de exportación BC3
+on:
+  push:
+    branches: [exportacion-bc3]
+    paths:
+      - '.github/workflows/contraste-exportacion-bc3.yml'
+      - 'core/bc3_*.py'
+      - 'tests/test_bc3_contraste_real.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contraste:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - muestra: alicante
+            url: https://www.alicante.es/docs/contratacion/Ciudad_Justicia_BC3.zip
+            archivo: alicante.zip
+            sha: 07b7afa5ec28f2a73c8a93f3b5992e6c4e0a4a06ae8e88f8f108fa5dcc171324
+            pem: '697444.60'
+            prueba: presupuesto_real
+          - muestra: landaben
+            url: https://hacienda.navarra.es/sicpportal/mtoGeneraDocumento.aspx?DOA=2503310900192BA02875&DOL=5
+            archivo: landaben.bc3
+            sha: 0aec68c19cef142e49fa000c9ebd07f2a62bf3b7139f7447938cb8bfa227a4e7
+            pem: '5959081.44'
+            prueba: presupuesto_real
+          - muestra: bcca
+            url: https://www.juntadeandalucia.es/sites/default/files/inline-files/2024/01/BCCA2023_V02.zip
+            archivo: bcca.zip
+            sha: ''
+            pem: ''
+            prueba: biblioteca_real
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Obtener fuente oficial sin conservar el archivo en el repositorio
+        env:
+          URL: ${{ matrix.url }}
+          ARCHIVO: ${{ matrix.archivo }}
+          SHA: ${{ matrix.sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p evidencia
+          curl --fail --location --retry 2 --max-time 120 --max-filesize 100000000 --proto '=https' --proto-redir '=https' "$URL" -o "$RUNNER_TEMP/$ARCHIVO"
+          if [ -n "$SHA" ]; then echo "$SHA  $RUNNER_TEMP/$ARCHIVO" | sha256sum -c; fi
+          sha256sum "$RUNNER_TEMP/$ARCHIVO" > evidencia/sha256.txt
+          printf '%s\n' "$URL" > evidencia/fuente.txt
+      - name: Dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0
+          python -m pip install -r requirements.txt pytest
+      - name: Contraste de importación, exportación y reimportación
+        env:
+          BC3_REAL: ${{ runner.temp }}/${{ matrix.archivo }}
+          PEM_OFICIAL: ${{ matrix.pem }}
+          PRUEBA: ${{ matrix.prueba }}
+        run: |
+          set -o pipefail
+          python -m pytest tests/test_bc3_contraste_real.py -k "$PRUEBA" -v -s --junitxml=evidencia/contraste.xml | tee evidencia/resultado.txt
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          casos=list(ET.parse("evidencia/contraste.xml").iter("testcase"))
+          assert len(casos)==1 and not any(casos[0].find(t) is not None for t in ("skipped","failure","error"))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: contraste-bc3-${{ matrix.muestra }}
+          path: evidencia/
+          retention-days: 7
