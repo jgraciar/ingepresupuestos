@@ -582,6 +582,7 @@ class _Calculo:
             # mantenerse dinámica incluso con otros porcentajes o líneas
             # ordinarias posteriores. No ampliar una máscara parcial.
             es_ci = (hijo.upper() in ('CI','%CI') or
+                     (self.bc3.get('programa')=='IngePresupuestos' and hijo.startswith('%CI_')) or
                      bool(re.match(r"^(?:costes?|costos?|c\.)\s+indirectos\b",desc,re.I)))
             if not unidad_app and k>0 and idx_cub == set(range(k)):
                 normales = {i for i,t in enumerate(tipos) if t is not None}
