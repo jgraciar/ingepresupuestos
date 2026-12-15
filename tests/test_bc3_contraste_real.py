@@ -2,8 +2,8 @@
 """Contraste de exportación BC3 con documentos oficiales descargados por CI.
 
 No redistribuye los archivos ni cambia el núcleo para forzar coincidencias.
-El perfil de medición se reproduce únicamente en el proceso de prueba:
-no se considera resuelto el bloqueo de precisión por proyecto.
+El perfil de medición se importa automáticamente; la configuración general
+se mantiene en dos decimales. No certifica todavía informes ni interfaz.
 """
 import os
 import hashlib
@@ -29,6 +29,7 @@ def bd(tmp_path, monkeypatch):
     monkeypatch.setattr(config,'DB_PATH',ruta)
     db.init_db()
     monkeypatch.setattr(db,'_DECIMALES_PPTO',2)
+    monkeypatch.setattr(db,'_DECIMALES_METRADO',2)
     monkeypatch.setattr(db,'_DECIMALES_CANT_ACU',{'MO':4,'MAT':4,'EQ':4,'SC':4})
     return ruta
 
@@ -47,13 +48,16 @@ def _foto(pid):
     items,t=db.calcular_totales(pid)
     conn=db.get_db()
     try:
+        from core.precision_proyecto import cargar
+        perfil=cargar(conn,pid)
+        assert perfil is not None
         principales=[]
         ac=Counter()
         med=Counter()
         for x in items:
             p=x['partida']
             principales.append((p['descripcion'],p['unidad'],p['es_titulo'],
-                p['nivel'],db._rn(p['metrado'],db.get_decimales_metrado()),
+                p['nivel'],db._rn(p['metrado'],perfil.mediciones),
                 p['precio_unitario'],db._rn(x['total'],2)))
             if p['es_titulo']:
                 continue
@@ -82,8 +86,19 @@ def _comparar(a,b,etiqueta,errores):
 
 def test_presupuesto_real(bd,tmp_path,monkeypatch):
     ruta,meta=_fuente()
-    monkeypatch.setattr(db,'_DECIMALES_METRADO',meta['decimales_medicion'])
+    from core.precision_proyecto import cargar
+    assert db.get_decimales_metrado()==2
     pid,_,info=guardar_presupuesto_bc3(str(ruta))
+    assert db.get_decimales_metrado()==2
+    conn=db.get_db()
+    try:
+        perfil=cargar(conn,pid)
+        assert perfil.mediciones==meta['decimales_medicion']
+        assert perfil.parciales_medicion==meta['decimales_linea_medicion']
+        assert perfil.procedencia=='bc3'
+        print('Perfil persistido:',perfil.serializar())
+    finally:
+        conn.close()
     a=_foto(pid)
     esperado=float(os.environ['PEM_OFICIAL'])
     print('PEM oficial:',esperado,'PEM importado:',a[3])
@@ -102,7 +117,9 @@ def test_presupuesto_real(bd,tmp_path,monkeypatch):
     assert bmeta['conceptos'][bmeta['raiz']]['precio']==esperado
     print('SHA256 exportación:',hashlib.sha256(destino.read_bytes()).hexdigest())
     nuevo,_,_=guardar_presupuesto_bc3(str(destino))
+    assert db.get_decimales_metrado()==2
     b=_foto(nuevo)
+    assert _foto(pid)==a
     print('PEM reimportado:',b[3])
     errores=[]
     _comparar(a[0],b[0],'Partidas, jerarquía, mediciones y precios',errores)
