@@ -1,0 +1,347 @@
+{
+  "esquema": 1,
+  "provincia": "Huelva",
+  "codigo_provincia": "21",
+  "convenio": "21000205011982",
+  "sector": "Construcción y obras públicas",
+  "publicacion": "2026-03-23",
+  "fuente": "https://ccoo.app/wp-content/uploads/ccoo-covenants/convenio-colectivo-industrias-de-la-construccion-y-obras-publicas-de-huelva.pdf",
+  "referencia": "BOP Huelva 29 de 12/02/2026, anexos II y IV; BOP 56 de 23/03/2026, anexo III corregido. Recopilación sindical, pp. 97-100.",
+  "notas": "Importes según recopilación de CCOO cotejada con la subsanación reproducida en Noticias Jurídicas. No se ha podido acceder al PDF original del BOP. Pluses por día trabajado; paga según retribución de pagas extras y vacaciones. Se conserva solo la tarifa de horas extra de sábados y festivos para categorías diarias; las otras tarifas dependen del tramo y quedan fuera del esquema actual. Sin inferencia de retribución anual ni jornada. Excluidos niveles de formación XIII y XIV. Las pensiones son las aportaciones anuales corregidas en marzo, no los incrementos de la publicación de febrero.",
+  "filas": [
+    {
+      "id": "21-2025-Diario-VI",
+      "ejercicio": 2025,
+      "categoria": "Nivel VI / Diario",
+      "base": "46.08",
+      "asistencia": "20.44",
+      "extrasalarial": "7.21",
+      "paga": "2081.59",
+      "pension": "520.08",
+      "extra_sabado_festivo": "19.60"
+    },
+    {
+      "id": "21-2025-Diario-VII",
+      "ejercicio": 2025,
+      "categoria": "Nivel VII / Diario",
+      "base": "43.48",
+      "asistencia": "20.44",
+      "extrasalarial": "7.21",
+      "paga": "1971.67",
+      "pension": "496.43",
+      "extra_sabado_festivo": "18.67"
+    },
+    {
+      "id": "21-2025-Diario-VIII",
+      "ejercicio": 2025,
+      "categoria": "Nivel VIII / Diario",
+      "base": "41.31",
+      "asistencia": "20.44",
+      "extrasalarial": "7.21",
+      "paga": "1879.94",
+      "pension": "476.68",
+      "extra_sabado_festivo": "18.61"
+    },
+    {
+      "id": "21-2025-Diario-IX",
+      "ejercicio": 2025,
+      "categoria": "Nivel IX / Diario",
+      "base": "39.22",
+      "asistencia": "20.44",
+      "extrasalarial": "7.21",
+      "paga": "1794.00",
+      "pension": "457.79",
+      "extra_sabado_festivo": "17.06"
+    },
+    {
+      "id": "21-2025-Diario-X",
+      "ejercicio": 2025,
+      "categoria": "Nivel X / Diario",
+      "base": "37.46",
+      "asistencia": "20.44",
+      "extrasalarial": "7.21",
+      "paga": "1719.51",
+      "pension": "441.75",
+      "extra_sabado_festivo": "16.41"
+    },
+    {
+      "id": "21-2025-Diario-XI",
+      "ejercicio": 2025,
+      "categoria": "Nivel XI / Diario",
+      "base": "36.26",
+      "asistencia": "20.44",
+      "extrasalarial": "7.21",
+      "paga": "1667.01",
+      "pension": "430.73",
+      "extra_sabado_festivo": "15.95"
+    },
+    {
+      "id": "21-2025-Diario-XII",
+      "ejercicio": 2025,
+      "categoria": "Nivel XII / Diario",
+      "base": "34.84",
+      "asistencia": "20.44",
+      "extrasalarial": "7.21",
+      "paga": "1606.04",
+      "pension": "417.70",
+      "extra_sabado_festivo": "15.38"
+    },
+    {
+      "id": "21-2025-Mensual-II",
+      "ejercicio": 2025,
+      "categoria": "Nivel II / Mensual",
+      "base": "1696.15",
+      "asistencia": "20.44",
+      "extrasalarial": "7.21",
+      "paga": "2523.61",
+      "pension": "620.44"
+    },
+    {
+      "id": "21-2025-Mensual-III",
+      "ejercicio": 2025,
+      "categoria": "Nivel III / Mensual",
+      "base": "1652.96",
+      "asistencia": "20.44",
+      "extrasalarial": "7.21",
+      "paga": "2462.57",
+      "pension": "605.68"
+    },
+    {
+      "id": "21-2025-Mensual-IV",
+      "ejercicio": 2025,
+      "categoria": "Nivel IV / Mensual",
+      "base": "1471.92",
+      "asistencia": "20.44",
+      "extrasalarial": "7.21",
+      "paga": "2206.87",
+      "pension": "553.18"
+    },
+    {
+      "id": "21-2025-Mensual-V",
+      "ejercicio": 2025,
+      "categoria": "Nivel V / Mensual",
+      "base": "1448.38",
+      "asistencia": "20.44",
+      "extrasalarial": "7.21",
+      "paga": "2170.10",
+      "pension": "544.24"
+    },
+    {
+      "id": "21-2025-Mensual-VI",
+      "ejercicio": 2025,
+      "categoria": "Nivel VI / Mensual",
+      "base": "1385.07",
+      "asistencia": "20.44",
+      "extrasalarial": "7.21",
+      "paga": "2084.24",
+      "pension": "526.90"
+    },
+    {
+      "id": "21-2025-Mensual-VII",
+      "ejercicio": 2025,
+      "categoria": "Nivel VII / Mensual",
+      "base": "1306.56",
+      "asistencia": "20.44",
+      "extrasalarial": "7.21",
+      "paga": "1973.37",
+      "pension": "503.25"
+    },
+    {
+      "id": "21-2025-Mensual-VIII",
+      "ejercicio": 2025,
+      "categoria": "Nivel VIII / Mensual",
+      "base": "1242.24",
+      "asistencia": "20.44",
+      "extrasalarial": "7.21",
+      "paga": "1882.58",
+      "pension": "484.12"
+    },
+    {
+      "id": "21-2025-Mensual-IX",
+      "ejercicio": 2025,
+      "categoria": "Nivel IX / Mensual",
+      "base": "1219.35",
+      "asistencia": "20.44",
+      "extrasalarial": "7.21",
+      "paga": "1850.22",
+      "pension": "476.24"
+    },
+    {
+      "id": "21-2025-Mensual-X",
+      "ejercicio": 2025,
+      "categoria": "Nivel X / Mensual",
+      "base": "1166.33",
+      "asistencia": "20.44",
+      "extrasalarial": "7.21",
+      "paga": "1773.52",
+      "pension": "446.61"
+    },
+    {
+      "id": "21-2026-Diario-VI",
+      "ejercicio": 2026,
+      "categoria": "Nivel VI / Diario",
+      "base": "47.46",
+      "asistencia": "21.05",
+      "extrasalarial": "7.43",
+      "paga": "2144.04",
+      "pension": "586.85",
+      "extra_sabado_festivo": "20.19"
+    },
+    {
+      "id": "21-2026-Diario-VII",
+      "ejercicio": 2026,
+      "categoria": "Nivel VII / Diario",
+      "base": "44.78",
+      "asistencia": "21.05",
+      "extrasalarial": "7.43",
+      "paga": "2030.82",
+      "pension": "560.20",
+      "extra_sabado_festivo": "19.23"
+    },
+    {
+      "id": "21-2026-Diario-VIII",
+      "ejercicio": 2026,
+      "categoria": "Nivel VIII / Diario",
+      "base": "42.55",
+      "asistencia": "21.05",
+      "extrasalarial": "7.43",
+      "paga": "1936.34",
+      "pension": "537.95",
+      "extra_sabado_festivo": "19.17"
+    },
+    {
+      "id": "21-2026-Diario-IX",
+      "ejercicio": 2026,
+      "categoria": "Nivel IX / Diario",
+      "base": "40.40",
+      "asistencia": "21.05",
+      "extrasalarial": "7.43",
+      "paga": "1847.82",
+      "pension": "516.66",
+      "extra_sabado_festivo": "17.57"
+    },
+    {
+      "id": "21-2026-Diario-X",
+      "ejercicio": 2026,
+      "categoria": "Nivel X / Diario",
+      "base": "38.58",
+      "asistencia": "21.05",
+      "extrasalarial": "7.43",
+      "paga": "1771.10",
+      "pension": "498.59",
+      "extra_sabado_festivo": "16.90"
+    },
+    {
+      "id": "21-2026-Diario-XI",
+      "ejercicio": 2026,
+      "categoria": "Nivel XI / Diario",
+      "base": "37.35",
+      "asistencia": "21.05",
+      "extrasalarial": "7.43",
+      "paga": "1717.02",
+      "pension": "486.17",
+      "extra_sabado_festivo": "16.43"
+    },
+    {
+      "id": "21-2026-Diario-XII",
+      "ejercicio": 2026,
+      "categoria": "Nivel XII / Diario",
+      "base": "35.89",
+      "asistencia": "21.05",
+      "extrasalarial": "7.43",
+      "paga": "1654.22",
+      "pension": "471.49",
+      "extra_sabado_festivo": "15.84"
+    },
+    {
+      "id": "21-2026-Mensual-II",
+      "ejercicio": 2026,
+      "categoria": "Nivel II / Mensual",
+      "base": "1747.03",
+      "asistencia": "21.05",
+      "extrasalarial": "7.43",
+      "paga": "2599.32",
+      "pension": "702.82"
+    },
+    {
+      "id": "21-2026-Mensual-III",
+      "ejercicio": 2026,
+      "categoria": "Nivel III / Mensual",
+      "base": "1702.55",
+      "asistencia": "21.05",
+      "extrasalarial": "7.43",
+      "paga": "2536.45",
+      "pension": "686.31"
+    },
+    {
+      "id": "21-2026-Mensual-IV",
+      "ejercicio": 2026,
+      "categoria": "Nivel IV / Mensual",
+      "base": "1516.08",
+      "asistencia": "21.05",
+      "extrasalarial": "7.43",
+      "paga": "2273.08",
+      "pension": "626.46"
+    },
+    {
+      "id": "21-2026-Mensual-V",
+      "ejercicio": 2026,
+      "categoria": "Nivel V / Mensual",
+      "base": "1491.83",
+      "asistencia": "21.05",
+      "extrasalarial": "7.43",
+      "paga": "2235.20",
+      "pension": "616.54"
+    },
+    {
+      "id": "21-2026-Mensual-VI",
+      "ejercicio": 2026,
+      "categoria": "Nivel VI / Mensual",
+      "base": "1426.62",
+      "asistencia": "21.05",
+      "extrasalarial": "7.43",
+      "paga": "2146.77",
+      "pension": "596.65"
+    },
+    {
+      "id": "21-2026-Mensual-VII",
+      "ejercicio": 2026,
+      "categoria": "Nivel VII / Mensual",
+      "base": "1345.76",
+      "asistencia": "21.05",
+      "extrasalarial": "7.43",
+      "paga": "2032.57",
+      "pension": "569.82"
+    },
+    {
+      "id": "21-2026-Mensual-VIII",
+      "ejercicio": 2026,
+      "categoria": "Nivel VIII / Mensual",
+      "base": "1279.51",
+      "asistencia": "21.05",
+      "extrasalarial": "7.43",
+      "paga": "1939.06",
+      "pension": "548.08"
+    },
+    {
+      "id": "21-2026-Mensual-IX",
+      "ejercicio": 2026,
+      "categoria": "Nivel IX / Mensual",
+      "base": "1255.93",
+      "asistencia": "21.05",
+      "extrasalarial": "7.43",
+      "paga": "1905.73",
+      "pension": "539.27"
+    },
+    {
+      "id": "21-2026-Mensual-X",
+      "ejercicio": 2026,
+      "categoria": "Nivel X / Mensual",
+      "base": "1201.32",
+      "asistencia": "21.05",
+      "extrasalarial": "7.43",
+      "paga": "1826.73",
+      "pension": "507.47"
+    }
+  ]
+}
