@@ -1,0 +1,220 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Escritura del subconjunto económico FIEBDC-3/2024.
+
+Capa independiente del almacenamiento. No convierte automáticamente
+porcentajes, precios múltiples, fórmulas ni datos de ejecución.
+Referencia: https://www.fiebdc.es/formato-fiebdc/
+"""
+from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from pathlib import Path
+import os
+import re
+import tempfile
+
+
+class ErrorExportacionBC3(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class Concepto:
+    codigo: str
+    unidad: str
+    resumen: str
+    precio: Decimal
+    tipo: int = 0
+    texto: str = ''
+
+
+@dataclass(frozen=True)
+class Componente:
+    codigo: str
+    factor: Decimal = Decimal(1)
+    cantidad: Decimal = Decimal(1)
+
+
+@dataclass(frozen=True)
+class Medicion:
+    padre: str
+    hijo: str
+    posicion: tuple
+    total: Decimal
+
+
+def _numero(valor, precision):
+    try:
+        n = Decimal(str(valor))
+        if not n.is_finite() or n.adjusted()>18:
+            raise ValueError()
+        q = n.quantize(Decimal(1).scaleb(-precision), rounding=ROUND_HALF_UP)
+        if q != n:
+            raise ErrorExportacionBC3(f'{valor}: excede la precisión de {precision} decimales')
+        return format(q, 'f')
+    except (InvalidOperation, TypeError, ValueError) as e:
+        if isinstance(e, ErrorExportacionBC3):
+            raise
+        raise ErrorExportacionBC3(f'Número no representable: {valor!r}') from e
+
+
+def _campo(valor, multil=False):
+    if not isinstance(valor,str) or any(c in valor for c in ('|','~','\\')):
+        raise ErrorExportacionBC3('Campo con separadores reservados')
+    if any(ord(c)<32 and c not in ('\t','\r','\n') for c in valor):
+        raise ErrorExportacionBC3('Carácter de control no representable')
+    if not multil and ('\r' in valor or '\n' in valor):
+        raise ErrorExportacionBC3('Salto de línea en campo simple')
+    if valor != valor.strip():
+        raise ErrorExportacionBC3('Blancos exteriores no representables sin pérdida')
+    return valor.replace('\r\n','\n').replace('\r','\n').replace('\n','\r\n')
+
+
+def _codigo(c):
+    if not isinstance(c,str) or not re.fullmatch(r'[A-Za-z0-9ñÑ.$_-]{1,20}#{0,2}',c):
+        raise ErrorExportacionBC3(f'Código no admitido: {c!r}')
+    return c.rstrip('#')
+
+
+def generar_bc3(conceptos, descomp, mediciones=(), *, divisa='EUR',
+                dp=2, dm=2, dr=4, presupuesto=True):
+    """Genera bytes ANSI, sin truncar ni redondear silenciosamente.
+
+    El adaptador de almacenamiento debe entregar un modelo coherente.
+    En este primer subconjunto todas las mediciones son totales sin desglose.
+    """
+    if any(type(n) is not int or not 0<=n<=6 for n in (dp,dm,dr)):
+        raise ErrorExportacionBC3('Precisión fuera de rango')
+    if not re.fullmatch('[A-Z]{3}',divisa):
+        raise ErrorExportacionBC3('Divisa no admitida')
+    conceptos = tuple(conceptos)
+    mediciones = tuple(mediciones)
+    cs = {}
+    for c in conceptos:
+        k = _codigo(c.codigo)
+        if k in cs:
+            raise ErrorExportacionBC3('Código duplicado: '+k)
+        if type(c.tipo) is not int or c.tipo not in (0,1,2,3):
+            raise ErrorExportacionBC3('Naturaleza no admitida')
+        cs[k] = c
+    raices = [k for k,c in cs.items() if c.codigo.endswith('##')]
+    if len(raices)!=1:
+        raise ErrorExportacionBC3('Debe existir una sola raíz')
+    raiz = raices[0]
+    relaciones = {}
+    for padre,items in descomp.items():
+        p = _codigo(padre)
+        if p not in cs or p in relaciones:
+            raise ErrorExportacionBC3('Padre inexistente o repetido')
+        relaciones[p] = tuple(items)
+        for it in relaciones[p]:
+            h = _codigo(it.codigo)
+            if h not in cs or h == raiz:
+                raise ErrorExportacionBC3('Referencia de hijo inválida')
+            if cs[h].codigo.endswith('#') and (it.factor!=1 or it.cantidad!=1):
+                raise ErrorExportacionBC3('Un capítulo debe tener factor y cantidad uno')
+    activos, visitados = set(), set()
+    def visitar(p):
+        if p in activos:
+            raise ErrorExportacionBC3('Descomposición circular')
+        if p in visitados:
+            return
+        activos.add(p)
+        for it in relaciones.get(p,()):
+            visitar(_codigo(it.codigo))
+        activos.remove(p)
+        visitados.add(p)
+    visitar(raiz)
+    if visitados != set(cs):
+        raise ErrorExportacionBC3('Conceptos no conectados a la raíz')
+    # Comprobar el precio de los padres con redondeo de cada componente.
+    q = Decimal(1).scaleb(-dp)
+    for p,items in relaciones.items():
+        if not items:
+            continue
+        total = Decimal(0)
+        for it in items:
+            h = _codigo(it.codigo)
+            factor = Decimal(_numero(it.factor,dr))
+            cantidad = Decimal(_numero(it.cantidad,dm if cs[p].codigo.endswith('#') else dr))
+            precio = Decimal(_numero(cs[h].precio,dp))
+            total += (factor*cantidad*precio).quantize(q,rounding=ROUND_HALF_UP)
+        if total != Decimal(_numero(cs[p].precio,dp)):
+            raise ErrorExportacionBC3('Precio y descomposición discordantes: '+p)
+    def sub(v):
+        return '\\'.join(map(str,v))+'\\'
+    regs = []
+    def reg(tipo,*campos):
+        regs.append('~'+tipo+'|'+'|'.join(campos)+'|')
+    reg('V','IngePresupuestos','FIEBDC-3/2024','IngePresupuestos','','ANSI','',
+        '2' if presupuesto else '1')
+    reg('K',sub([dm,dm,dm,dr,dp,dp,dp,dp,divisa]),
+        sub([0,0,0,0,0]),sub([dr,dp,'',dr,dr,'',dp,dp,dp,dm,dm,dm,dm,dp,divisa]))
+    for k,c in cs.items():
+        reg('C',c.codigo,_campo(c.unidad),_campo(c.resumen),_numero(c.precio,dp),'',str(c.tipo))
+        if c.texto:
+            reg('T',k,_campo(c.texto,True))
+    for p,items in relaciones.items():
+        if not items:
+            continue
+        campos = []
+        for it in items:
+            campos.extend((_codigo(it.codigo),_numero(it.factor,dr),
+                           _numero(it.cantidad,dm if cs[p].codigo.endswith('#') else dr)))
+        reg('D',p,sub(campos))
+    if presupuesto and not mediciones:
+        raise ErrorExportacionBC3('El presupuesto requiere registros de medición')
+    if not presupuesto and mediciones:
+        raise ErrorExportacionBC3('Una base de precios no incluye mediciones')
+    usados = set()
+    for m in mediciones:
+        p,h = _codigo(m.padre),_codigo(m.hijo)
+        pos = tuple(m.posicion)
+        if not pos or any(type(n) is not int or n<1 for n in pos):
+            raise ErrorExportacionBC3('Posición de medición inválida')
+        actual = raiz
+        for n in pos[:-1]:
+            hijos = relaciones.get(actual,())
+            if n>len(hijos):
+                raise ErrorExportacionBC3('Ruta de medición inválida')
+            actual = _codigo(hijos[n-1].codigo)
+        hijos = relaciones.get(actual,())
+        if actual!=p or pos[-1]>len(hijos) or _codigo(hijos[pos[-1]-1].codigo)!=h:
+            raise ErrorExportacionBC3('Medición sin relación correspondiente')
+        it = hijos[pos[-1]-1]
+        if pos in usados or not cs[p].codigo.endswith('#') or cs[h].codigo.endswith('#'):
+            raise ErrorExportacionBC3('Medición duplicada o ajena a una partida')
+        usados.add(pos)
+        if Decimal(_numero(m.total,dm)) != Decimal(str(it.factor))*Decimal(str(it.cantidad)):
+            raise ErrorExportacionBC3('Medición y rendimiento discordantes')
+        reg('M',p+'\\'+h,sub(pos),_numero(m.total,dm))
+    if presupuesto:
+        def exigir(p,ruta):
+            for i,it in enumerate(relaciones.get(p,()),1):
+                h=_codigo(it.codigo)
+                pos=ruta+(i,)
+                if cs[h].codigo.endswith('#'):
+                    exigir(h,pos)
+                elif pos not in usados:
+                    raise ErrorExportacionBC3('Partida sin medición: '+h)
+        exigir(raiz,())
+    try:
+        return ('\r\n'.join(regs)+'\r\n\x1a').encode('cp1252','strict')
+    except UnicodeEncodeError as e:
+        raise ErrorExportacionBC3('Texto incompatible con ANSI; no se ha sustituido ningún carácter') from e
+
+
+def guardar_bc3(destino,*args,**kwargs):
+    """Escribe atómicamente después de validar el modelo completo."""
+    datos = generar_bc3(*args,**kwargs)
+    destino=Path(destino)
+    fd,tmp=tempfile.mkstemp(prefix='.bc3-',suffix='.tmp',dir=destino.parent)
+    try:
+        with os.fdopen(fd,'wb') as f:
+            f.write(datos)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp,destino)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+    return destino
