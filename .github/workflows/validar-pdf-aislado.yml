@@ -1,7 +1,7 @@
-name: Validación PDF aislada
+name: Diagnóstico de entorno PDF
 on:
   push:
-    branches: [validacion-muestras-sinteticas]
+    branches: [diagnostico-pdf-entorno-aislado]
   workflow_dispatch:
 permissions:
   contents: read
@@ -9,8 +9,14 @@ jobs:
   pdf:
     runs-on: ubuntu-22.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        caso: [fuente, interprete, secuencia]
     env:
       QT_QPA_PLATFORM: offscreen
+      INGEPPTO_PDF_DIAGNOSTICO: '1'
+      CASO: ${{ matrix.caso }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -38,15 +44,22 @@ jobs:
           fc-list > evidencia/fuentes.txt
           test -s evidencia/fuentes.txt
           if grep -qi Inter evidencia/fuentes.txt; then exit 1; fi
-          "$RUNNER_TEMP/pdf-venv/bin/python" -m pytest tests/test_pdf_paralelo.py -v -rs --junitxml=evidencia/pdf.xml
+          case "$CASO" in
+            fuente) seleccion='test_la_huella_mide_los_numeros_con_la_fuente_efectiva'; esperado=1 ;;
+            interprete) seleccion='test_hijo_con_el_interprete_base'; esperado=1 ;;
+            secuencia) seleccion=''; esperado=13 ;;
+          esac
+          export ESPERADO="$esperado"
+          "$RUNNER_TEMP/pdf-venv/bin/python" -m pytest tests/test_pdf_paralelo.py -k "$seleccion" -v -s -rs --junitxml=evidencia/pdf.xml 2>&1 | tee evidencia/diagnostico.txt
           "$RUNNER_TEMP/pdf-venv/bin/python" - <<'PY'
+          import os
           import xml.etree.ElementTree as ET
           cs = list(ET.parse("evidencia/pdf.xml").iter("testcase"))
-          assert len(cs) == 13
+          assert len(cs) == int(os.environ["ESPERADO"])
           assert all(c.find(t) is None for c in cs for t in ("skipped", "failure", "error"))
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: evidencia-pdf-aislado
+          name: evidencia-pdf-${{ matrix.caso }}
           path: evidencia/
