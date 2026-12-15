@@ -42,6 +42,39 @@ XII 40.55 15.65 6.43 13.80 14.36 1795.57 23938.96 488.95""",
 }
 
 
+# Valencia: BOP 234, anuncio 14434/2025, pp. 4–7.
+# Nivel, salario base, complemento de actividad, gratificación/vacaciones
+# (por cada una), extra laborable, extra dominical/festiva/nocturna.
+# La resolución no publica cómputo anual ni aportación al plan de pensiones.
+FUENTE_VALENCIA = "https://bop.dival.es/bop/downloads?anuncioNumReg=2025%2F14434&lang=es"
+CALENDARIO_VALENCIA = "https://bop.dival.es/bop/downloads?anuncioNumReg=2025%2F14731&lang=es"
+CONVENIO_VALENCIA = "46000035011982"
+_VALENCIA = {
+    (2025,"Mensual"): """II 1601.46 585.43 2776.48 21.43 35.29
+III 1243.23 461.64 2158.79 16.70 27.47
+IV 1196.66 450.84 2083.76 16.14 26.56
+V 1123.80 418.64 1949.16 15.11 24.86""",
+    (2025,"Diario"): """VI 35.29 21.28 1901.74 14.68 24.16
+VII 34.62 20.48 1851.63 14.32 23.57
+VIII 33.54 20.12 1805.27 13.96 23.05
+IX 32.53 18.84 1728.32 13.36 22.03
+X 32.36 17.60 1688.97 13.07 21.50
+XI 32.36 17.60 1688.97 13.07 21.50
+XII 32.31 17.47 1683.33 13.03 21.39""",
+    (2026,"Mensual"): """II 1649.50 603.40 2859.77 22.07 36.35
+III 1280.52 475.49 2223.56 17.20 28.30
+IV 1232.56 464.37 2146.27 16.62 27.36
+V 1157.51 431.20 2007.30 15.56 25.60""",
+    (2026,"Diario"): """VI 36.35 21.92 1958.79 15.12 24.88
+VII 35.66 21.10 1907.18 14.75 24.27
+VIII 34.54 20.72 1859.42 14.37 23.74
+IX 33.50 19.40 1780.17 13.76 22.69
+X 33.33 18.13 1739.64 13.46 22.14
+XI 33.33 18.13 1739.64 13.46 22.14
+XII 33.28 17.99 1734.35 13.42 22.03""",
+}
+
+
 def referencias_territoriales():
     """Filas con ID inequívoco, vigencia y fuente. No extrapola ejercicios."""
     filas = []
@@ -52,7 +85,17 @@ def referencias_territoriales():
                 CONVENIO_ALICANTE, anio, f"Nivel {nivel} / {regimen}",
                 *map(D,importes), 1736 if anio==2026 else None,
                 PUBLICACION, FUENTE_ALICANTE,
-                CALENDARIO_ALICANTE if anio==2026 else None))
+                CALENDARIO_ALICANTE if anio==2026 else None,None,None))
+    for (anio,regimen), datos in _VALENCIA.items():
+        for linea in datos.splitlines():
+            nivel, *importes = linea.split()
+            base, actividad, gratificacion, extra, extra_especial = map(D,importes)
+            filas.append((f"46-{anio}-{regimen}-{nivel}","Valencia",
+                CONVENIO_VALENCIA,anio,f"Nivel {nivel} / {regimen}",
+                base,None,D("111.00" if anio==2025 else "117.00"),None,extra,
+                gratificacion,None,None,1736 if anio==2026 else None,
+                "2025-12-05",FUENTE_VALENCIA,
+                CALENDARIO_VALENCIA if anio==2026 else None,actividad,extra_especial))
     return tuple(filas)
 
 
@@ -62,14 +105,14 @@ def agregar_catalogo_territorial(wb, ws, sr):
     from openpyxl.styles import Alignment, Font, PatternFill
     cat = _hoja(wb,"España - tablas territoriales",
         "Referencias publicadas de construcción. Selección expresa por ámbito, código, ejercicio y nivel/régimen. "
-        "No son coste de empresa; no incluyen automáticamente cotizaciones. Cobertura inicial: Alicante, niveles ordinarios 2025-2026.",
+        "No son coste de empresa; no incluyen automáticamente cotizaciones. Alicante y Valencia, niveles ordinarios 2025-2026. Celdas vacías: concepto no publicado en la fuente incorporada.",
         ["Referencia ID","Provincia","Código convenio","Ejercicio","Nivel / régimen",
          "Base EUR","Plus asistencia","Plus transporte","Hora normal","Hora extra",
          "Pagas extra / vacaciones","Cómputo anual","Plan pensiones","Horas anuales",
-         "Publicación","Fuente tabla","Fuente calendario"])
+         "Publicación","Fuente tabla","Fuente calendario","Complemento actividad","Hora extra domingo/festiva/nocturna"])
     for r,fila in enumerate(referencias_territoriales(),4):
         _fila(cat,r,fila)
-        for j in range(6,14):
+        for j in (*range(6,14),18,19):
             _v(cat,r,j,fila[j-1],dec=2)
     for col in ("P","Q"):
         cat.column_dimensions[col].width=75
@@ -108,6 +151,6 @@ def agregar_catalogo_territorial(wb, ws, sr):
     nota=wb["España - criterios"]
     _fila(nota,nota.max_row+1,["Tablas territoriales",
         "Elegir una referencia solo tras confirmar vigencia y aplicabilidad. Indicar provincia, código REGCON como texto y nivel/régimen exactos. "
-        "Cómputo anual, pensiones y horas son campos publicados, no costes empresariales automáticos. No se asigna categoría a partir del nombre del recurso."])
+        "Cómputo anual, pensiones y horas son campos publicados, no costes empresariales automáticos. En Valencia el complemento de actividad se conserva separado del plus de asistencia; el transporte y las gratificaciones se interpretan según la fuente. Sin cómputo anual publicado no se autoriza el contraste anual automático. No se asigna categoría por el nombre del recurso."])
     nota.cell(nota.max_row,2).alignment=Alignment(wrap_text=True,vertical="top")
     nota.row_dimensions[nota.max_row].height=70
