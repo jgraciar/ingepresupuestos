@@ -333,8 +333,14 @@ class _Conexion(sqlite3.Connection):
         return r
 
 
-def get_db():
-    conn = sqlite3.connect(str(DB_PATH), factory=_Conexion)
+def get_db(*, uri=False):
+    # SQLite hereda el soporte de URI de la conexión principal al ATTACH.
+    # Activarlo explícitamente para adjuntar archivos externos en modo=ro.
+    ruta = str(DB_PATH)
+    if uri:
+        from pathlib import Path
+        ruta = Path(ruta).resolve().as_uri() + '?mode=rw'
+    conn = sqlite3.connect(ruta, factory=_Conexion, uri=uri)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     # Función escalar para ordenar mano de obra por jerarquía en SQL.
