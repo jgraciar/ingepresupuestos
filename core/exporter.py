@@ -3828,7 +3828,31 @@ def exportar_proyecto_db(proyecto_id: int, dest_path: str) -> str:
                 ph = ','.join(['?'] * len(table_row))
                 return tuple(table_row), ph
 
-            tup, ph = _insert(proy)
+            # La cartera es una dependencia del proyecto, no una preferencia
+            # global. No exportar cuentas ni credenciales de otra instalación.
+            if proy['portafolio_id'] is not None:
+                cartera = conn_src.execute(
+                    "SELECT * FROM portafolios WHERE id=?",
+                    (proy['portafolio_id'],)
+                ).fetchone()
+                if cartera is None:
+                    raise ValueError("El proyecto referencia una cartera inexistente")
+                tup, ph = _insert(cartera)
+                conn_dst.execute(f"INSERT INTO portafolios VALUES ({ph})", tup)
+
+            # Conservar la versión de numeración de las precedencias para
+            # impedir que una apertura posterior repita una migración antigua.
+            conn_dst.executemany(
+                "INSERT INTO configuracion (clave, valor) VALUES (?,?)",
+                conn_src.execute(
+                    "SELECT clave, valor FROM configuracion "
+                    "WHERE clave='cron_pred_numbering'"
+                ).fetchall())
+
+            valores_proy = dict(proy)
+            valores_proy['usuario_id'] = None
+            tup = tuple(valores_proy[c] for c in proy.keys())
+            ph = ','.join(['?'] * len(tup))
             conn_dst.execute(f"INSERT INTO proyectos VALUES ({ph})", tup)
 
             # sub-partidas: incluidas (no es un listado del presupuesto).
