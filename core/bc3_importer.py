@@ -1275,9 +1275,9 @@ def _guardar_auxiliares_bc3(conn, pid, info, acus):
                 conn, importer._pad_codigo(it['codigo']), it['descripcion'],
                 it['tipo'], it['unidad'], it['precio'], scope_map=scope)
             lid = conn.execute("INSERT INTO acu_items (partida_id,recurso_id,cuadrilla,"
-                         "cantidad,precio,orden) VALUES (?,?,?,?,?,?)",
+                         "cantidad,precio,orden,codigo_bc3_origen) VALUES (?,?,?,?,?,?,?)",
                          (sid, rid, it['cuadrilla'], it['cantidad'],
-                          it['precio'], orden)).lastrowid
+                          it['precio'], orden,it.get('codigo_bc3_origen',it['codigo_bc3']))).lastrowid
             if it['codigo_bc3'] in auxiliares:
                 pendientes.append((sid, lid, it, True))
         pu = _recalcular_pu(conn, sid)
@@ -1554,7 +1554,7 @@ def import_biblioteca_bc3(ruta: str, modo: str = 'merge',
                 n_creados += 1
             for it in items:
                 filas_items.append((cu_id, recurso_id(it), 0.0,
-                                    it['cantidad'], it['precio']))
+                                    it['cantidad'], it['precio'],it.get('codigo_bc3_origen',it['codigo_bc3'])))
             n_items += len(items)
             if abs(costo - precio_arch) <= 0.0105:
                 n_cuadran += 1
@@ -1562,7 +1562,7 @@ def import_biblioteca_bc3(ruta: str, modo: str = 'merge',
                 descuadres.append((cod, precio_arch, costo))
         conn.executemany(
             "INSERT INTO biblioteca_acu_items (cu_id, recurso_id, cuadrilla, "
-            "cantidad, precio) VALUES (?,?,?,?,?)", filas_items)
+            "cantidad, precio, codigo_bc3_origen) VALUES (?,?,?,?,?,?)", filas_items)
         conn.commit()
     finally:
         conn.close()
