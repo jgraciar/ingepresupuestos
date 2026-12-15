@@ -9,7 +9,7 @@ from pathlib import Path
 import os
 
 from core import database as db
-from core.bc3_codigos import CodigosBC3, codigo_origen
+from core.bc3_codigos import CodigosBC3, codigo_origen, anotacion_recurso
 from core.bc3_exporter import Concepto, Componente, ErrorExportacionBC3, guardar_bc3
 from core.bc3_presupuesto import agregar_descomposicion, _decimal, _TIPOS
 
@@ -60,7 +60,7 @@ def modelo_biblioteca(conn, *, grupos=None, divisa, nombre='Biblioteca de precio
             _decimal(cu['costo_unitario']),texto=(cu['especificaciones'] or '').strip()))
         ds.setdefault(g,[]).append(Componente(k,cantidad=Decimal(0)))
         filas=[dict(r) for r in conn.execute(
-            """SELECT i.id,i.recurso_id,i.cantidad,i.desperdicio,
+            """SELECT i.id,i.recurso_id,i.cantidad,i.desperdicio,i.codigo_bc3_origen,
                       r.tipo,r.unidad,r.descripcion,COALESCE(i.precio,r.precio,0) precio
                FROM biblioteca_acu_items i JOIN recursos r ON r.id=i.recurso_id
                WHERE i.cu_id=? ORDER BY i.id""",(cu['id'],))]
@@ -95,11 +95,12 @@ def modelo_biblioteca(conn, *, grupos=None, divisa, nombre='Biblioteca de precio
             tipo=_TIPOS.get(it['tipo'])
             if tipo is None:
                 raise ErrorExportacionBC3(f"{cu['descripcion']}: naturaleza de recurso no representada")
-            clave=(it['recurso_id'],it['descripcion'],it['unidad'],tipo,_decimal(it['precio']))
+            origen=it.get('codigo_bc3_origen')
+            clave=(it['recurso_id'],it['descripcion'],it['unidad'],tipo,_decimal(it['precio']),origen)
             if clave not in recursos:
-                h=codigos.asignar(None,('SC_' if tipo==0 else 'R')+str(len(recursos)+1))
+                h=codigos.asignar_recurso(origen,('SC_' if tipo==0 else 'R')+str(len(recursos)+1),subcontrata=tipo==0)
                 recursos[clave]=h
-                agregar(Concepto(h,it['unidad'] or 'ud',it['descripcion'],_decimal(it['precio']),tipo))
+                agregar(Concepto(h,it['unidad'] or 'ud',it['descripcion'],_decimal(it['precio']),tipo,texto=anotacion_recurso(origen,h)))
             return recursos[clave]
         agregar_descomposicion(filas,k,ds,agregar,resolver,cu['descripcion'])
     return (tuple(cs.values()),ds),dict(divisa=divisa,dp=dp,dm=dm,dr=dr,presupuesto=False)
