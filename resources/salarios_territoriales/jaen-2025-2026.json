@@ -1,0 +1,333 @@
+{
+  "esquema": 1,
+  "provincia": "Jaén",
+  "codigo_provincia": "23",
+  "convenio": "23000375011982",
+  "sector": "Construcción y obras públicas",
+  "publicacion": "2026-01-21",
+  "fuente": "https://bop.dipujaen.es/descargarws.dip?anioExpedienteEdicto=2026&boletinSuplemento=0&ejercicioBop=2026&fechaBoletin=2026-01-21&numeroEdicto=237&tipo=bop",
+  "referencia": "BOP Jaén 13, 21/01/2026, edicto 2026/237, tablas de salarios, pagas y pensiones 2025 y 2026.",
+  "notas": "Se conservan los regímenes mensual y diario cuando ambos tienen importe positivo. Se excluyen niveles XIII y XIV. La aportación a pensiones corresponde a la columna año completo publicada. No se infiere remuneración anual. El plus de carencia de incentivos (6,45 en 2025 y 6,64 en 2026) tiene naturaleza propia y no se suma automáticamente a los demás conceptos; no se carga como actividad. Consultar condiciones de devengo y antigüedad en el convenio.",
+  "filas": [
+    {
+      "id": "23-2025-Mensual-II",
+      "ejercicio": 2025,
+      "categoria": "Nivel II / Mensual",
+      "base": "1502.39",
+      "asistencia": "11.54",
+      "transporte": "5.82",
+      "paga": "2424.67",
+      "pension": "338.28"
+    },
+    {
+      "id": "23-2025-Mensual-III",
+      "ejercicio": 2025,
+      "categoria": "Nivel III / Mensual",
+      "base": "1276.35",
+      "asistencia": "11.54",
+      "transporte": "5.82",
+      "paga": "2059.88",
+      "pension": "297.50"
+    },
+    {
+      "id": "23-2025-Mensual-IV",
+      "ejercicio": 2025,
+      "categoria": "Nivel IV / Mensual",
+      "base": "1263.22",
+      "asistencia": "11.54",
+      "transporte": "5.82",
+      "paga": "2040.64",
+      "pension": "295.19"
+    },
+    {
+      "id": "23-2025-Mensual-V",
+      "ejercicio": 2025,
+      "categoria": "Nivel V / Mensual",
+      "base": "1235.39",
+      "asistencia": "11.54",
+      "transporte": "5.82",
+      "paga": "1999.89",
+      "pension": "290.30"
+    },
+    {
+      "id": "23-2025-Mensual-VI",
+      "ejercicio": 2025,
+      "categoria": "Nivel VI / Mensual",
+      "base": "1173.91",
+      "asistencia": "11.54",
+      "transporte": "5.82",
+      "paga": "1929.51",
+      "pension": "281.86"
+    },
+    {
+      "id": "23-2025-Diario-VI",
+      "ejercicio": 2025,
+      "categoria": "Nivel VI / Diario",
+      "base": "39.57",
+      "asistencia": "11.54",
+      "transporte": "5.82",
+      "paga": "1929.51",
+      "pension": "281.86"
+    },
+    {
+      "id": "23-2025-Mensual-VII",
+      "ejercicio": 2025,
+      "categoria": "Nivel VII / Mensual",
+      "base": "1165.44",
+      "asistencia": "11.54",
+      "transporte": "5.82",
+      "paga": "1914.86",
+      "pension": "279.70"
+    },
+    {
+      "id": "23-2025-Diario-VII",
+      "ejercicio": 2025,
+      "categoria": "Nivel VII / Diario",
+      "base": "39.12",
+      "asistencia": "11.54",
+      "transporte": "5.82",
+      "paga": "1914.86",
+      "pension": "279.70"
+    },
+    {
+      "id": "23-2025-Mensual-VIII",
+      "ejercicio": 2025,
+      "categoria": "Nivel VIII / Mensual",
+      "base": "1113.64",
+      "asistencia": "11.54",
+      "transporte": "5.82",
+      "paga": "1886.06",
+      "pension": "271.40"
+    },
+    {
+      "id": "23-2025-Diario-VIII",
+      "ejercicio": 2025,
+      "categoria": "Nivel VIII / Diario",
+      "base": "37.19",
+      "asistencia": "11.54",
+      "transporte": "5.82",
+      "paga": "1886.06",
+      "pension": "271.40"
+    },
+    {
+      "id": "23-2025-Mensual-IX",
+      "ejercicio": 2025,
+      "categoria": "Nivel IX / Mensual",
+      "base": "1095.67",
+      "asistencia": "11.54",
+      "transporte": "5.82",
+      "paga": "1796.05",
+      "pension": "265.92"
+    },
+    {
+      "id": "23-2025-Diario-IX",
+      "ejercicio": 2025,
+      "categoria": "Nivel IX / Diario",
+      "base": "36.54",
+      "asistencia": "11.54",
+      "transporte": "5.82",
+      "paga": "1796.05",
+      "pension": "265.92"
+    },
+    {
+      "id": "23-2025-Mensual-X",
+      "ejercicio": 2025,
+      "categoria": "Nivel X / Mensual",
+      "base": "1083.52",
+      "asistencia": "11.54",
+      "transporte": "5.82",
+      "paga": "1776.44",
+      "pension": "263.60"
+    },
+    {
+      "id": "23-2025-Diario-X",
+      "ejercicio": 2025,
+      "categoria": "Nivel X / Diario",
+      "base": "36.10",
+      "asistencia": "11.54",
+      "transporte": "5.82",
+      "paga": "1776.44",
+      "pension": "263.60"
+    },
+    {
+      "id": "23-2025-Diario-XI",
+      "ejercicio": 2025,
+      "categoria": "Nivel XI / Diario",
+      "base": "35.55",
+      "asistencia": "11.54",
+      "transporte": "5.82",
+      "paga": "1751.79",
+      "pension": "260.71"
+    },
+    {
+      "id": "23-2025-Diario-XII",
+      "ejercicio": 2025,
+      "categoria": "Nivel XII / Diario",
+      "base": "35.06",
+      "asistencia": "11.54",
+      "transporte": "5.82",
+      "paga": "1730.74",
+      "pension": "258.07"
+    },
+    {
+      "id": "23-2026-Mensual-II",
+      "ejercicio": 2026,
+      "categoria": "Nivel II / Mensual",
+      "base": "1547.46",
+      "asistencia": "11.89",
+      "transporte": "5.99",
+      "paga": "2497.41",
+      "pension": "339.13"
+    },
+    {
+      "id": "23-2026-Mensual-III",
+      "ejercicio": 2026,
+      "categoria": "Nivel III / Mensual",
+      "base": "1314.64",
+      "asistencia": "11.89",
+      "transporte": "5.99",
+      "paga": "2121.67",
+      "pension": "298.25"
+    },
+    {
+      "id": "23-2026-Mensual-IV",
+      "ejercicio": 2026,
+      "categoria": "Nivel IV / Mensual",
+      "base": "1301.11",
+      "asistencia": "11.89",
+      "transporte": "5.99",
+      "paga": "2101.86",
+      "pension": "295.93"
+    },
+    {
+      "id": "23-2026-Mensual-V",
+      "ejercicio": 2026,
+      "categoria": "Nivel V / Mensual",
+      "base": "1272.45",
+      "asistencia": "11.89",
+      "transporte": "5.99",
+      "paga": "2059.89",
+      "pension": "291.03"
+    },
+    {
+      "id": "23-2026-Mensual-VI",
+      "ejercicio": 2026,
+      "categoria": "Nivel VI / Mensual",
+      "base": "1209.12",
+      "asistencia": "11.89",
+      "transporte": "5.99",
+      "paga": "1987.39",
+      "pension": "282.56"
+    },
+    {
+      "id": "23-2026-Diario-VI",
+      "ejercicio": 2026,
+      "categoria": "Nivel VI / Diario",
+      "base": "40.76",
+      "asistencia": "11.89",
+      "transporte": "5.99",
+      "paga": "1987.39",
+      "pension": "282.56"
+    },
+    {
+      "id": "23-2026-Mensual-VII",
+      "ejercicio": 2026,
+      "categoria": "Nivel VII / Mensual",
+      "base": "1200.40",
+      "asistencia": "11.89",
+      "transporte": "5.99",
+      "paga": "1972.31",
+      "pension": "280.40"
+    },
+    {
+      "id": "23-2026-Diario-VII",
+      "ejercicio": 2026,
+      "categoria": "Nivel VII / Diario",
+      "base": "40.30",
+      "asistencia": "11.89",
+      "transporte": "5.99",
+      "paga": "1972.31",
+      "pension": "280.40"
+    },
+    {
+      "id": "23-2026-Mensual-VIII",
+      "ejercicio": 2026,
+      "categoria": "Nivel VIII / Mensual",
+      "base": "1147.05",
+      "asistencia": "11.89",
+      "transporte": "5.99",
+      "paga": "1942.64",
+      "pension": "272.08"
+    },
+    {
+      "id": "23-2026-Diario-VIII",
+      "ejercicio": 2026,
+      "categoria": "Nivel VIII / Diario",
+      "base": "38.30",
+      "asistencia": "11.89",
+      "transporte": "5.99",
+      "paga": "1942.64",
+      "pension": "272.08"
+    },
+    {
+      "id": "23-2026-Mensual-IX",
+      "ejercicio": 2026,
+      "categoria": "Nivel IX / Mensual",
+      "base": "1128.54",
+      "asistencia": "11.89",
+      "transporte": "5.99",
+      "paga": "1849.93",
+      "pension": "266.59"
+    },
+    {
+      "id": "23-2026-Diario-IX",
+      "ejercicio": 2026,
+      "categoria": "Nivel IX / Diario",
+      "base": "37.63",
+      "asistencia": "11.89",
+      "transporte": "5.99",
+      "paga": "1849.93",
+      "pension": "266.59"
+    },
+    {
+      "id": "23-2026-Mensual-X",
+      "ejercicio": 2026,
+      "categoria": "Nivel X / Mensual",
+      "base": "1116.03",
+      "asistencia": "11.89",
+      "transporte": "5.99",
+      "paga": "1829.74",
+      "pension": "264.26"
+    },
+    {
+      "id": "23-2026-Diario-X",
+      "ejercicio": 2026,
+      "categoria": "Nivel X / Diario",
+      "base": "37.18",
+      "asistencia": "11.89",
+      "transporte": "5.99",
+      "paga": "1829.74",
+      "pension": "264.26"
+    },
+    {
+      "id": "23-2026-Diario-XI",
+      "ejercicio": 2026,
+      "categoria": "Nivel XI / Diario",
+      "base": "36.62",
+      "asistencia": "11.89",
+      "transporte": "5.99",
+      "paga": "1804.34",
+      "pension": "261.37"
+    },
+    {
+      "id": "23-2026-Diario-XII",
+      "ejercicio": 2026,
+      "categoria": "Nivel XII / Diario",
+      "base": "36.11",
+      "asistencia": "11.89",
+      "transporte": "5.99",
+      "paga": "1782.66",
+      "pension": "258.72"
+    }
+  ]
+}
