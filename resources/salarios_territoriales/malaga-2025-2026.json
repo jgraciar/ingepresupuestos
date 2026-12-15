@@ -7,7 +7,7 @@
   "publicacion": "2026-07-08",
   "fuente": "https://www.juntadeandalucia.es/empleoformacionytrabajoautonomo/mapaNegociacionColectiva/descargarDocumento?uuid=4efae3da-0663-11f1-bcc5-551f68b1d076",
   "referencia": "BOP Málaga 27/2026, CVE 20260210-00256-2026, pp. 8-11. Pensiones: BOP 130, 08/07/2026, resolución 24/06/2026, REGCON 29/01/0182/2026.",
-  "notas": "Importes de pensiones corregidos según https://noticias.juridicas.com/base_datos/Laboral/1005340-correccion-de-errores-de-las-tablas-salariales-del-acuerdo-de-la-comision-del.html y acuerdo inscrito en https://expinterweb.mites.gob.es/regcon/pub/consultaCodigoMapas?convenioMapa=29000095011982. Salario mensual y diario separados cuando ambos se publican. Actividad y transporte por día trabajado; paga por cada concepto de junio, diciembre o vacaciones. Hora extraordinaria sin antigüedad consolidada; no se atribuye a jefes de equipo una tarifa no diferenciada en el anexo VI. Sin cómputo anual publicado; no se infiere. Se excluye nivel XIII. Calendario 2026 pendiente de cotejo de la rectificación del anexo.",
+  "notas": "Importes de pensiones corregidos según https://noticias.juridicas.com/base_datos/Laboral/1005340-correccion-de-errores-de-las-tablas-salariales-del-acuerdo-de-la-comision-del.html y acuerdo inscrito en https://expinterweb.mites.gob.es/regcon/pub/consultaCodigoMapas?convenioMapa=29000095011982. Salario mensual y diario separados cuando ambos se publican. Actividad y transporte por día trabajado; paga por cada concepto de junio, diciembre o vacaciones. Hora extraordinaria sin antigüedad consolidada; no se atribuye a jefes de equipo una tarifa no diferenciada en el anexo VI. Sin cómputo anual publicado; no se infiere. Se excluye nivel XIII. Jornada ordinaria anual: BOP 16 de 26/01/2026, CVE 20260126-00108-2026, p. 9, reproducido por CNC. BOP 25 de 06/02/2026 corrige el anexo del calendario, no la cláusula de jornada anual. No se carga el reparto diario. Las horas indicadas son las de convenio ordinarias; no equivalen automáticamente a horas productivas de una empresa concreta.",
   "filas": [
     {
       "id": "29-2025-Mensual-II",
@@ -249,7 +249,8 @@
       "transporte": "8.86",
       "paga": "2989.48",
       "extra": "22.21",
-      "pension": "667.48"
+      "pension": "667.48",
+      "horas": 1736
     },
     {
       "id": "29-2026-Mensual-III",
@@ -260,7 +261,8 @@
       "transporte": "8.86",
       "paga": "2600.28",
       "extra": "19.31",
-      "pension": "585.14"
+      "pension": "585.14",
+      "horas": 1736
     },
     {
       "id": "29-2026-Mensual-IV",
@@ -271,7 +273,8 @@
       "transporte": "8.86",
       "paga": "2592.99",
       "extra": "19.27",
-      "pension": "583.62"
+      "pension": "583.62",
+      "horas": 1736
     },
     {
       "id": "29-2026-Mensual-V",
@@ -282,7 +285,8 @@
       "transporte": "8.86",
       "paga": "2472.95",
       "extra": "18.37",
-      "pension": "558.07"
+      "pension": "558.07",
+      "horas": 1736
     },
     {
       "id": "29-2026-Mensual-VI",
@@ -293,7 +297,8 @@
       "transporte": "8.86",
       "paga": "2346.38",
       "extra": "17.58",
-      "pension": "535.92"
+      "pension": "535.92",
+      "horas": 1736
     },
     {
       "id": "29-2026-Diario-VI",
@@ -304,7 +309,8 @@
       "transporte": "8.86",
       "paga": "2346.38",
       "extra": "17.58",
-      "pension": "535.92"
+      "pension": "535.92",
+      "horas": 1736
     },
     {
       "id": "29-2026-Mensual-VII",
@@ -315,7 +321,8 @@
       "transporte": "8.86",
       "paga": "2250.76",
       "extra": "16.86",
-      "pension": "515.32"
+      "pension": "515.32",
+      "horas": 1736
     },
     {
       "id": "29-2026-Diario-VII",
@@ -326,7 +333,8 @@
       "transporte": "8.86",
       "paga": "2250.76",
       "extra": "16.86",
-      "pension": "515.32"
+      "pension": "515.32",
+      "horas": 1736
     },
     {
       "id": "29-2026-Mensual-VIII",
@@ -337,7 +345,8 @@
       "transporte": "8.86",
       "paga": "2187.70",
       "extra": "16.44",
-      "pension": "501.82"
+      "pension": "501.82",
+      "horas": 1736
     },
     {
       "id": "29-2026-Diario-VIII",
@@ -348,7 +357,8 @@
       "transporte": "8.86",
       "paga": "2187.70",
       "extra": "16.44",
-      "pension": "501.82"
+      "pension": "501.82",
+      "horas": 1736
     },
     {
       "id": "29-2026-Mensual-IX",
@@ -359,7 +369,8 @@
       "transporte": "8.86",
       "paga": "2150.37",
       "extra": "16.14",
-      "pension": "493.83"
+      "pension": "493.83",
+      "horas": 1736
     },
     {
       "id": "29-2026-Diario-IX",
@@ -370,7 +381,8 @@
       "transporte": "8.86",
       "paga": "2150.37",
       "extra": "16.14",
-      "pension": "493.83"
+      "pension": "493.83",
+      "horas": 1736
     },
     {
       "id": "29-2026-Mensual-X",
@@ -381,7 +393,8 @@
       "transporte": "8.86",
       "paga": "2116.08",
       "extra": "15.94",
-      "pension": "486.74"
+      "pension": "486.74",
+      "horas": 1736
     },
     {
       "id": "29-2026-Diario-X",
@@ -392,7 +405,8 @@
       "transporte": "8.86",
       "paga": "2116.08",
       "extra": "15.94",
-      "pension": "486.74"
+      "pension": "486.74",
+      "horas": 1736
     },
     {
       "id": "29-2026-Diario-XI",
@@ -403,7 +417,8 @@
       "transporte": "8.86",
       "paga": "2115.12",
       "extra": "15.87",
-      "pension": "485.82"
+      "pension": "485.82",
+      "horas": 1736
     },
     {
       "id": "29-2026-Diario-XII",
@@ -414,7 +429,8 @@
       "transporte": "8.86",
       "paga": "2110.25",
       "extra": "15.82",
-      "pension": "484.39"
+      "pension": "484.39",
+      "horas": 1736
     },
     {
       "id": "29-2026-Diario-JE-VIII",
@@ -425,7 +441,8 @@
       "transporte": "8.86",
       "paga": "2212.55",
       "extra": null,
-      "pension": "506.21"
+      "pension": "506.21",
+      "horas": 1736
     },
     {
       "id": "29-2026-Diario-JE-IX",
@@ -436,7 +453,8 @@
       "transporte": "8.86",
       "paga": "2173.52",
       "extra": null,
-      "pension": "498.17"
+      "pension": "498.17",
+      "horas": 1736
     },
     {
       "id": "29-2026-Diario-JE-X",
@@ -447,7 +465,8 @@
       "transporte": "8.86",
       "paga": "2140.92",
       "extra": null,
-      "pension": "491.23"
+      "pension": "491.23",
+      "horas": 1736
     },
     {
       "id": "29-2026-Diario-JE-XI",
@@ -458,7 +477,8 @@
       "transporte": "8.86",
       "paga": "2139.99",
       "extra": null,
-      "pension": "491.05"
+      "pension": "491.05",
+      "horas": 1736
     },
     {
       "id": "29-2026-Diario-JE-XII",
@@ -469,7 +489,9 @@
       "transporte": "8.86",
       "paga": "2134.23",
       "extra": null,
-      "pension": "489.68"
+      "pension": "489.68",
+      "horas": 1736
     }
-  ]
+  ],
+  "fuente_calendario": "https://cnc.es/wp-content/uploads/2026/02/ccmalaga.pdf"
 }
