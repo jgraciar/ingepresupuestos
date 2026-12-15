@@ -2000,3 +2000,79 @@ def test_diagnostico_landaben_precision_y_capitulos(obra,monkeypatch):
             assert dm==3
             assert post==oficiales
             assert sum(post.values())==D("5959081.44")
+
+
+def test_catalogo_salarial_territorial_alicante():
+    from core.salarios_territoriales import referencias_territoriales
+    filas=referencias_territoriales()
+    assert len(filas)==28
+    por_id={r[0]:r for r in filas}
+    assert len(por_id)==len(filas)
+    a=por_id["03-2026-Diario-V"]
+    b=por_id["03-2026-Mensual-V"]
+    assert a[2]=="03000795011982"
+    assert a[5]==D("48.02") and a[11]==D("27366.43") and a[12]==D("562.95")
+    assert b[5]==D("1681.89") and b[11]==D("30757.95")
+    assert a[13]==b[13]==1736
+    assert por_id["03-2025-Diario-XII"][11]==D("23261.94")
+    assert all(r[13] is None for r in filas if r[3]==2025)
+    assert all(r[15].endswith("2025_009075.pdf") for r in filas)
+
+
+def test_excel_dinamico_tabla_territorial_calc(obra,tmp_path):
+    from openpyxl import load_workbook
+    from core.excel_comparativos import exportar_excel_dinamico
+    a,b,_,u=obra
+    conn=db.get_db()
+    try:
+        partida=conn.execute("SELECT id FROM partidas WHERE proyecto_id=? AND item='01.01'",(b,)).fetchone()["id"]
+        rid=conn.execute("INSERT INTO recursos (codigo,descripcion,tipo,unidad,precio) VALUES ('MO-T','Oficial','MO','hora',25)").lastrowid
+        conn.execute("INSERT INTO acu_items (partida_id,recurso_id,cantidad,precio) VALUES (?,?,0.5,25)",(partida,rid))
+        conn.commit()
+    finally:
+        conn.close()
+    c=C.comparar_proyectos(a,b,u)
+    cap=C.capturar_comparacion_vigente(a,[b],u,(c,))
+    ruta=tmp_path/"territorial.xlsx"
+    exportar_excel_dinamico(cap,ruta)
+    wb=load_workbook(ruta)
+    try:
+        ws=wb["España - coste horario"]
+        cat=wb["España - tablas territoriales"]
+        assert cat.max_row==31
+        assert cat["C4"].value=="03000795011982"
+        assert not ws["Y4"].protection.locked
+        assert ws["Z4"].protection.locked
+        for k,v in {"D4":"Alicante","E4":"03000795011982","F4":"Nivel V / Diario",
+                    "G4":2026,"H4":"BOP 238/2025","J4":27000,"K4":1000,
+                    "O4":7000,"P4":562.95,"Q4":0,"R4":"Caso de prueba",
+                    "S4":1736,"V4":"Sí","Y4":"03-2026-Diario-V"}.items():
+            ws[k]=v
+        wb["España - mano de obra"]["N4"]="Anual"
+        mod=tmp_path/"territorial-documentado.xlsx"
+        wb.save(mod)
+        ws["G4"]=2025
+        invalido=tmp_path/"territorial-ejercicio-distinto.xlsx"
+        wb.save(invalido)
+    finally:
+        wb.close()
+    wb=_recalcular_calc(mod,tmp_path)
+    try:
+        ws=wb["España - coste horario"]
+        assert ws["Z4"].value==pytest.approx(27366.43)
+        assert ws["AA4"].value==pytest.approx(562.95)
+        assert ws["AB4"].value==1736
+        assert ws["AC4"].value=="Contraste aritmético OK"
+        assert ws["W4"].value=="Referencia documentada"
+        assert ws["U4"].value==pytest.approx(35562.95/1736)
+        assert all(cell.data_type!="e" for w in wb for row in w for cell in row)
+    finally:
+        wb.close()
+    wb=_recalcular_calc(invalido,tmp_path)
+    try:
+        ws=wb["España - coste horario"]
+        assert ws["AC4"].value=="Pendiente / revisar"
+        assert ws["W4"].value=="Pendiente / revisar"
+        assert wb["España - mano de obra"]["M4"].value=="Pendiente"
+    finally:
+        wb.close()
