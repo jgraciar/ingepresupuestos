@@ -68,6 +68,7 @@ class EditorFinancieroDialog(QDialog):
         if clase not in ("ofertas","tesoreria") or (clase=="ofertas" and archivo is None):
             raise ComparacionInvalida("Origen de escenario no válido.")
         self.pid,self.usuario,self.clase,self.archivo=pid,usuario,clase,archivo
+        self.decimales=2
         self.setWindowTitle(tr("Análisis financiero de ofertas" if clase=="ofertas" else "Tesorería de obra"))
         self.resize(1100,750)
         v=QVBoxLayout(self)
@@ -129,6 +130,45 @@ class EditorFinancieroDialog(QDialog):
         v.addWidget(cerrar)
         self.agregar()
 
+    def cargar_version(self, version, duplicar=False):
+        if version.clase!=self.clase or version.proyecto_id!=self.pid:
+            raise ComparacionInvalida("Origen de escenario no válido.")
+        if self.clase=="ofertas" and version.comparacion_id!=self.archivo.id:
+            raise ComparacionInvalida("Origen de comparación no válido.")
+        e=version.entradas
+        self.nombre.setText("" if duplicar else version.nombre)
+        self.inicio.setText(e["fecha_base"].isoformat())
+        self.tasa.setText(str(e["tasa_anual"]*100))
+        self.mov.setRowCount(0)
+        if self.clase=="ofertas":
+            filas=((esc.oferta_id,p.fecha,"Adicional" if p.adicional else "Contractual",p.importe,p.concepto) for esc in e["escenarios"] for p in esc.pagos)
+        else:
+            self.decimales=e["decimales"]
+            self.saldo.setText(str(e["saldo_inicial"]))
+            linea=e["linea"]
+            self.credito.setChecked(linea is not None)
+            if linea is not None:
+                self.limite.setText(str(linea.limite))
+                self.tin.setText(str(linea.tin_anual*100))
+                self.comision.setText(str(linea.comision_apertura))
+                self.fin.setText(linea.fecha_fin.isoformat())
+            filas=((f.fecha,f.clase,f.importe,f.concepto) for f in e["flujos"])
+        for fila in filas:
+            self.agregar()
+            i=self.mov.rowCount()-1
+            offset=1 if self.clase=="ofertas" else 0
+            if offset:
+                sel=self.mov.cellWidget(i,0)
+                sel.setCurrentIndex(sel.findData(fila[0]))
+            fecha,clase,importe,concepto=fila[offset:]
+            self.mov.item(i,offset).setText(fecha.isoformat())
+            sel=self.mov.cellWidget(i,offset+1)
+            sel.setCurrentIndex(sel.findData(clase))
+            self.mov.item(i,offset+2).setText(str(importe))
+            self.mov.item(i,offset+3).setText(concepto)
+        self.resultados.setRowCount(0)
+        self.resumen.setText(tr("Entradas históricas recuperadas. Guarde una nueva versión para conservar los cambios."))
+
     def agregar(self):
         r=self.mov.rowCount()
         self.mov.insertRow(r)
@@ -176,13 +216,13 @@ class EditorFinancieroDialog(QDialog):
         linea=(LineaCredito(_num(self.limite.text()),_num(self.tin.text())/100,
                 _num(self.comision.text()),_fecha(self.fin.text())) if self.credito.isChecked() else None)
         return dict(flujos=tuple(flujos),fecha_base=inicio,saldo_inicial=_num(self.saldo.text()),
-                    tasa_anual=tasa,linea=linea)
+                    tasa_anual=tasa,linea=linea,decimales=self.decimales)
 
     def evaluar(self,e):
         if self.clase=="ofertas":
             return analizar_finanzas(self.archivo,**e)
         if e["linea"] is not None:
-            return simular_linea_credito(e["flujos"],e["fecha_base"],e["saldo_inicial"],e["tasa_anual"],e["linea"])
+            return simular_linea_credito(e["flujos"],e["fecha_base"],e["saldo_inicial"],e["tasa_anual"],e["linea"],e["decimales"])
         return analizar_tesoreria(**{k:v for k,v in e.items() if k!="linea"})
 
     def calcular(self):
@@ -293,7 +333,7 @@ class EscenariosFinancierosDialog(QDialog):
         v=QVBoxLayout(self)
         barra=QHBoxLayout()
         for nombre,fn in (("Nueva tesorería…",self.nueva_tesoreria),("Nuevo análisis de ofertas…",self.nuevas_ofertas),
-                           ("Consultar versión",self.consultar),("Actualizar",self.refrescar)):
+                           ("Consultar versión",self.consultar),("Editar versión",lambda: self.editar(False)),("Duplicar escenario",lambda: self.editar(True)),("Actualizar",self.refrescar)):
             b=QPushButton(tr(nombre))
             b.clicked.connect(fn)
             barra.addWidget(b)
@@ -334,6 +374,19 @@ class EscenariosFinancierosDialog(QDialog):
         _resultado(self.tabla,v.clase,v.resultado)
         self.resumen.setText(f"{v.nombre} — v{v.version} — {v.moneda}\n"+_resumen(v.clase,v.resultado))
         return v
+
+    def editar(self, duplicar=False):
+        if self.lista.currentData() is None:
+            return
+        try:
+            v=recuperar_escenario(self.lista.currentData(),self.usuario)
+            archivo=(recuperar_comparacion_archivada(v.comparacion_id,self.usuario) if v.clase=="ofertas" else None)
+            dlg=EditorFinancieroDialog(self.pid,self.usuario,v.clase,archivo,self)
+            dlg.cargar_version(v,duplicar)
+            dlg.exec()
+            self.refrescar()
+        except ComparacionInvalida as e:
+            self.resumen.setText(str(e))
 
     def nueva_tesoreria(self):
         EditorFinancieroDialog(self.pid,self.usuario,"tesoreria",parent=self).exec()
