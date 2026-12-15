@@ -2005,7 +2005,9 @@ def test_diagnostico_landaben_precision_y_capitulos(obra,monkeypatch):
 def test_catalogo_salarial_territorial_alicante():
     from core.salarios_territoriales import referencias_territoriales
     filas=referencias_territoriales()
-    assert len(filas)==28
+    assert len(filas)==50
+    assert sum(r[1]=="Alicante" for r in filas)==28
+    assert sum(r[1]=="Valencia" for r in filas)==22
     por_id={r[0]:r for r in filas}
     assert len(por_id)==len(filas)
     a=por_id["03-2026-Diario-V"]
@@ -2016,7 +2018,13 @@ def test_catalogo_salarial_territorial_alicante():
     assert a[13]==b[13]==1736
     assert por_id["03-2025-Diario-XII"][11]==D("23261.94")
     assert all(r[13] is None for r in filas if r[3]==2025)
-    assert all(r[15].endswith("2025_009075.pdf") for r in filas)
+    assert all(r[15].endswith("2025_009075.pdf") for r in filas if r[1]=="Alicante")
+    v=por_id["46-2026-Diario-VI"]
+    assert v[2]=="46000035011982" and v[5]==D("36.35")
+    assert v[6] is None and v[8] is None and v[11] is None and v[12] is None
+    assert v[13]==1736 and v[17]==D("21.92") and v[18]==D("24.88")
+    assert por_id["46-2025-Mensual-II"][10]==D("2776.48")
+    assert all(len(r)==19 for r in filas)
 
 
 def test_excel_dinamico_tabla_territorial_calc(obra,tmp_path):
@@ -2039,7 +2047,7 @@ def test_excel_dinamico_tabla_territorial_calc(obra,tmp_path):
     try:
         ws=wb["España - coste horario"]
         cat=wb["España - tablas territoriales"]
-        assert cat.max_row==31
+        assert cat.max_row==53
         assert cat["C4"].value=="03000795011982"
         assert not ws["Y4"].protection.locked
         assert ws["Z4"].protection.locked
@@ -2054,6 +2062,11 @@ def test_excel_dinamico_tabla_territorial_calc(obra,tmp_path):
         ws["G4"]=2025
         invalido=tmp_path/"territorial-ejercicio-distinto.xlsx"
         wb.save(invalido)
+        for k,v in {"D4":"Valencia","E4":"46000035011982","F4":"Nivel VI / Diario",
+                    "G4":2026,"H4":"BOPV-2025/14434","Y4":"46-2026-Diario-VI"}.items():
+            ws[k]=v
+        parcial=tmp_path/"territorial-sin-computo-anual.xlsx"
+        wb.save(parcial)
     finally:
         wb.close()
     wb=_recalcular_calc(mod,tmp_path)
@@ -2071,6 +2084,18 @@ def test_excel_dinamico_tabla_territorial_calc(obra,tmp_path):
     wb=_recalcular_calc(invalido,tmp_path)
     try:
         ws=wb["España - coste horario"]
+        assert ws["AC4"].value=="Pendiente / revisar"
+        assert ws["W4"].value=="Pendiente / revisar"
+        assert wb["España - mano de obra"]["M4"].value=="Pendiente"
+    finally:
+        wb.close()
+
+    wb=_recalcular_calc(parcial,tmp_path)
+    try:
+        ws=wb["España - coste horario"]
+        assert ws["Z4"].value in (None,"")
+        assert ws["AA4"].value in (None,"")
+        assert ws["AB4"].value==1736
         assert ws["AC4"].value=="Pendiente / revisar"
         assert ws["W4"].value=="Pendiente / revisar"
         assert wb["España - mano de obra"]["M4"].value=="Pendiente"
