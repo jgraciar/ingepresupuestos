@@ -101,6 +101,14 @@ TIPOS_EXPORT = [
         "ext": "db",
         "filter": "SQLite (*.db)",
     },
+    {
+        "id": "bc3",
+        "icono": "exportar",
+        "titulo": N_("BC3 — Presupuesto"),
+        "descripcion": N_("Intercambio de mediciones, precios y descompuestos (FIEBDC-3)."),
+        "ext": "bc3",
+        "filter": "FIEBDC-3 (*.bc3)",
+    },
 ]
 
 
@@ -110,13 +118,14 @@ class _ExportWorker(QThread):
     finished_ok = Signal(str)   # ruta del archivo final
     failed = Signal(str)
 
-    def __init__(self, tipo: str, proyecto_id: int, destino: str, parent=None, *, proyectos=None, usuario=None):
+    def __init__(self, tipo: str, proyecto_id: int, destino: str, parent=None, *, proyectos=None, usuario=None, opciones_bc3=None):
         super().__init__(parent)
         self.tipo = tipo
         self.pid = proyecto_id
         self.destino = destino
         self.proyectos = proyectos
         self.usuario = usuario
+        self.opciones_bc3 = opciones_bc3 or {}
 
     def run(self):
         try:
@@ -139,6 +148,16 @@ class _ExportWorker(QThread):
                 self.progreso.emit(tr("Exportando proyectos e históricos relacionados…"))
                 from core.intercambio_grupo_db import exportar_grupo_db
                 exportar_grupo_db(self.proyectos, self.destino, self.usuario)
+
+            elif self.tipo == "bc3":
+                self.progreso.emit(tr("Exportando BC3…"))
+                from core.bc3_presupuesto import exportar_presupuesto_bc3
+                exportar_presupuesto_bc3(self.pid, self.destino, self.usuario, **self.opciones_bc3)
+
+            elif self.tipo == "bc3_biblioteca":
+                self.progreso.emit(tr("Exportando BC3…"))
+                from core.bc3_biblioteca import exportar_biblioteca_bc3
+                exportar_biblioteca_bc3(self.destino, **self.opciones_bc3)
 
             elif self.tipo == "db":
                 self.progreso.emit(tr("Replicando esquema y datos del proyecto…"))
@@ -687,6 +706,19 @@ class ExportarView(QWidget):
         if spec["id"] != "db" and not confirmar_salida(self, pid):
             return
 
+        opciones_bc3 = None
+        if spec["id"] == "bc3":
+            if QMessageBox.question(self, tr("BC3 — Presupuesto"),
+                tr("BC3 conserva el presupuesto de ejecución material; no sustituye al archivo SQLite. La precisión automática por proyecto sigue pendiente. ¿Continuar?"),
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+                return
+            respuesta = QMessageBox.question(self, tr("Mediciones especiales"),
+                tr("¿Autorizar la conversión equivalente de mediciones especiales y acero a líneas ordinarias? Se conservan factores en el texto, no la planilla original."),
+                QMessageBox.Yes | QMessageBox.No | QMessageBox.Cancel, QMessageBox.No)
+            if respuesta == QMessageBox.Cancel:
+                return
+            opciones_bc3 = dict(permitir_mediciones_equivalentes=respuesta == QMessageBox.Yes)
+
         nombre_proy = self.cmb_proy.currentText().split('  ·  ')[0]
         slug = re.sub(r'[^\w\s-]', '', nombre_proy)[:40].strip()
         slug = re.sub(r'\s+', '_', slug) or "proyecto"
@@ -710,10 +742,10 @@ class ExportarView(QWidget):
         if not destino.lower().endswith("." + spec["ext"]):
             destino += "." + spec["ext"]
 
-        self._lanzar_worker(spec["id"], pid, destino)
+        self._lanzar_worker(spec["id"], pid, destino, opciones_bc3=opciones_bc3)
 
     # ── worker control ──────────────────────────────────────────────────────
-    def _lanzar_worker(self, tipo: str, pid: int, destino: str, *, proyectos=None):
+    def _lanzar_worker(self, tipo: str, pid: int, destino: str, *, proyectos=None, opciones_bc3=None):
         if self._worker is not None:
             return
         for c in self._cards.values():
@@ -722,7 +754,7 @@ class ExportarView(QWidget):
         self.lbl_estado.setText(tr("Iniciando…"))
 
         self.btn_grupo.setEnabled(False)
-        self._worker = _ExportWorker(tipo, pid, destino, self, proyectos=proyectos, usuario=self.usuario)
+        self._worker = _ExportWorker(tipo, pid, destino, self, proyectos=proyectos, usuario=self.usuario, opciones_bc3=opciones_bc3)
         self._worker.progreso.connect(self.lbl_estado.setText)
         self._worker.finished_ok.connect(self._on_ok)
         self._worker.failed.connect(self._on_fail)
