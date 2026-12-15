@@ -378,3 +378,83 @@ def test_reexportaciones_y_cadena_de_procedencia(datos,tmp_path):
         conn.close()
     assert hashlib.sha256(primero.read_bytes()).hexdigest()==sha1
     assert hashlib.sha256(segundo.read_bytes()).hexdigest()==sha2
+
+
+def test_interfaz_exportar_e_importar_grupo(datos,tmp_path,monkeypatch):
+    from PySide6.QtWidgets import QApplication,QDialog,QFileDialog,QMessageBox
+    from views.exportar_view import ExportarView,_ExportWorker
+    from views.importar_view import ImportarView,_ImportWorker,_SelectPptoDialog
+    from core.intercambio_grupo_db import leer_grupo_db,importar_grupo_db
+    from core.exporter import exportar_proyecto_db
+    from models.usuario import Usuario
+
+    app=QApplication.instance() or QApplication([])
+    a,b,c,d,u,v,cap,originales,fila,escenarios=datos
+    origen=Usuario(id=u.id,nombre='Origen',rol='admin')
+    receptor=Usuario(id=v.id,nombre='Receptor',rol='usuario')
+    conn=db.get_db()
+    try:
+        for cuenta in (origen,receptor):
+            conn.execute("INSERT INTO usuarios (id,nombre,email,password_hash,rol,activo) VALUES (?,?,?,?,?,1)",
+                         (cuenta.id,cuenta.nombre,f'{cuenta.id}@example.invalid','NO EXPORTAR',cuenta.rol))
+        conn.execute("UPDATE proyectos SET usuario_id=? WHERE id=?",(origen.id,c))
+        conn.commit()
+    finally:
+        conn.close()
+    archivo=tmp_path/'intercambio interfaz.db'
+    # Respuestas a diálogos controladas; los workers ejecutan su código real.
+    def seleccionar(dlg):
+        dlg.ids_seleccionados=[a,b]
+        return QDialog.Accepted
+    monkeypatch.setattr(_SelectPptoDialog,'exec',seleccionar)
+    monkeypatch.setattr(QFileDialog,'getSaveFileName',lambda *args,**kwargs:(str(archivo),'SQLite (*.db)'))
+    monkeypatch.setattr(_ExportWorker,'start',lambda self:self.run())
+    monkeypatch.setattr(_ImportWorker,'start',lambda self:self.run())
+    monkeypatch.setattr(QMessageBox,'information',lambda *args,**kwargs:None)
+    resultados=[]
+    errores=[]
+    monkeypatch.setattr(ImportarView,'_on_ok_multi',lambda self,pids,resumen:resultados.append((pids,resumen)))
+    monkeypatch.setattr(ImportarView,'_on_fail',lambda self,msg:errores.append(msg))
+    exportacion=ExportarView(usuario=origen)
+    try:
+        assert exportacion.btn_grupo.isEnabled()
+        exportacion.btn_grupo.click()
+        assert archivo.is_file()
+        paquete=leer_grupo_db(archivo)
+        assert paquete['propietario_origen']==origen.id
+        assert {p[0] for p in paquete['proyectos']}=={a,b}
+        assert paquete['comparaciones']==1 and paquete['escenarios']==4
+    finally:
+        exportacion.close()
+    # La vista con cuenta normal excluye los proyectos ajenos.
+    vista=ExportarView(usuario=receptor)
+    try:
+        assert c not in {vista.cmb_proy.itemData(n) for n in range(vista.cmb_proy.count())}
+    finally:
+        vista.close()
+    individual=tmp_path/'individual.db'
+    exportar_proyecto_db(a,str(individual))
+    assert leer_grupo_db(individual) is None
+    with pytest.raises(C.ComparacionInvalida,match='todos los proyectos'):
+        importar_grupo_db(archivo,[a],origen.id,receptor)
+    with pytest.raises(C.ComparacionInvalida,match='Propietario'):
+        importar_grupo_db(archivo,[a,b],receptor.id,receptor)
+    importacion=ImportarView(usuario=receptor)
+    try:
+        importacion._aplicar_formato('ingepresupuestos_db')
+        importacion._archivos={'db':str(archivo)}
+        monkeypatch.setattr(QMessageBox,'exec',lambda self:QMessageBox.Cancel)
+        importacion._iniciar_importacion()
+        assert not resultados and importacion._worker is None
+        monkeypatch.setattr(QMessageBox,'exec',lambda self:QMessageBox.Ok)
+        importacion._iniciar_importacion()
+        assert not errores
+        assert len(resultados)==1 and len(resultados[0][0])==2
+        assert '1 comparaciones' in resultados[0][1] and '4 escenarios' in resultados[0][1]
+        conn=db.get_db()
+        try:
+            assert {r[0] for r in conn.execute('SELECT usuario_id FROM proyectos WHERE id IN (?,?)',tuple(resultados[0][0]))}=={receptor.id}
+        finally:
+            conn.close()
+    finally:
+        importacion.close()
