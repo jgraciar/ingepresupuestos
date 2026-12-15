@@ -384,3 +384,42 @@ revisión de las fases 1 a 5; análisis financiero completo; importación de
 formatos nativos; modelos de administraciones públicas; editor de informes
 en último lugar. La publicación conjunta requiere validación de la revisión
 definitiva.
+
+
+### Referencias territoriales ampliables mediante datos
+
+Se incorporan 160 referencias territoriales de construcción: Alicante (28),
+Valencia (22), Castellón (22), Murcia (34) y Sevilla (54), ejercicios 2025 y
+2026, además de las 55 referencias mínimas estatales previamente disponibles.
+Murcia utiliza la subsanación del BORM de 15/06/2026, anuncio 2844.
+Sevilla se obtiene del BOP 35 de 20/02/2026, CVE BOP-SE-2026-035033. Se
+excluyen los grupos de formación y los que incluyen categorías sujetas a
+edad. El anuncio de Sevilla no contiene cómputo anual individual ni tabla
+individual de pensiones; estos campos permanecen vacíos, sin estimarlos.
+
+El fichero `resources/salarios_territoriales/sevilla-2025-2026.json` es un
+ejemplo real del esquema declarativo 1. Los paquetes se incluyen como datos
+en la distribución. Para incorporar nuevas referencias locales, preparar un
+JSON según dicho esquema, cotejar cada importe y unidad con el documento
+publicado y comprobar su estructura:
+
+    python scripts/validar_catalogo_salarial.py ruta/al/catalogo.json
+
+Una vez revisado, copiarlo al subdirectorio `salarios_territoriales` de
+`USER_DATA_DIR` (directorio de datos del usuario de la instalación).
+Al generar una nueva simulación se incluyen los paquetes locales; las
+exportaciones existentes no cambian. No se admiten identificadores
+duplicados, importes negativos, campos desconocidos ni horas anuales sin
+fuente declarada. Las referencias nuevas deben tener IDs propios, incluso
+cuando documenten una corrección de un ejercicio previo; no se modifica
+silenciosamente una referencia anterior. La comprobación de estructura no
+certifica autenticidad, vigencia o procedencia jurídica de los datos
+declarados. No se descargan ni ejecutan los documentos enlazados, ni se
+reimportan hojas de cálculo. No hay todavía asistente gráfico de instalación
+ni detección automática de nuevas publicaciones.
+
+El catálogo conserva el ámbito, código REGCON, ejercicio, categoría y
+fuentes. Se separan los pluses extrasalariales de transporte y suplidos.
+No se extienden las tarifas de horas extraordinarias a categorías agrupadas
+en la tabla base cuando el anuncio no las asigna a todas. El contraste anual
+permanece pendiente si no hay cómputo publicado.
