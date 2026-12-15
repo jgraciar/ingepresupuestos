@@ -5,6 +5,7 @@
 import sqlite3
 import os
 from decimal import Decimal, ROUND_HALF_UP
+from core.precision_proyecto import actual as _precision_activa
 from werkzeug.security import generate_password_hash, check_password_hash
 
 def _r2(val):
@@ -35,19 +36,21 @@ def parcial_wysiwyg(metrado, pu, n: int | None = None) -> float:
     Express / S10. `n` = decimales del monto resultante.
     """
     if n is None:
-        n = _DECIMALES_PPTO
-    m = _rn(metrado or 0, _DECIMALES_METRADO)
+        n = get_decimales_ppto()
+    m = _rn(metrado or 0, get_decimales_metrado())
     return _rn(m * (pu or 0), n)
 
 def get_decimales_ppto() -> int:
-    return _DECIMALES_PPTO
+    perfil = _precision_activa()
+    return perfil.importes if perfil is not None else _DECIMALES_PPTO
 
 def set_decimales_ppto(n: int):
     global _DECIMALES_PPTO
     _DECIMALES_PPTO = max(0, min(6, int(n)))
 
 def get_decimales_metrado() -> int:
-    return _DECIMALES_METRADO
+    perfil = _precision_activa()
+    return perfil.mediciones if perfil is not None else _DECIMALES_METRADO
 
 def set_decimales_metrado(n: int):
     global _DECIMALES_METRADO
@@ -62,7 +65,9 @@ def get_decimales_cant_acu(tipo: str | None = None) -> int:
     """Decimales de la cantidad del ACU para `tipo` (MO/MAT/EQ/SC). Cada tipo
     tiene su propio ajuste en Configuración (issue #2: S10 redondea la MO y
     el equipo derivados de la cuadrilla a 2 decimales y los materiales a 4)."""
-    return _DECIMALES_CANT_ACU[_tipo_cant(tipo)]
+    perfil = _precision_activa()
+    t = _tipo_cant(tipo)
+    return getattr(perfil,t.lower()) if perfil is not None else _DECIMALES_CANT_ACU[t]
 
 def set_decimales_cant_acu(n: int, tipo: str | None = None):
     """Con `tipo` fija ese; sin él, los cuatro."""
@@ -862,6 +867,7 @@ def init_db():
         ('longitud',      "ALTER TABLE proyectos ADD COLUMN longitud REAL"),
         ('altitud',       "ALTER TABLE proyectos ADD COLUMN altitud REAL"),
         ('bib_precio',    "ALTER TABLE biblioteca_acu_items ADD COLUMN precio REAL"),
+        ('precision_economica', "ALTER TABLE proyectos ADD COLUMN precision_economica TEXT"),
         ('acu_codigo_bc3', "ALTER TABLE acu_items ADD COLUMN codigo_bc3_origen TEXT"),
         ('bib_codigo_bc3', "ALTER TABLE biblioteca_acu_items ADD COLUMN codigo_bc3_origen TEXT"),
         # % de desperdicio por insumo (issue #59): ver `cantidad_efectiva`.
@@ -1447,10 +1453,20 @@ def igualar_codigos_hermanos(conn, proyecto_id) -> int:
 
 
 def calcular_totales(proyecto_id, conn=None):
-    """`conn`: conexión con cambios sin confirmar (simulaciones)."""
+    """Aplica el perfil de la obra, incluso en llamadas anidadas."""
+    from core.precision_proyecto import proyecto
     propia = conn is None
     if propia:
         conn = get_db()
+    try:
+        with proyecto(conn,proyecto_id):
+            return _calcular_totales(conn,proyecto_id)
+    finally:
+        if propia:
+            conn.close()
+
+
+def _calcular_totales(conn,proyecto_id):
     # Orden AGRUPADO por sub-presupuesto (Principal primero, luego cada sub
     # por `orden`), dentro por ítem: el de la pestaña y el árbol. Cada sub
     # numera desde 01, así que con `ORDER BY item` a secas los reportes que
@@ -1499,8 +1515,6 @@ def calcular_totales(proyecto_id, conn=None):
 
     cd = sum(parciales.values())
     totales = totales_de_cd(conn, proyecto_id, cd, proyecto)
-    if propia:
-        conn.close()
     return items_con_total, totales
 
 
@@ -1623,10 +1637,10 @@ def porcentajes_encadenados(items, base_bruta):
         if (it['unidad'] or '').startswith('%'):
             base = (acumulado if base_overhead(it['unidad']) == 'PREV' else
                     importe_base_overhead(it['unidad'],base_tipo,base_directa,base_bruta))
-            it['parcial'] = _rn((it['cantidad'] or 0) / 100 * base, _DECIMALES_PPTO)
+            it['parcial'] = _rn((it['cantidad'] or 0) / 100 * base, get_decimales_ppto())
             it['precio'] = base
         acumulado += it['parcial']
-    return _rn(acumulado,_DECIMALES_PPTO)
+    return _rn(acumulado,get_decimales_ppto())
 
 
 def _pu_desde_items(items) -> float:
@@ -1644,7 +1658,7 @@ def _pu_desde_items(items) -> float:
             else:
                 bruto = cantidad_efectiva(it['cantidad'], _desp_item(it), _tipo_item(it)) * (it['precio'] or 0)
                 base_bruta += bruto
-                it['parcial'] = _rn(bruto,_DECIMALES_PPTO)
+                it['parcial'] = _rn(bruto,get_decimales_ppto())
         return porcentajes_encadenados(items,base_bruta)
     totales_tipo = {'MO': 0.0, 'MAT': 0.0, 'EQ': 0.0, 'SC': 0.0}
     pct_pending = []
@@ -1655,18 +1669,27 @@ def _pu_desde_items(items) -> float:
         else:
             bruto = cantidad_efectiva(it['cantidad'], _desp_item(it), _tipo_item(it)) * (it['precio'] or 0)
             base_bruta += bruto
-            parcial = _rn(bruto, _DECIMALES_PPTO)
+            parcial = _rn(bruto, get_decimales_ppto())
             tipo = it['tipo'] if it['tipo'] in totales_tipo else 'MAT'
             totales_tipo[tipo] += parcial
     cu = sum(totales_tipo.values())
     base_directa = cu
     for it in pct_pending:
         base = importe_base_overhead(it['unidad'], totales_tipo, base_directa, base_bruta)
-        cu += _rn((it['cantidad'] or 0) / 100 * base, _DECIMALES_PPTO)
-    return _rn(cu, _DECIMALES_PPTO)
+        cu += _rn((it['cantidad'] or 0) / 100 * base, get_decimales_ppto())
+    return _rn(cu, get_decimales_ppto())
 
 
 def _recalcular_pu(conn, part_id: int, _vistos: frozenset = frozenset()) -> float:
+    from core.precision_proyecto import proyecto
+    fila=conn.execute('SELECT proyecto_id FROM partidas WHERE id=?',(part_id,)).fetchone()
+    if fila is None:
+        return 0.0
+    with proyecto(conn,fila[0]):
+        return _recalcular_pu_en_contexto(conn,part_id,_vistos)
+
+
+def _recalcular_pu_en_contexto(conn, part_id: int, _vistos: frozenset = frozenset()) -> float:
     """Recalcula precio_unitario de una partida sumando todos los parciales del ACU.
     Actualiza partidas.precio_unitario en la misma conexión (sin commit).
     Retorna el nuevo precio unitario.
@@ -1825,6 +1848,15 @@ def guardar_filas_metrado(conn, partida_id: int, filas: list) -> list[int]:
 
 
 def get_acu_items(conn, part_id: int) -> list[dict]:
+    from core.precision_proyecto import proyecto
+    fila=conn.execute('SELECT proyecto_id FROM partidas WHERE id=?',(part_id,)).fetchone()
+    if fila is None:
+        return [], {'MO':0.0,'MAT':0.0,'EQ':0.0,'SC':0.0}
+    with proyecto(conn,fila[0]):
+        return _get_acu_items_en_contexto(conn,part_id)
+
+
+def _get_acu_items_en_contexto(conn, part_id: int) -> list[dict]:
     """Devuelve los ACU items de una partida con parciales calculados (incluyendo overhead %).
 
     `totales_tipo` trae las CUATRO claves MO/MAT/EQ/SC. Hasta la 3.0.10 no
@@ -1870,7 +1902,7 @@ def get_acu_items(conn, part_id: int) -> list[dict]:
                                                it['tipo'])
             bruto = it['cantidad'] * (it['precio'] or 0)
             base_bruta += bruto
-            parcial = _rn(bruto, _DECIMALES_PPTO)
+            parcial = _rn(bruto, get_decimales_ppto())
             it['parcial'] = parcial
             tipo = it['tipo'] if it['tipo'] in totales_tipo else 'MAT'
             totales_tipo[tipo] += parcial
@@ -1886,8 +1918,8 @@ def get_acu_items(conn, part_id: int) -> list[dict]:
     pct_pending.sort(key=lambda it: base_overhead(it['unidad']) in ('CI','CI_BRUTO'))
     for it in pct_pending:
         base = importe_base_overhead(it['unidad'], totales_tipo, base_directa, base_bruta)
-        it['parcial'] = _rn((it['cantidad'] or 0) / 100 * base, _DECIMALES_PPTO)
-        it['precio'] = _rn(base, _DECIMALES_PPTO)
+        it['parcial'] = _rn((it['cantidad'] or 0) / 100 * base, get_decimales_ppto())
+        it['precio'] = _rn(base, get_decimales_ppto())
         tipo = it['tipo'] if it['tipo'] in totales_tipo else 'EQ'
         totales_tipo[tipo] += it['parcial']
 
