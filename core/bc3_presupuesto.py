@@ -10,7 +10,7 @@ from pathlib import Path
 import os
 
 from core import database as db
-from core.bc3_codigos import CodigosBC3, codigo_origen
+from core.bc3_codigos import CodigosBC3, codigo_origen, anotacion_recurso
 from core.bc3_exporter import (
     Concepto, Componente, Medicion, ErrorExportacionBC3, guardar_bc3,
 )
@@ -65,7 +65,7 @@ def agregar_descomposicion(filas,k,ds,agregar,resolver_normal,referencia, prefij
             importe=sum((_decimal(anteriores[n]['parcial']) for n in cubiertas),Decimal(0))
             if (importe*tasa/100).quantize(Decimal('.01'),rounding=ROUND_HALF_UP)!=_decimal(it['parcial']):
                 raise ErrorExportacionBC3(f"{referencia}: base porcentual no concilia")
-            agregar(Concepto(h,'%',it['descripcion'],tasa))
+            agregar(Concepto(h,'%',it['descripcion'],tasa,texto=anotacion_recurso(it.get('codigo_bc3_origen'),h)))
             for n in cubiertas:
                 anterior=ds[k][n]
                 ds[k][n]=replace(anterior,porcentajes=anterior.porcentajes+(h,))
@@ -142,12 +142,13 @@ def modelo_presupuesto(conn, pid, *, permitir_mediciones_equivalentes=False):
                 tipo=_TIPOS.get(it['tipo'])
                 if tipo is None:
                     raise ErrorExportacionBC3(f"{p['item']}: naturaleza de recurso no representada todavía")
-                clave=(it['recurso_id'],it['descripcion'],it['unidad'],tipo,_decimal(it['precio']))
+                origen=it.get('codigo_bc3_origen')
+                clave=(it['recurso_id'],it['descripcion'],it['unidad'],tipo,_decimal(it['precio']),origen)
                 if clave not in recursos:
-                    h=codigos.asignar(None,('SC_' if tipo==0 else 'R')+str(len(recursos)+1))
+                    h=codigos.asignar_recurso(origen,('SC_' if tipo==0 else 'R')+str(len(recursos)+1),subcontrata=tipo==0)
                     recursos[clave]=h
                     agregar(Concepto(h,it['unidad'] or 'ud',it['descripcion'],
-                        _decimal(it['precio']),tipo))
+                        _decimal(it['precio']),tipo,texto=anotacion_recurso(origen,h)))
                 h=recursos[clave]
             return h
         agregar_descomposicion(filas,k,ds,agregar,resolver_normal,p['item'])
