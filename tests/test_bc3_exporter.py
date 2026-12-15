@@ -354,3 +354,31 @@ def test_naturalezas_subcontrata_y_auxiliar(tmp_path):
     # La convención de códigos propia no modifica importaciones de terceros.
     calc.bc3['programa']='Otro productor'
     assert calc.tipo_de('SC_1')=='MAT'
+
+
+def test_mediciones_redondeo_mixto_sin_alterar_dimensiones(tmp_path):
+    from core.bc3_importer import _filas_medicion_propia, evaluar_expresion
+    cs=[Concepto('OBRA##','','Obra',D('19.99')),
+        Concepto('P1','m2','Partida',D('10'))]
+    ds={'OBRA':[Componente('P1',cantidad=D('1.999'))]}
+    ms=[Medicion('OBRA','P1',(1,),D('1.999'),(
+        ('Primera zona',3,D('.333'),None,None,D('.999')),
+        ('Segunda zona',3,D('.334'),None,None,D('1.00')),
+    ))]
+    ruta=tmp_path/'redondeos.bc3'
+    guardar_bc3(ruta,cs,ds,ms,dm=3,dsp=3)
+    b=leer_bc3(str(ruta))
+    assert b['decimales_medicion']==3 and b['decimales_linea_medicion']==3
+    ln=b['mediciones'][0]['lineas']
+    assert [x[1] for x in ln if x[0]=='3']==['ROUND(a*b, 3)','ROUND(a*b, 2)']
+    assert evaluar_expresion('ROUND(a*b, 2)',{'a':3,'b':.334})==1
+    assert _filas_medicion_propia(ln,3)==[
+        dict(descripcion='Primera zona',n_elementos=3,largo=.333,ancho=None,alto=None,parcial=.999),
+        dict(descripcion='Segunda zona',n_elementos=3,largo=.334,ancho=None,alto=None,parcial=1),
+    ]
+    from dataclasses import replace
+    ms=[replace(ms[0],lineas=(('No concilia',3,D('.333'),None,None,D('.998')),))]
+    original=ruta.read_bytes()
+    with pytest.raises(ErrorExportacionBC3,match='ningún redondeo'):
+        guardar_bc3(ruta,cs,ds,ms,dm=3,dsp=3)
+    assert ruta.read_bytes()==original
