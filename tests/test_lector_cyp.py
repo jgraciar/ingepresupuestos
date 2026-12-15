@@ -249,5 +249,51 @@ class RevisionCatalogoTest(EconomiaCYPTest):
         self.assertIn("precio cero: verificar disponibilidad",revision.conceptos[d.clave].incidencias)
 
 
+class ConversionBC3Test(unittest.TestCase):
+    def revision(self, *, precio=20, codigo=b"003", coef=2, base_precio=10):
+        from core.revision_catalogo_nativo import preparar_revision
+        from types import SimpleNamespace
+        crear=EconomiaCYPTest().registro
+        a=crear(b"001",base_precio,16)
+        b=crear(codigo,precio,2,((b"001",coef),))
+        c=crear(b"004",15,48)
+        return preparar_revision(SimpleNamespace(registros={r.clave:r for r in (a,b,c)}))
+
+    def test_conversion_relectura(self):
+        from core.conversion_catalogo_bc3 import convertir_catalogo_bc3
+        from core.bc3_importer import leer_bc3, detectar_bc3
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        resultado=convertir_catalogo_bc3(self.revision(),(b"IC003",),
+            divisa="BRL",tipos_confirmados={16:1})
+        self.assertEqual(resultado.incluidos,(b"IC001",b"IC003"))
+        self.assertEqual(resultado.excluidos,(b"IC004",))
+        with TemporaryDirectory() as d:
+            ruta=Path(d)/"catalogo.bc3"
+            ruta.write_bytes(resultado.contenido)
+            datos=leer_bc3(str(ruta))
+            self.assertEqual(datos["divisa"],"BRL")
+            self.assertEqual(datos["conceptos"]["001"]["tipo"],1)
+            self.assertEqual(datos["conceptos"]["003"]["precio"],20)
+            self.assertEqual(datos["descomp"]["003"],[("001",1,2,[])])
+            self.assertEqual(datos["textos"]["003"],"Descripcion extensa")
+            self.assertEqual(detectar_bc3(str(ruta))["tipo"],"base")
+            self.assertFalse(datos["mediciones"])
+
+    def test_conversion_rechazos(self):
+        from core.conversion_catalogo_bc3 import convertir_catalogo_bc3
+        casos=[
+            (self.revision(),(),{16:1}),
+            (self.revision(),(b"IC099",),{16:1}),
+            (self.revision(),(b"IC003",),{}),
+            (self.revision(precio=19),(b"IC003",),{16:1}),
+            (self.revision(codigo=b"X%"),(b"ICX%",),{16:1}),
+            (self.revision(precio=0.678,coef=0.2,base_precio=3.39),(b"IC003",),{16:1}),
+        ]
+        for rev,seleccion,tipos in casos:
+            with self.subTest(seleccion=seleccion,tipos=tipos), self.assertRaises(FormatoCYPInvalido):
+                convertir_catalogo_bc3(rev,seleccion,divisa="BRL",tipos_confirmados=tipos)
+
+
 if __name__=="__main__":
     unittest.main()
