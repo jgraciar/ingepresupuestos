@@ -3547,7 +3547,11 @@
   "🧠 memoria": "🧠 memória",
   "🧠 memoria global (el LLM la usará)": "🧠 memória global (o LLM vai usá-la)",
   "🧮 Calc": "🧮 Calc",
-  "🧮 Totales": "🧮 Totais"
-,
-  "Entradas históricas recuperadas. Guarde una nueva versión para conservar los cambios.": "Dados históricos recuperados. Salve uma nova versão para conservar as alterações."
+  "🧮 Totales": "🧮 Totais",
+  "Entradas históricas recuperadas. Guarde una nueva versión para conservar los cambios.": "Dados históricos recuperados. Salve uma nova versão para conservar as alterações.",
+  "Exporta los proyectos seleccionados y sus históricos propios. Incluye las ofertas relacionadas.": "Exporta os projetos selecionados e seus próprios históricos. Inclua as propostas relacionadas.",
+  "Exportando proyectos e históricos relacionados…": "Exportando projetos e históricos relacionados…",
+  "Guardar grupo de proyectos": "Salvar grupo de projetos",
+  "SQLite — Proyectos relacionados e históricos": "SQLite — Projetos relacionados e históricos",
+  "instalación actual": "instalação atual"
 }
