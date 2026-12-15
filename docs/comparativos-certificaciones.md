@@ -337,3 +337,50 @@ La reimportación de XLSX modificados queda expresamente excluida del alcance de
 ### Regresión general del candidato integrado
 
 La ejecución 49345894423 terminó con 2.124 pruebas superadas, 16 fallidas y 15 omitidas en Linux. Windows y Alicante superaron sus pruebas. No se generó el paquete integrado. Los fallos afectan a metadatos del gestor de complementos, traducciones, edición de índices INEI, una prueba de auxiliares que aún prohibía el anidamiento, legibilidad/extracción de PDF, paginación y paralelización de informes. Se añadieron la imagen y traducciones del complemento, 92 cadenas por idioma, ancho mínimo del editor, prueba de anidamiento con rechazo de ciclos, fuentes reales para los módulos PDF afectados y diagnóstico de procesos PDF. No se reducen las tolerancias económicas ni se omiten las pruebas fallidas. La ejecución 49352309061 contrasta los módulos afectados; la regresión general deberá repetirse antes de publicar.
+
+
+## Revisión de cierre de las fases iniciales
+
+Se distingue la evidencia ya obtenida de las comprobaciones pendientes en el
+candidato más reciente. No se repiten desarrollos superados ni se extrapola
+un resultado a otra revisión del código.
+
+- La ejecución [49375877654](https://github.com/jgraciar/ingepresupuestos/actions/runs/49375877654)
+  superó regresión general, contraste íntegro de Alicante, pruebas Windows y
+  distribución conjunta de comparativos y certificaciones.
+- La ejecución [49397546030](https://github.com/jgraciar/ingepresupuestos/actions/runs/49397546030)
+  superó 2173 pruebas de regresión, con 15 omitidas, y los contrastes y
+  compilaciones experimentales de las fases 1 a 5.
+- La ejecución [49400251348](https://github.com/jgraciar/ingepresupuestos/actions/runs/49400251348)
+  contrastó las fuentes oficiales y el BC3 íntegro de Landaben. El PEM y los
+  ocho capítulos con importe conciliaron con las referencias oficiales al
+  aplicar tres decimales de medición; con dos decimales, el PEM difería
+  en 4,99 euros.
+- La ejecución [49405038586](https://github.com/jgraciar/ingepresupuestos/actions/runs/49405038586)
+  superó las comprobaciones adicionales de Windows con Calc, fuentes en
+  línea y presupuestos originales.
+- Se recupera el diagnóstico de precisión por capítulo de Landaben, que
+  faltaba en la revisión financiera posterior. Se exige igualdad de importes
+  antes y después de guardar y conciliación con los ocho capítulos oficiales
+  cuando se utiliza la precisión declarada.
+- El flujo `cierre-fases-iniciales.yml` verifica todo ello sobre la misma
+  revisión, sin publicar ni modificar la rama principal. Las pruebas de
+  fuentes y los contrastes obligatorios no pueden omitirse.
+
+### Pendientes y límites
+
+La comprobación de escritorio con el motor de cálculo propietario no se
+considera superada por las pruebas con Calc; queda pendiente de un entorno
+autorizado. Se excluye definitivamente reimportar cambios de las hojas de
+simulación. Las tablas salariales territoriales, sus fuentes y vigencia
+requieren incorporación y contraste propios. La gestión contractual ordinaria
+está implementada hasta el cierre documental; las variantes no admitidas,
+incluidas rectificaciones posteriores al cierre, devoluciones excepcionales
+de garantías, garantías mixtas y mora de la certificación final, se mantienen
+como limitaciones expresas, no como prestaciones validadas.
+
+Orden de trabajo: cierre de comparativos y certificaciones y sus pruebas;
+revisión de las fases 1 a 5; análisis financiero completo; importación de
+formatos nativos; modelos de administraciones públicas; editor de informes
+en último lugar. La publicación conjunta requiere validación de la revisión
+definitiva.
