@@ -15,7 +15,8 @@
       "categoria": "Nivel VII / Diario",
       "base": "42.75",
       "paga": "2194.76",
-      "actividad": "25.91"
+      "actividad": "25.91",
+      "nota": "Plan de pensiones, cuadro 2025 reproducido en BOP 132/2026, anuncio 2338, p. 10461: aportación sobre base 0.85; actividad 0.51; paga junio 43.57 (columna día 0.24); paga Navidad 43.57 (columna día 0.24); vacaciones 43.57 (columna día 0.12). Importes EUR en las unidades del cuadro; las columnas de paga y día son alternativas de devengo, no importes acumulables. No se calcula total anual."
     },
     {
       "id": "14-2025-Diario-VIII",
@@ -23,7 +24,8 @@
       "categoria": "Nivel VIII / Diario",
       "base": "41.62",
       "paga": "2141.04",
-      "actividad": "25.91"
+      "actividad": "25.91",
+      "nota": "Plan de pensiones, cuadro 2025 reproducido en BOP 132/2026, anuncio 2338, p. 10461: aportación sobre base 0.83; actividad 0.51; paga junio 42.50 (columna día 0.23); paga Navidad 42.50 (columna día 0.23); vacaciones 42.50 (columna día 0.12). Importes EUR en las unidades del cuadro; las columnas de paga y día son alternativas de devengo, no importes acumulables. No se calcula total anual."
     },
     {
       "id": "14-2025-Diario-IX",
@@ -31,7 +33,8 @@
       "categoria": "Nivel IX / Diario",
       "base": "39.62",
       "paga": "2049.35",
-      "actividad": "25.91"
+      "actividad": "25.91",
+      "nota": "Plan de pensiones, cuadro 2025 reproducido en BOP 132/2026, anuncio 2338, p. 10461: aportación sobre base 0.79; actividad 0.51; paga junio 40.68 (columna día 0.22); paga Navidad 40.68 (columna día 0.22); vacaciones 40.68 (columna día 0.11). Importes EUR en las unidades del cuadro; las columnas de paga y día son alternativas de devengo, no importes acumulables. No se calcula total anual."
     },
     {
       "id": "14-2025-Diario-X",
@@ -39,7 +42,8 @@
       "categoria": "Nivel X / Diario",
       "base": "38.67",
       "paga": "2006.40",
-      "actividad": "25.91"
+      "actividad": "25.91",
+      "nota": "Plan de pensiones, cuadro 2025 reproducido en BOP 132/2026, anuncio 2338, p. 10461: aportación sobre base 0.77; actividad 0.51; paga junio 39.83 (columna día 0.22); paga Navidad 39.83 (columna día 0.22); vacaciones 39.83 (columna día 0.11). Importes EUR en las unidades del cuadro; las columnas de paga y día son alternativas de devengo, no importes acumulables. No se calcula total anual."
     },
     {
       "id": "14-2025-Diario-XI",
@@ -47,7 +51,8 @@
       "categoria": "Nivel XI / Diario",
       "base": "38.40",
       "paga": "1993.27",
-      "actividad": "25.91"
+      "actividad": "25.91",
+      "nota": "Plan de pensiones, cuadro 2025 reproducido en BOP 132/2026, anuncio 2338, p. 10461: aportación sobre base 0.76; actividad 0.51; paga junio 39.56 (columna día 0.22); paga Navidad 39.56 (columna día 0.21); vacaciones 39.56 (columna día 0.11). Importes EUR en las unidades del cuadro; las columnas de paga y día son alternativas de devengo, no importes acumulables. No se calcula total anual."
     },
     {
       "id": "14-2025-Diario-XII",
@@ -55,7 +60,8 @@
       "categoria": "Nivel XII / Diario",
       "base": "37.96",
       "paga": "1971.61",
-      "actividad": "25.91"
+      "actividad": "25.91",
+      "nota": "Plan de pensiones, cuadro 2025 reproducido en BOP 132/2026, anuncio 2338, p. 10461: aportación sobre base 0.75; actividad 0.51; paga junio 39.14 (columna día 0.22); paga Navidad 39.14 (columna día 0.21); vacaciones 39.14 (columna día 0.11). Importes EUR en las unidades del cuadro; las columnas de paga y día son alternativas de devengo, no importes acumulables. No se calcula total anual."
     },
     {
       "id": "14-2025-Mensual-II",
@@ -63,7 +69,8 @@
       "categoria": "Nivel II / Mensual",
       "base": "1777.97",
       "paga": "2967.16",
-      "actividad": "25.91"
+      "actividad": "25.91",
+      "nota": "Plan de pensiones, cuadro 2025 reproducido en BOP 132/2026, anuncio 2338, p. 10461: aportación sobre base 35.29; actividad 0.51; paga junio 58.90 (columna día 0.33); paga Navidad 58.90 (columna día 0.32); vacaciones 58.90 (columna día 0.16). Importes EUR en las unidades del cuadro; las columnas de paga y día son alternativas de devengo, no importes acumulables. No se calcula total anual."
     },
     {
       "id": "14-2025-Mensual-III",
@@ -71,7 +78,8 @@
       "categoria": "Nivel III / Mensual",
       "base": "1530.36",
       "paga": "2580.88",
-      "actividad": "25.91"
+      "actividad": "25.91",
+      "nota": "Plan de pensiones, cuadro 2025 reproducido en BOP 132/2026, anuncio 2338, p. 10461: aportación sobre base 30.38; actividad 0.51; paga junio 51.23 (columna día 0.28); paga Navidad 51.23 (columna día 0.28); vacaciones 51.23 (columna día 0.14). Importes EUR en las unidades del cuadro; las columnas de paga y día son alternativas de devengo, no importes acumulables. No se calcula total anual."
     },
     {
       "id": "14-2025-Mensual-IV",
@@ -79,7 +87,8 @@
       "categoria": "Nivel IV / Mensual",
       "base": "1486.06",
       "paga": "2518.55",
-      "actividad": "25.91"
+      "actividad": "25.91",
+      "nota": "Plan de pensiones, cuadro 2025 reproducido en BOP 132/2026, anuncio 2338, p. 10461: aportación sobre base 29.50; actividad 0.51; paga junio 49.99 (columna día 0.28); paga Navidad 49.99 (columna día 0.27); vacaciones 49.99 (columna día 0.14). Importes EUR en las unidades del cuadro; las columnas de paga y día son alternativas de devengo, no importes acumulables. No se calcula total anual."
     },
     {
       "id": "14-2025-Mensual-V",
@@ -87,7 +96,8 @@
       "categoria": "Nivel V / Mensual",
       "base": "1407.67",
       "paga": "2454.86",
-      "actividad": "25.91"
+      "actividad": "25.91",
+      "nota": "Plan de pensiones, cuadro 2025 reproducido en BOP 132/2026, anuncio 2338, p. 10461: aportación sobre base 27.94; actividad 0.51; paga junio 48.73 (columna día 0.27); paga Navidad 48.73 (columna día 0.26); vacaciones 48.73 (columna día 0.13). Importes EUR en las unidades del cuadro; las columnas de paga y día son alternativas de devengo, no importes acumulables. No se calcula total anual."
     },
     {
       "id": "14-2025-Mensual-VI",
@@ -95,7 +105,8 @@
       "categoria": "Nivel VI / Mensual",
       "base": "1323.16",
       "paga": "2258.31",
-      "actividad": "25.91"
+      "actividad": "25.91",
+      "nota": "Plan de pensiones, cuadro 2025 reproducido en BOP 132/2026, anuncio 2338, p. 10461: aportación sobre base 26.26; actividad 0.51; paga junio 44.83 (columna día 0.25); paga Navidad 44.83 (columna día 0.24); vacaciones 44.83 (columna día 0.12). Importes EUR en las unidades del cuadro; las columnas de paga y día son alternativas de devengo, no importes acumulables. No se calcula total anual."
     },
     {
       "id": "14-2025-Mensual-VII",
@@ -103,7 +114,8 @@
       "categoria": "Nivel VII / Mensual",
       "base": "1282.28",
       "paga": "2194.90",
-      "actividad": "25.91"
+      "actividad": "25.91",
+      "nota": "Plan de pensiones, cuadro 2025 reproducido en BOP 132/2026, anuncio 2338, p. 10461: aportación sobre base 25.45; actividad 0.51; paga junio 43.57 (columna día 0.24); paga Navidad 43.57 (columna día 0.24); vacaciones 43.57 (columna día 0.12). Importes EUR en las unidades del cuadro; las columnas de paga y día son alternativas de devengo, no importes acumulables. No se calcula total anual."
     },
     {
       "id": "14-2025-Mensual-VIII",
@@ -111,7 +123,8 @@
       "categoria": "Nivel VIII / Mensual",
       "base": "1247.99",
       "paga": "2141.02",
-      "actividad": "25.91"
+      "actividad": "25.91",
+      "nota": "Plan de pensiones, cuadro 2025 reproducido en BOP 132/2026, anuncio 2338, p. 10461: aportación sobre base 24.77; actividad 0.51; paga junio 42.50 (columna día 0.23); paga Navidad 42.50 (columna día 0.23); vacaciones 42.50 (columna día 0.12). Importes EUR en las unidades del cuadro; las columnas de paga y día son alternativas de devengo, no importes acumulables. No se calcula total anual."
     },
     {
       "id": "14-2025-Mensual-IX",
@@ -119,7 +132,8 @@
       "categoria": "Nivel IX / Mensual",
       "base": "1188.72",
       "paga": "2049.35",
-      "actividad": "25.91"
+      "actividad": "25.91",
+      "nota": "Plan de pensiones, cuadro 2025 reproducido en BOP 132/2026, anuncio 2338, p. 10461: aportación sobre base 23.60; actividad 0.51; paga junio 40.68 (columna día 0.22); paga Navidad 40.68 (columna día 0.22); vacaciones 40.68 (columna día 0.11). Importes EUR en las unidades del cuadro; las columnas de paga y día son alternativas de devengo, no importes acumulables. No se calcula total anual."
     },
     {
       "id": "14-2026-Diario-VII",
@@ -128,7 +142,8 @@
       "base": "44.03",
       "paga": "2260.60",
       "actividad": "26.68",
-      "horas": 1736
+      "horas": 1736,
+      "nota": "Plan de pensiones, cuadro 2026 reproducido en BOP 132/2026, anuncio 2338, p. 10460: aportación sobre base 0.96; actividad 0.58; paga junio 49.05 (columna día 0.27); paga Navidad 49.05 (columna día 0.27); vacaciones 49.05 (columna día 0.13). Importes EUR en las unidades del cuadro; las columnas de paga y día son alternativas de devengo, no importes acumulables. No se calcula total anual."
     },
     {
       "id": "14-2026-Diario-VIII",
@@ -137,7 +152,8 @@
       "base": "42.87",
       "paga": "2205.28",
       "actividad": "26.68",
-      "horas": 1736
+      "horas": 1736,
+      "nota": "Plan de pensiones, cuadro 2026 reproducido en BOP 132/2026, anuncio 2338, p. 10460: aportación sobre base 0.93; actividad 0.58; paga junio 47.85 (columna día 0.26); paga Navidad 47.85 (columna día 0.26); vacaciones 47.85 (columna día 0.13). Importes EUR en las unidades del cuadro; las columnas de paga y día son alternativas de devengo, no importes acumulables. No se calcula total anual."
     },
     {
       "id": "14-2026-Diario-IX",
@@ -146,7 +162,8 @@
       "base": "40.81",
       "paga": "2110.83",
       "actividad": "26.68",
-      "horas": 1736
+      "horas": 1736,
+      "nota": "Plan de pensiones, cuadro 2026 reproducido en BOP 132/2026, anuncio 2338, p. 10460: aportación sobre base 0.89; actividad 0.58; paga junio 45.80 (columna día 0.25); paga Navidad 45.80 (columna día 0.25); vacaciones 45.80 (columna día 0.13). Importes EUR en las unidades del cuadro; las columnas de paga y día son alternativas de devengo, no importes acumulables. No se calcula total anual."
     },
     {
       "id": "14-2026-Diario-X",
@@ -155,7 +172,8 @@
       "base": "39.83",
       "paga": "2066.59",
       "actividad": "26.68",
-      "horas": 1736
+      "horas": 1736,
+      "nota": "Plan de pensiones, cuadro 2026 reproducido en BOP 132/2026, anuncio 2338, p. 10460: aportación sobre base 0.86; actividad 0.58; paga junio 44.84 (columna día 0.25); paga Navidad 44.84 (columna día 0.24); vacaciones 44.84 (columna día 0.12). Importes EUR en las unidades del cuadro; las columnas de paga y día son alternativas de devengo, no importes acumulables. No se calcula total anual."
     },
     {
       "id": "14-2026-Diario-XI",
@@ -164,7 +182,8 @@
       "base": "39.55",
       "paga": "2053.07",
       "actividad": "26.68",
-      "horas": 1736
+      "horas": 1736,
+      "nota": "Plan de pensiones, cuadro 2026 reproducido en BOP 132/2026, anuncio 2338, p. 10460: aportación sobre base 0.86; actividad 0.58; paga junio 44.55 (columna día 0.25); paga Navidad 44.55 (columna día 0.24); vacaciones 44.55 (columna día 0.12). Importes EUR en las unidades del cuadro; las columnas de paga y día son alternativas de devengo, no importes acumulables. No se calcula total anual."
     },
     {
       "id": "14-2026-Diario-XII",
@@ -173,7 +192,8 @@
       "base": "39.10",
       "paga": "2030.76",
       "actividad": "26.68",
-      "horas": 1736
+      "horas": 1736,
+      "nota": "Plan de pensiones, cuadro 2026 reproducido en BOP 132/2026, anuncio 2338, p. 10460: aportación sobre base 0.85; actividad 0.58; paga junio 44.07 (columna día 0.24); paga Navidad 44.07 (columna día 0.24); vacaciones 44.07 (columna día 0.12). Importes EUR en las unidades del cuadro; las columnas de paga y día son alternativas de devengo, no importes acumulables. No se calcula total anual."
     },
     {
       "id": "14-2026-Mensual-II",
@@ -182,7 +202,8 @@
       "base": "1831.31",
       "paga": "3056.18",
       "actividad": "26.68",
-      "horas": 1736
+      "horas": 1736,
+      "nota": "Plan de pensiones, cuadro 2026 reproducido en BOP 132/2026, anuncio 2338, p. 10460: aportación sobre base 39.74; actividad 0.58; paga junio 66.32 (columna día 0.37); paga Navidad 66.32 (columna día 0.36); vacaciones 66.32 (columna día 0.18). Importes EUR en las unidades del cuadro; las columnas de paga y día son alternativas de devengo, no importes acumulables. No se calcula total anual."
     },
     {
       "id": "14-2026-Mensual-III",
@@ -191,7 +212,8 @@
       "base": "1576.27",
       "paga": "2658.31",
       "actividad": "26.68",
-      "horas": 1736
+      "horas": 1736,
+      "nota": "Plan de pensiones, cuadro 2026 reproducido en BOP 132/2026, anuncio 2338, p. 10460: aportación sobre base 34.20; actividad 0.58; paga junio 57.68 (columna día 0.32); paga Navidad 57.68 (columna día 0.31); vacaciones 57.68 (columna día 0.16). Importes EUR en las unidades del cuadro; las columnas de paga y día son alternativas de devengo, no importes acumulables. No se calcula total anual."
     },
     {
       "id": "14-2026-Mensual-IV",
@@ -200,7 +222,8 @@
       "base": "1530.65",
       "paga": "2594.11",
       "actividad": "26.68",
-      "horas": 1736
+      "horas": 1736,
+      "nota": "Plan de pensiones, cuadro 2026 reproducido en BOP 132/2026, anuncio 2338, p. 10460: aportación sobre base 33.21; actividad 0.58; paga junio 56.29 (columna día 0.31); paga Navidad 56.29 (columna día 0.31); vacaciones 56.29 (columna día 0.15). Importes EUR en las unidades del cuadro; las columnas de paga y día son alternativas de devengo, no importes acumulables. No se calcula total anual."
     },
     {
       "id": "14-2026-Mensual-V",
@@ -209,7 +232,8 @@
       "base": "1449.90",
       "paga": "2528.51",
       "actividad": "26.68",
-      "horas": 1736
+      "horas": 1736,
+      "nota": "Plan de pensiones, cuadro 2026 reproducido en BOP 132/2026, anuncio 2338, p. 10460: aportación sobre base 31.46; actividad 0.58; paga junio 54.87 (columna día 0.30); paga Navidad 54.87 (columna día 0.30); vacaciones 54.87 (columna día 0.15). Importes EUR en las unidades del cuadro; las columnas de paga y día son alternativas de devengo, no importes acumulables. No se calcula total anual."
     },
     {
       "id": "14-2026-Mensual-VI",
@@ -218,7 +242,8 @@
       "base": "1362.85",
       "paga": "2326.06",
       "actividad": "26.68",
-      "horas": 1736
+      "horas": 1736,
+      "nota": "Plan de pensiones, cuadro 2026 reproducido en BOP 132/2026, anuncio 2338, p. 10460: aportación sobre base 29.57; actividad 0.58; paga junio 50.47 (columna día 0.28); paga Navidad 50.47 (columna día 0.27); vacaciones 50.47 (columna día 0.14). Importes EUR en las unidades del cuadro; las columnas de paga y día son alternativas de devengo, no importes acumulables. No se calcula total anual."
     },
     {
       "id": "14-2026-Mensual-VII",
@@ -227,7 +252,8 @@
       "base": "1320.75",
       "paga": "2260.75",
       "actividad": "26.68",
-      "horas": 1736
+      "horas": 1736,
+      "nota": "Plan de pensiones, cuadro 2026 reproducido en BOP 132/2026, anuncio 2338, p. 10460: aportación sobre base 28.66; actividad 0.58; paga junio 49.06 (columna día 0.27); paga Navidad 49.06 (columna día 0.27); vacaciones 49.06 (columna día 0.13). Importes EUR en las unidades del cuadro; las columnas de paga y día son alternativas de devengo, no importes acumulables. No se calcula total anual."
     },
     {
       "id": "14-2026-Mensual-VIII",
@@ -236,7 +262,8 @@
       "base": "1285.43",
       "paga": "2205.25",
       "actividad": "26.68",
-      "horas": 1736
+      "horas": 1736,
+      "nota": "Plan de pensiones, cuadro 2026 reproducido en BOP 132/2026, anuncio 2338, p. 10460: aportación sobre base 27.89; actividad 0.58; paga junio 47.85 (columna día 0.26); paga Navidad 47.85 (columna día 0.26); vacaciones 47.85 (columna día 0.13). Importes EUR en las unidades del cuadro; las columnas de paga y día son alternativas de devengo, no importes acumulables. No se calcula total anual."
     },
     {
       "id": "14-2026-Mensual-IX",
@@ -245,7 +272,8 @@
       "base": "1224.39",
       "paga": "2110.83",
       "actividad": "26.68",
-      "horas": 1736
+      "horas": 1736,
+      "nota": "Plan de pensiones, cuadro 2026 reproducido en BOP 132/2026, anuncio 2338, p. 10460: aportación sobre base 26.57; actividad 0.58; paga junio 45.80 (columna día 0.25); paga Navidad 45.80 (columna día 0.25); vacaciones 45.80 (columna día 0.13). Importes EUR en las unidades del cuadro; las columnas de paga y día son alternativas de devengo, no importes acumulables. No se calcula total anual."
     }
   ],
   "fuente_calendario": "https://bop.dipucordoba.es/visor-pdf/06-02-2026/BOP-A-2026-235.pdf"
