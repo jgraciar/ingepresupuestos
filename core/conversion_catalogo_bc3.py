@@ -21,6 +21,7 @@ class ConversionBC3:
     excluidos: tuple[bytes, ...]
     agrupaciones_no_exportadas: tuple[bytes, ...]
     pendientes_lectura: tuple[bytes, ...]
+    resumenes_adaptados: tuple[bytes, ...]
 
 
 def _campo(texto, *, multilinea=False):
@@ -43,13 +44,16 @@ def _numero(x):
     return format(x,"f")
 
 
-def convertir_catalogo_bc3(revision, seleccion, *, divisa, tipos_confirmados):
+def convertir_catalogo_bc3(revision, seleccion, *, divisa, tipos_confirmados,
+                          adaptar_resumenes=False):
     """Exporta solo la selección y sus dependencias, sin excluirlas en silencio.
 
     El mapa de tipos debe confirmar explícitamente la equivalencia del formato
     de origen con los tipos de recursos BC3. Se comprueba también el cálculo
     por parciales monetarios a dos decimales que emplea el importador actual.
-    El resultado contiene el inventario de conceptos no exportados.
+    El resultado contiene el inventario de conceptos no exportados. Si se
+    autoriza adaptar los resúmenes, el original completo se añade a ~T y
+    se registra la adaptación; no se modifican las descripciones originales.
     """
     if not isinstance(divisa,str) or not re.fullmatch(r"[A-Z]{3}",divisa):
         raise FormatoCYPInvalido("Indique una divisa ISO de tres letras.")
@@ -77,6 +81,7 @@ def convertir_catalogo_bc3(revision, seleccion, *, divisa, tipos_confirmados):
               "~K||0\\0\\0\\0\\0|"+divisa+"|"]
     codigos = set()
     precios = {}
+    adaptados = []
     with localcontext() as ctx:
         ctx.prec = 60
         for k in orden:
@@ -85,9 +90,15 @@ def convertir_catalogo_bc3(revision, seleccion, *, divisa, tipos_confirmados):
                 raise FormatoCYPInvalido("Código incompatible o duplicado: "+repr(c.codigo))
             codigos.add(c.codigo.casefold())
             unidad, resumen = _campo(c.unidad), _campo(c.resumen)
-            if not resumen or len(resumen)>64:
-                raise FormatoCYPInvalido("Resumen vacío o superior a 64 caracteres.")
+            if not resumen:
+                raise FormatoCYPInvalido("Resumen vacío.")
             descripcion = _campo(c.descripcion,multilinea=True)
+            if len(resumen)>64:
+                if not adaptar_resumenes:
+                    raise FormatoCYPInvalido("Resumen superior a 64 caracteres.")
+                descripcion = "Resumen original: "+resumen+("\n\n"+descripcion if descripcion else "")
+                resumen = resumen[:61].rstrip()+"..."
+                adaptados.append(k)
             precio = c.precio_original
             p = _numero(precio)
             if precio<=0:
@@ -120,4 +131,5 @@ def convertir_catalogo_bc3(revision, seleccion, *, divisa, tipos_confirmados):
                 lineas.append("~D|"+c.codigo+"|"+"\\".join(partes)+"\\|")
     return ConversionBC3(("\r\n".join(lineas)+"\r\n").encode("cp1252"),
         orden,tuple(sorted(set(conceptos)-incluidos)),
-        tuple(sorted(revision.agrupaciones)),tuple(sorted(revision.pendientes_lectura)))
+        tuple(sorted(revision.agrupaciones)),tuple(sorted(revision.pendientes_lectura)),
+        tuple(adaptados))
