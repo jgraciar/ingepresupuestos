@@ -3515,5 +3515,20 @@
   "El enlace produciría un ciclo entre sub-partidas.": "O vínculo criaria um ciclo entre itens auxiliares.",
   "El análisis de origen contiene un ciclo entre sub-partidas.": "A composição de origem contém um ciclo entre itens auxiliares.",
   "Falta una sub-partida del análisis de origen.": "Falta um item auxiliar na composição de origem.",
-  "Comparar presupuestos…": "Comparar orçamentos…"
+  "Comparar presupuestos…": "Comparar orçamentos…",
+  "Comparación archivada": "Comparação arquivada",
+  "Escenarios financieros": "Cenários financeiros",
+  "Escenarios financieros…": "Cenários financeiros…",
+  "Fecha base (AAAA-MM-DD)": "Data-base (AAAA-MM-DD)",
+  "Hipótesis de tesorería": "Hipóteses de fluxo de caixa",
+  "Introduzca fechas e importes expresos. No se modifican los presupuestos ni se efectúan pagos.": "Informe datas e valores expressos. Os orçamentos não são alterados e nenhum pagamento é efetuado.",
+  "Nombre de serie": "Nome da série",
+  "Origen de ofertas": "Origem das propostas",
+  "Saldo inicial": "Saldo inicial",
+  "Sensibilidad de ofertas": "Análise de sensibilidade das propostas",
+  "Simulación de sensibilidad no archivada. No modifica las entradas originales.": "Simulação de sensibilidade não arquivada. Não altera os dados de entrada originais.",
+  "Simular línea de crédito renovable": "Simular linha de crédito rotativo",
+  "Tasa efectiva anual (%)": "Taxa efetiva anual (%)",
+  "Tasas efectivas anuales (%), separadas por punto y coma": "Taxas efetivas anuais (%), separadas por ponto e vírgula",
+  "Una fila por hipótesis. Las tasas se modifican en puntos porcentuales; los costes, en porcentaje relativo.": "Uma linha por hipótese. As taxas variam em pontos percentuais; os custos, em percentual relativo."
 }
