@@ -102,3 +102,41 @@ def test_rechazar_precision_invalida(valor):
         replace(p,mediciones=valor)
     with pytest.raises(ValueError):
         PrecisionProyecto.leer('{"version":2}')
+
+
+def test_importacion_bc3_perfiles_distintos(datos,tmp_path):
+    from decimal import Decimal as D
+    from core.bc3_exporter import Concepto,Componente,Medicion,guardar_bc3
+    from core.bc3_importer import guardar_presupuesto_bc3,leer_bc3
+    from core.bc3_presupuesto import exportar_presupuesto_bc3
+    originales=[]
+    for dm,medicion,importe in [(2,'1.23','123.00'),(3,'1.234','123.40')]:
+        cs=[Concepto('OBRA##','','Obra de precisión',D(importe)),
+            Concepto('P1','ud','Partida',D('100')),
+            Concepto('MAT1','ud','Material BC3',D('100'),3)]
+        ds={'OBRA':[Componente('P1',cantidad=D(medicion))],
+            'P1':[Componente('MAT1')]}
+        ms=[Medicion('OBRA','P1',(1,),D(medicion),
+                     (('Zona',D(medicion),None,None,None,D(medicion)),))]
+        ruta=tmp_path/f'origen-{dm}.bc3'
+        guardar_bc3(ruta,cs,ds,ms,dm=dm,dsp=dm)
+        pid,_,info=guardar_presupuesto_bc3(str(ruta))
+        originales.append((pid,dm,float(importe)))
+        assert db.get_decimales_metrado()==2
+        conn=db.get_db()
+        try:
+            perfil=cargar(conn,pid)
+            assert perfil.mediciones==dm and perfil.parciales_medicion==dm
+            assert perfil==PrecisionProyecto.leer(info['precision_economica'])
+        finally:
+            conn.close()
+    # Cambiar el valor general después de importar ambos.
+    db.set_decimales_metrado(1)
+    for pid,dm,importe in originales:
+        assert db.calcular_totales(pid)[1]['cd']==importe
+        ruta=tmp_path/f'exportado-{dm}.bc3'
+        exportar_presupuesto_bc3(pid,ruta)
+        assert leer_bc3(str(ruta))['decimales_medicion']==dm
+        copia,_,_=guardar_presupuesto_bc3(str(ruta))
+        assert db.calcular_totales(copia)[1]['cd']==importe
+        assert db.get_decimales_metrado()==1
