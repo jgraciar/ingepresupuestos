@@ -3554,5 +3554,14 @@
   "Exportando proyectos e históricos relacionados…": "Exporting related projects and historical records…",
   "Guardar grupo de proyectos": "Save project group",
   "SQLite — Proyectos relacionados e históricos": "SQLite — Related projects and historical records",
-  "instalación actual": "current installation"
+  "instalación actual": "current installation",
+  "BC3 — Presupuesto": "BC3 — Budget",
+  "Intercambio de mediciones, precios y descompuestos (FIEBDC-3).": "Exchange of quantities, prices and unit cost breakdowns (FIEBDC-3).",
+  "Exportando BC3…": "Exporting BC3…",
+  "BC3 conserva el presupuesto de ejecución material; no sustituye al archivo SQLite. La precisión automática por proyecto sigue pendiente. ¿Continuar?": "BC3 preserves the direct construction budget; it does not replace the SQLite file. Automatic per-project precision is still pending. Continue?",
+  "Mediciones especiales": "Special measurements",
+  "¿Autorizar la conversión equivalente de mediciones especiales y acero a líneas ordinarias? Se conservan factores en el texto, no la planilla original.": "Allow equivalent conversion of special measurements and steel to ordinary measurement lines? Factors are retained in text, not the original worksheet.",
+  "Exportar BC3": "Export BC3",
+  "Confirme la divisa de todos los precios seleccionados. No se convierte moneda.": "Confirm the currency of all selected prices. No currency conversion is performed.",
+  "Se exportarán los grupos indicados, sin aplicar los demás filtros de pantalla: {grupos}. Los precios sin desglose o no representables bloquearán la exportación. ¿Continuar?": "The indicated groups will be exported without applying other screen filters: {grupos}. Prices without a breakdown or that cannot be represented will block export. Continue?"
 }
