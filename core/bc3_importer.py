@@ -766,6 +766,42 @@ def evaluar_expresion(expr: str, variables: dict) -> float:
     return v
 
 
+def _filas_medicion_propia(lineas, decimales):
+    """Recupera comentario y dimensiones de las expresiones ROUND propias.
+
+    Solo se invoca para el productor propio. Se comprueba la expresión
+    contra las dimensiones presentes, sin aceptar un parcial arbitrario.
+    Los demás registros conservan el tratamiento habitual.
+    """
+    from decimal import Decimal, ROUND_HALF_UP
+    filas=[]
+    i=0
+    while i<len(lineas):
+        ln=(lineas[i]+['']*6)[:6]
+        tipo,com,*dims_txt=ln
+        if not tipo and com.startswith('IP-COMENTARIO:') and not any(dims_txt) and i+1<len(lineas):
+            siguiente=(lineas[i+1]+['']*6)[:6]
+            t,exp,*ds=siguiente
+            patron=re.fullmatch(r'ROUND\(([abcd](?:\*[abcd])*), ([0-6])\)',exp)
+            variables='*'.join(v for v,x in zip('abcd',ds) if x)
+            if t=='3' and patron and patron[1]==variables and variables:
+                dims=[Decimal(x) if x else None for x in ds]
+                parcial=Decimal(1)
+                for x in dims:
+                    if x is not None:
+                        parcial*=x
+                parcial=parcial.quantize(Decimal(1).scaleb(-int(patron[2])),rounding=ROUND_HALF_UP)
+                filas.append(dict(descripcion=com.removeprefix('IP-COMENTARIO:').lstrip(' '),
+                    **dict(zip(('n_elementos','largo','ancho','alto'),
+                               [float(x) if x is not None else None for x in dims])),
+                    parcial=_rn(float(parcial),decimales)))
+                i+=2
+                continue
+        filas.extend(filas_medicion([ln],decimales=decimales))
+        i+=1
+    return filas
+
+
 def filas_medicion(lineas: list[list[str]], *, factor_numerico=False, decimales=_DSP, decimales_dimensiones=None) -> list[dict]:
     """Líneas de un ~M → filas de `metrados_detalle`.
 
@@ -1019,7 +1055,10 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
             recursos_uniq.setdefault(_clave_recurso(it), it)
         m = medicion(padre, cod, ruta_pos)
         if m and m['lineas']:
-            filas = filas_medicion(m['lineas'], decimales=dsp)
+            filas = (_filas_medicion_propia(m['lineas'], dsp)
+                     if bc3.get('programa')=='IngePresupuestos'
+                     and any(x[1].startswith('IP-COMENTARIO:') for x in m['lineas'] if len(x)>1)
+                     else filas_medicion(m['lineas'], decimales=dsp))
             suma = sum(f.get('parcial') or 0 for f in filas)
             # Una exportación antigua puede guardar un coeficiente de
             # medición como número en el campo expresión. Solo aceptar
