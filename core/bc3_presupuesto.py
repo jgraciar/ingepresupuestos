@@ -20,7 +20,7 @@ _DIVISAS = {
     'Pesos Argentinos':'ARS','Guaraníes':'PYG','Pesos Uruguayos':'UYU',
     'Pesos Mexicanos':'MXN',
 }
-_TIPOS = {'MO':1,'EQ':2,'MAT':3}
+_TIPOS = {'MO':1,'EQ':2,'MAT':3,'SC':0}
 
 
 def _decimal(n):
@@ -107,14 +107,14 @@ def modelo_presupuesto(conn, pid, *, permitir_mediciones_equivalentes=False):
     def enlace(p,h,cantidad=Decimal(1)):
         ds.setdefault(p,[]).append(Componente(h,cantidad=cantidad))
 
-    def acu(p,k):
+    def acu(p,k,tipo=0):
         if p['id'] in pila:
             raise ErrorExportacionBC3('Ciclo de auxiliares')
         if k in cs:
             return
         pila.add(p['id'])
         agregar(Concepto(k,p['unidad'] or 'ud',p['descripcion'],
-            _decimal(p['precio_unitario']),texto=(p['especificaciones'] or '').strip()))
+            _decimal(p['precio_unitario']),tipo=tipo,texto=(p['especificaciones'] or '').strip()))
         filas,_=db.get_acu_items(conn,p['id'])
         def resolver_normal(it):
             if it.get('sub_partida_id') is not None:
@@ -122,10 +122,11 @@ def modelo_presupuesto(conn, pid, *, permitir_mediciones_equivalentes=False):
                     (it['sub_partida_id'],pid)).fetchone()
                 if auxiliar is None:
                     raise ErrorExportacionBC3('Auxiliar ajeno o inexistente')
-                if it['tipo']!='SC':
-                    raise ErrorExportacionBC3('Auxiliar de naturaleza no representada todavía')
-                h='A'+str(auxiliar['id'])
-                acu(auxiliar,h)
+                tipo=_TIPOS.get(it['tipo'])
+                if tipo is None:
+                    raise ErrorExportacionBC3('Naturaleza desconocida de auxiliar: '+str(it['tipo']))
+                h='A'+str(tipo)+'_'+str(auxiliar['id'])
+                acu(auxiliar,h,tipo)
                 if cs[h].precio!=_decimal(it['precio']):
                     raise ErrorExportacionBC3('Precio de uso del auxiliar discordante')
             else:
@@ -134,7 +135,7 @@ def modelo_presupuesto(conn, pid, *, permitir_mediciones_equivalentes=False):
                     raise ErrorExportacionBC3(f"{p['item']}: naturaleza de recurso no representada todavía")
                 clave=(it['recurso_id'],it['descripcion'],it['unidad'],tipo,_decimal(it['precio']))
                 if clave not in recursos:
-                    h='R'+str(len(recursos)+1)
+                    h=('SC_' if tipo==0 else 'R')+str(len(recursos)+1)
                     recursos[clave]=h
                     agregar(Concepto(h,it['unidad'] or 'ud',it['descripcion'],
                         _decimal(it['precio']),tipo))
