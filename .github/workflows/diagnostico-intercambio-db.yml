@@ -32,6 +32,7 @@ jobs:
           mkdir -p evidencia
           python -u - <<'PY' 2>&1 | tee evidencia/intercambio.txt
           import collections
+          from contextlib import closing
           import hashlib
           import json
           import os
@@ -101,11 +102,11 @@ jobs:
               from core.ingepresupuestos_db_importer import importar_proyecto_db_directo
               assert pathlib.Path(DB_PATH).resolve().is_relative_to(pathlib.Path(tmp).resolve())
               assert pathlib.Path(DB_PATH).is_file()
-              with conexion(seed) as c:
+              with closing(conexion(seed)) as c:
                   inicial=datos_economicos(c)
                   comprobar(c,'semilla',errores)
               init_db()
-              with get_db() as c:
+              with closing(get_db()) as c:
                   comprobar(c,'migrada',errores)
                   print('tablas migradas:',c.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchone()[0])
                   migrada=datos_economicos(c)
@@ -118,7 +119,7 @@ jobs:
                   try:
                       destino=str(pathlib.Path(tmp)/f'obra-{pid}.db')
                       exportar_proyecto_db(pid,destino)
-                      with conexion(destino) as c:
+                      with closing(conexion(destino)) as c:
                           comprobar(c,f'exportación {pid}',errores)
                           f=foto(c,pid)
                           dif=[k for k in f if f[k]!=originales[pid][k]]
@@ -129,7 +130,7 @@ jobs:
                               errores.append(f'exportación {pid}: sin versión de precedencias')
                       nuevo=importar_proyecto_db_directo(destino,pid)
                       assert nuevo not in pids
-                      with get_db() as c:
+                      with closing(get_db()) as c:
                           comprobar(c,f'importación {pid}',errores)
                           f=foto(c,nuevo)
                           dif=[k for k in f if f[k]!=originales[pid][k]]
