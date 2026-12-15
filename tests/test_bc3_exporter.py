@@ -85,3 +85,66 @@ def test_rechaza_perdida_y_conserva_archivo(tmp_path,defecto):
         guardar_bc3(p,cs,ds,ms)
     assert p.read_bytes()==b'original'
     assert list(tmp_path.iterdir())==[p]
+
+
+def test_presupuesto_sqlite_exporta_y_reimporta(tmp_path,monkeypatch):
+    from pathlib import Path
+    import shutil
+    from core import database as db
+    from core import config
+    from core.bc3_presupuesto import exportar_presupuesto_bc3
+    from core.bc3_importer import guardar_presupuesto_bc3
+
+    bd=tmp_path/'prueba.db'
+    shutil.copyfile(Path(__file__).resolve().parents[1]/'presupuestos_seed.db',bd)
+    monkeypatch.setattr(db,'DB_PATH',bd)
+    monkeypatch.setattr(config,'DB_PATH',bd)
+    db.init_db()
+    dp,dm=db.get_decimales_ppto(),db.get_decimales_metrado()
+    dc={t:db.get_decimales_cant_acu(t) for t in ('MO','MAT','EQ','SC')}
+    db.set_decimales_ppto(2)
+    db.set_decimales_metrado(2)
+    db.set_decimales_cant_acu(4)
+    try:
+        conn=db.get_db()
+        try:
+            pid=conn.execute("INSERT INTO proyectos(nombre,moneda,gf_pct,utilidad_pct,igv_pct) VALUES ('Obra de prueba','Euros',13,6,21)").lastrowid
+            conn.execute("INSERT INTO partidas(proyecto_id,item,descripcion,es_titulo,nivel) VALUES (?,'01','Capítulo',1,1)",(pid,))
+            p=conn.execute("INSERT INTO partidas(proyecto_id,item,descripcion,unidad,metrado,precio_unitario,nivel,especificaciones) VALUES (?,'01.01','Fábrica de ladrillo','m2',2,17.50,2,'Descripción técnica')",(pid,)).lastrowid
+            for nombre,tipo,unidad,precio,cantidad in [('Oficial','MO','h',20,.5),('Ladrillo','MAT','ud',7.5,1)]:
+                rid=conn.execute("INSERT INTO recursos(descripcion,tipo,unidad,precio) VALUES (?,?,?,?)",(nombre,tipo,unidad,precio)).lastrowid
+                conn.execute("INSERT INTO acu_items(partida_id,recurso_id,cantidad,precio) VALUES (?,?,?,?)",(p,rid,cantidad,precio))
+            conn.execute("INSERT INTO metrados_detalle(partida_id,orden,descripcion,n_elementos,largo,parcial) VALUES (?,1,'Muro norte',1,2,2)",(p,))
+            conn.commit()
+        finally:
+            conn.close()
+        ruta=tmp_path/'obra.bc3'
+        exportar_presupuesto_bc3(pid,ruta)
+        bc3=leer_bc3(str(ruta))
+        assert bc3['conceptos']['OBRA']['precio']==35
+        assert bc3['k']['gg']==13 and bc3['k']['bi']==6 and bc3['k']['iva']==21
+        assert bc3['mediciones'][0]['lineas']==[['','Muro norte','1.00','2.00','','']]
+        nuevo,_,_=guardar_presupuesto_bc3(str(ruta))
+        items,totales=db.calcular_totales(nuevo)
+        partidas=[x for x in items if not x['partida']['es_titulo']]
+        assert len(partidas)==1 and partidas[0]['partida']['precio_unitario']==17.50
+        assert partidas[0]['partida']['metrado']==2 and totales['cd']==35
+        conn=db.get_db()
+        try:
+            filas,_=db.get_acu_items(conn,partidas[0]['partida']['id'])
+            assert sorted((x['descripcion'],x['tipo'],x['cantidad'],x['precio']) for x in filas)==[
+                ('Ladrillo','MAT',1,7.5),('Oficial','MO',.5,20)]
+            f=conn.execute("SELECT descripcion,n_elementos,largo,parcial FROM metrados_detalle WHERE partida_id=?",(partidas[0]['partida']['id'],)).fetchone()
+            assert tuple(f)==('Muro norte',1,2,2)
+            assert conn.execute("SELECT moneda FROM proyectos WHERE id=?",(nuevo,)).fetchone()[0]=='Euros'
+        finally:
+            conn.close()
+        original=ruta.read_bytes()
+        with pytest.raises(ErrorExportacionBC3,match='base activa'):
+            exportar_presupuesto_bc3(pid,bd)
+        assert ruta.read_bytes()==original
+    finally:
+        db.set_decimales_ppto(dp)
+        db.set_decimales_metrado(dm)
+        for t,n in dc.items():
+            db.set_decimales_cant_acu(n,t)
