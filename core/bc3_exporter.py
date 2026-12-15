@@ -143,6 +143,22 @@ def generar_bc3(conceptos, descomp, mediciones=(), *, divisa='EUR',
                 raise ErrorExportacionBC3('Referencia de hijo inválida')
             if cs[h].codigo.endswith('#') and (it.factor!=1 or it.cantidad!=1):
                 raise ErrorExportacionBC3('Un capítulo debe tener factor y cantidad uno')
+    # Los porcentajes se guardan en tanto por uno. Una tasa de 1,25 %
+    # requiere cuatro decimales de rendimiento; 1,23 % también. No
+    # escribir seis decimales si ~K anuncia cuatro, ni perder cifras
+    # necesarias para una tasa con mayor precisión.
+    drs=dr
+    for items in relaciones.values():
+        for it in items:
+            if '%' in it.codigo or '&' in it.codigo:
+                n=Decimal(str(it.cantidad))
+                if not n.is_finite():
+                    raise ErrorExportacionBC3('Rendimiento porcentual no finito')
+                drs=max(drs,max(0,-n.normalize().as_tuple().exponent))
+    if drs>6:
+        raise ErrorExportacionBC3('Rendimiento porcentual con más de seis decimales')
+    dfs=max(dr,dm)  # factor de cualquier relación de descomposición
+    drc=max(dr,dm)  # rendimiento de presupuestos unitarios
     activos, visitados = set(), set()
     def visitar(p):
         if p in activos:
@@ -170,9 +186,9 @@ def generar_bc3(conceptos, descomp, mediciones=(), *, divisa='EUR',
                 raise ErrorExportacionBC3('Referencia de porcentaje inválida: '+p)
         for it in items:
             h = _codigo(it.codigo)
-            factor = Decimal(_numero(it.factor,dr))
+            factor = Decimal(_numero(it.factor,dfs))
             es_pct = h in pcts
-            cantidad = Decimal(_numero(it.cantidad,6 if es_pct else dm if cs[p].codigo.endswith('#') else dr))
+            cantidad = Decimal(_numero(it.cantidad,dm if cs[p].codigo.endswith('#') else drs))
             precio = Decimal(_numero(cs[h].precio,dp))
             if es_pct:
                 if cs[p].codigo.endswith('#') or cs[h].unidad != '%' or h in relaciones:
@@ -199,8 +215,8 @@ def generar_bc3(conceptos, descomp, mediciones=(), *, divisa='EUR',
         regs.append('~'+tipo+'|'+'|'.join(campos)+'|')
     reg('V','IngePresupuestos','FIEBDC-3/2024','IngePresupuestos','','ANSI','',
         '2' if presupuesto else '1')
-    reg('K',sub([dm,dm,dm,dr,dp,dp,dp,dp,divisa]),
-        sub([0,_numero(gg,6),_numero(bi,6),0,_numero(iva,6)]),sub([dr,dp,'',dr,dr,'',dp,dp,dp,d_dim,d_dim,dm,dsp,dp,divisa]))
+    reg('K',sub([d_dim,d_dim,dm,max(dfs,drs,drc),dp,dp,dp,dp,divisa]),
+        sub([0,_numero(gg,6),_numero(bi,6),0,_numero(iva,6)]),sub([drc,dp,'',dfs,drs,'',dp,dp,dp,d_dim,d_dim,dm,dsp,dp,divisa]))
     for k,c in cs.items():
         try:
             reg('C',c.codigo,_campo(c.unidad),_campo(c.resumen),_numero(c.precio,dp),'',str(c.tipo))
@@ -218,8 +234,8 @@ def generar_bc3(conceptos, descomp, mediciones=(), *, divisa='EUR',
         completos = []
         for it in items:
             h = _codigo(it.codigo)
-            linea = (h,_numero(it.factor,dr),
-                     _numero(it.cantidad,6 if '%' in h or '&' in h else dm if cs[p].codigo.endswith('#') else dr))
+            linea = (h,_numero(it.factor,dfs),
+                     _numero(it.cantidad,dm if cs[p].codigo.endswith('#') else drs))
             campos.extend(linea)
             completos.extend((*linea,';'.join(it.porcentajes)))
         if any(it.porcentajes for it in items):
