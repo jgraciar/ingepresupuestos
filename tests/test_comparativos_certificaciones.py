@@ -1948,3 +1948,55 @@ def test_sensibilidad_ofertas_tasas_y_conciliacion(obra):
         with pytest.raises(C.ComparacionInvalida):
             sensibilidad_ofertas(cap,escenarios,inicio,tasas)
     assert C.comparar_proyectos(a,b,u)==c
+
+
+def test_diagnostico_landaben_precision_y_capitulos(obra,monkeypatch):
+    """Diagnóstico sin modificar el importador ni las referencias oficiales."""
+    import os
+    from core.bc3_importer import leer_bc3, import_bc3_presupuesto, guardar_presupuesto_bc3
+    ruta=os.environ.get("LANDABEN_BC3")
+    if not ruta:
+        pytest.skip("Indicar LANDABEN_BC3 con el archivo oficial de la licitación")
+    meta=leer_bc3(ruta)
+    dm=meta["decimales_medicion"]
+    print("Precisión declarada:",dm,"Precisión parcial de medición:",meta["decimales_linea_medicion"])
+    assert isinstance(dm,int) and 0<=dm<=6
+    oficiales={"01":D("541711.90"),"02":D("137418.18"),"03":D("4005888.50"),
+               "06":D("238640.26"),"08":D("385139.96"),"09":D("436071.13"),
+               "10":D("159312.58"),"11":D("54898.93")}
+    for precision in sorted({2,dm}):
+        monkeypatch.setattr(db,"_DECIMALES_METRADO",precision)
+        info,partidas,acus,recursos,metrados=import_bc3_presupuesto(ruta)
+        pre={}
+        for p in partidas:
+            if not p["es_titulo"]:
+                cap=p["item"].split(".")[0]
+                pre[cap]=pre.get(cap,D(0))+D(str(db.parcial_wysiwyg(p["metrado"],p["precio_unitario"])))
+        pid,_,_=guardar_presupuesto_bc3(ruta)
+        items,tot=db.calcular_totales(pid)
+        post={}
+        diferencias=[]
+        antes={p["item"]:p for p in partidas if not p["es_titulo"]}
+        for row in items:
+            p=row["partida"]
+            if p["es_titulo"]:
+                continue
+            cap=p["item"].split(".")[0]
+            post[cap]=post.get(cap,D(0))+D(str(row["total"]))
+            anterior=antes.get(p["item"])
+            if anterior:
+                previo=D(str(db.parcial_wysiwyg(anterior["metrado"],anterior["precio_unitario"])))
+                dif=D(str(row["total"]))-previo
+                if dif:
+                    diferencias.append((p["item"],str(dif),anterior["metrado"],p["metrado"],anterior["precio_unitario"],p["precio_unitario"]))
+        print("Precisión activa:",precision,"Raíz:",info["bc3_precio_raiz"],"Antes:",sum(pre.values()),"Después:",sum(post.values()))
+        print("Capítulos (numeración importada, antes, después):",sorted((k,str(pre.get(k,0)),str(v)) for k,v in post.items()))
+        print("Capítulos oficiales:",sorted((k,str(v)) for k,v in oficiales.items()))
+        print("Cambios durante guardado:",diferencias[:50],"Total:",len(diferencias))
+        print("Advertencias:",len(info["bc3_avisos"]))
+        assert sum(post.values())==D(str(db._rn(tot["cd"],2)))
+        assert pre==post
+        if precision==dm:
+            assert dm==3
+            assert post==oficiales
+            assert sum(post.values())==D("5959081.44")
