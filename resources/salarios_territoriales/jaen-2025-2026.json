@@ -7,7 +7,7 @@
   "publicacion": "2026-01-21",
   "fuente": "https://bop.dipujaen.es/descargarws.dip?anioExpedienteEdicto=2026&boletinSuplemento=0&ejercicioBop=2026&fechaBoletin=2026-01-21&numeroEdicto=237&tipo=bop",
   "referencia": "BOP Jaén 13, 21/01/2026, edicto 2026/237, tablas de salarios, pagas y pensiones 2025 y 2026.",
-  "notas": "Se conservan los regímenes mensual y diario cuando ambos tienen importe positivo. Se excluyen niveles XIII y XIV. La aportación a pensiones corresponde a la columna año completo publicada. No se infiere remuneración anual. El plus de carencia de incentivos (6,45 en 2025 y 6,64 en 2026) tiene naturaleza propia y no se suma automáticamente a los demás conceptos; no se carga como actividad. Consultar condiciones de devengo y antigüedad en el convenio.",
+  "notas": "Se conservan los regímenes mensual y diario cuando ambos tienen importe positivo. Se excluyen niveles XIII y XIV. La aportación a pensiones corresponde a la columna año completo publicada. No se infiere remuneración anual. El plus de carencia de incentivos (6,45 en 2025 y 6,64 en 2026) tiene naturaleza propia y no se suma automáticamente a los demás conceptos; no se carga como actividad. Consultar condiciones de devengo y antigüedad en el convenio. Calendario: BOP 4 de 08/01/2026, edicto 20, p. 215. Las horas indicadas son las de convenio ordinarias; no equivalen automáticamente a horas productivas de una empresa concreta.",
   "filas": [
     {
       "id": "23-2025-Mensual-II",
@@ -177,7 +177,8 @@
       "asistencia": "11.89",
       "transporte": "5.99",
       "paga": "2497.41",
-      "pension": "339.13"
+      "pension": "339.13",
+      "horas": 1736
     },
     {
       "id": "23-2026-Mensual-III",
@@ -187,7 +188,8 @@
       "asistencia": "11.89",
       "transporte": "5.99",
       "paga": "2121.67",
-      "pension": "298.25"
+      "pension": "298.25",
+      "horas": 1736
     },
     {
       "id": "23-2026-Mensual-IV",
@@ -197,7 +199,8 @@
       "asistencia": "11.89",
       "transporte": "5.99",
       "paga": "2101.86",
-      "pension": "295.93"
+      "pension": "295.93",
+      "horas": 1736
     },
     {
       "id": "23-2026-Mensual-V",
@@ -207,7 +210,8 @@
       "asistencia": "11.89",
       "transporte": "5.99",
       "paga": "2059.89",
-      "pension": "291.03"
+      "pension": "291.03",
+      "horas": 1736
     },
     {
       "id": "23-2026-Mensual-VI",
@@ -217,7 +221,8 @@
       "asistencia": "11.89",
       "transporte": "5.99",
       "paga": "1987.39",
-      "pension": "282.56"
+      "pension": "282.56",
+      "horas": 1736
     },
     {
       "id": "23-2026-Diario-VI",
@@ -227,7 +232,8 @@
       "asistencia": "11.89",
       "transporte": "5.99",
       "paga": "1987.39",
-      "pension": "282.56"
+      "pension": "282.56",
+      "horas": 1736
     },
     {
       "id": "23-2026-Mensual-VII",
@@ -237,7 +243,8 @@
       "asistencia": "11.89",
       "transporte": "5.99",
       "paga": "1972.31",
-      "pension": "280.40"
+      "pension": "280.40",
+      "horas": 1736
     },
     {
       "id": "23-2026-Diario-VII",
@@ -247,7 +254,8 @@
       "asistencia": "11.89",
       "transporte": "5.99",
       "paga": "1972.31",
-      "pension": "280.40"
+      "pension": "280.40",
+      "horas": 1736
     },
     {
       "id": "23-2026-Mensual-VIII",
@@ -257,7 +265,8 @@
       "asistencia": "11.89",
       "transporte": "5.99",
       "paga": "1942.64",
-      "pension": "272.08"
+      "pension": "272.08",
+      "horas": 1736
     },
     {
       "id": "23-2026-Diario-VIII",
@@ -267,7 +276,8 @@
       "asistencia": "11.89",
       "transporte": "5.99",
       "paga": "1942.64",
-      "pension": "272.08"
+      "pension": "272.08",
+      "horas": 1736
     },
     {
       "id": "23-2026-Mensual-IX",
@@ -277,7 +287,8 @@
       "asistencia": "11.89",
       "transporte": "5.99",
       "paga": "1849.93",
-      "pension": "266.59"
+      "pension": "266.59",
+      "horas": 1736
     },
     {
       "id": "23-2026-Diario-IX",
@@ -287,7 +298,8 @@
       "asistencia": "11.89",
       "transporte": "5.99",
       "paga": "1849.93",
-      "pension": "266.59"
+      "pension": "266.59",
+      "horas": 1736
     },
     {
       "id": "23-2026-Mensual-X",
@@ -297,7 +309,8 @@
       "asistencia": "11.89",
       "transporte": "5.99",
       "paga": "1829.74",
-      "pension": "264.26"
+      "pension": "264.26",
+      "horas": 1736
     },
     {
       "id": "23-2026-Diario-X",
@@ -307,7 +320,8 @@
       "asistencia": "11.89",
       "transporte": "5.99",
       "paga": "1829.74",
-      "pension": "264.26"
+      "pension": "264.26",
+      "horas": 1736
     },
     {
       "id": "23-2026-Diario-XI",
@@ -317,7 +331,8 @@
       "asistencia": "11.89",
       "transporte": "5.99",
       "paga": "1804.34",
-      "pension": "261.37"
+      "pension": "261.37",
+      "horas": 1736
     },
     {
       "id": "23-2026-Diario-XII",
@@ -327,7 +342,9 @@
       "asistencia": "11.89",
       "transporte": "5.99",
       "paga": "1782.66",
-      "pension": "258.72"
+      "pension": "258.72",
+      "horas": 1736
     }
-  ]
+  ],
+  "fuente_calendario": "https://bop.dipujaen.es/descargarws.dip?anioExpedienteEdicto=2026&boletinSuplemento=0&ejercicioBop=2026&fechaBoletin=2026-01-08&numeroEdicto=20&tipo=bop"
 }
