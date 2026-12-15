@@ -2005,7 +2005,8 @@ def test_diagnostico_landaben_precision_y_capitulos(obra,monkeypatch):
 def test_catalogo_salarial_territorial_alicante():
     from core.salarios_territoriales import referencias_territoriales
     filas=referencias_territoriales()
-    assert len(filas)==50
+    assert len(filas)==72
+    assert sum(r[1]=="Castellón" for r in filas)==22
     assert sum(r[1]=="Alicante" for r in filas)==28
     assert sum(r[1]=="Valencia" for r in filas)==22
     por_id={r[0]:r for r in filas}
@@ -2024,6 +2025,13 @@ def test_catalogo_salarial_territorial_alicante():
     assert v[6] is None and v[8] is None and v[11] is None and v[12] is None
     assert v[13]==1736 and v[17]==D("21.92") and v[18]==D("24.88")
     assert por_id["46-2025-Mensual-II"][10]==D("2776.48")
+    c=por_id["12-2026-Diario-II"]
+    assert c[2]=="12000525011973" and c[5]==D("57.11")
+    assert c[11]==D("33462.87") and c[12]==D("725.14")
+    assert c[8] is None and c[13]==1736
+    assert c[17]==D("7.06") and c[18]==D("30.16")
+    assert por_id["12-2025-Diario-XII"][11]==D("19795.82")
+    assert por_id["12-2026-Diario-XII"][12]==D("438.17")
     assert all(len(r)==19 for r in filas)
 
 
@@ -2047,7 +2055,7 @@ def test_excel_dinamico_tabla_territorial_calc(obra,tmp_path):
     try:
         ws=wb["España - coste horario"]
         cat=wb["España - tablas territoriales"]
-        assert cat.max_row==53
+        assert cat.max_row==75
         assert cat["C4"].value=="03000795011982"
         assert not ws["Y4"].protection.locked
         assert ws["Z4"].protection.locked
@@ -2067,6 +2075,12 @@ def test_excel_dinamico_tabla_territorial_calc(obra,tmp_path):
             ws[k]=v
         parcial=tmp_path/"territorial-sin-computo-anual.xlsx"
         wb.save(parcial)
+        for k,v in {"D4":"Castellón","E4":"12000525011973","F4":"Nivel VI / Diario",
+                    "G4":2026,"H4":"BOP 2/2026, anuncio 05992-2025",
+                    "Y4":"12-2026-Diario-VI","P4":524.26}.items():
+            ws[k]=v
+        castellon=tmp_path/"territorial-castellon.xlsx"
+        wb.save(castellon)
     finally:
         wb.close()
     wb=_recalcular_calc(mod,tmp_path)
@@ -2099,5 +2113,18 @@ def test_excel_dinamico_tabla_territorial_calc(obra,tmp_path):
         assert ws["AC4"].value=="Pendiente / revisar"
         assert ws["W4"].value=="Pendiente / revisar"
         assert wb["España - mano de obra"]["M4"].value=="Pendiente"
+    finally:
+        wb.close()
+
+    wb=_recalcular_calc(castellon,tmp_path)
+    try:
+        ws=wb["España - coste horario"]
+        assert ws["Z4"].value==pytest.approx(24311.98)
+        assert ws["AA4"].value==pytest.approx(524.26)
+        assert ws["AB4"].value==1736
+        assert ws["AC4"].value=="Contraste aritmético OK"
+        assert ws["W4"].value=="Referencia documentada"
+        assert ws["U4"].value==pytest.approx(35524.26/1736)
+        assert all(cell.data_type!="e" for w in wb for row in w for cell in row)
     finally:
         wb.close()
