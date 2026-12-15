@@ -366,7 +366,7 @@ class _ImportWorker(QThread):
                  cods_s10: list[str] | None = None,
                  delphin_ids: tuple[str, str] | None = None,
                  bc3_destino: str | None = None,
-                 parent=None):
+                 parent=None, *, grupo=None, usuario=None):
         super().__init__(parent)
         self.formato = formato
         self.files = files
@@ -381,8 +381,22 @@ class _ImportWorker(QThread):
         # solo para bc3: 'proyecto' o 'biblioteca' (lo elige el usuario
         # tras la detección en `_elegir_destino_bc3`).
         self.bc3_destino = bc3_destino
+        self.grupo = grupo
+        self.usuario = usuario
 
     def run(self):
+        if self.grupo is not None:
+            try:
+                from core.intercambio_grupo_db import importar_grupo_db
+                self.progreso.emit("Importando grupo e históricos en una única transacción…")
+                r = importar_grupo_db(self.files["db"],
+                    [p[0] for p in self.grupo["proyectos"]],
+                    self.grupo["propietario_origen"],self.usuario)
+                self.finished_multi.emit(list(r["proyectos"].values()),
+                    f"{len(r['comparaciones'])} comparaciones y {len(r['escenarios'])} escenarios históricos recuperados.")
+            except Exception as e:
+                self.failed.emit(str(e))
+            return
         # Caso especial: backup S10 nativo — delega al bridge de IngeConverter
         if self.formato == "s10_s2k":
             self._run_s10_s2k()
@@ -672,8 +686,9 @@ class ImportarView(QWidget):
     proyecto_importado = Signal(int)   # pid → MainWindow abrirá el proyecto
     volver = Signal()                  # botón ← para regresar al dashboard
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, usuario=None, **kwargs):
         super().__init__(*args, **kwargs)
+        self.usuario = usuario
         self.setProperty("vista_nombre", "importar")
         self._formato_id = "powercost"
         self._archivos: dict[str, str] = {}
@@ -959,6 +974,17 @@ class ImportarView(QWidget):
         if self._worker is not None:
             return
 
+        if self._formato_id == "ingepresupuestos_db":
+            try:
+                from core.intercambio_grupo_db import leer_grupo_db
+                grupo = leer_grupo_db(self._archivos["db"])
+            except Exception as e:
+                QMessageBox.critical(self,"Error al leer la base",str(e))
+                return
+            if grupo is not None:
+                self._iniciar_grupo(grupo)
+                return
+
         if self._formato_id == "ifc":
             self._leer_bim(self._archivos["ifc"])
             return
@@ -1050,6 +1076,32 @@ class ImportarView(QWidget):
         self._worker.progreso.connect(self.lbl_estado.setText)
         self._worker.finished_ok.connect(self._on_ok)
         self._worker.finished_bib.connect(self._on_ok_biblioteca)
+        self._worker.finished_multi.connect(self._on_ok_multi)
+        self._worker.failed.connect(self._on_fail)
+        self._worker.start()
+
+    def _iniciar_grupo(self, grupo):
+        if self.usuario is None or self.usuario.es_invitado:
+            QMessageBox.warning(self,"Importar grupo","Se requiere una cuenta identificada que pueda guardar proyectos.")
+            return
+        aviso = QMessageBox(self)
+        aviso.setWindowTitle("Importar grupo de proyectos")
+        aviso.setTextFormat(Qt.PlainText)
+        aviso.setText(f"Se importarán {len(grupo['proyectos'])} proyectos, "
+                      f"{grupo['comparaciones']} comparaciones y {grupo['escenarios']} escenarios financieros.\n"
+                      f"Cuenta receptora: {self.usuario.nombre}\n"
+                      "Se conservará el grupo completo. No se transferirán cuentas de origen.")
+        aviso.setDetailedText("\n".join(str(p[1]) for p in grupo["proyectos"]))
+        aviso.setStandardButtons(QMessageBox.Ok | QMessageBox.Cancel)
+        aviso.setDefaultButton(QMessageBox.Cancel)
+        if aviso.exec()!=QMessageBox.Ok:
+            return
+        self.btn_importar.setEnabled(False)
+        self.bar.setVisible(True)
+        self.lbl_estado.setText("Iniciando importación conjunta…")
+        self._worker = _ImportWorker("ingepresupuestos_db",dict(self._archivos),
+                                     parent=self,grupo=grupo,usuario=self.usuario)
+        self._worker.progreso.connect(self.lbl_estado.setText)
         self._worker.finished_multi.connect(self._on_ok_multi)
         self._worker.failed.connect(self._on_fail)
         self._worker.start()
@@ -1549,7 +1601,7 @@ class _SelectPptoDialog(QDialog):
 
     def __init__(self, proys: list[dict], parent=None, *,
                  origen_texto: str = "base de datos",
-                 seleccion_unica: bool = False):
+                 seleccion_unica: bool = False, para_exportar: bool = False):
         super().__init__(parent)
         self.proys = proys
         self.seleccion_unica = seleccion_unica
@@ -1577,6 +1629,9 @@ class _SelectPptoDialog(QDialog):
         )
         root.addWidget(ttl)
         sub = QLabel(
+            f"Selecciona los proyectos que deseas exportar de la {origen_texto}. "
+            "Incluye todas las ofertas relacionadas con tus comparaciones archivadas."
+            if para_exportar else
             f"El archivo {origen_texto} contiene <b>{len(proys)} proyectos</b>. "
             + ("Elige el que quieras importar. Doble clic también vale."
                if seleccion_unica else
@@ -1660,7 +1715,7 @@ class _SelectPptoDialog(QDialog):
         )
         btn_cancel.clicked.connect(self.reject)
         hl.addWidget(btn_cancel)
-        self.btn_ok = QPushButton(self._tr("Importar"))
+        self.btn_ok = QPushButton(self._tr("Exportar" if para_exportar else "Importar"))
         self.btn_ok.setCursor(Qt.PointingHandCursor)
         self.btn_ok.setFixedHeight(34)
         self.btn_ok.setEnabled(False)
