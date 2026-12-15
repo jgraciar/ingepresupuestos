@@ -86,6 +86,7 @@ def agregar_catalogo_territorial(wb, ws, sr):
         return f"INDEX({_rango(cat,col,4,fin)},{match})"
     for r in range(4,sr):
         _v(ws,r,25,None,editable=True)
+        ws.cell(r,5).number_format = '@'  # Código REGCON: conservar ceros iniciales.
         m=f"MATCH(Y{r},{ids},0)"
         # Código REGCON se compara como texto, conservando el cero inicial.
         coinc=f'AND(Y{r}<>"",D{r}={indice("B",m)},E{r}={indice("C",m)},G{r}={indice("D",m)},F{r}={indice("E",m)})'
