@@ -307,3 +307,74 @@ def test_exportacion_grupal_y_reimportacion(datos,tmp_path):
         assert not conn.execute('SELECT 1 FROM usuarios').fetchone()
     finally:
         conn.close()
+
+
+def test_reexportaciones_y_cadena_de_procedencia(datos,tmp_path):
+    import sqlite3
+    from core.intercambio_grupo_db import exportar_grupo_db, importar_grupo_db
+    a,b,_,_,u,v,cap,originales,fila,escenarios=datos
+    w=SimpleNamespace(id=100,es_admin=False,es_invitado=False)
+    conn=db.get_db()
+    try:
+        for ident,rol in ((u.id,'admin'),(v.id,'usuario'),(w.id,'usuario')):
+            conn.execute("INSERT INTO usuarios (id,nombre,email,password_hash,rol,activo) VALUES (?,?,?,?,?,1)",
+                         (ident,f'Cuenta {ident}',f'{ident}@example.invalid','NO EXPORTAR',rol))
+        conn.commit()
+    finally:
+        conn.close()
+    # Tres propietarios y nuevas identidades locales en cada salto.
+    primero=tmp_path/'primero.db'
+    segundo=tmp_path/'segundo.db'
+    tercero=tmp_path/'tercero.db'
+    exportar_grupo_db([a,b],primero,u)
+    sha1=hashlib.sha256(primero.read_bytes()).hexdigest()
+    r1=importar_grupo_db(primero,[a,b],u.id,v)
+    ids1=list(r1['proyectos'].values())
+    exportar_grupo_db(ids1,segundo,v)
+    sha2=hashlib.sha256(segundo.read_bytes()).hexdigest()
+    r2=importar_grupo_db(segundo,ids1,v.id,w)
+    ids2=list(r2['proyectos'].values())
+    exportar_grupo_db(ids2,tercero,w)
+    esperados={('comparacion',fila['id']):fila,
+               **{('escenario',f['id']):f for f in escenarios}}
+    conn=sqlite3.connect(tercero)
+    conn.row_factory=sqlite3.Row
+    try:
+        assert not conn.execute('SELECT 1 FROM usuarios').fetchone()
+        anteriores=conn.execute('SELECT * FROM procedencia_intercambio_antecedentes').fetchall()
+        recientes=conn.execute('SELECT * FROM procedencia_intercambio_historico').fetchall()
+        assert len(anteriores)==len(recientes)==5
+        for salto in anteriores:
+            reciente=next(r for r in recientes if r['clase']==salto['clase'] and r['id_destino']==salto['id_destino'])
+            assert salto['orden']==1
+            assert salto['huella_archivo']==sha1 and reciente['huella_archivo']==sha2
+            assert json.loads(salto['documento_original'])==esperados[(salto['clase'],salto['id_origen'])]
+            assert salto['huella_adaptada']==reciente['huella_original']
+            tabla='comparaciones_archivadas' if salto['clase']=='comparacion' else 'escenarios_financieros'
+            assert conn.execute(f'SELECT huella FROM {tabla} WHERE id=?',(salto['id_destino'],)).fetchone()[0]==reciente['huella_adaptada']
+        # Manipulación de una huella anterior, sin tocar el histórico vigente.
+        conn.execute("UPDATE procedencia_intercambio_antecedentes SET huella_adaptada=? WHERE clase='comparacion'",('0'*64,))
+        conn.commit()
+    finally:
+        conn.close()
+    for original in originales:
+        x=F.recuperar_escenario(r2['escenarios'][r1['escenarios'][original.id]],w)
+        oferta=r2['proyectos'][r1['proyectos'][b]]
+        assert x.resultado==(tuple(replace(y,oferta_id=oferta) for y in original.resultado)
+                              if original.clase=='ofertas' else original.resultado)
+    conn=db.get_db()
+    try:
+        tablas=('proyectos','comparaciones_archivadas','escenarios_financieros',
+                'procedencia_intercambio_historico','procedencia_intercambio_antecedentes')
+        antes={t:conn.execute(f'SELECT COUNT(*) FROM {t}').fetchone()[0] for t in tablas}
+    finally:
+        conn.close()
+    with pytest.raises(C.ComparacionInvalida,match='procedencia dañada'):
+        importar_grupo_db(tercero,ids2,w.id,u)
+    conn=db.get_db()
+    try:
+        assert antes=={t:conn.execute(f'SELECT COUNT(*) FROM {t}').fetchone()[0] for t in tablas}
+    finally:
+        conn.close()
+    assert hashlib.sha256(primero.read_bytes()).hexdigest()==sha1
+    assert hashlib.sha256(segundo.read_bytes()).hexdigest()==sha2
