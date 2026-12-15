@@ -129,6 +129,38 @@ def _procedencia(conn, clase, nuevo, preparado, huella_archivo):
          original['huella'],preparado['adaptado']['huella']))
 
 
+def _leer_marcador(conn, esquema):
+    if not _tabla_existe(conn,esquema,'intercambio_grupo'):
+        return None
+    filas=conn.execute(f"SELECT version,propietario_origen FROM {esquema}.intercambio_grupo").fetchall()
+    if (len(filas)!=1 or filas[0][0]!=1 or type(filas[0][1]) is not int
+            or filas[0][1]<=0):
+        raise C.ComparacionInvalida("Formato de grupo de intercambio no admitido")
+    return filas[0][1]
+
+
+def leer_grupo_db(filepath):
+    """Identifica un paquete de grupo sin escribir en él ni cargar credenciales."""
+    import sqlite3
+    archivo=Path(filepath).resolve(strict=True)
+    conn=sqlite3.connect(archivo.as_uri()+'?mode=ro',uri=True)
+    try:
+        propietario=_leer_marcador(conn,'main')
+        if propietario is None:
+            return None
+        proyectos=conn.execute("SELECT id,nombre FROM proyectos ORDER BY id").fetchall()
+        if not proyectos:
+            raise C.ComparacionInvalida("El grupo no contiene proyectos")
+        return {
+            'propietario_origen': propietario,
+            'proyectos': tuple((r[0],r[1]) for r in proyectos),
+            'comparaciones': conn.execute("SELECT COUNT(*) FROM comparaciones_archivadas WHERE propietario_id=?",(propietario,)).fetchone()[0],
+            'escenarios': conn.execute("SELECT COUNT(*) FROM escenarios_financieros WHERE propietario_id=?",(propietario,)).fetchone()[0],
+        }
+    finally:
+        conn.close()
+
+
 def importar_grupo_db(filepath, proyectos, propietario_origen, usuario):
     """Importa los proyectos elegidos y los históricos propios del propietario indicado.
 
@@ -157,6 +189,12 @@ def importar_grupo_db(filepath, proyectos, propietario_origen, usuario):
             if receptor is None or not receptor['activo'] or receptor['rol'] == 'invitado':
                 raise C.ComparacionInvalida("El propietario receptor no está autorizado")
             comprobar_precision(conn)
+            marcador = _leer_marcador(conn,'src')
+            if marcador is not None:
+                if marcador != propietario_origen:
+                    raise C.ComparacionInvalida("Propietario de origen discordante con el paquete")
+                if set(ids) != {r[0] for r in conn.execute("SELECT id FROM src.proyectos")}:
+                    raise C.ComparacionInvalida("Debe importar todos los proyectos del paquete")
             _crear_procedencia(conn)
             mapa = {p:_do_import(conn,p,usuario_dst=usuario.id) for p in ids}
             C._autorizar_proyectos_archivo(conn,usuario,mapa.values())
