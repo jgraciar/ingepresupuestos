@@ -333,3 +333,23 @@ def test_biblioteca_seleccion_precio_de_uso_y_reimportacion(tmp_path,monkeypatch
         db.set_decimales_ppto(dp)
         for t,n in dc.items():
             db.set_decimales_cant_acu(n,t)
+
+
+def test_naturalezas_subcontrata_y_auxiliar(tmp_path):
+    from core.bc3_importer import _Calculo
+    cs=[Concepto('OBRA##','','Obra',D('25')),
+        Concepto('P1','ud','Partida',D('25')),
+        Concepto('SC_1','ud','Servicio externo',D('10'),0),
+        Concepto('A3_1','m3','Auxiliar de materiales',D('15'),3),
+        Concepto('R1','kg','Material',D('5'),3)]
+    ds={'OBRA':[Componente('P1')],
+        'P1':[Componente('SC_1'),Componente('A3_1')],
+        'A3_1':[Componente('R1',cantidad=D('3'))]}
+    ruta=tmp_path/'naturalezas.bc3'
+    guardar_bc3(ruta,cs,ds,[Medicion('OBRA','P1',(1,),D('1'))])
+    calc=_Calculo(leer_bc3(str(ruta)))
+    assert calc.precio_calculado('P1')==25
+    assert [(i['tipo'],i['precio']) for i in calc.items_acu('P1')]==[('SC',10),('MAT',15)]
+    # La convención de códigos propia no modifica importaciones de terceros.
+    calc.bc3['programa']='Otro productor'
+    assert calc.tipo_de('SC_1')=='MAT'
