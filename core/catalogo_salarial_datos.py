@@ -105,7 +105,7 @@ def leer_catalogo_salarial(ruta):
         _error("Número de referencias fuera del intervalo admitido.")
     salida, ids = [], set()
     for f in filas:
-        if not isinstance(f,dict) or set(f)-({"id","ejercicio","categoria"}|set(_CAMPOS)):
+        if not isinstance(f,dict) or set(f)-({"id","ejercicio","categoria","nota"}|set(_CAMPOS)):
             _error("Campos de referencia salarial desconocidos.")
         clave=f.get("id")
         anio=f.get("ejercicio")
@@ -119,6 +119,8 @@ def leer_catalogo_salarial(ruta):
             _error("ID salarial duplicado: "+clave)
         ids.add(normal)
         categoria=_texto(f.get("categoria"))
+        nota_fila=f.get("nota")
+        nota_completa=notas if nota_fila is None else notas+" "+_texto(nota_fila,2000)
         valores={k:_importe(f.get(k)) for k in _CAMPOS if k!="horas"}
         horas=f.get("horas")
         if horas is not None and (type(horas) is not int or not 1<=horas<=8784 or calendario is None):
@@ -128,7 +130,7 @@ def leer_catalogo_salarial(ruta):
         salida.append((clave,provincia,convenio,anio,categoria,
             *(valores[k] for k in _CAMPOS[:8]),horas,pub,fuente,
             calendario if horas is not None else None,
-            *(valores[k] for k in _CAMPOS[9:]),referencia,notas,sector))
+            *(valores[k] for k in _CAMPOS[9:]),referencia,nota_completa,sector))
     return tuple(salida)
 
 
