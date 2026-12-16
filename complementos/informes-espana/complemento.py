@@ -97,6 +97,8 @@ def registrar(app):
         ("valor-estimado", "Valor estimado del contrato", informe_vec),
         ("portada-expediente", "Portada e identificación del expediente", portada_expediente),
         ("resumen-licitacion", "Resumen económico de licitación", resumen_licitacion),
+        ("presupuesto-expediente", "Presupuesto documentado del expediente", presupuesto_expediente),
+        ("anejos-expediente", "Anejos económicos del expediente", anejos_expediente),
         ("certificacion-parcial", "Relación valorada del período", certificacion_parcial),
         ("certificacion-origen", "Relación valorada a origen", certificacion_origen),
         ("certificacion-mediciones", "Control de mediciones certificadas", control_mediciones),
@@ -8197,3 +8199,22 @@ def resumen_licitacion(p):
         bloques.append(api.Parrafo("Valor estimado del contrato pendiente de declaración."))
     bloques += _firmas_expediente(p)
     return api.Documento("Resumen económico de licitación", bloques)
+
+
+def presupuesto_expediente(p):
+    """Composición documental general, no modelo homologado."""
+    return api.Documento("Presupuesto documentado del expediente", [
+        _cabecera(p), _identificacion_expediente(p), api.SaltoPagina(),
+        api.Titulo("Mediciones y presupuesto", 1),
+        *_bloques_mediciones(p, valorar=True), api.SaltoPagina(),
+        *_bloques_resumen(p), *_firmas_expediente(p)], horizontal=True)
+
+
+def anejos_expediente(p):
+    bloques = [_cabecera(p), _identificacion_expediente(p),
+               api.Parrafo("Composición general. Contrastar el contenido exigido por el pliego.")]
+    for fn in (cuadro_precios_1, cuadro_precios_2, justificacion_precios):
+        doc = fn(p)
+        bloques.extend([api.SaltoPagina(), api.Titulo(doc.titulo, 1), *doc.bloques])
+    bloques.extend(_firmas_expediente(p))
+    return api.Documento("Anejos económicos del expediente", bloques, horizontal=True)
