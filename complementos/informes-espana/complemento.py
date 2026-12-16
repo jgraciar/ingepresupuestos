@@ -8261,12 +8261,22 @@ def configurar_desglose_pbl(ctx):
                  float(anterior.get("indirectos", 0)), minimo=0, maximo=1e12,
                  decimales=ctx.presupuesto.decimales),
         api.Dato("referencia", "Fuente y justificación del desglose", "parrafo", anterior.get("referencia", "")),
-        api.Dato("salarial", "Referencia al desglose salarial por género y categoría, o justificación de no aplicación",
-                 "parrafo", anterior.get("salarial", ""))],
+        api.Dato("aplicacion_salarial", "Aplicación del desglose salarial", "opcion",
+                 anterior.get("aplicacion_salarial", "Pendiente de determinar"),
+                 opciones=("Pendiente de determinar", "Aplicable", "No aplicable")),
+        api.Dato("salarial", "Convenio colectivo y justificación de aplicación o exclusión",
+                 "parrafo", anterior.get("salarial", "")),
+        api.Dato("salarios", "Costes salariales incluidos en el presupuesto", "tabla",
+                 anterior.get("salarios", []), columnas=[
+            api.Dato("categoria", "Categoría profesional", "texto", ""),
+            api.Dato("genero", "Género", "texto", ""),
+            api.Dato("importe", "Coste salarial", "numero", 0, minimo=0,
+                     maximo=1e12, decimales=ctx.presupuesto.decimales)])],
         texto="Los costes indirectos se restan del PEM para obtener los directos. No se añaden de nuevo.")
     if respuesta is None:
         return
     _costes_pbl(ctx.presupuesto, respuesta)
+    _salarios_pbl(ctx.presupuesto, respuesta)
     ctx.guardar_ajustes({**ctx.ajustes, "desglose_pbl": {**respuesta, "indirectos": str(respuesta["indirectos"])}})
 
 
@@ -8281,7 +8291,7 @@ def informe_desglose_pbl(p):
         api.Tabla([api.Columna("Concepto",75), api.Columna("Importe",25,"derecha",p.decimales)],
                   [[t,float(v)] for t,v in filas]+[api.Fila(["Total conciliado",float(total)],"subtotal")]),
         api.Parrafo("Justificación: "+datos["referencia"]),
-        api.Parrafo("Desglose salarial: "+(datos.get("salarial") or "Pendiente de determinar aplicabilidad y documentar."))])
+        *_bloques_salarios_pbl(p, datos)])
 
 
 def _anualidades(p, datos):
@@ -8364,3 +8374,46 @@ def informe_anualidades(p):
         api.Tabla([api.Columna("Ejercicio",40), api.Columna("Importe",60,"derecha",p.decimales)],
             [[e,float(v)] for e,v in filas]+[api.Fila(["Total",float(total)],"subtotal")]),
         api.Parrafo("Referencia: "+datos["referencia"])])
+
+
+def _salarios_pbl(p, datos):
+    estado = datos.get("aplicacion_salarial", "Pendiente de determinar")
+    filas = []
+    vistos = set()
+    q = Decimal(1).scaleb(-p.decimales)
+    if estado not in ("Aplicable", "No aplicable", "Pendiente de determinar"):
+        raise api.ErrorComplemento("Estado del desglose salarial no válido.")
+    if estado != "Pendiente de determinar" and not datos.get("salarial", "").strip():
+        raise api.ErrorComplemento("Documente el convenio y la aplicabilidad del desglose salarial.")
+    for f in datos.get("salarios", []):
+        try:
+            c, g = f["categoria"].strip(), f["genero"].strip()
+            k = (c.casefold(), g.casefold())
+            v = Decimal(str(f["importe"]))
+            if not c or not g or k in vistos or not v.is_finite() or v < 0:
+                raise ValueError()
+            v = v.quantize(q, rounding=ROUND_HALF_UP)
+        except (ValueError, InvalidOperation, KeyError, TypeError, AttributeError) as exc:
+            raise api.ErrorComplemento("Fila salarial inválida o duplicada.") from exc
+        vistos.add(k)
+        filas.append((c,g,v))
+    if estado == "Aplicable" and not filas:
+        raise api.ErrorComplemento("Consigne el desglose salarial aplicable.")
+    if estado != "Aplicable" and filas:
+        raise api.ErrorComplemento("Revise la aplicabilidad antes de consignar costes salariales.")
+    total = sum((v for _,_,v in filas), Decimal(0))
+    if total > Decimal(str(p.costo_directo)).quantize(q, rounding=ROUND_HALF_UP):
+        raise api.ErrorComplemento("Los costes salariales declarados superan el PEM.")
+    return estado, filas, total
+
+
+def _bloques_salarios_pbl(p, datos):
+    estado, filas, total = _salarios_pbl(p, datos)
+    bloques = [api.Titulo("Desglose salarial", 2),
+               api.Parrafo(estado+": "+(datos.get("salarial") or "Pendiente de documentar."))]
+    if filas:
+        bloques.append(api.Tabla([api.Columna("Categoría profesional",45),
+            api.Columna("Género",25), api.Columna("Coste salarial",30,"derecha",p.decimales)],
+            [[c,g,float(v)] for c,g,v in filas]+[api.Fila(["Total salarial","",float(total)],"subtotal")]))
+        bloques.append(api.Parrafo("Importes informativos incluidos en el PEM; no se adicionan al PBL."))
+    return bloques
