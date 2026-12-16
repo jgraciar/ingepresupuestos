@@ -2,8 +2,7 @@
 """Lectura conservadora de descripciones extensas de la tabla B versión 8.
 
 La variante contrastada emplea claves de 14 bytes en índices de 26 y
-registros fijos de 48. Los bloques codificados de forma desconocida se
-identifican, pero no se convierten ni se sustituyen por resúmenes.
+registros fijos de 48. Los bloques LZHUF se descomprimen conservando sus bytes originales.
 """
 from collections import Counter, defaultdict
 from dataclasses import dataclass
@@ -14,6 +13,7 @@ from core.lector_cyp import FormatoCYPInvalido
 from core.lector_tablas_v8 import inspeccionar_tabla
 from core.indice_parcial_v8 import _codigo
 from core.economia_v8 import _reconstruir_fragmentos
+from core.lzhuf_v8 import descomprimir_lzhuf
 
 
 @dataclass(frozen=True)
@@ -83,11 +83,13 @@ def leer_textos_v8(datos):
             if ref[0] != 0:
                 raise FormatoCYPInvalido("Referencia de texto no contrastada.")
             bloque = _reconstruir_fragmentos(variables,
-                                            struct.unpack_from("<H", ref, 1)[0], ref[3])
+                                            struct.unpack_from("<H", ref, 1)[0], ref[3],
+                                            corroborar_fragmentos=True)
             if len(bloque) != longitud:
                 if len(bloque) >= 4 and int.from_bytes(bloque[:4], "little") == longitud:
-                    raise FormatoCYPInvalido("Texto con codificación pendiente.")
-                raise FormatoCYPInvalido("Longitud de texto incoherente.")
+                    bloque = descomprimir_lzhuf(bloque[4:], longitud)
+                else:
+                    raise FormatoCYPInvalido("Longitud de texto incoherente.")
             # Se conservan bytes exactos. La conversión de codificación
             # corresponde al consumidor, no a este lector estructural.
             textos[k] = bloque
