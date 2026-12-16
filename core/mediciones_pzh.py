@@ -8,6 +8,7 @@ interpretadas se rechazan. El segundo directorio contiene las líneas de
 certificación, identificadas por fase e índice recíproco.
 """
 from dataclasses import dataclass
+from collections import defaultdict
 from decimal import Decimal
 import math
 import re
@@ -33,6 +34,7 @@ class MedicionPZH:
     indicador: int | None = None
     estado: int | None = None
     valor_auxiliar: Decimal | None = None
+    texto_auxiliar: bytes | None = None
 
     @property
     def parcial(self):
@@ -65,7 +67,7 @@ def leer_certificaciones_pzh(datos):
 def _leer_tabla(datos,directorio,certificacion):
     if not isinstance(datos, bytes) or not 570 <= len(datos) <= _MAX_BYTES:
         _error("Longitud PZH no contrastada.")
-    if datos[:4] != bytes(4) or struct.unpack_from("<I", datos, 16)[0] not in (2,9,37,51):
+    if datos[:4] != bytes(4) or struct.unpack_from("<I", datos, 16)[0] not in (2,9,22,23,37,45,51):
         _error("Variante de directorio PZH no contrastada.")
     n, inicio, fin, segundo = struct.unpack_from("<IIII", datos, directorio)
     if n > _MAX_LINEAS or not 570 <= inicio <= fin <= segundo <= len(datos):
@@ -108,7 +110,7 @@ def _leer_tabla(datos,directorio,certificacion):
                     _error("Indicador de medición no contrastado.")
                 valores[tag] = valor
                 pos += 1
-            elif tag == 4:
+            elif tag in (3,4):
                 z = r.find(b"\x00", pos)
                 if z < 0:
                     _error("Comentario de medición truncado.")
@@ -126,7 +128,7 @@ def _leer_tabla(datos,directorio,certificacion):
                 _error("Campo de medición no interpretado.")
         registros[off] = MedicionPZH(padre,hijo,ident,valores.get(4,b""),
                                      *(valores.get(t) for t in range(12,16)),
-                                     r[29],valores.get(1),valores.get(2),valores.get(16))
+                                     r[29],valores.get(1),valores.get(2),valores.get(16),valores.get(3))
         off = limite
     if len(registros) != n or off != fin:
         _error("Número de mediciones no corroborado.")
@@ -145,5 +147,16 @@ def _leer_tabla(datos,directorio,certificacion):
             orden.append(ptr)
         ordenes.append(orden)
     if ordenes[0] != ordenes[1]:
-        _error("Orden de mediciones no corroborado por ambos índices.")
+        if not certificacion:
+            _error("Orden de mediciones no corroborado por ambos índices.")
+        # Los índices pueden entrelazar fases de distinta forma. Se exige
+        # la misma secuencia dentro de cada pareja y fase.
+        def agrupar(orden):
+            grupos = defaultdict(list)
+            for ptr in orden:
+                m = registros[ptr]
+                grupos[m.padre,m.hijo,m.fase].append(ptr)
+            return grupos
+        if agrupar(ordenes[0]) != agrupar(ordenes[1]):
+            _error("Orden intrafase no corroborado por ambos índices.")
     return tuple(registros[ptr] for ptr in ordenes[0])
