@@ -219,6 +219,8 @@ class BibliotecaView(CatalogoTablaMixin, QWidget):
         a_bc3 = menu_imp.addAction(icon("biblioteca"),
                                    "Desde base de precios BC3 (.bc3)")
         a_bc3.triggered.connect(self._importar_bc3)
+        a_v8 = menu_imp.addAction(icon("biblioteca"),tr("Desde catálogo nativo V8 (.pz8)"))
+        a_v8.triggered.connect(self._importar_v8)
         self.btn_import.setMenu(menu_imp)
         top.addWidget(self.btn_import)
 
@@ -859,6 +861,16 @@ class BibliotecaView(CatalogoTablaMixin, QWidget):
         QApplication.restoreOverrideCursor()
         self.cargar()
         QMessageBox.information(self, "Importación completa", resumen_biblioteca(r))
+
+    def _importar_v8(self):
+        from views.importar_v8_dialog import DialogoImportarV8
+        from core.bc3_importer import resumen_biblioteca
+        dlg=DialogoImportarV8(self)
+        if dlg.exec() == QDialog.DialogCode.Accepted and dlg.resultado:
+            self.cargar()
+            r=dlg.resultado
+            resumen=resumen_biblioteca(r)+"\n\n"+tr("Catálogo original archivado: {n} conceptos").format(n=r["n_conceptos_archivados"])
+            QMessageBox.information(self,tr("Importación completa"),resumen)
 
     def _importar_delphin_sqlite(self):
         from PySide6.QtWidgets import QFileDialog, QMessageBox as _QMB
