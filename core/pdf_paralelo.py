@@ -300,7 +300,10 @@ def huella(familia: str, css: str = '') -> tuple:
                     out.append(tuple(fm.horizontalAdvance(n) for n in _NUMEROS))
                     out.append(QFontInfo(f).family())
     doc = QTextDocument()
-    doc.setHtml(f'<p style="font-family:\'{familia}\';font-size:9pt">{muestra} '
+    # Resolver la familia efectiva antes de entregar el CSS a Qt: evita
+    # reutilizar una sustitución HTML obsoleta tras retirar una fuente.
+    efectiva = QFontInfo(QFont(familia)).family()
+    doc.setHtml(f'<p style="font-family:\'{efectiva}\';font-size:9pt">{muestra} '
                 f'{muestra} {muestra}</p><table border="1"><tr><td>{muestra}'
                 f'</td><td><b>{muestra}</b></td></tr></table>')
     doc.setPageSize(QSizeF(300, 200))
