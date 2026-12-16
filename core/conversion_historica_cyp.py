@@ -190,7 +190,12 @@ def convertir_historico(base, *, divisa, codigo_raiz="RAIZ"):
             if es_pct:
                 parciales_porcentuales[codigo,i]=D(str(importe))
     for padre,i,h,rend,base_pct in bases:
-        original=(D(rend)*D(base_pct)).quantize(D(".01"),rounding=ROUND_HALF_UP)
+        bruto=D(base_pct)
+        monetario=bruto.quantize(D(".01"),rounding=ROUND_HALF_UP)
+        if abs(monetario-bruto)>max(D("1e-8"),abs(bruto)*D("1e-12")):
+            incidencias.append((padre,"Precisión de base porcentual no contrastada: "+h))
+            continue
+        original=(D(rend)*monetario).quantize(D(".01"),rounding=ROUND_HALF_UP)
         if parciales_porcentuales.get((padre,i))!=original:
             incidencias.append((padre,"Parcial porcentual recalculado distinto: "+h))
     return ConversionHistorica(contenido,len(conceptos),sum(map(len,descomp.values())),
