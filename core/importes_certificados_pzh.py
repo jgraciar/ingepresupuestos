@@ -12,14 +12,11 @@ import struct
 import math
 from types import MappingProxyType
 from core.lector_cyp import FormatoCYPInvalido
-from core.mediciones_pzh import leer_certificaciones_pzh
+from core.mediciones_pzh import leer_certificaciones_pzh, validar_cabecera_pzh
 
 
 def leer_precios_pzh(datos):
-    if not isinstance(datos, bytes) or not 570 <= len(datos) <= 256*1024*1024:
-        raise FormatoCYPInvalido("Longitud de catálogo no contrastada.")
-    if datos[:4]!=bytes(4) or struct.unpack_from("<I",datos,16)[0] not in (2,9,22,23,32,37,45,51):
-        raise FormatoCYPInvalido("Cabecera no contrastada.")
+    validar_cabecera_pzh(datos)
     n,inicio,fin,_=struct.unpack_from("<IIII",datos,34)
     siguiente=struct.unpack_from("<I",datos,126)[0]
     if not 570<=inicio<=fin<=siguiente<=len(datos) or siguiente!=fin+17*n or n>1000000:
