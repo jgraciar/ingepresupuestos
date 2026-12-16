@@ -3,10 +3,10 @@ import struct
 import unittest
 from decimal import Decimal
 from core.lector_cyp import FormatoCYPInvalido
-from core.mediciones_pzh import leer_mediciones_pzh
+from core.mediciones_pzh import leer_mediciones_pzh, leer_certificaciones_pzh
 
 
-def muestra():
+def muestra(*, certificacion=False):
     cab = bytearray(600)
     struct.pack_into("<I",cab,16,37)
     clave=b"A01".ljust(13,b" ")+b"U01".ljust(15,b" ")
@@ -18,15 +18,20 @@ def muestra():
         b"\x0d"+struct.pack("<d",3.5)+b"\x0e"+struct.pack("<d",0),
         b"\x04Planta alta\x00\x0c"+struct.pack("<d",-1)+
         b"\x0f"+struct.pack("<d",2.4))):
-        r=b"\x00"+clave+b"\x01"+campos
+        fase=5+i if certificacion else 1
+        if certificacion and i==0:
+            campos=b"\x01\x02\x02\x01"+campos+b"\x10"+struct.pack("<d",99)
+        r=b"\x00"+clave+bytes([fase])+campos
         completo=struct.pack("<III",len(r),i,i)+r
         offsets.append(pos)
         pos+=len(completo)
         registros.append(completo)
     i1=b"".join(clave+struct.pack("<I",p) for p in offsets)
-    i2=b"".join(clave+b"\x01"+struct.pack("<I",p) for p in offsets)
-    struct.pack_into("<IIII",cab,386,2,len(cab),pos,pos+len(i1))
-    struct.pack_into("<I",cab,478,pos+len(i1)+len(i2))
+    i2=b"".join(clave+bytes([5+i if certificacion else 1])+struct.pack("<I",p)
+                for i,p in enumerate(offsets))
+    directorio=474 if certificacion else 386
+    struct.pack_into("<IIII",cab,directorio,2,len(cab),pos,pos+len(i1))
+    struct.pack_into("<I",cab,directorio+92,pos+len(i1)+len(i2))
     return bytes(cab)+b"".join(registros)+i1+i2
 
 
@@ -37,6 +42,19 @@ class MedicionesPZHTest(unittest.TestCase):
         self.assertEqual((a.comentario,a.unidades,a.longitud,a.anchura,a.altura),
                          (b"Planta baja",Decimal(2),Decimal("3.5"),Decimal(0),None))
         self.assertEqual((b.identificador,b.unidades,b.altura),(1,Decimal(-1),Decimal("2.4")))
+
+    def test_certificaciones_y_valor_auxiliar(self):
+        a,b=leer_certificaciones_pzh(muestra(certificacion=True))
+        self.assertEqual((a.fase,b.fase),(5,6))
+        self.assertEqual((a.indicador,a.estado,a.valor_auxiliar),(2,1,Decimal(99)))
+        self.assertEqual(a.parcial,Decimal(0))
+        self.assertEqual(b.parcial,Decimal("-2.4"))
+
+    def test_fase_no_corroborada(self):
+        n=bytearray(muestra(certificacion=True))
+        n[-5]=3
+        with self.assertRaises(FormatoCYPInvalido):
+            leer_certificaciones_pzh(bytes(n))
 
     def test_segundo_indice_incoherente(self):
         n=bytearray(muestra())
