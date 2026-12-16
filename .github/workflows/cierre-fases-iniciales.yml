@@ -293,3 +293,43 @@ jobs:
           path: evidencia/
           if-no-files-found: warn
           retention-days: 7
+
+  pdf-entorno:
+    name: PDF en entorno virtual sin Inter preinstalada
+    needs: idiomas
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Preparar entorno tipográfico aislado y venv
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 fontconfig fonts-dejavu-core
+          python -m venv "$RUNNER_TEMP/pdf-venv"
+          "$RUNNER_TEMP/pdf-venv/bin/python" -m pip install -r requirements.txt pytest pypdfium2
+          mkdir -p "$RUNNER_TEMP/pdf-fonts" "$RUNNER_TEMP/pdf-cache"
+          cp /usr/share/fonts/truetype/dejavu/*.ttf "$RUNNER_TEMP/pdf-fonts/"
+          printf '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd"><fontconfig><dir>%s/pdf-fonts</dir><cachedir>%s/pdf-cache</cachedir></fontconfig>\n' "$RUNNER_TEMP" "$RUNNER_TEMP" > "$RUNNER_TEMP/pdf-fonts.conf"
+          echo "FONTCONFIG_FILE=$RUNNER_TEMP/pdf-fonts.conf" >> "$GITHUB_ENV"
+      - name: Ejecutar las cuatro pruebas de entorno
+        run: |
+          mkdir -p evidencia
+          "$RUNNER_TEMP/pdf-venv/bin/python" -m pytest tests/test_pdf_paralelo.py -k 'test_la_huella_mide_los_numeros_con_la_fuente_efectiva or test_un_hijo_sin_inter_no_se_usa or test_con_inter_de_la_app_el_hijo_la_registra or test_hijo_con_el_interprete_base' -v -rs --junitxml=evidencia/pdf-entorno.xml
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          casos = list(ET.parse('evidencia/pdf-entorno.xml').iter('testcase'))
+          assert len(casos) == 4, len(casos)
+          assert not [(c.get('name'), t) for c in casos for t in ('skipped', 'failure', 'error') if c.find(t) is not None]
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidencia-pdf-entorno
+          path: evidencia/
+          retention-days: 7
