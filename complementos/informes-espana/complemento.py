@@ -97,7 +97,6 @@ def registrar(app):
         ("valor-estimado", "Valor estimado del contrato", informe_vec),
         ("portada-expediente", "Portada e identificación del expediente", portada_expediente),
         ("resumen-licitacion", "Resumen económico de licitación", resumen_licitacion),
-        ("presupuesto-expediente", "Presupuesto documentado del expediente", presupuesto_expediente),
         ("certificacion-parcial", "Relación valorada del período", certificacion_parcial),
         ("certificacion-origen", "Relación valorada a origen", certificacion_origen),
         ("certificacion-mediciones", "Control de mediciones certificadas", control_mediciones),
@@ -121,7 +120,7 @@ def registrar(app):
         ("liquidacion-obra", "Liquidación del contrato de obras", informe_liquidacion_obra),
         ("cierre-contrato-obra", "Conciliación y cierre contractual", informe_cierre_contrato),
     ):
-        app.reporte(clave, titulo, fn, formatos=("pdf", "xlsx"))
+        app.reporte(clave, titulo, _con_expediente(fn), formatos=("pdf", "xlsx"))
 
 
 def _naturaleza(r):
@@ -8159,11 +8158,13 @@ _EXPEDIENTE_CAMPOS = (
 def configurar_expediente(ctx):
     anterior = ctx.ajustes.get("expediente_documental", {})
     respuesta = ctx.pedir_datos("Identificación del expediente", [
-        api.Dato(k, t, "texto", anterior.get(k, "")) for k, t in _EXPEDIENTE_CAMPOS],
+        *[api.Dato(k, t, "texto", anterior.get(k, "")) for k, t in _EXPEDIENTE_CAMPOS],
+        api.Dato("incluir_en_informes", "Incluir identificación y firmas en informes de presupuesto", "si_no", anterior.get("incluir_en_informes", False))],
         texto="Datos declarados para documentos de obra. No acreditan firma ni aprobación.")
     if respuesta is None:
         return
     datos = {k: str(respuesta.get(k, "")).strip() for k, _ in _EXPEDIENTE_CAMPOS}
+    datos["incluir_en_informes"] = respuesta.get("incluir_en_informes") is True
     if datos["fecha"]:
         try:
             date.fromisoformat(datos["fecha"])
@@ -8200,11 +8201,20 @@ def resumen_licitacion(p):
     return api.Documento("Resumen económico de licitación", bloques)
 
 
-def presupuesto_expediente(p):
-    """Composición documental general, no modelo homologado."""
-    return api.Documento("Presupuesto documentado del expediente", [
-        _cabecera(p), _identificacion_expediente(p), api.SaltoPagina(),
-        api.Titulo("Mediciones y presupuesto", 1),
-        *_bloques_mediciones(p, valorar=True), api.SaltoPagina(),
-        *_bloques_resumen(p), *_firmas_expediente(p)], horizontal=True)
 
+def _con_expediente(fn):
+    def reporte(p):
+        doc = fn(p)
+        if (fn in (portada_expediente, resumen_licitacion)
+                or not p.ajustes.get("expediente_documental", {}).get("incluir_en_informes")):
+            return doc
+        # No alterar documentos históricos ni registros contractuales.
+        if fn not in (precios_auxiliares, precios_descompuestos, cuadro_precios_1,
+                      cuadro_precios_2, justificacion_precios, justificacion_indirectos,
+                      estado_mediciones, mediciones_presupuesto, presupuesto_capitulos,
+                      resumen_presupuesto, informe_vec):
+            return doc
+        return api.Documento(doc.titulo,
+            [doc.bloques[0], _identificacion_expediente(p), *doc.bloques[1:],
+             *_firmas_expediente(p)], horizontal=doc.horizontal)
+    return reporte
