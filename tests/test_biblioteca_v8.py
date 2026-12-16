@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Pruebas de persistencia real, sin sustituir el importador BC3."""
 import gzip
+from contextlib import closing
 import json
 import sqlite3
 import unittest
@@ -24,7 +25,7 @@ class BibliotecaV8Test(unittest.TestCase):
         self.dir=Path(self.temporal.name)
         self.db=self.dir/"prueba.sqlite"
         self.origen=self.dir/"obra.zip"
-        with sqlite3.connect(self.db) as c:
+        with closing(sqlite3.connect(self.db)) as c, c:
             c.executescript("""
                 CREATE TABLE recursos (
                   id INTEGER PRIMARY KEY AUTOINCREMENT, codigo TEXT,
@@ -57,7 +58,7 @@ class BibliotecaV8Test(unittest.TestCase):
         p=preparar_importacion_v8(self.origen,divisa="EUR")
         self.assertEqual((p.conceptos,p.relaciones,p.cu),(3,3,1))
         self.assertEqual(p.precios["U01"],"10.0")
-        with sqlite3.connect(self.db) as c:
+        with closing(sqlite3.connect(self.db)) as c, c:
             self.assertEqual(c.execute("SELECT COUNT(*) FROM biblioteca_cu").fetchone()[0],0)
         informe=self.dir/"revision.json"
         exportar_revision_v8(p,informe)
@@ -67,7 +68,7 @@ class BibliotecaV8Test(unittest.TestCase):
         r=importar_preparacion_v8(p,confirmar=True)
         self.assertEqual(r["n_creados"],1)
         self.assertEqual(r["n_conceptos_archivados"],3)
-        with sqlite3.connect(self.db) as c:
+        with closing(sqlite3.connect(self.db)) as c, c:
             cu=c.execute("SELECT id,costo_unitario,especificaciones FROM biblioteca_cu").fetchone()
             self.assertEqual(cu[1],10.0)
             self.assertIn("Descripcion completa",cu[2])
@@ -87,7 +88,7 @@ class BibliotecaV8Test(unittest.TestCase):
         p=replace(p,precios=MappingProxyType({"U01":"999"}))
         with self.assertRaises(FormatoCYPInvalido):
             importar_preparacion_v8(p,confirmar=True)
-        with sqlite3.connect(self.db) as c:
+        with closing(sqlite3.connect(self.db)) as c, c:
             for t in ("biblioteca_cu","biblioteca_acu_items","recursos"):
                 self.assertEqual(c.execute("SELECT COUNT(*) FROM "+t).fetchone()[0],0)
             self.assertFalse(c.execute("SELECT name FROM sqlite_master WHERE name='importaciones_nativas_v8'").fetchall())
