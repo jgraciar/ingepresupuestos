@@ -45,7 +45,7 @@ def _fragmento_local(p, slot):
     return p[a:a+4], p[a+4:b]
 
 
-def _registro_encadenado(paginas, pagina, slot):
+def _reconstruir_fragmentos(paginas, pagina, slot):
     vistos = set()
     bloques = []
     while True:
@@ -59,14 +59,18 @@ def _registro_encadenado(paginas, pagina, slot):
         siguiente, bloque = _fragmento_local(candidatos[0], slot)
         bloques.append(bloque)
         if siguiente == b"\xff"*4:
-            datos = b"".join(bloques)
-            if not datos.endswith(b"\x3a\x01"):
-                raise FormatoCYPInvalido("Terminador de registro no contrastado.")
-            return datos[:-2]
+            return b"".join(bloques)
         if siguiente[0] != 0:
             raise FormatoCYPInvalido("Variante de continuación desconocida.")
         pagina = struct.unpack_from("<H", siguiente, 1)[0]
         slot = siguiente[3]
+
+
+def _registro_encadenado(paginas, pagina, slot):
+    datos = _reconstruir_fragmentos(paginas, pagina, slot)
+    if not datos.endswith(b"\x3a\x01"):
+        raise FormatoCYPInvalido("Terminador de registro no contrastado.")
+    return datos[:-2]
 
 
 def _campos(codigo, r):
