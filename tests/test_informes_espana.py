@@ -3315,3 +3315,19 @@ def test_anualidades_tabla_editable(modulo):
     assert str(modulo._anualidades(p, datos)[1]) == "215.99"
     with pytest.raises(api.ErrorComplemento):
         modulo._anualidades(p, {**datos, "distribucion":datos["distribucion"][:1]})
+
+
+def test_anualidades_validacion_previa_saldos(modulo):
+    p = _obra_presupuesto()
+    filas, total = modulo._filas_anualidades(p, {"distribucion": [
+        {"ejercicio": "2027", "importe": "100,005"}]})
+    assert str(total) == "100.01"
+    assert filas[0][0] == "2027"
+    for importe in ("NaN", "Infinity", "-1", True, None, "abc"):
+        with pytest.raises(api.ErrorComplemento):
+            modulo._filas_anualidades(p, {"distribucion": [
+                {"ejercicio": "2027", "importe": importe}]})
+    with pytest.raises(api.ErrorComplemento):
+        modulo._filas_anualidades(p, {"distribucion": [
+            {"ejercicio": "2027", "importe": 100},
+            {"ejercicio": "2027", "importe": 115.99}]})
