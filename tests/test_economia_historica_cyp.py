@@ -43,6 +43,23 @@ class HistoricoCYPTest(unittest.TestCase):
         self.assertFalse(pendientes)
         self.assertEqual(validos[a.clave].relaciones[0].clave,b"ICU01")
 
+    def test_conciliacion_base_porcentual(self):
+        from dataclasses import replace
+        from core.economia_historica_cyp import conciliar_historico
+        a=leer_concepto_historico(registro(7,48,codigo=b"M01"))
+        p=leer_concepto_historico(registro(7,64,codigo=b"%01"))
+        p=replace(p,unidad=b"%",precio=D(3))
+        b=leer_concepto_historico(registro(10,2,((b"M01",2,1),(b"%01",0.03,25))))
+        b=replace(b,precio=D("25.75"))
+        conceptos={x.clave:x for x in (a,p,b)}
+        fila=conciliar_historico(conceptos)[0]
+        self.assertEqual(fila.estado,"conciliado por parciales")
+        self.assertEqual(fila.calculado,D("25.75"))
+        conceptos[b.clave]=replace(b,precio=D("25.76"))
+        self.assertEqual(conciliar_historico(conceptos)[0].diferencia,D("-0.01"))
+        del conceptos[p.clave]
+        self.assertEqual(conciliar_historico(conceptos)[0].estado,"referencia ausente")
+
     def test_rechaza_corrupcion(self):
         a=registro(10,2,((b"M01",1,1),))
         for p in (a.principal[:-1],bytes(a.principal[:-1])+b"x"):
