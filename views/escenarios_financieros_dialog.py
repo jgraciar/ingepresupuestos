@@ -16,6 +16,7 @@ from core.financiacion_obra import LineaCredito,simular_linea_credito
 from core.sensibilidad_financiera import (HipotesisTesoreria, sensibilidad_tesoreria,
     sensibilidad_ofertas)
 from utils.i18n import tr
+from core.database import get_decimales_ppto
 
 def _fecha(s):
     f=date.fromisoformat(s.strip())
@@ -68,7 +69,7 @@ class EditorFinancieroDialog(QDialog):
         if clase not in ("ofertas","tesoreria") or (clase=="ofertas" and archivo is None):
             raise ComparacionInvalida("Origen de escenario no válido.")
         self.pid,self.usuario,self.clase,self.archivo=pid,usuario,clase,archivo
-        self.decimales=2
+        self.decimales=get_decimales_ppto()
         self.setWindowTitle(tr("Análisis financiero de ofertas" if clase=="ofertas" else "Tesorería de obra"))
         self.resize(1100,750)
         v=QVBoxLayout(self)
