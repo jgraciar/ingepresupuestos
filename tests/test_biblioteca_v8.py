@@ -83,6 +83,35 @@ class BibliotecaV8Test(unittest.TestCase):
         r=importar_preparacion_v8(p,confirmar=True,modo="solo_nuevos")
         self.assertEqual(r["n_ignorados"],1)
 
+    def test_consulta_e_incorporacion_simple(self):
+        from core.catalogos_archivados_v8 import (listar_catalogos_v8,cargar_catalogo_v8,
+            buscar_conceptos_v8,exportar_catalogo_archivado_v8,incorporar_simple_v8)
+        self.assertEqual(listar_catalogos_v8(),[])
+        p=preparar_importacion_v8(self.origen,divisa="EUR")
+        r=importar_preparacion_v8(p,confirmar=True)
+        identificador=r["id_importacion_nativa"]
+        self.assertEqual(listar_catalogos_v8()[0]["id"],identificador)
+        modelo,mapa=cargar_catalogo_v8(identificador)
+        self.assertEqual(buscar_conceptos_v8(modelo,mapa,texto="mater",limite=1)["filas"][0]["codigo"],"M01")
+        self.assertEqual(buscar_conceptos_v8(modelo,mapa,solo_con_precio=True)["total"],2)
+        with self.assertRaises(FormatoCYPInvalido):
+            incorporar_simple_v8(identificador,"RAIZ",confirmar=True)
+        with self.assertRaises(FormatoCYPInvalido):
+            incorporar_simple_v8(identificador,"U01",confirmar=True)
+        with self.assertRaises(FormatoCYPInvalido):
+            incorporar_simple_v8(identificador,"M01")
+        r=incorporar_simple_v8(identificador,"M01",confirmar=True)
+        self.assertEqual(r["destino"],"recurso")
+        r2=incorporar_simple_v8(identificador,"M01",confirmar=True)
+        self.assertEqual(r["id"],r2["id"])
+        self.assertTrue(r2["existente"])
+        with closing(sqlite3.connect(self.db)) as c,c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM recursos").fetchone()[0],1)
+            self.assertEqual(c.execute("SELECT precio FROM recursos WHERE id=?",(r["id"],)).fetchone()[0],5.0)
+        destino=self.dir/"modelo.json"
+        exportar_catalogo_archivado_v8(identificador,destino)
+        self.assertEqual(json.loads(destino.read_text("utf-8"))["modelo"],modelo)
+
     def test_rollback_si_el_coste_no_coincide(self):
         p=preparar_importacion_v8(self.origen,divisa="EUR")
         p=replace(p,precios=MappingProxyType({"U01":"999"}))
