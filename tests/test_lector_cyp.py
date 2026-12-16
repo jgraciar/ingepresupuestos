@@ -319,5 +319,49 @@ class ConversionBC3Test(unittest.TestCase):
                 convertir_catalogo_bc3(rev,seleccion,divisa="BRL",tipos_confirmados=tipos)
 
 
+class AuditoriaCatalogoTest(unittest.TestCase):
+    def test_auditoria_archivo_y_huella(self):
+        from core.auditoria_catalogo_nativo import auditar_archivo
+        from hashlib import sha256
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        a = EconomiaCYPTest().registro(b"001", 10, 16)
+        b = EconomiaCYPTest().registro(b"002", 19, 2, ((b"001", 2),))
+        dat = bytes(a.principal) + bytes(b.principal)
+        idx = indice(dat, [entrada(a.clave, 0, len(a.principal)),
+                           entrada(b.clave, len(a.principal), len(b.principal))])
+        contenido = contenedor(3, [("x.dbd", b"descriptor"),
+                                    ("x.idx", idx), ("x.dat", dat)])
+        with TemporaryDirectory() as d:
+            ruta = Path(d) / "catalogo"
+            ruta.write_bytes(contenido)
+            informe = auditar_archivo(ruta)
+            self.assertEqual(ruta.read_bytes(), contenido)
+        self.assertEqual(informe["sha256"], sha256(contenido).hexdigest())
+        self.assertEqual(informe["registros"], 2)
+        self.assertEqual(informe["conceptos_interpretados"], 2)
+        self.assertEqual(informe["conceptos_bloqueados"], 1)
+        self.assertEqual(informe["conceptos_sin_incidencias_detectadas"], 1)
+        self.assertEqual(informe["estados_economicos"]["diferencia"], 1)
+        self.assertFalse(informe["autorizacion_importacion"])
+        self.assertNotIn("catalogo", str(informe))
+
+    def test_archivo_corrupto(self):
+        from core.auditoria_catalogo_nativo import main
+        from contextlib import redirect_stdout, redirect_stderr
+        from io import StringIO
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as d:
+            ruta = Path(d) / "catalogo"
+            ruta.write_bytes(b"formato desconocido")
+            salida, errores = StringIO(), StringIO()
+            with redirect_stdout(salida), redirect_stderr(errores):
+                self.assertEqual(main([str(ruta)]), 2)
+            self.assertFalse(salida.getvalue())
+            self.assertIn("No se pudo auditar", errores.getvalue())
+            self.assertNotIn(str(ruta), errores.getvalue())
+
+
 if __name__=="__main__":
     unittest.main()
