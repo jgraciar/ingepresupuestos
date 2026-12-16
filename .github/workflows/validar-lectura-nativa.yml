@@ -15,3 +15,4 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m unittest discover -s tests -p test_lector_cyp.py -v
+      - run: python -m unittest discover -s tests -p test_lector_tablas_v8.py -v
