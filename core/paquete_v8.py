@@ -77,7 +77,10 @@ def modelo_recuperado(catalogo):
             "textos_base64":{k.decode("ascii"):_b64(v) for k,v in catalogo.textos.textos.items()},
             "indicadores_pendientes":dict(eco.indicadores_pendientes),
             "conceptos_pendientes":{k.decode("ascii"):v for k,v in eco.pendientes.items()},
-            "directorios":dict(catalogo.directorios or {})}
+            "directorios":dict(catalogo.directorios or {}),
+            "palabras_clave":[{"codigo":k.decode("ascii"),"palabra_base64":_b64(w),
+                               "indicador":v} for (k,w),v in
+                              sorted((getattr(catalogo,"palabras",None) or {}).items())]}
 
 
 def preparar_paquete(origen,destino,*,divisa,modo_precio="declarado",referencia=None):
