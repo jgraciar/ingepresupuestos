@@ -318,12 +318,19 @@ jobs:
           printf '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd"><fontconfig><dir>%s/pdf-fonts</dir><cachedir>%s/pdf-cache</cachedir></fontconfig>\n' "$RUNNER_TEMP" "$RUNNER_TEMP" > "$RUNNER_TEMP/pdf-fonts.conf"
           echo "FONTCONFIG_FILE=$RUNNER_TEMP/pdf-fonts.conf" >> "$GITHUB_ENV"
       - name: Ejecutar las cuatro pruebas de entorno
+        env:
+          INGEPPTO_PDF_DIAGNOSTICO: '1'
         run: |
           mkdir -p evidencia
-          "$RUNNER_TEMP/pdf-venv/bin/python" -m pytest tests/test_pdf_paralelo.py -k 'test_la_huella_mide_los_numeros_con_la_fuente_efectiva or test_un_hijo_sin_inter_no_se_usa or test_con_inter_de_la_app_el_hijo_la_registra or test_hijo_con_el_interprete_base' -v -rs --junitxml=evidencia/pdf-entorno.xml
+          resultado=0
+          for caso in test_la_huella_mide_los_numeros_con_la_fuente_efectiva test_un_hijo_sin_inter_no_se_usa test_con_inter_de_la_app_el_hijo_la_registra test_hijo_con_el_interprete_base; do
+            "$RUNNER_TEMP/pdf-venv/bin/python" -m pytest "tests/test_pdf_paralelo.py::$caso" -v -rs -s --junitxml="evidencia/$caso.xml" || resultado=1
+          done
+          test "$resultado" -eq 0
           python - <<'PY'
           import xml.etree.ElementTree as ET
-          casos = list(ET.parse('evidencia/pdf-entorno.xml').iter('testcase'))
+          from pathlib import Path
+          casos = [c for p in Path('evidencia').glob('test_*.xml') for c in ET.parse(p).iter('testcase')]
           assert len(casos) == 4, len(casos)
           assert not [(c.get('name'), t) for c in casos for t in ('skipped', 'failure', 'error') if c.find(t) is not None]
           PY
