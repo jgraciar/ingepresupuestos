@@ -148,7 +148,14 @@ def conciliar_historico(conceptos, *, decimales=2):
                     if h.tipo!=64 or h.unidad!=b"%":
                         motivo="porcentaje no contrastado"
                         break
-                    importe=r.valor*r.factor
+                    # La base se almacena como double: por ejemplo, 21.10
+                    # puede aparecer como 21.099999999999998. Se admite
+                    # su normalización solo dentro del error binario.
+                    base=r.factor.quantize(q,rounding=ROUND_HALF_UP)
+                    if abs(base-r.factor)>max(Decimal("1e-8"),abs(r.factor)*Decimal("1e-12")):
+                        motivo="base porcentual de precisión no contrastada"
+                        break
+                    importe=r.valor*base
                 elif r.factor==1 and h.tipo not in (3,7,64):
                     importe=r.valor*h.precio
                 else:
