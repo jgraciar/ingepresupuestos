@@ -1,7 +1,7 @@
 name: Cierre integrado de las fases iniciales
 on:
   push:
-    branches: [cierre-fases-iniciales, candidato-cierre-financiero]
+    branches: [cierre-fases-iniciales, candidato-cierre-financiero, candidato-importacion-v8]
   workflow_dispatch:
 permissions:
   contents: read
