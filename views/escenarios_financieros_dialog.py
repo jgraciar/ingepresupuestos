@@ -334,7 +334,7 @@ class EscenariosFinancierosDialog(QDialog):
         v=QVBoxLayout(self)
         barra=QHBoxLayout()
         for nombre,fn in (("Nueva tesorería…",self.nueva_tesoreria),("Nuevo análisis de ofertas…",self.nuevas_ofertas),
-                           ("Consultar versión",self.consultar),("Editar versión",lambda: self.editar(False)),("Duplicar escenario",lambda: self.editar(True)),("Actualizar",self.refrescar)):
+                           ("Consultar versión",self.consultar),("Exportar versión…",self.exportar),("Editar versión",lambda: self.editar(False)),("Duplicar escenario",lambda: self.editar(True)),("Actualizar",self.refrescar)):
             b=QPushButton(tr(nombre))
             b.clicked.connect(fn)
             barra.addWidget(b)
@@ -375,6 +375,32 @@ class EscenariosFinancierosDialog(QDialog):
         _resultado(self.tabla,v.clase,v.resultado)
         self.resumen.setText(f"{v.nombre} — v{v.version} — {v.moneda}\n"+_resumen(v.clase,v.resultado))
         return v
+
+    def exportar(self):
+        if self.lista.currentData() is None:
+            return
+        try:
+            v=recuperar_escenario(self.lista.currentData(),self.usuario)
+            ruta,filtro=QFileDialog.getSaveFileName(self,tr("Exportar versión"),"",
+                "PDF (*.pdf);;Excel (*.xlsx)")
+            if not ruta:
+                return
+            extension=".xlsx" if "*.xlsx" in filtro else ".pdf"
+            if not ruta.lower().endswith(extension):
+                ruta+=extension
+            e=v.entradas
+            if v.clase=="ofertas":
+                from core.reportes_financieros import exportar_financiero
+                archivo=recuperar_comparacion_archivada(v.comparacion_id,self.usuario)
+                exportar_financiero(archivo,**e,ruta=ruta,resultados_archivados=v.resultado)
+            else:
+                from core.reportes_tesoreria import exportar_tesoreria
+                exportar_tesoreria(v.proyecto_id,f"{v.nombre} — v{v.version}",v.moneda,
+                    **{k:x for k,x in e.items() if k!="linea"},ruta=ruta,
+                    resultado_archivado=v.resultado)
+            self.resumen.setText(tr("Versión histórica exportada."))
+        except (ValueError,ArithmeticError,OSError) as exc:
+            self.resumen.setText(str(exc))
 
     def editar(self, duplicar=False):
         if self.lista.currentData() is None:
