@@ -103,6 +103,14 @@ class ReferenciasV8Test(unittest.TestCase):
         r = leer_economia_v8(tabla("C",contenido=contenido),exigir_indice=True)
         self.assertEqual(r.conceptos[b"U01"].precio,Decimal("12.5"))
 
+    def test_recupera_precio_con_indicador_pendiente(self):
+        from core.economia_v8 import leer_economia_v8
+        contenido = b"\x05ud\x00\x06Resumen\x00\x09"+struct.pack("<d",12.5)+b"\x3a\x01"
+        r = leer_economia_v8(tabla("C",indicador=2,contenido=contenido),exigir_indice=True)
+        self.assertFalse(r.conceptos)
+        self.assertIn(b"U01",r.pendientes)
+        self.assertEqual(r.conceptos_en_revision[b"U01"].precio,Decimal("12.5"))
+
     def test_agrupacion_sin_precio_explicito(self):
         from core.economia_v8 import leer_economia_v8
         contenido = b"\x01\x10\x00\x02\x04\x06Capitulo\x00\x07EUR\x00\x08\x2e\x22\x3a\x01"
