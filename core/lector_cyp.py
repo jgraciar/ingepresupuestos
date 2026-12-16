@@ -164,12 +164,14 @@ def _indexar(idx, datos, *, directo=False):
         bloque(offset, tam)
         bytes_libres += tam
     metadatos = b""
-    if directo and cabecera[-2:] == b"\x0e\x00":
+    if directo:
         # El índice directo contiene una sección adicional de configuración.
         # Se conserva opaca; no participa en las referencias a DAT.
         if len(idx) - l.pos > 4 * 1024 * 1024:
             raise FormatoCYPInvalido("Metadatos de índice superiores al límite.")
         metadatos = bytes(l.leer(len(idx) - l.pos))
+        if len(metadatos)<4:
+            raise FormatoCYPInvalido("Metadatos de índice truncados.")
     elif l.entero() != 0:
         raise FormatoCYPInvalido("Terminador de índice no reconocido.")
     l.fin()
