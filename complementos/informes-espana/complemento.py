@@ -27,6 +27,7 @@ CUADROS = (
 
 
 def registrar(app):
+    app.accion("configurar-desglose-pbl", "Informes de España: desglose de costes del PBL…", configurar_desglose_pbl)
     app.accion("configurar-expediente", "Informes de España: identificación del expediente…", configurar_expediente)
     app.accion("configurar-vec", "Informes de España: valor estimado del contrato…", configurar_vec)
     app.accion("configurar-presupuesto", "Informes de España: criterios del presupuesto…", configurar_presupuesto)
@@ -94,6 +95,7 @@ def registrar(app):
         ("mediciones-presupuesto", "Mediciones y presupuesto", mediciones_presupuesto),
         ("presupuesto-capitulos", "Presupuesto por capítulos", presupuesto_capitulos),
         ("resumen-presupuesto", "Resumen del presupuesto", resumen_presupuesto),
+        ("desglose-pbl", "Desglose de costes del presupuesto base de licitación", informe_desglose_pbl),
         ("valor-estimado", "Valor estimado del contrato", informe_vec),
         ("portada-expediente", "Portada e identificación del expediente", portada_expediente),
         ("resumen-licitacion", "Resumen económico de licitación", resumen_licitacion),
@@ -8212,9 +8214,69 @@ def _con_expediente(fn, recurso=False):
         if not recurso and fn not in (precios_auxiliares, precios_descompuestos, cuadro_precios_1,
                       cuadro_precios_2, justificacion_precios, justificacion_indirectos,
                       estado_mediciones, mediciones_presupuesto, presupuesto_capitulos,
-                      resumen_presupuesto, informe_vec):
+                      resumen_presupuesto, informe_vec, informe_desglose_pbl):
             return doc
         return api.Documento(doc.titulo,
             [doc.bloques[0], _identificacion_expediente(p), *doc.bloques[1:],
              *_firmas_expediente(p)], horizontal=doc.horizontal)
     return reporte
+
+
+def _costes_pbl(p, datos):
+    d = p.decimales
+    def importe(v):
+        try:
+            if isinstance(v, bool):
+                raise ValueError()
+            x = Decimal(str(v))
+            if not x.is_finite() or x < 0:
+                raise ValueError()
+            return x.quantize(Decimal(1).scaleb(-d), rounding=ROUND_HALF_UP)
+        except (ValueError, InvalidOperation, TypeError) as exc:
+            raise api.ErrorComplemento("Importe de coste no válido.") from exc
+    if not p.ajustes.get("licitacion_publica") or not p.ajustes.get("pem_confirmado"):
+        raise api.ErrorComplemento("Confirme previamente los criterios del presupuesto.")
+    ci = importe(datos.get("indirectos"))
+    pem = importe(p.costo_directo)
+    if ci > pem:
+        raise api.ErrorComplemento("Los costes indirectos superan el PEM.")
+    filas = [("Costes directos de ejecución", pem-ci), ("Costes indirectos de ejecución", ci)]
+    for l in p.pie:
+        if l.tipo != "subtotal":
+            filas.append((_rotulo_pie(p,l) if not l.es_impuesto else l.etiqueta or l.nombre, importe(l.valor)))
+    total = sum(v for _,v in filas)
+    if total != importe(p.total):
+        raise api.ErrorComplemento("El desglose no concilia con el total registrado.")
+    if not datos.get("referencia", "").strip():
+        raise api.ErrorComplemento("Indique la justificación de los costes indirectos.")
+    return filas, total
+
+
+def configurar_desglose_pbl(ctx):
+    anterior = ctx.ajustes.get("desglose_pbl", {})
+    respuesta = ctx.pedir_datos("Desglose de costes del PBL", [
+        api.Dato("indirectos", "Costes indirectos incluidos en el PEM", "numero",
+                 float(anterior.get("indirectos", 0)), minimo=0, maximo=1e12,
+                 decimales=ctx.presupuesto.decimales),
+        api.Dato("referencia", "Fuente y justificación del desglose", "parrafo", anterior.get("referencia", "")),
+        api.Dato("salarial", "Referencia al desglose salarial por género y categoría, o justificación de no aplicación",
+                 "parrafo", anterior.get("salarial", ""))],
+        texto="Los costes indirectos se restan del PEM para obtener los directos. No se añaden de nuevo.")
+    if respuesta is None:
+        return
+    _costes_pbl(ctx.presupuesto, respuesta)
+    ctx.guardar_ajustes({**ctx.ajustes, "desglose_pbl": {**respuesta, "indirectos": str(respuesta["indirectos"])}})
+
+
+def informe_desglose_pbl(p):
+    datos = p.ajustes.get("desglose_pbl", {})
+    if not datos:
+        return api.Documento("Desglose de costes del presupuesto base de licitación",
+            [_cabecera(p), api.Parrafo("Pendiente de configurar y conciliar los costes.")])
+    filas, total = _costes_pbl(p, datos)
+    return api.Documento("Desglose de costes del presupuesto base de licitación", [
+        _cabecera(p), api.Parrafo("Artículo 100.2 de la Ley 9/2017. Desglose económico conciliado; requiere revisión del órgano de contratación."),
+        api.Tabla([api.Columna("Concepto",75), api.Columna("Importe",25,"derecha",p.decimales)],
+                  [[t,float(v)] for t,v in filas]+[api.Fila(["Total conciliado",float(total)],"subtotal")]),
+        api.Parrafo("Justificación: "+datos["referencia"]),
+        api.Parrafo("Desglose salarial: "+(datos.get("salarial") or "Pendiente de determinar aplicabilidad y documentar."))])
