@@ -8318,7 +8318,7 @@ def informe_desglose_pbl(p):
         *_bloques_salarios_pbl(p, datos)])
 
 
-def _anualidades(p, datos):
+def _filas_anualidades(p, datos):
     quantum = Decimal(1).scaleb(-p.decimales)
     filas = []
     vistos = set()
@@ -8345,6 +8345,12 @@ def _anualidades(p, datos):
         vistos.add(ejercicio)
         filas.append((ejercicio, v))
     total = sum((v for _, v in filas), Decimal(0))
+    return sorted(filas), total
+
+
+def _anualidades(p, datos):
+    filas, total = _filas_anualidades(p, datos)
+    quantum = Decimal(1).scaleb(-p.decimales)
     if not filas or total != Decimal(str(p.total)).quantize(quantum, rounding=ROUND_HALF_UP):
         raise api.ErrorComplemento("Las anualidades deben conciliar con el total del presupuesto.")
     if not datos.get("referencia", "").strip():
@@ -8364,8 +8370,7 @@ def configurar_anualidades(ctx):
     q = Decimal(1).scaleb(-p.decimales)
     total = Decimal(str(p.total)).quantize(q, rounding=ROUND_HALF_UP)
     while True:
-        asignado = sum((Decimal(str(f["importe"])).quantize(q, rounding=ROUND_HALF_UP)
-                        for f in filas), Decimal(0))
+        asignado = _filas_anualidades(p, {"distribucion": filas})[1]
         respuesta = ctx.pedir_datos("Distribución por anualidades", [
             api.Dato("distribucion", "Anualidades", "tabla", filas, columnas=[
                 api.Dato("ejercicio", "Ejercicio", "texto", ""),
@@ -8378,8 +8383,7 @@ def configurar_anualidades(ctx):
             return
         filas = respuesta["distribucion"]
         referencia = respuesta["referencia"]
-        asignado = sum((Decimal(str(f["importe"])).quantize(q, rounding=ROUND_HALF_UP)
-                        for f in filas), Decimal(0))
+        asignado = _filas_anualidades(p, {"distribucion": filas})[1]
         if asignado != total:
             continue
         _anualidades(p, respuesta)
