@@ -25,7 +25,7 @@ class CatalogoV8Test(unittest.TestCase):
                 z.writestr("obraR.pt8",tabla("R"))
                 z.writestr("obraB.pt8",muestra())
             original = ruta.read_bytes()
-            r = leer_catalogo_v8(ruta)
+            r = leer_catalogo_v8(ruta, exigir_directorio=False)
             self.assertEqual(ruta.read_bytes(),original)
             self.assertEqual(r.incidencias["conceptos con precio"],1)
             self.assertEqual(r.incidencias["relaciones recuperadas"],1)
