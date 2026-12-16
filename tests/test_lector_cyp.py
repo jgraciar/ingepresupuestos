@@ -76,6 +76,51 @@ class LecturaCYPTest(unittest.TestCase):
             leer_cyp(ejemplo(2),limite=16)
 
 
+class BaseDirectaTest(unittest.TestCase):
+    def componentes(self,version):
+        dat=b"ABCxyDEF"
+        clave=b"IC01"
+        cab=b"\xff\xff"+u(version,2)+u(14,2)+u(len(dat))+u(1)
+        if version==3:
+            idx=cab+u(1)+clave.ljust(14,b" ")+struct.pack("<IIII",0,3,3,5)
+        else:
+            idx=cab+entrada(clave,0,3,3,5)+u(1)
+        idx+=struct.pack("<II",3,2)+b"\x00\x00\x00\x00"
+        return b"descriptor",idx,dat
+
+    def test_indices_directos(self):
+        from core.lector_cyp import leer_base_directa
+        for version in (3,4):
+            b=leer_base_directa(*self.componentes(version))
+            self.assertEqual((b.version,b.version_indice),(0,version))
+            self.assertEqual(bytes(b.registros[b"IC01"].principal),b"ABC")
+            self.assertEqual(bytes(b.registros[b"IC01"].secundario),b"DEF")
+            self.assertEqual((b.bloques_libres,b.bytes_libres),(1,2))
+            self.assertEqual(b.metadatos_indice,bytes(4))
+
+    def test_archivos_contiguos(self):
+        from core.lector_cyp import leer_base_desde_dbd
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as d:
+            p=Path(d)/"base.dbd"
+            for ext,datos in zip(("dbd","IDX","DAT"),self.componentes(3)):
+                p.with_suffix("."+ext).write_bytes(datos)
+            self.assertEqual(leer_base_desde_dbd(p).version_indice,3)
+            p.with_suffix(".DAT").unlink()
+            with self.assertRaises(FormatoCYPInvalido):
+                leer_base_desde_dbd(p)
+
+    def test_rechaza_datos_incongruentes(self):
+        from core.lector_cyp import leer_base_directa
+        for version in (3,4):
+            dbd,idx,dat=self.componentes(version)
+            for i,d in ((idx,dat+b"x"),(idx[:20],dat),
+                        (idx[:4]+b"xx"+idx[6:],dat)):
+                with self.assertRaises(FormatoCYPInvalido):
+                    leer_base_directa(dbd,i,d)
+
+
 class RelacionesCYPTest(unittest.TestCase):
     @staticmethod
     def bloque(superiores=(), inferiores=(), extension=b""):
