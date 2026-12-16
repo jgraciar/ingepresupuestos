@@ -15,6 +15,8 @@ from core.economia_v8 import leer_economia_v8
 from core.relaciones_v8 import leer_relaciones_v8
 from core.textos_v8 import leer_textos_v8
 from core.conciliacion_v8 import conciliar_precio
+from core.paginas_activas_v8 import seleccionar_paginas_activas
+from core.orden_v8 import leer_orden_v8
 
 
 @dataclass(frozen=True)
@@ -26,9 +28,11 @@ class CatalogoV8:
     conciliaciones: object
     padres_pendientes: object
     incidencias: object
+    orden: object = None
+    directorios: object = None
 
 
-def auditar_catalogo(economia, relaciones, textos, tablas=()):
+def auditar_catalogo(economia, relaciones, textos, tablas=(), *, orden=None, directorios=None):
     conceptos = {**economia.conceptos, **economia.conceptos_sin_precio}
     grupos = defaultdict(list)
     padres_pendientes = defaultdict(set)
@@ -41,6 +45,22 @@ def auditar_catalogo(economia, relaciones, textos, tablas=()):
             incidencias["relaciones con concepto ausente"] += 1
         if r.clase not in ("jerarquia", "jerarquia_con_valor"):
             grupos[r.padre].append(r)
+    if orden is not None:
+        for padre,motivo in orden.pendientes.items():
+            padres_pendientes[padre].add(motivo)
+        por_padre = defaultdict(set)
+        for k in relaciones.relaciones:
+            por_padre[k[0]].add(k)
+        for padre in por_padre.keys() | orden.ordenes.keys():
+            secuencia = orden.ordenes.get(padre,())
+            if set(secuencia) != por_padre.get(padre,set()):
+                padres_pendientes[padre].add("Orden y relaciones no coinciden.")
+            elif padre in grupos:
+                grupos[padre] = [relaciones.relaciones[k] for k in secuencia
+                                 if relaciones.relaciones[k].clase not in
+                                 ("jerarquia","jerarquia_con_valor")]
+        incidencias["ordenes recuperados"] = len(orden.ordenes)
+        incidencias["ordenes pendientes"] = len(orden.pendientes)
     conciliaciones = {}
     for clave, grupo in grupos.items():
         if clave in padres_pendientes:
@@ -67,10 +87,10 @@ def auditar_catalogo(economia, relaciones, textos, tablas=()):
     return CatalogoV8(tuple(tablas), economia, relaciones, textos,
                       MappingProxyType(conciliaciones),
                       MappingProxyType({k: tuple(sorted(v)) for k,v in padres_pendientes.items()}),
-                      MappingProxyType(dict(incidencias)))
+                      MappingProxyType(dict(incidencias)), orden, directorios)
 
 
-def leer_catalogo_v8(ruta):
+def leer_catalogo_v8(ruta, *, exigir_directorio=True):
     """Lee un ZIP completo validado y exige las tablas económicas B/C/R."""
     try:
         with open(ruta, "rb") as f:
@@ -89,10 +109,19 @@ def leer_catalogo_v8(ruta):
                         miembros[k] = i
                 if set(miembros) != {"B","C","R"}:
                     raise FormatoCYPInvalido("Tablas económicas incompletas.")
-                economia = leer_economia_v8(z.read(miembros["C"]), exigir_indice=True)
-                relaciones = leer_relaciones_v8(z.read(miembros["R"]),
-                                               conservar_ocurrencias=True)
-                textos = leer_textos_v8(z.read(miembros["B"]))
-        return auditar_catalogo(economia, relaciones, textos, tablas)
+                datos = {k:z.read(i) for k,i in miembros.items()}
+                directorios = {}
+                if exigir_directorio:
+                    for k in datos:
+                        activo = seleccionar_paginas_activas(datos[k],k)
+                        datos[k] = activo.datos
+                        directorios[k] = (activo.generacion, activo.directorios,
+                                          activo.paginas_activas)
+                economia = leer_economia_v8(datos["C"], exigir_indice=True)
+                relaciones = leer_relaciones_v8(datos["R"], conservar_ocurrencias=True)
+                textos = leer_textos_v8(datos["B"])
+                orden = leer_orden_v8(datos["R"])
+        return auditar_catalogo(economia, relaciones, textos, tablas,
+                               orden=orden, directorios=MappingProxyType(directorios))
     except (OSError, EOFError, BadZipFile, RuntimeError, NotImplementedError) as e:
         raise FormatoCYPInvalido("Conjunto no legible.") from e
