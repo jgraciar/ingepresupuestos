@@ -1350,7 +1350,7 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
         ctx._ui.pedir_datos = lambda *args, **kwargs: dict(base=71.4, opciones=10, prorrogas=0, modificaciones=5, primas=0, suministros=0, referencia='PCAP VEC de prueba', sin_solapes=True)
         next(r for r in c.de('accion') if r.clave == 'configurar-vec').funcion(ctx)
         p = ctx.presupuesto
-        assert p.ajustes['vec']['base'] == '71.40'
+        assert json.loads(p.ajustes['vec'])['base'] == '71.40'
         assert p.total == 86.39
         ctx.guardar_ajustes_obra({**p.ajustes, "pem_confirmado":True, "licitacion_publica":True}, esperados=p.ajustes)
         ctx._ui.pedir_datos = lambda *args, **kwargs: dict(indirectos=3, referencia="Anejo CI", aplicacion_salarial="Aplicable", salarial="Convenio de prueba", salarios=[dict(categoria="Oficial",genero="Mujer",importe=10)])
