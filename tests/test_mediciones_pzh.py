@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+import struct
+import unittest
+from decimal import Decimal
+from core.lector_cyp import FormatoCYPInvalido
+from core.mediciones_pzh import leer_mediciones_pzh
+
+
+def muestra():
+    cab = bytearray(600)
+    struct.pack_into("<I",cab,16,37)
+    clave=b"A01".ljust(13,b" ")+b"U01".ljust(15,b" ")
+    registros=[]
+    offsets=[]
+    pos=len(cab)
+    for i,campos in enumerate((
+        b"\x04Planta baja\x00\x0c"+struct.pack("<d",2)+
+        b"\x0d"+struct.pack("<d",3.5)+b"\x0e"+struct.pack("<d",0),
+        b"\x04Planta alta\x00\x0c"+struct.pack("<d",-1)+
+        b"\x0f"+struct.pack("<d",2.4))):
+        r=b"\x00"+clave+b"\x01"+campos
+        completo=struct.pack("<III",len(r),i,i)+r
+        offsets.append(pos)
+        pos+=len(completo)
+        registros.append(completo)
+    i1=b"".join(clave+struct.pack("<I",p) for p in offsets)
+    i2=b"".join(clave+b"\x01"+struct.pack("<I",p) for p in offsets)
+    struct.pack_into("<IIII",cab,386,2,len(cab),pos,pos+len(i1))
+    struct.pack_into("<I",cab,478,pos+len(i1)+len(i2))
+    return bytes(cab)+b"".join(registros)+i1+i2
+
+
+class MedicionesPZHTest(unittest.TestCase):
+    def test_dimensiones_y_comentarios(self):
+        a,b=leer_mediciones_pzh(muestra())
+        self.assertEqual((a.padre,a.hijo),(b"A01",b"U01"))
+        self.assertEqual((a.comentario,a.unidades,a.longitud,a.anchura,a.altura),
+                         (b"Planta baja",Decimal(2),Decimal("3.5"),Decimal(0),None))
+        self.assertEqual((b.identificador,b.unidades,b.altura),(1,Decimal(-1),Decimal("2.4")))
+
+    def test_segundo_indice_incoherente(self):
+        n=bytearray(muestra())
+        n[-1]^=1
+        with self.assertRaises(FormatoCYPInvalido):
+            leer_mediciones_pzh(bytes(n))
+
+    def test_campo_no_contrastado(self):
+        n=bytearray(muestra())
+        n[600+12+30]=0xff
+        with self.assertRaises(FormatoCYPInvalido):
+            leer_mediciones_pzh(bytes(n))
+
+    def test_truncamiento_y_variante(self):
+        n=muestra()
+        for datos in (n[:-1],n[:400],n[:16]+b"\xff"*4+n[20:]):
+            with self.assertRaises(FormatoCYPInvalido):
+                leer_mediciones_pzh(datos)
+
+
+if __name__=="__main__":
+    unittest.main()
