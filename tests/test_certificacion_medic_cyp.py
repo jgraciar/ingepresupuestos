@@ -66,6 +66,19 @@ class MedicV3Test(unittest.TestCase):
         self.assertEqual([x["acumulado"] for x in r],[D(25),D("62.50")])
         self.assertTrue(all(not x["importacion_autorizada"] for x in r))
 
+    def test_historial_declarado_y_contraste(self):
+        from core.certificacion_medic_cyp import leer_resumen_certificaciones_v5
+        b=b"\xff\xff\x05\x00\x01\x00\x00\x01"+bytes(24)+struct.pack("<I",2)
+        for importe in (25,62.5):
+            b+=b"\x03"+struct.pack("<dd",18,importe)+bytes(29)
+        b+=bytes(18)+struct.pack("<H",3)+b"Ref"
+        r=RegistroCYP(b"DG_DATCERTIF",memoryview(b),memoryview(b""))
+        self.assertEqual([(n,i) for n,i,_ in leer_resumen_certificaciones_v5(r)],
+                         [(1,D(25)),(2,D("62.5"))])
+        m=registro()
+        base=SimpleNamespace(registros={m.clave:m,r.clave:r},huecos_no_indexados=())
+        self.assertEqual(auditar_medic_v3(base)["diferencia_resumen"],D(0))
+
     def test_rechaza_truncamiento(self):
         r=registro()
         with self.assertRaises(FormatoCYPInvalido):
