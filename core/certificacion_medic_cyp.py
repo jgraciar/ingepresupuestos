@@ -70,6 +70,38 @@ def leer_medic_v3(registro):
     return MedicionV3(registro.clave,tuple(cantidades),precio,importe,cola)
 
 
+def leer_resumen_certificaciones_v5(registro):
+    """Recupera acumulados de la cabecera de certificaciones, sin inferir fechas.
+
+    La posición ordinal identifica el orden de los acumulados almacenados.
+    Los campos fiscales y contractuales se preservan sin reinterpretarlos.
+    """
+    l=_Lector(registro.principal)
+    if registro.clave!=b"DG_DATCERTIF" or len(registro.secundario):
+        raise FormatoCYPInvalido("Resumen de certificaciones no contrastado.")
+    if bytes(l.leer(8))!=b"\xff\xff\x05\x00\x01\x00\x00\x01":
+        raise FormatoCYPInvalido("Variante de resumen no contrastada.")
+    l.leer(24)
+    n=l.entero()
+    if n>10000 or n>(len(l.datos)-l.pos-20)//46:
+        raise FormatoCYPInvalido("Número de acumulados incoherente.")
+    res=[]
+    for j in range(n):
+        bruto=bytes(l.leer(46))
+        if bruto[0]!=3:
+            raise FormatoCYPInvalido("Indicador de resumen no contrastado.")
+        importe=_numero(_Lector(bruto[9:17]))
+        if importe!=importe.quantize(D(".01"),rounding=ROUND_HALF_UP):
+            raise FormatoCYPInvalido("Precisión del acumulado no contrastada.")
+        res.append((j+1,importe,bruto))
+    # Se conserva el resto como registro de presupuesto de referencia,
+    # corroborando la longitud textual final en la variante observada.
+    cola=bytes(l.leer(len(l.datos)-l.pos))
+    if len(cola)<20 or int.from_bytes(cola[18:20],"little")!=len(cola)-20:
+        raise FormatoCYPInvalido("Pie de resumen no contrastado.")
+    return tuple(res)
+
+
 def auditar_medic_v3(base):
     registros={}
     referencias=set()
@@ -87,9 +119,13 @@ def auditar_medic_v3(base):
             referencias.add(q.tabla)
         registros[k]=m
     certificadas=[m for m in registros.values() if m.importe_acumulado is not None]
+    acumulado=sum((m.importe_acumulado for m in certificadas),D(0))
+    resumen=leer_resumen_certificaciones_v5(base.registros["DG_DATCERTIF"]) if "DG_DATCERTIF" in base.registros else ()
     return {"registros_medicion":len(registros),"tablas_referenciadas":len(referencias),
             "partidas_certificadas":len(certificadas),
-            "acumulado":sum((m.importe_acumulado for m in certificadas),D(0)),
+            "acumulado":acumulado,
+            "historial_declarado":tuple((n,importe) for n,importe,_ in resumen),
+            "diferencia_resumen":acumulado-resumen[-1][1] if resumen else None,
             "huecos_no_indexados":base.huecos_no_indexados,
             "registros":MappingProxyType(registros),"importacion_autorizada":False}
 
