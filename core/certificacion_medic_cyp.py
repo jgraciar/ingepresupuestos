@@ -131,6 +131,49 @@ def auditar_medic_v3(base):
             "registros":MappingProxyType(registros),"importacion_autorizada":False}
 
 
+def auditar_medic(base):
+    """Selecciona la variante por registro, incluso en copias mixtas v3/v4."""
+    from core.certificacion_medic_v4_cyp import leer_medic_v4
+    registros={}
+    versiones={}
+    referencias=set()
+    importes=[]
+    for k,r in base.registros.items():
+        if not k.startswith(b"MEDIC_"):
+            continue
+        cab=bytes(r.principal[:4])
+        if cab==b"\xff\xff\x03\x00":
+            m=leer_medic_v3(r)
+            puestos,importe=m.cantidades,m.importe_acumulado
+            version=3
+        elif cab==b"\xff\xff\x04\x00":
+            m=leer_medic_v4(r)
+            puestos,importe=m.puestos,m.importe
+            version=4
+        else:
+            raise FormatoCYPInvalido("Variante MEDIC no contrastada.")
+        for p in puestos:
+            if p.tabla is not None:
+                t=base.registros.get(p.tabla)
+                if t is None or bytes(t.principal[:4])!=b"\xff\xff\x05\x00":
+                    raise FormatoCYPInvalido("Tabla de medición ausente o no contrastada.")
+                referencias.add(p.tabla)
+        registros[k]=m
+        versiones[version]=versiones.get(version,0)+1
+        if importe is not None:
+            importes.append(importe)
+    if not registros:
+        raise FormatoCYPInvalido("Copia sin registros MEDIC contrastados.")
+    acumulado=sum(importes,D(0))
+    resumen=leer_resumen_certificaciones_v5(base.registros[b"DG_DATCERTIF"]) if b"DG_DATCERTIF" in base.registros else ()
+    return {"registros_medicion":len(registros),"versiones":versiones,
+            "tablas_referenciadas":len(referencias),"partidas_certificadas":len(importes),
+            "acumulado":acumulado,"historial_declarado":tuple((n,v) for n,v,_ in resumen),
+            "diferencia_resumen":acumulado-resumen[-1][1] if resumen else None,
+            "huecos_no_indexados":base.huecos_no_indexados,
+            "registros":MappingProxyType(registros),"importacion_autorizada":False}
+
+
 def auditar_copias_dbz(fuente, descriptor):
     """Audita pares Dnn/Inn sin extraer archivos ni escoger una copia a ciegas."""
     try:
@@ -159,7 +202,7 @@ def auditar_copias_dbz(fuente, descriptor):
                 try:
                     base=leer_base_directa(descriptor,z.read(par["i"]),z.read(par["d"]),
                                            auditar_huecos=True)
-                    r=auditar_medic_v3(base)
+                    r=auditar_medic(base)
                     salida.append({"copia":n,"estado":"auditada","registros":len(base.registros),
                         **{k:v for k,v in r.items() if k!="registros"}})
                 except FormatoCYPInvalido as e:
