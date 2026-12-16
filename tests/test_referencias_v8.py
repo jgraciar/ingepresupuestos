@@ -65,6 +65,16 @@ class ReferenciasV8Test(unittest.TestCase):
         r = leer_economia_v8(tabla("C",contenido=contenido),exigir_indice=True)
         self.assertEqual(r.conceptos[b"U01"].precio,Decimal("12.5"))
 
+    def test_agrupacion_sin_precio_explicito(self):
+        from core.economia_v8 import leer_economia_v8
+        contenido = b"\x01\x10\x00\x02\x04\x06Capitulo\x00\x07EUR\x00\x08\x2e\x22\x3a\x01"
+        r = leer_economia_v8(tabla("C",contenido=contenido),exigir_indice=True)
+        self.assertFalse(r.conceptos)
+        self.assertFalse(r.pendientes)
+        c = r.conceptos_sin_precio[b"U01"]
+        self.assertIsNone(c.precio)
+        self.assertEqual((c.resumen,c.tipo,c.divisa),("Capitulo",4,"EUR"))
+
     def test_relacion_verificada(self):
         r=leer_relaciones_v8(tabla("R"))
         self.assertEqual(r.relaciones[b"U01",b"M01"].valor_explicito,Decimal("2.5"))
