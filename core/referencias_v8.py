@@ -18,6 +18,7 @@ class ReferenciasV8:
     registros: object
     pendientes: object
     incidencias: object
+    registros_en_revision: object
 
 
 def cruzar_referencias(datos, tabla, *, conservar_ocurrencias=False):
@@ -47,7 +48,7 @@ def cruzar_referencias(datos, tabla, *, conservar_ocurrencias=False):
         p = datos[inicio:inicio+512]
         if p[:2] == b"\x00D":
             paginas[struct.unpack_from("<H", p, 2)[0]].append(p)
-    registros, pendientes = defaultdict(set), defaultdict(set)
+    registros, pendientes, revision = defaultdict(set), defaultdict(set), defaultdict(set)
     incidencias = Counter()
     for inicio in range(0, len(datos), 512):
         p = datos[inicio:inicio+512]
@@ -91,6 +92,10 @@ def cruzar_referencias(datos, tabla, *, conservar_ocurrencias=False):
                                if struct.unpack_from("<H", r, fijo-2)[0] in (0, 1)}
                     if not validos:
                         motivo = "indicador interno no contrastado"
+                        # Se preserva el registro inequívoco para revisión, sin
+                        # autorizar su incorporación al conjunto ordinario.
+                        if len(coincidencias) == 1:
+                            revision[k].update(coincidencias)
                     else:
                         r = min(validos)
                         if len(coincidencias) > 1:
@@ -110,4 +115,6 @@ def cruzar_referencias(datos, tabla, *, conservar_ocurrencias=False):
             salida[k] = min(valores)
     return ReferenciasV8(MappingProxyType(salida),
                          MappingProxyType({k: tuple(sorted(v)) for k,v in pendientes.items()}),
-                         MappingProxyType(dict(incidencias)))
+                         MappingProxyType(dict(incidencias)),
+                         MappingProxyType({k:next(iter(v)) for k,v in revision.items()
+                                           if len(v)==1 and k not in registros}))
