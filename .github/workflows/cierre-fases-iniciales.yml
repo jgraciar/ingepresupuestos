@@ -5,7 +5,29 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: cierre-integrado-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
+  pruebas-previas:
+    name: Pruebas específicas de informes y persistencia
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0
+          python -m pip install -r requirements.txt pytest pypdfium2
+      - name: Regresión específica
+        run: python -m pytest tests/test_informes_espana.py::test_catalogo_activo_no_simula_gestion_contractual tests/test_informes_espana.py::test_vec_requiere_confirmacion_y_persistencia tests/test_complementos.py::test_informes_espana_exporta_catalogo_completo -q
   idiomas:
     name: Comprobación previa obligatoria de idiomas
     runs-on: ubuntu-22.04
@@ -47,7 +69,7 @@ jobs:
           if-no-files-found: warn
 
   regresion:
-    needs: [idiomas, pdf-entorno]
+    needs: [idiomas, pdf-entorno, pruebas-previas]
     name: Regresión completa del núcleo
     runs-on: ubuntu-22.04
     timeout-minutes: 60
@@ -103,7 +125,7 @@ jobs:
           retention-days: 7
 
   obra-real:
-    needs: [idiomas, pdf-entorno]
+    needs: [idiomas, pdf-entorno, pruebas-previas]
     name: Contraste íntegro de Alicante en la misma revisión
     runs-on: ubuntu-22.04
     timeout-minutes: 30
@@ -138,7 +160,7 @@ jobs:
           retention-days: 7
 
   fuentes:
-    needs: [idiomas, pdf-entorno]
+    needs: [idiomas, pdf-entorno, pruebas-previas]
     name: Contraste en línea de fuentes oficiales
     runs-on: ubuntu-22.04
     timeout-minutes: 15
@@ -175,7 +197,7 @@ jobs:
           retention-days: 7
 
   landaben:
-    needs: [idiomas, pdf-entorno]
+    needs: [idiomas, pdf-entorno, pruebas-previas]
     name: Presupuesto oficial de Landaben y recálculo
     runs-on: ubuntu-22.04
     timeout-minutes: 25
@@ -235,7 +257,7 @@ jobs:
           retention-days: 7
 
   windows-calc:
-    needs: [idiomas, pdf-entorno]
+    needs: [idiomas, pdf-entorno, pruebas-previas]
     name: Windows con Calc y las comprobaciones anteriormente omitidas
     runs-on: windows-latest
     timeout-minutes: 45
@@ -342,7 +364,7 @@ jobs:
 
   mtop-606:
     name: Importación de lista oficial MTOP 606
-    needs: [idiomas, pdf-entorno]
+    needs: [idiomas, pdf-entorno, pruebas-previas]
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     env:
