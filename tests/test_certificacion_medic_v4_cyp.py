@@ -37,6 +37,22 @@ class MedicV4Test(unittest.TestCase):
         with self.assertRaises(FormatoCYPInvalido):
             auditar_medic_v4(base)
 
+    def test_copia_con_versiones_mixtas(self):
+        from core.certificacion_medic_cyp import auditar_medic
+        from test_certificacion_medic_cyp import registro as registro_v3
+        a=registro()
+        b=registro_v3(4,clave=b"MEDIC_00000002")
+        t=RegistroCYP(b"TBLME_00000001",memoryview(b"\xff\xff\x05\x00"),memoryview(b""))
+        base=SimpleNamespace(registros={x.clave:x for x in (a,b,t)},huecos_no_indexados=())
+        resultado=auditar_medic(base)
+        self.assertEqual(resultado["versiones"],{3:1,4:1})
+        self.assertEqual(resultado["acumulado"],D("87.50"))
+        self.assertIsNone(resultado["diferencia_resumen"])
+        self.assertFalse(resultado["importacion_autorizada"])
+        base.registros[b.clave]=RegistroCYP(b.clave,memoryview(b"\xff\xff\x09\x00"),memoryview(b""))
+        with self.assertRaises(FormatoCYPInvalido):
+            auditar_medic(base)
+
     def test_rechaza_truncamiento(self):
         r=registro()
         with self.assertRaises(FormatoCYPInvalido):
