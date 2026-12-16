@@ -271,7 +271,7 @@ def test_catalogo_activo_no_simula_gestion_contractual(modulo):
         "certificacion-parcial", "certificacion-origen",
         "certificacion-mediciones", "certificacion-economica", "certificacion-capitulos", "hoja-economica-certificacion", "registro-certificaciones", "certificacion-archivada", "seguimiento-contrato", "revision-precios", "catalogo-formulas-revision", "revision-excepcional", "abonos-cuenta", "retenciones-deducciones", "penalidades-garantias", "aprobaciones-pagos", "intereses-demora", "certificacion-final", "tramites-finales", "garantia-obra", "liquidacion-obra", "cierre-contrato-obra"}
     assert {r.clave for r in app._registros if r.clase == "accion"} == {
-        "configurar-presupuesto", "configurar-vec", "configurar-expediente", "configurar-desglose-pbl", "configurar-anualidades", "justificar-indirectos", "seleccionar-certificacion", "configurar-certificacion",
+        "configurar-presupuesto", "configurar-vec", "configurar-expediente", "configurar-desglose-pbl", "configurar-anualidades", "configurar-modelo-carreteras", "justificar-indirectos", "seleccionar-certificacion", "configurar-certificacion",
         "configurar-contrato", "registrar-certificacion", "seleccionar-archivo-certificacion", "proponer-precio-contradictorio", "resolver-precio-contradictorio", "valorar-unidad-incompleta",
         "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion", "registrar-revision-precios", "revision-oficial-boe", "revision-unidades-nuevas", "simular-revision-excepcional", "actualizar-calendario-boe", "registrar-abono-cuenta", "amortizar-abono-cuenta", "plan-devolucion-abono", "liberar-garantia-abono", "revertir-abono-cuenta", "registrar-deduccion", "devolver-retencion", "revertir-deduccion", "calcular-penalidad-demora", "calcular-reajuste-garantia", "aprobar-certificacion", "registrar-factura-certificacion", "registrar-pago-certificacion", "revertir-tramite-certificacion", "regularizar-factura-certificacion", "registrar-reembolso-certificacion", "calcular-intereses-demora", "preparar-certificacion-final", "calcular-revision-final", "aprobar-certificacion-final", "facturar-certificacion-final", "cobrar-certificacion-final", "revertir-tramite-final", "configurar-garantia-obra", "registrar-actuacion-garantia", "preparar-liquidacion-obra", "aprobar-liquidacion-obra", "registrar-cobro-liquidacion", "registrar-cancelacion-garantia", "cerrar-contrato-obra"}
     assert not hasattr(modulo, "liquidacion_obra")
@@ -3243,6 +3243,7 @@ def test_vec_calculo_y_documento(modulo, precision):
 
 def test_vec_requiere_confirmacion_y_persistencia(modulo):
     p = _obra_presupuesto()
+    p.estado = "elaboracion"
     with pytest.raises(api.ErrorComplemento):
         modulo.informe_vec(p)
     datos = {k: 0 for k, _ in modulo._motor_vec().CONCEPTOS}
@@ -3251,7 +3252,7 @@ def test_vec_requiere_confirmacion_y_persistencia(modulo):
                           pedir_datos=lambda *a, **kw: datos,
                           guardar_ajustes=lambda a: p.ajustes.update(a))
     modulo.configurar_vec(ctx)
-    assert p.ajustes["vec"]["base"] == "100.00"
+    assert json.loads(p.ajustes["vec"])["base"] == "100.00"
     assert modulo.informe_vec(p).bloques[2].filas[-1].celdas[-1] == 100
     datos["sin_solapes"] = False
     with pytest.raises(api.ErrorComplemento):
