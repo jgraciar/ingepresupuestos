@@ -52,6 +52,22 @@ class MedicionesV8Test(unittest.TestCase):
             with self.assertRaises(FormatoCYPInvalido):
                 leer_tabla_mu(muestra(t,True),t)
 
+    def test_auditoria_parciales_no_reemplaza_cantidad_declarada(self):
+        from dataclasses import replace
+        from core.mediciones_v8 import auditar_parciales_mu
+        m,=leer_tabla_mu(muestra("M"),"M")
+        u,=leer_tabla_mu(muestra("U"),"U")
+        lineas=[replace(m,campos={13:Decimal(150)}),
+                replace(m,campos={12:Decimal("1.005")}),
+                replace(m,campos={12:Decimal("1.005")})]
+        cantidad=replace(u,campos={3:Decimal("2.02")})
+        r=auditar_parciales_mu(lineas,[cantidad])
+        self.assertEqual((r["comparables"],r["coincidentes"]),(1,1))
+        cantidad=replace(u,campos={3:Decimal("2.01")})
+        r=auditar_parciales_mu(lineas,[cantidad])
+        self.assertEqual(r["diferencias"][0][1:],(Decimal("2.02"),Decimal("2.01")))
+        self.assertFalse(r["importacion_autorizada"])
+
     def test_slot_liberado(self):
         datos=bytearray(muestra("M"))
         # El último desplazamiento pasa al slot siguiente, dejando un
