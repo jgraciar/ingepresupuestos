@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+import struct
+import unittest
+from decimal import Decimal
+from core.referencias_v8 import cruzar_referencias
+from core.relaciones_v8 import leer_relaciones_v8, interpretar_relacion
+from core.lector_cyp import FormatoCYPInvalido
+
+
+def tabla(tipo, indicador=0, clave_distinta=False, desplazamiento=0, contenido=None):
+    ancho, fijo = (21,19) if tipo=="C" else (36,50)
+    cab = bytearray(512)
+    cab[:8] = b"FC\x00\x00\x01\x00\x00\x00"
+    struct.pack_into("<H",cab,8,512)
+    struct.pack_into("<HHH",cab,20,*((1,13,19) if tipo=="C" else (3,28,50)))
+    idx = bytearray(512)
+    idx[:2] = b"\x00\x80" if tipo=="C" else b"\x00\x82"
+    struct.pack_into("<HH",idx,4,0,1)
+    clave = b"U01".ljust(13,b" ")
+    if tipo=="R":
+        clave += b"M01".ljust(13,b" ")+b"  "
+    idx[16:16+len(clave)] = clave
+    # Dirección lógica de página 128, posición 8, menos los dos bytes.
+    direccion = 128*512+6+desplazamiento
+    struct.pack_into("<HH",idx,16+ancho-8,direccion>>16,direccion&65535)
+    d = bytearray(512)
+    d[:2] = b"\x00D"
+    struct.pack_into("<H",d,2,128)
+    d[8:8+len(clave)] = clave
+    if clave_distinta:
+        d[8] = ord("X")
+    pos = 8+(13 if tipo=="C" else 28)
+    d[pos:pos+4] = b"\x00\x34\x12\x00"
+    struct.pack_into("<H",d,8+fijo-2,indicador)
+    v = bytearray(512)
+    v[:2] = b"\x00V"
+    struct.pack_into("<H",v,2,0x1234)
+    struct.pack_into("<H",v,10,1)
+    if contenido is None:
+        contenido = b"\x0e"+struct.pack("<d",2.5)
+    fragmento = b"\xff"*4+contenido
+    v[12:12+len(fragmento)] = fragmento
+    struct.pack_into("<HH",v,508,12+len(fragmento),12)
+    return bytes(cab+idx+d+v)
+
+
+class ReferenciasV8Test(unittest.TestCase):
+    def test_direccion_y_clave(self):
+        for tipo,k in (("C",b"U01"),("R",(b"U01",b"M01"))):
+            for indicador in (0,1):
+                r=cruzar_referencias(tabla(tipo,indicador),tipo)
+                self.assertIn(k,r.registros)
+                self.assertFalse(r.pendientes)
+
+    def test_incoherencias(self):
+        for d in (tabla("C",clave_distinta=True),tabla("C",desplazamiento=1),
+                  tabla("C",indicador=2)):
+            r=cruzar_referencias(d,"C")
+            self.assertFalse(r.registros)
+            self.assertIn(b"U01",r.pendientes)
+
+    def test_lectura_estricta_de_precio(self):
+        from core.economia_v8 import leer_economia_v8
+        contenido = b"\x05ud\x00\x06Resumen\x00\x09"+struct.pack("<d",12.5)+b"\x3a\x01"
+        r = leer_economia_v8(tabla("C",contenido=contenido),exigir_indice=True)
+        self.assertEqual(r.conceptos[b"U01"].precio,Decimal("12.5"))
+
+    def test_relacion_verificada(self):
+        r=leer_relaciones_v8(tabla("R"))
+        self.assertEqual(r.relaciones[b"U01",b"M01"].valor_explicito,Decimal("2.5"))
+        self.assertEqual(r.relaciones[b"U01",b"M01"].clase,"rendimiento")
+        self.assertFalse(r.pendientes)
+
+    def test_jerarquia_y_porcentajes(self):
+        r=interpretar_relacion((b"U01",b"M01"),b"\x01\x04\x00")
+        self.assertEqual(r.clase,"jerarquia")
+        self.assertIsNone(r.valor_explicito)
+        r=interpretar_relacion((b"U01",b"%001"),b"\x0e"+struct.pack("<d",0.125))
+        self.assertEqual(r.clase,"porcentaje_pendiente")
+        self.assertEqual(r.valor_explicito,Decimal("0.125"))
+        with self.assertRaises(FormatoCYPInvalido):
+            interpretar_relacion((b"U01",b"M01"),b"")
+
+
+if __name__ == "__main__":
+    unittest.main()
