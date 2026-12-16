@@ -296,7 +296,6 @@ jobs:
 
   pdf-entorno:
     name: PDF en entorno virtual sin Inter preinstalada
-    needs: idiomas
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     env:
