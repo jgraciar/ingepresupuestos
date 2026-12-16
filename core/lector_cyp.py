@@ -9,7 +9,7 @@ import gzip
 import io
 import struct
 import zlib
-from pathlib import PureWindowsPath
+from pathlib import Path, PureWindowsPath
 from types import MappingProxyType
 
 MAX_DESCOMPRIMIDO = 256 * 1024 * 1024
@@ -63,6 +63,8 @@ class BaseCYP:
     bytes_datos: int
     bloques_libres: int
     bytes_libres: int
+    version_indice: int = 4
+    metadatos_indice: bytes = b""
 
 
 def _descomprimir(fuente, limite):
@@ -109,15 +111,22 @@ def _contenedor(datos):
     return version, partes
 
 
-def _indexar(idx, datos):
+def _indexar(idx, datos, *, directo=False):
     l = _Lector(idx)
-    if bytes(l.leer(6)) != b"\xff\xff\x04\x00\xff\xff":
+    cabecera = bytes(l.leer(6))
+    versiones = {b"\xff\xff\x04\x00\xff\xff": 4}
+    if directo:
+        versiones.update({b"\xff\xff\x03\x00\x0e\x00": 3,
+                          b"\xff\xff\x04\x00\x0e\x00": 4})
+    if cabecera not in versiones:
         raise FormatoCYPInvalido("Cabecera de índice no reconocida.")
+    version = versiones[cabecera]
     if l.entero() != len(datos):
         raise FormatoCYPInvalido("Longitud del fichero de datos incongruente.")
     n = l.entero()
     if not 1 <= n <= MAX_REGISTROS or n > (len(idx) - 14) // 15:
         raise FormatoCYPInvalido("Número de registros no válido.")
+    libres_inicial = l.entero() if version == 3 else None
     registros = {}
     intervalos = []
 
@@ -129,17 +138,22 @@ def _indexar(idx, datos):
         return datos[offset:offset+longitud]
 
     for _ in range(n):
-        longitud = l.entero(2)
-        if not 1 <= longitud <= 4096:
-            raise FormatoCYPInvalido("Longitud de clave no válida.")
-        clave = bytes(l.leer(longitud))
+        if version == 3:
+            clave = bytes(l.leer(14)).rstrip(b" ")
+            if not clave:
+                raise FormatoCYPInvalido("Clave fija vacía.")
+        else:
+            longitud = l.entero(2)
+            if not 1 <= longitud <= 4096:
+                raise FormatoCYPInvalido("Longitud de clave no válida.")
+            clave = bytes(l.leer(longitud))
         if clave in registros:
             raise FormatoCYPInvalido("Clave de índice duplicada.")
         offset, tam, tam2 = l.entero(), l.entero(), l.entero()
         principal = bloque(offset, tam)
         secundario = bloque(l.entero(), tam2) if tam2 else datos[0:0]
         registros[clave] = RegistroCYP(clave, principal, secundario)
-    libres = l.entero()
+    libres = l.entero() if libres_inicial is None else libres_inicial
     if libres > MAX_REGISTROS or libres > (len(idx) - l.pos - 4) // 8:
         raise FormatoCYPInvalido("Número de bloques libres no válido.")
     bytes_libres = 0
@@ -149,7 +163,14 @@ def _indexar(idx, datos):
             raise FormatoCYPInvalido("Bloque libre vacío.")
         bloque(offset, tam)
         bytes_libres += tam
-    if l.entero() != 0:
+    metadatos = b""
+    if directo and cabecera[-2:] == b"\x0e\x00":
+        # El índice directo contiene una sección adicional de configuración.
+        # Se conserva opaca; no participa en las referencias a DAT.
+        if len(idx) - l.pos > 4 * 1024 * 1024:
+            raise FormatoCYPInvalido("Metadatos de índice superiores al límite.")
+        metadatos = bytes(l.leer(len(idx) - l.pos))
+    elif l.entero() != 0:
         raise FormatoCYPInvalido("Terminador de índice no reconocido.")
     l.fin()
     final = 0
@@ -159,13 +180,57 @@ def _indexar(idx, datos):
         final = fin
     if final != len(datos):
         raise FormatoCYPInvalido("El índice no cubre el fichero de datos.")
-    return MappingProxyType(registros), libres, bytes_libres
+    return MappingProxyType(registros), libres, bytes_libres, version, metadatos
 
 
 def leer_cyp(fuente, *, limite=MAX_DESCOMPRIMIDO):
     """Recibe bytes comprimidos o un flujo binario; no extrae rutas al disco."""
     version, partes = _contenedor(_descomprimir(fuente, limite))
     datos = partes[".dat"]
-    registros, libres, bytes_libres = _indexar(partes[".idx"], datos)
+    registros, libres, bytes_libres, vi, meta = _indexar(partes[".idx"], datos)
     return BaseCYP(version, bytes(partes[".dbd"]), registros, len(datos),
-                   libres, bytes_libres)
+                   libres, bytes_libres, vi, meta)
+
+
+def leer_base_directa(dbd, idx, dat):
+    """Recibe los tres componentes de una base sin comprimir.
+
+    version=0 indica que no existe un contenedor comprimido. La versión
+    del índice se informa por separado. Los metadatos auxiliares aún no
+    interpretados se conservan; su presencia no autoriza una importación.
+    """
+    if any(not isinstance(x, bytes) for x in (dbd, idx, dat)):
+        raise FormatoCYPInvalido("Los componentes deben ser bytes.")
+    if not dbd or len(dbd) > 1024*1024 or len(idx)+len(dat)+len(dbd)>MAX_DESCOMPRIMIDO:
+        raise FormatoCYPInvalido("Tamaño de base directa no válido.")
+    registros, libres, bytes_libres, vi, meta = _indexar(
+        memoryview(idx), memoryview(dat), directo=True)
+    return BaseCYP(0,dbd,registros,len(dat),libres,bytes_libres,vi,meta)
+
+
+def leer_base_desde_dbd(ruta):
+    """Abre DBD, IDX y DAT del mismo nombre, sin seguir enlaces simbólicos."""
+    ruta=Path(ruta)
+    if ruta.suffix.lower()!=".dbd":
+        raise FormatoCYPInvalido("Seleccione el descriptor DBD.")
+    partes={}
+    for p in ruta.parent.iterdir():
+        ext=p.suffix.lower()
+        if p.stem.casefold()!=ruta.stem.casefold() or ext not in (".dbd",".idx",".dat"):
+            continue
+        if ext in partes or not p.is_file() or p.is_symlink():
+            raise FormatoCYPInvalido("Componente no regular o ambiguo.")
+        partes[ext]=p
+    if set(partes)!={".dbd",".idx",".dat"}:
+        raise FormatoCYPInvalido("Base directa incompleta.")
+    limites={".dbd":1024*1024,".idx":MAX_DESCOMPRIMIDO,".dat":MAX_DESCOMPRIMIDO}
+    tamaños={k:p.stat().st_size for k,p in partes.items()}
+    if sum(tamaños.values())>MAX_DESCOMPRIMIDO or any(tamaños[k]>limites[k] for k in partes):
+        raise FormatoCYPInvalido("Base directa superior al límite.")
+    contenido={}
+    for k,p in partes.items():
+        with p.open("rb") as f:
+            contenido[k]=f.read(tamaños[k]+1)
+        if len(contenido[k])!=tamaños[k]:
+            raise FormatoCYPInvalido("Componente modificado durante la lectura.")
+    return leer_base_directa(contenido[".dbd"],contenido[".idx"],contenido[".dat"])
