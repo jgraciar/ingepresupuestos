@@ -65,6 +65,7 @@ class BaseCYP:
     bytes_libres: int
     version_indice: int = 4
     metadatos_indice: bytes = b""
+    huecos_no_indexados: tuple = ()
 
 
 def _descomprimir(fuente, limite):
@@ -111,7 +112,7 @@ def _contenedor(datos):
     return version, partes
 
 
-def _indexar(idx, datos, *, directo=False):
+def _indexar(idx, datos, *, directo=False, auditar_huecos=False):
     l = _Lector(idx)
     cabecera = bytes(l.leer(6))
     versiones = {b"\xff\xff\x04\x00\xff\xff": 4}
@@ -176,38 +177,48 @@ def _indexar(idx, datos, *, directo=False):
         raise FormatoCYPInvalido("Terminador de índice no reconocido.")
     l.fin()
     final = 0
+    huecos = []
     for inicio, fin in sorted(intervalos):
-        if inicio != final:
-            raise FormatoCYPInvalido("Hueco o solapamiento no explicado en el índice.")
+        if inicio < final:
+            raise FormatoCYPInvalido("Solapamiento no explicado en el índice.")
+        if inicio > final:
+            if not (directo and auditar_huecos):
+                raise FormatoCYPInvalido("Hueco no explicado en el índice.")
+            huecos.append((final,inicio))
         final = fin
     if final != len(datos):
-        raise FormatoCYPInvalido("El índice no cubre el fichero de datos.")
-    return MappingProxyType(registros), libres, bytes_libres, version, metadatos
+        if not (directo and auditar_huecos):
+            raise FormatoCYPInvalido("El índice no cubre el fichero de datos.")
+        huecos.append((final,len(datos)))
+    return MappingProxyType(registros), libres, bytes_libres, version, metadatos, tuple(huecos)
 
 
 def leer_cyp(fuente, *, limite=MAX_DESCOMPRIMIDO):
     """Recibe bytes comprimidos o un flujo binario; no extrae rutas al disco."""
     version, partes = _contenedor(_descomprimir(fuente, limite))
     datos = partes[".dat"]
-    registros, libres, bytes_libres, vi, meta = _indexar(partes[".idx"], datos)
+    registros, libres, bytes_libres, vi, meta, _ = _indexar(partes[".idx"], datos)
     return BaseCYP(version, bytes(partes[".dbd"]), registros, len(datos),
                    libres, bytes_libres, vi, meta)
 
 
-def leer_base_directa(dbd, idx, dat):
+def leer_base_directa(dbd, idx, dat, *, auditar_huecos=False):
     """Recibe los tres componentes de una base sin comprimir.
 
     version=0 indica que no existe un contenedor comprimido. La versión
     del índice se informa por separado. Los metadatos auxiliares aún no
     interpretados se conservan; su presencia no autoriza una importación.
+    auditar_huecos permite inspeccionar únicamente registros indexados de
+    una base con huecos no declarados, sin relajar límites ni solapamientos.
+    Una base con huecos no es apta para importación automática.
     """
     if any(not isinstance(x, bytes) for x in (dbd, idx, dat)):
         raise FormatoCYPInvalido("Los componentes deben ser bytes.")
     if not dbd or len(dbd) > 1024*1024 or len(idx)+len(dat)+len(dbd)>MAX_DESCOMPRIMIDO:
         raise FormatoCYPInvalido("Tamaño de base directa no válido.")
-    registros, libres, bytes_libres, vi, meta = _indexar(
-        memoryview(idx), memoryview(dat), directo=True)
-    return BaseCYP(0,dbd,registros,len(dat),libres,bytes_libres,vi,meta)
+    registros, libres, bytes_libres, vi, meta, huecos = _indexar(
+        memoryview(idx), memoryview(dat), directo=True, auditar_huecos=auditar_huecos)
+    return BaseCYP(0,dbd,registros,len(dat),libres,bytes_libres,vi,meta,huecos)
 
 
 def leer_base_desde_dbd(ruta):
