@@ -8114,6 +8114,13 @@ def _motor_vec():
     return motor
 
 
+def _guardar_configuracion_documental(ctx, clave, datos):
+    p = ctx.presupuesto
+    anteriores = dict(ctx.ajustes)
+    nuevos = {**anteriores, clave: _json_cert(datos)}
+    _guardar_cert_ajustes(ctx, p, anteriores, nuevos)
+
+
 def configurar_vec(ctx):
     motor = _motor_vec()
     anterior = _configuracion(ctx, "vec")
@@ -8136,9 +8143,9 @@ def configurar_vec(ctx):
                                   ctx.presupuesto.decimales)
     except ValueError as exc:
         raise api.ErrorComplemento(str(exc)) from exc
-    ctx.guardar_ajustes({**ctx.ajustes, "vec": _json_cert({
+    _guardar_configuracion_documental(ctx, "vec", {
         **{k: str(v) for k, _, v in filas},
-        "referencia": respuesta["referencia"].strip(), "sin_solapes": True})})
+        "referencia": respuesta["referencia"].strip(), "sin_solapes": True})
 
 
 def informe_vec(p):
@@ -8191,7 +8198,7 @@ def configurar_expediente(ctx):
             date.fromisoformat(datos["fecha"])
         except ValueError as exc:
             raise api.ErrorComplemento("Fecha del documento no válida.") from exc
-    ctx.guardar_ajustes({**ctx.ajustes, "expediente_documental": _json_cert(datos)})
+    _guardar_configuracion_documental(ctx, "expediente_documental", datos)
 
 
 def _identificacion_expediente(p):
@@ -8294,7 +8301,7 @@ def configurar_desglose_pbl(ctx):
         return
     _costes_pbl(ctx.presupuesto, respuesta)
     _salarios_pbl(ctx.presupuesto, respuesta)
-    ctx.guardar_ajustes({**ctx.ajustes, "desglose_pbl": _json_cert({**respuesta, "indirectos": str(respuesta["indirectos"])})})
+    _guardar_configuracion_documental(ctx, "desglose_pbl", {**respuesta, "indirectos": str(respuesta["indirectos"])})
 
 
 def informe_desglose_pbl(p):
@@ -8376,7 +8383,7 @@ def configurar_anualidades(ctx):
         if asignado != total:
             continue
         _anualidades(p, respuesta)
-        ctx.guardar_ajustes({**ctx.ajustes, "anualidades": _json_cert(respuesta)})
+        _guardar_configuracion_documental(ctx, "anualidades", respuesta)
         return
 
 
@@ -8492,7 +8499,7 @@ def configurar_modelo_carreteras(ctx):
         return
     if respuesta.get("activo"):
         _datos_carreteras(p, respuesta)
-    ctx.guardar_ajustes({**ctx.ajustes,"modelo_carreteras":_json_cert(respuesta)})
+    _guardar_configuracion_documental(ctx, "modelo_carreteras", respuesta)
 
 
 def _cuadro_carreteras(p, numero):
