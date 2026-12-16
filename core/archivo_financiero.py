@@ -10,7 +10,7 @@ import hashlib
 from dataclasses import dataclass, fields
 from datetime import date, datetime, timezone
 from decimal import Decimal
-from core.database import get_db
+from core.database import get_db, get_decimales_ppto
 from core.comparar_presupuestos import (ComparacionInvalida, _usuario_archivo,
     _autorizar_proyectos_archivo, _leer_archivo_comparacion)
 from core.finanzas_ofertas import Pago, Escenario, ResultadoFinanciero, analizar_finanzas
@@ -122,7 +122,9 @@ def guardar_escenario_ofertas(comparacion_id,usuario,nombre,escenarios,fecha_bas
         conn.close()
 
 def guardar_escenario_tesoreria(pid,usuario,nombre,flujos,fecha_base,saldo_inicial,tasa_anual,
-                               decimales=2,linea=None):
+                               decimales=None,linea=None):
+    if decimales is None:
+        decimales = get_decimales_ppto()
     _usuario_archivo(usuario,True)
     _nombre(nombre)
     if type(pid) is not int or pid<=0:
