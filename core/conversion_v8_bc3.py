@@ -30,6 +30,7 @@ class ConversionV8:
     # Los precios y bases no se sustituyen por valores del archivo BC3.
     conciliacion: object
     importacion_autorizada: bool
+    modo_precio: str = "declarado"
 
 
 def _numero(valor):
@@ -59,7 +60,7 @@ def _normalizar_texto(s):
     return s.replace("\r\n","\n").replace("\r","\n").strip()
 
 
-def convertir_v8(catalogo, *, divisa, decimales=2):
+def convertir_v8(catalogo, *, divisa, decimales=2, modo_precio="declarado"):
     """Genera y relee el BC3 en memoria temporal, con informe de diferencias.
 
     Solo acepta un catálogo estructuralmente íntegro. Los conceptos recuperados
@@ -73,6 +74,8 @@ def convertir_v8(catalogo, *, divisa, decimales=2):
         raise FormatoCYPInvalido("Indique una divisa ISO de tres letras.")
     if decimales != 2:
         raise FormatoCYPInvalido("El motor BC3 actual calcula con dos decimales.")
+    if modo_precio not in ("declarado","recalculado"):
+        raise FormatoCYPInvalido("Modo de precio no reconocido.")
     eco = catalogo.economia
     revision = dict(getattr(eco,"conceptos_en_revision",{}))
     conceptos = {**eco.conceptos,**eco.conceptos_sin_precio,**revision}
@@ -136,6 +139,7 @@ def convertir_v8(catalogo, *, divisa, decimales=2):
     esperado = {}
     tipos = {}
     textos_esperados = {}
+    posiciones_c = {}
     for k,c in sorted(conceptos.items()):
         if c.tipo not in _TIPOS:
             raise FormatoCYPInvalido("Tipo de concepto no contrastado: "+codigos[k])
@@ -155,9 +159,12 @@ def convertir_v8(catalogo, *, divisa, decimales=2):
         unidad,resumen = _campo(c.unidad),_campo(c.resumen)
         if resumen!=resumen.strip() or unidad!=unidad.strip():
             incidencias.append((codigos[k],"El lector BC3 normaliza espacios del concepto."))
+        if not resumen.strip():
+            incidencias.append((codigos[k],"Resumen ausente; el lector BC3 utiliza el código."))
         if len(resumen)>64:
             incidencias.append((codigos[k],"Resumen superior a 64 caracteres; conservado íntegro."))
         tipos[k]=tipo
+        posiciones_c[codigos[k]]=len(lineas)
         lineas.append(f"~C|{marcado(k)}|{unidad}|{resumen}|{precio}||{tipo}|")
         if k in textos:
             try:
@@ -233,6 +240,27 @@ def convertir_v8(catalogo, *, divisa, decimales=2):
                 parcial=calcular_parcial(r,conceptos[r.hijo])
                 if D(str(importe))!=parcial.importe_redondeado:
                     incidencias.append((codigos[padre],"Base porcentual recalculada diferente: "+codigos[r.hijo]))
+    if modo_precio=="recalculado" and diferencias:
+        for codigo, (_,nuevo,_) in diferencias.items():
+            pos=posiciones_c[codigo]
+            campos=lineas[pos].split("|")
+            campos[4]=_numero(D(nuevo))
+            lineas[pos]="|".join(campos)
+        contenido=("\r\n".join(lineas)+"\r\n").encode("cp1252")
+        with TemporaryDirectory() as d:
+            ruta=Path(d)/"catalogo.bc3"
+            ruta.write_bytes(contenido)
+            nuevo_bc=leer_bc3(str(ruta))
+        if (nuevo_bc["descomp"]!=bc["descomp"] or nuevo_bc["textos"]!=bc["textos"]
+                or nuevo_bc["capitulos"]!=bc["capitulos"]):
+            raise FormatoCYPInvalido("El recálculo altera la estructura del catálogo.")
+        for codigo, anterior in bc["conceptos"].items():
+            esperado_c=dict(anterior)
+            if codigo in diferencias:
+                esperado_c["precio"]=float(diferencias[codigo][1])
+            if nuevo_bc["conceptos"].get(codigo)!=esperado_c:
+                raise FormatoCYPInvalido("El recálculo altera campos distintos del precio.")
     return ConversionV8(contenido,len(conceptos),len(relaciones),codigos[raiz],
                         tuple(incidencias),MappingProxyType(diferencias),
-                        not incidencias and not diferencias)
+                        not incidencias and (not diferencias or modo_precio=="recalculado"),
+                        modo_precio)
