@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Cuadros de recursos por naturaleza, sin modificar el presupuesto."""
 import hashlib
+import importlib.util
+from pathlib import Path
 import re
 import csv
 import io
@@ -25,6 +27,7 @@ CUADROS = (
 
 
 def registrar(app):
+    app.accion("configurar-vec", "Informes de España: valor estimado del contrato…", configurar_vec)
     app.accion("configurar-presupuesto", "Informes de España: criterios del presupuesto…", configurar_presupuesto)
     app.accion("justificar-indirectos", "Informes de España: justificar costes indirectos…", configurar_indirectos)
     app.accion("seleccionar-certificacion", "Informes de España: seleccionar certificación…", seleccionar_certificacion)
@@ -90,6 +93,7 @@ def registrar(app):
         ("mediciones-presupuesto", "Mediciones y presupuesto", mediciones_presupuesto),
         ("presupuesto-capitulos", "Presupuesto por capítulos", presupuesto_capitulos),
         ("resumen-presupuesto", "Resumen del presupuesto", resumen_presupuesto),
+        ("valor-estimado", "Valor estimado del contrato", informe_vec),
         ("certificacion-parcial", "Relación valorada del período", certificacion_parcial),
         ("certificacion-origen", "Relación valorada a origen", certificacion_origen),
         ("certificacion-mediciones", "Control de mediciones certificadas", control_mediciones),
@@ -8076,3 +8080,59 @@ def informe_cierre_contrato(p):
     bloques.append(api.Parrafo("El saldo global no compensa automáticamente partidas de signo contrario. "
         "La garantía económica se muestra separada para no duplicar cobros. El cierre no extingue la responsabilidad por vicios ocultos."))
     return api.Documento(titulo,bloques,horizontal=True)
+
+
+def _motor_vec():
+    spec = importlib.util.spec_from_file_location(
+        "motor_vec", Path(__file__).with_name("valor_estimado.py"))
+    motor = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(motor)
+    return motor
+
+
+def configurar_vec(ctx):
+    motor = _motor_vec()
+    anterior = ctx.ajustes.get("vec", {})
+    respuesta = ctx.pedir_datos("Valor estimado del contrato", [
+        *[api.Dato(k, t, "numero", float(anterior.get(k, 0)),
+                   minimo=0, maximo=1e12, decimales=ctx.presupuesto.decimales)
+          for k, t in motor.CONCEPTOS],
+        api.Dato("referencia", "Justificación y referencia documental", "parrafo",
+                 anterior.get("referencia", "")),
+        api.Dato("sin_solapes", "Importes sin IVA y sin duplicidades comprobados",
+                 "si_no", False)],
+        texto="Declare los importes adicionales no incluidos en la base. "
+              "No se deducen automáticamente del presupuesto.")
+    if respuesta is None:
+        return
+    if not respuesta.get("sin_solapes") or not respuesta.get("referencia", "").strip():
+        raise api.ErrorComplemento("Confirme los importes y documente su procedencia.")
+    try:
+        filas, _ = motor.calcular({k: respuesta[k] for k, _ in motor.CONCEPTOS},
+                                  ctx.presupuesto.decimales)
+    except ValueError as exc:
+        raise api.ErrorComplemento(str(exc)) from exc
+    ctx.guardar_ajustes({**ctx.ajustes, "vec": {
+        **{k: str(v) for k, _, v in filas},
+        "referencia": respuesta["referencia"].strip(), "sin_solapes": True}})
+
+
+def informe_vec(p):
+    motor = _motor_vec()
+    datos = p.ajustes.get("vec", {})
+    if not datos.get("sin_solapes") or not datos.get("referencia", "").strip():
+        raise api.ErrorComplemento("Configure y justifique previamente el valor estimado.")
+    try:
+        filas, total = motor.calcular({k: datos.get(k) for k, _ in motor.CONCEPTOS},
+                                     p.decimales)
+    except ValueError as exc:
+        raise api.ErrorComplemento(str(exc)) from exc
+    return api.Documento("Valor estimado del contrato", [
+        _cabecera(p),
+        api.Parrafo("Artículo 101 de la Ley 9/2017. Importes declarados sin IVA. "
+                    "La estimación requiere comprobación por el órgano de contratación."),
+        api.Tabla([api.Columna("Concepto", 75),
+                   api.Columna("Importe sin IVA", 25, "derecha", p.decimales)],
+                  [[t, float(v)] for _, t, v in filas] +
+                  [api.Fila(["Valor estimado del contrato (VEC)", float(total)], "subtotal")]),
+        api.Parrafo("Justificación: " + datos["referencia"])])
