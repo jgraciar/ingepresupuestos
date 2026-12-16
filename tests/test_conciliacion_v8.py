@@ -41,6 +41,11 @@ class ConciliacionV8Test(unittest.TestCase):
         self.assertEqual(p.base_porcentaje,D("10"))
         self.assertEqual(p.importe_redondeado,D(".30"))
 
+    def test_ocurrencias_distintas_suman_ambas_lineas(self):
+        otra = RelacionV8(b"U01",b"M01","rendimiento",D("2"),b"",b" 0")
+        r = conciliar_precio(self.padre,[self.r1,otra],{b"M01":self.material})
+        self.assertEqual(r.suma_parciales,D("159.54"))
+
     def test_rechaza_relaciones_y_tipos_no_confirmados(self):
         for r,c in ((self.r2,ConceptoV8(b"%01","ud","Otro",D(3),tipo=9)),
                     (RelacionV8(b"U01",b"M01","rendimiento",D(1),b"x"),self.material),
