@@ -35,6 +35,7 @@ class MedicionPZH:
     estado: int | None = None
     valor_auxiliar: Decimal | None = None
     texto_auxiliar: bytes | None = None
+    identificador_secundario: int | None = None
 
     @property
     def parcial(self):
@@ -51,7 +52,7 @@ def _error(mensaje):
 
 def _clave(k):
     padre, hijo = k[:13].rstrip(b" "), k[13:28].rstrip(b" ")
-    if not _CODIGO.fullmatch(padre) or not _CODIGO.fullmatch(hijo):
+    if not all(k and all(x>=32 and x!=127 for x in k) for k in (padre,hijo)):
         _error("Código de medición no contrastado.")
     return padre, hijo
 
@@ -76,10 +77,15 @@ def _leer_tabla(datos,directorio,certificacion):
         _error("Longitudes de los índices incoherentes.")
     # El directorio siguiente confirma el final del segundo índice.
     siguiente = struct.unpack_from("<I", datos, directorio+92)[0]
-    if segundo+33*n != siguiente:
+    fin_indice=segundo+33*n
+    seleccion, cantidad_seleccion = struct.unpack_from("<II",datos,directorio+48)
+    if not (fin_indice == siguiente or
+            (certificacion and seleccion == 1 and cantidad_seleccion <= n
+             and fin_indice+33*cantidad_seleccion == siguiente <= len(datos))):
         _error("Final de la tabla de mediciones no corroborado.")
     registros = {}
     identificadores = set()
+    secundarios = set()
     off = inicio
     while off < fin:
         if len(registros) >= n or off+12 > fin:
@@ -88,9 +94,11 @@ def _leer_tabla(datos,directorio,certificacion):
         limite = off+12+longitud
         if not 30 <= longitud <= 65536 or limite > fin:
             _error("Longitud de medición incoherente.")
-        if ident != copia or ident in identificadores or ident >= n:
+        if (ident in identificadores or ident >= n or copia in secundarios or copia >= n
+                or (not certificacion and ident != copia)):
             _error("Identificador de medición no corroborado.")
         identificadores.add(ident)
+        secundarios.add(copia)
         r = datos[off+12:limite]
         if r[0] != 0 or (not certificacion and r[29] != 1) or (certificacion and r[29] == 0):
             _error("Variante de registro de medición no contrastada.")
@@ -128,10 +136,21 @@ def _leer_tabla(datos,directorio,certificacion):
                 _error("Campo de medición no interpretado.")
         registros[off] = MedicionPZH(padre,hijo,ident,valores.get(4,b""),
                                      *(valores.get(t) for t in range(12,16)),
-                                     r[29],valores.get(1),valores.get(2),valores.get(16),valores.get(3))
+                                     r[29],valores.get(1),valores.get(2),valores.get(16),valores.get(3),copia)
         off = limite
     if len(registros) != n or off != fin:
         _error("Número de mediciones no corroborado.")
+    por_id={m.identificador:m for m in registros.values()}
+    for m in registros.values():
+        otro=por_id[m.identificador_secundario]
+        if (m.padre,m.hijo)!=(otro.padre,otro.hijo):
+            _error("Identificador secundario ajeno a la relación.")
+    # La sección adicional referencia identificadores, no offsets físicos.
+    for off in range(fin_indice,siguiente,33):
+        e=datos[off:off+33]
+        m=por_id.get(struct.unpack_from("<I",e,29)[0])
+        if m is None or _clave(e[:28])!=(m.padre,m.hijo) or e[28]!=m.fase:
+            _error("Referencia adicional de selección incoherente.")
     ordenes = []
     for base,ancho in ((fin,32),(segundo,33)):
         vistos = set()
