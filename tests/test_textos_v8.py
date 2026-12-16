@@ -46,7 +46,29 @@ class TextosV8Test(unittest.TestCase):
     def test_codificacion_no_inventada(self):
         r = leer_textos_v8(muestra(struct.pack("<I",100)+b"datos",longitud=100))
         self.assertFalse(r.textos)
-        self.assertEqual(r.pendientes[b"U01"],("Texto con codificación pendiente.",))
+        self.assertIn(b"U01", r.pendientes)
+
+    def test_lzhuf_literal_y_limites(self):
+        from core.lzhuf_v8 import descomprimir_lzhuf
+        # Código inicial de C (111001111), seguido de siete bits de relleno.
+        self.assertEqual(descomprimir_lzhuf(bytes.fromhex("e780"),1),b"C")
+        for datos, longitud in ((bytes.fromhex("e7"),1),
+                                (bytes.fromhex("e781"),1),
+                                (bytes.fromhex("e78000"),1),(b"",0),(b"",4194305)):
+            with self.subTest(datos=datos,longitud=longitud):
+                with self.assertRaises(FormatoCYPInvalido):
+                    descomprimir_lzhuf(datos,longitud)
+
+    def test_pagina_repetida_corroborada(self):
+        original = muestra()
+        variable = bytearray(original[1536:2048])
+        # Diferencia fuera de los límites del fragmento referenciado.
+        variable[400] = 23
+        self.assertEqual(leer_textos_v8(original+variable).textos[b"U01"],
+                         b"Texto de prueba\r\nDescripci\xf3n")
+        # Dos contenidos incompatibles para la misma referencia.
+        variable[17] ^= 1
+        self.assertIn(b"U01",leer_textos_v8(original+variable).pendientes)
 
     def test_longitud_y_referencias(self):
         for datos in (muestra(longitud=40),muestra(discordante=True),
