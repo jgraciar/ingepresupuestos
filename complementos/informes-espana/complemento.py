@@ -27,6 +27,7 @@ CUADROS = (
 
 
 def registrar(app):
+    app.accion("configurar-modelo-carreteras", "Informes de España: modelo de Carreteras…", configurar_modelo_carreteras)
     app.accion("configurar-anualidades", "Informes de España: distribución por anualidades…", configurar_anualidades)
     app.accion("configurar-desglose-pbl", "Informes de España: desglose de costes del PBL…", configurar_desglose_pbl)
     app.accion("configurar-expediente", "Informes de España: identificación del expediente…", configurar_expediente)
@@ -347,6 +348,8 @@ def _precio_letras(p, valor):
 
 
 def cuadro_precios_1(p):
+    if p.ajustes.get("modelo_carreteras", {}).get("activo"):
+        return _cuadro_carreteras(p, 1)
     filas = [[x.item, x.unidad, x.descripcion, x.precio_unitario,
               _precio_letras(p, x.precio_unitario)] for x in p.hojas()]
     return api.Documento("Cuadro de precios n.º 1", [_cabecera(p),
@@ -357,6 +360,8 @@ def cuadro_precios_1(p):
 
 
 def cuadro_precios_2(p):
+    if p.ajustes.get("modelo_carreteras", {}).get("activo"):
+        return _cuadro_carreteras(p, 2)
     bloques = [_cabecera(p), api.Parrafo(
         "Desglose de los precios registrados por componentes. La valoración "
         "de unidades incompletas se ajustará al pliego aplicable.")]
@@ -8417,3 +8422,88 @@ def _bloques_salarios_pbl(p, datos):
             [[c,g,float(v)] for c,g,v in filas]+[api.Fila(["Total salarial","",float(total)],"subtotal")]))
         bloques.append(api.Parrafo("Importes informativos incluidos en el PEM; no se adicionan al PBL."))
     return bloques
+
+
+def _datos_carreteras(p, datos):
+    hojas = {str(x.id): x for x in p.hojas()}
+    tipos = {}
+    for f in datos.get("unidades", []):
+        k = str(f["id"]).strip()
+        if k not in hojas or k in tipos or f["tipo"] not in ("Unidad de obra", "Alzada íntegra", "Alzada a justificar"):
+            raise api.ErrorComplemento("Clasificación de unidad incorrecta o duplicada.")
+        tipos[k] = f["tipo"]
+    if set(tipos) != set(hojas):
+        raise api.ErrorComplemento("Clasifique todas las unidades del presupuesto.")
+    if not datos.get("referencia", "").strip():
+        raise api.ErrorComplemento("Indique la referencia del pliego.")
+    partes = {}
+    q = Decimal(1).scaleb(-p.decimales)
+    for f in datos.get("partes", []):
+        k = str(f["id"]).strip()
+        nombre = f["concepto"].strip()
+        if k not in hojas or tipos[k] != "Unidad de obra" or not nombre or not f.get("referencia", "").strip():
+            raise api.ErrorComplemento("Parte abonable sin unidad o justificación válida.")
+        try:
+            v = Decimal(str(f["importe"]))
+            if not v.is_finite() or v <= 0:
+                raise ValueError()
+            v = v.quantize(q, rounding=ROUND_HALF_UP)
+        except (ValueError, InvalidOperation) as exc:
+            raise api.ErrorComplemento("Importe parcial inválido.") from exc
+        if not v or any(n.casefold()==nombre.casefold() for n,_ in partes.get(k, [])):
+            raise api.ErrorComplemento("Parte abonable nula o duplicada.")
+        partes.setdefault(k, []).append((nombre,v))
+    for k, filas in partes.items():
+        if sum(v for _,v in filas) > Decimal(str(hojas[k].precio_unitario)).quantize(q, rounding=ROUND_HALF_UP):
+            raise api.ErrorComplemento("Las partes abonables superan el precio unitario.")
+    return tipos, partes
+
+
+def configurar_modelo_carreteras(ctx):
+    p = ctx.presupuesto
+    anterior = ctx.ajustes.get("modelo_carreteras", {})
+    prev = {str(f["id"]): f["tipo"] for f in anterior.get("unidades", [])}
+    respuesta = ctx.pedir_datos("Modelo de Carreteras (OC 4/2026)", [
+        api.Dato("activo", "Activar modelo de cuadros de precios", "si_no", anterior.get("activo", False)),
+        api.Dato("referencia", "Referencia del PPTP y criterio de abono", "parrafo", anterior.get("referencia", "")),
+        api.Dato("unidades", "Clasificación (conservar identificador)", "tabla",
+            [dict(id=str(x.id), codigo=x.item, tipo=prev.get(str(x.id),"Unidad de obra")) for x in p.hojas()],
+            columnas=[api.Dato("id","Identificador","texto",""),api.Dato("codigo","Código","texto",""),
+            api.Dato("tipo","Tipo","opcion","Unidad de obra",opciones=("Unidad de obra","Alzada íntegra","Alzada a justificar"))]),
+        api.Dato("partes", "Partes susceptibles de abono parcial", "tabla", anterior.get("partes", []),
+            columnas=[api.Dato("id","Identificador de unidad","texto",""),
+            api.Dato("concepto","Parte abonable","texto",""),
+            api.Dato("importe","Importe unitario","numero",0,minimo=0,maximo=1e12,decimales=p.decimales),
+            api.Dato("referencia","Justificación en PPTP","texto","")])],
+        texto="OC 4/2026, apartado 10. Declare las partes abonables expresamente; no se deducen de las familias de recursos.")
+    if respuesta is None:
+        return
+    if respuesta.get("activo"):
+        _datos_carreteras(p, respuesta)
+    ctx.guardar_ajustes({**ctx.ajustes,"modelo_carreteras":respuesta})
+
+
+def _cuadro_carreteras(p, numero):
+    datos = p.ajustes["modelo_carreteras"]
+    tipos, partes = _datos_carreteras(p, datos)
+    titulo = f"Cuadro de precios n.º {numero}"
+    bloques = [_cabecera(p), api.Parrafo("Modelo basado en OC 4/2026, apartado 10. Referencia PPTP: "+datos["referencia"])]
+    if numero == 2:
+        bloques.append(api.Parrafo("Aplicación exclusiva al abono de unidades de obra incompletas por rescisión u otras causas."))
+    for x in p.hojas():
+        k = str(x.id)
+        if tipos[k] == "Alzada a justificar":
+            continue
+        bloques.append(api.Titulo(_identificacion(x),2))
+        if numero == 1:
+            bloques.append(api.Campos([("Unidad",x.unidad),("Precio unitario",p.moneda.numero(x.precio_unitario,p.decimales)),
+                                      ("Precio en letra",_precio_letras(p,x.precio_unitario))]))
+        else:
+            filas = partes.get(k, [])
+            resto = api.redondear(x.precio_unitario - fsum(float(v) for _,v in filas),p.decimales)
+            r = [[n,float(v)] for n,v in filas]
+            r.append(["Resto de la unidad" if filas else "Sin descomposición",resto])
+            r.append(api.Fila(["Precio unitario",x.precio_unitario],"subtotal"))
+            bloques.append(api.Tabla([api.Columna("Concepto",75),api.Columna("Importe",25,"derecha",p.decimales)],r))
+    bloques.append(api.Parrafo("Documento pendiente de revisión y firma técnica."))
+    return api.Documento(titulo,bloques)
