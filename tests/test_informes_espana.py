@@ -3285,3 +3285,32 @@ def test_anualidades_conciliadas(modulo):
     for distribucion in ("2027;100\n2027;115,99", "2027;215", "2027;NaN", "2027;-1"):
         with pytest.raises(api.ErrorComplemento):
             modulo._anualidades(p, {**datos, "distribucion": distribucion})
+
+
+def test_desglose_salarial_no_incrementa_pbl(modulo):
+    p = _obra_presupuesto()
+    datos = {"indirectos":"20", "referencia":"Anejo", "aplicacion_salarial":"Aplicable",
+             "salarial":"Convenio de prueba", "salarios":[
+                 {"categoria":"Oficial", "genero":"Mujer", "importe":20},
+                 {"categoria":"Oficial", "genero":"Hombre", "importe":30}]}
+    p.ajustes["desglose_pbl"] = datos
+    estado, filas, total = modulo._salarios_pbl(p, datos)
+    assert estado == "Aplicable"
+    assert total == 50
+    doc = modulo.informe_desglose_pbl(p)
+    assert doc.bloques[2].filas[-1].celdas[-1] == 215.99
+    assert doc.bloques[-2].filas[-1].celdas[-1] == 50
+    for cambio in ({"salarios":[]}, {"salarial":""},
+                   {"salarios":datos["salarios"]*2},
+                   {"aplicacion_salarial":"No aplicable"}):
+        with pytest.raises(api.ErrorComplemento):
+            modulo._salarios_pbl(p, {**datos, **cambio})
+
+
+def test_anualidades_tabla_editable(modulo):
+    p = _obra_presupuesto()
+    datos = {"distribucion":[{"ejercicio":"2027","importe":100},
+                             {"ejercicio":"2028","importe":115.99}], "referencia":"PCAP"}
+    assert str(modulo._anualidades(p, datos)[1]) == "215.99"
+    with pytest.raises(api.ErrorComplemento):
+        modulo._anualidades(p, {**datos, "distribucion":datos["distribucion"][:1]})
