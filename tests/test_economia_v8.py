@@ -47,6 +47,32 @@ class EconomiaV8Test(unittest.TestCase):
         r = leer_economia_v8(muestra(0))
         self.assertEqual(r.conceptos[b"U01"].precio, Decimal(0))
 
+    def test_fragmentos_y_ciclos(self):
+        def pagina(numero, contenido):
+            p = bytearray(512)
+            p[:2] = b"\x00V"
+            struct.pack_into("<H", p, 2, numero)
+            struct.pack_into("<H", p, 10, 1)
+            p[12:12+len(contenido)] = contenido
+            struct.pack_into("<HH", p, 508, 12+len(contenido), 12)
+            return bytes(p)
+
+        original = muestra()
+        fin = struct.unpack_from("<H", original, 1024+508)[0]
+        registro = original[1024+16:1024+fin]
+        # El enlace puede dividir incluso el campo de precio.
+        corte = len(registro)-6
+        enlace = b"\x00\x35\x12\x00"
+        primero = pagina(0x1234, enlace+registro[:corte])
+        segundo = pagina(0x1235, b"\xff"*4+registro[corte:])
+        r = leer_economia_v8(original[:1024]+primero+segundo)
+        self.assertEqual(r.conceptos[b"U01"].precio, Decimal("12.34"))
+        for ultimo in (pagina(0x1235, b"\x00\x34\x12\x00"+registro[corte:]),
+                       pagina(0x1235, b"\xff"*4+registro[corte:-2]+b"xx")):
+            r = leer_economia_v8(original[:1024]+primero+ultimo)
+            self.assertFalse(r.conceptos)
+            self.assertIn(b"U01", r.pendientes)
+
     def test_cabecera_invalida(self):
         with self.assertRaises(FormatoCYPInvalido):
             leer_economia_v8(b"incorrecto")
