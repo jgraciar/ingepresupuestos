@@ -80,7 +80,7 @@ def registrar(app):
     for clave, tipo, titulo in CUADROS:
         def reporte(p, tipo=tipo, titulo=titulo):
             return cuadro(p, tipo, titulo)
-        app.reporte(clave, titulo, reporte, formatos=("pdf", "xlsx"))
+        app.reporte(clave, titulo, _con_expediente(reporte, recurso=True), formatos=("pdf", "xlsx"))
     for clave, titulo, fn in (
         ("precios-auxiliares", "Cuadro de precios auxiliares", precios_auxiliares),
         ("precios-descompuestos", "Cuadro de precios descompuestos", precios_descompuestos),
@@ -8202,14 +8202,14 @@ def resumen_licitacion(p):
 
 
 
-def _con_expediente(fn):
+def _con_expediente(fn, recurso=False):
     def reporte(p):
         doc = fn(p)
         if (fn in (portada_expediente, resumen_licitacion)
                 or not p.ajustes.get("expediente_documental", {}).get("incluir_en_informes")):
             return doc
         # No alterar documentos históricos ni registros contractuales.
-        if fn not in (precios_auxiliares, precios_descompuestos, cuadro_precios_1,
+        if not recurso and fn not in (precios_auxiliares, precios_descompuestos, cuadro_precios_1,
                       cuadro_precios_2, justificacion_precios, justificacion_indirectos,
                       estado_mediciones, mediciones_presupuesto, presupuesto_capitulos,
                       resumen_presupuesto, informe_vec):
