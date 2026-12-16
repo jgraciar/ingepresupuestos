@@ -30,3 +30,15 @@ def test_recuperar_entradas_tesoreria(duplicar, credito):
         assert entradas["flujos"][0].importe == D("12.345")
     finally:
         dlg.close()
+
+
+@pytest.mark.parametrize("decimales", [2, 3, 4, 6])
+def test_precision_activa_nuevo_escenario(monkeypatch, decimales):
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr("views.escenarios_financieros_dialog.get_decimales_ppto", lambda: decimales)
+    dlg = EditorFinancieroDialog(1, SimpleNamespace(es_invitado=False), "tesoreria")
+    try:
+        dlg.mov.item(0, 2).setText("12.345678")
+        assert dlg.entradas()["decimales"] == decimales
+    finally:
+        dlg.close()
