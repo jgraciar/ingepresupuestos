@@ -3577,5 +3577,14 @@
   "Informe guardado": "Report saved",
   "Revise el resultado antes de confirmar": "Review the result before confirming",
   "Desde catálogo nativo V8 (.pz8)": "From native V8 catalogue (.pz8)",
-  "Catálogo original archivado: {n} conceptos": "Original catalogue archived: {n} concepts"
+  "Catálogo original archivado: {n} conceptos": "Original catalogue archived: {n} concepts",
+  "Catálogos nativos V8 archivados": "Archived native V8 catalogues",
+  "Buscar por código o descripción": "Search by code or description",
+  "Precio declarado": "Declared price",
+  "Incorporar concepto simple": "Add simple concept",
+  "Exportar modelo recuperado": "Export recovered model",
+  "En biblioteca": "In library",
+  "Sin precio": "No price",
+  "Archivado": "Archived",
+  "Concepto incorporado: {n}": "Concept added: {n}"
 }
