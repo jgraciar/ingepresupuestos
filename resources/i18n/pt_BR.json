@@ -3576,5 +3576,14 @@
   "Informe guardado": "Relatório salvo",
   "Revise el resultado antes de confirmar": "Revise o resultado antes de confirmar",
   "Desde catálogo nativo V8 (.pz8)": "Do catálogo nativo V8 (.pz8)",
-  "Catálogo original archivado: {n} conceptos": "Catálogo original arquivado: {n} conceitos"
+  "Catálogo original archivado: {n} conceptos": "Catálogo original arquivado: {n} conceitos",
+  "Catálogos nativos V8 archivados": "Catálogos nativos V8 arquivados",
+  "Buscar por código o descripción": "Buscar por código ou descrição",
+  "Precio declarado": "Preço declarado",
+  "Incorporar concepto simple": "Incorporar conceito simples",
+  "Exportar modelo recuperado": "Exportar modelo recuperado",
+  "En biblioteca": "Na biblioteca",
+  "Sin precio": "Sem preço",
+  "Archivado": "Arquivado",
+  "Concepto incorporado: {n}": "Conceito incorporado: {n}"
 }
