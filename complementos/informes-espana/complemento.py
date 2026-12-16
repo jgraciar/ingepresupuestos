@@ -27,6 +27,7 @@ CUADROS = (
 
 
 def registrar(app):
+    app.accion("configurar-anualidades", "Informes de España: distribución por anualidades…", configurar_anualidades)
     app.accion("configurar-desglose-pbl", "Informes de España: desglose de costes del PBL…", configurar_desglose_pbl)
     app.accion("configurar-expediente", "Informes de España: identificación del expediente…", configurar_expediente)
     app.accion("configurar-vec", "Informes de España: valor estimado del contrato…", configurar_vec)
@@ -95,6 +96,7 @@ def registrar(app):
         ("mediciones-presupuesto", "Mediciones y presupuesto", mediciones_presupuesto),
         ("presupuesto-capitulos", "Presupuesto por capítulos", presupuesto_capitulos),
         ("resumen-presupuesto", "Resumen del presupuesto", resumen_presupuesto),
+        ("anualidades", "Distribución del presupuesto por anualidades", informe_anualidades),
         ("desglose-pbl", "Desglose de costes del presupuesto base de licitación", informe_desglose_pbl),
         ("valor-estimado", "Valor estimado del contrato", informe_vec),
         ("portada-expediente", "Portada e identificación del expediente", portada_expediente),
@@ -8214,7 +8216,7 @@ def _con_expediente(fn, recurso=False):
         if not recurso and fn not in (precios_auxiliares, precios_descompuestos, cuadro_precios_1,
                       cuadro_precios_2, justificacion_precios, justificacion_indirectos,
                       estado_mediciones, mediciones_presupuesto, presupuesto_capitulos,
-                      resumen_presupuesto, informe_vec, informe_desglose_pbl):
+                      resumen_presupuesto, informe_vec, informe_desglose_pbl, informe_anualidades):
             return doc
         return api.Documento(doc.titulo,
             [doc.bloques[0], _identificacion_expediente(p), *doc.bloques[1:],
@@ -8280,3 +8282,55 @@ def informe_desglose_pbl(p):
                   [[t,float(v)] for t,v in filas]+[api.Fila(["Total conciliado",float(total)],"subtotal")]),
         api.Parrafo("Justificación: "+datos["referencia"]),
         api.Parrafo("Desglose salarial: "+(datos.get("salarial") or "Pendiente de determinar aplicabilidad y documentar."))])
+
+
+def _anualidades(p, datos):
+    quantum = Decimal(1).scaleb(-p.decimales)
+    filas = []
+    vistos = set()
+    for linea in datos.get("distribucion", "").splitlines():
+        if not linea.strip():
+            continue
+        try:
+            ejercicio, importe = (x.strip() for x in linea.split(";"))
+            if not re.fullmatch(r"[0-9]{4}", ejercicio) or not 1900 <= int(ejercicio) <= 9999 or ejercicio in vistos:
+                raise ValueError()
+            v = Decimal(importe.replace(",", "."))
+            if not v.is_finite() or v < 0:
+                raise ValueError()
+            v = v.quantize(quantum, rounding=ROUND_HALF_UP)
+        except (ValueError, InvalidOperation) as exc:
+            raise api.ErrorComplemento("Anualidad no válida o duplicada: "+linea) from exc
+        vistos.add(ejercicio)
+        filas.append((ejercicio, v))
+    total = sum((v for _, v in filas), Decimal(0))
+    if not filas or total != Decimal(str(p.total)).quantize(quantum, rounding=ROUND_HALF_UP):
+        raise api.ErrorComplemento("Las anualidades deben conciliar con el total del presupuesto.")
+    if not datos.get("referencia", "").strip():
+        raise api.ErrorComplemento("Indique la referencia documental de la distribución.")
+    return sorted(filas), total
+
+
+def configurar_anualidades(ctx):
+    anterior = ctx.ajustes.get("anualidades", {})
+    respuesta = ctx.pedir_datos("Distribución por anualidades", [
+        api.Dato("distribucion", "Ejercicio; importe total (una línea por ejercicio)", "parrafo", anterior.get("distribucion", "")),
+        api.Dato("referencia", "Referencia documental", "parrafo", anterior.get("referencia", ""))],
+        texto="Ejemplo de formato: 2027; 12500,50. Use importes con impuestos, sin separadores de miles. No acredita disponibilidad de crédito.")
+    if respuesta is None:
+        return
+    _anualidades(ctx.presupuesto, respuesta)
+    ctx.guardar_ajustes({**ctx.ajustes, "anualidades": respuesta})
+
+
+def informe_anualidades(p):
+    titulo = "Distribución del presupuesto por anualidades"
+    datos = p.ajustes.get("anualidades", {})
+    if not datos:
+        return api.Documento(titulo, [_cabecera(p), api.Parrafo("Distribución pendiente de consignar.")])
+    filas, total = _anualidades(p, datos)
+    return api.Documento(titulo, [_cabecera(p),
+        api.Parrafo("Distribución declarada del presupuesto total, impuestos incluidos. No acredita disponibilidad ni autorización de crédito."),
+        api.Tabla([api.Columna("Ejercicio",40), api.Columna("Importe",60,"derecha",p.decimales)],
+            [[e,float(v)] for e,v in filas]+[api.Fila(["Total",float(total)],"subtotal")]),
+        api.Parrafo("Referencia: "+datos["referencia"])])
