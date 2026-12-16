@@ -7,7 +7,7 @@ sin asumir todavía cómo se aplican los porcentajes ni los costes históricos.
 """
 from collections import Counter
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP, localcontext
 from types import MappingProxyType
 from core.lector_cyp import _Lector, FormatoCYPInvalido
 from core.economia_cyp import _campo, _numero
@@ -106,3 +106,64 @@ def auditar_historico(base):
             "referencias_pendientes":faltantes,
             "metadatos_indice_bytes":len(base.metadatos_indice),
             "autorizacion_importacion":False}
+
+
+@dataclass(frozen=True)
+class ConciliacionHistorica:
+    clave: bytes
+    declarado: Decimal
+    calculado: Decimal | None
+    diferencia: Decimal | None
+    estado: str
+
+
+def conciliar_historico(conceptos, *, decimales=2):
+    """Contrasta las dos reglas observadas sin sustituir el precio declarado.
+
+    Los porcentajes de tipo 64 contienen el rendimiento y la base de
+    aplicación en la propia relación. No se usa el precio del concepto
+    porcentual como base. No se autoriza una base con referencias ausentes
+    ni se infiere el significado de factores ordinarios distintos de uno.
+    """
+    if type(decimales) is not int or not 0<=decimales<=6:
+        raise FormatoCYPInvalido("Precisión monetaria no válida.")
+    q=Decimal(1).scaleb(-decimales)
+    filas=[]
+    with localcontext() as ctx:
+        ctx.prec=60
+        for clave,c in conceptos.items():
+            if c.tipo!=2:
+                continue
+            parciales=[]
+            motivo=None
+            for r in c.relaciones:
+                h=conceptos.get(r.clave)
+                if h is None:
+                    motivo="referencia ausente"
+                    break
+                if b"%" in r.clave:
+                    # Algunos recursos con '%' en el código tienen un tipo
+                    # distinto; no se les atribuye semántica automáticamente.
+                    if h.tipo!=64 or h.unidad!=b"%":
+                        motivo="porcentaje no contrastado"
+                        break
+                    importe=r.valor*r.factor
+                elif r.factor==1 and h.tipo not in (3,7,64):
+                    importe=r.valor*h.precio
+                else:
+                    motivo="factor o tipo no contrastado"
+                    break
+                parciales.append(importe)
+            if motivo:
+                filas.append(ConciliacionHistorica(clave,c.precio,None,None,motivo))
+                continue
+            total=sum(parciales,Decimal(0)).quantize(q,rounding=ROUND_HALF_UP)
+            parcial=sum((p.quantize(q,rounding=ROUND_HALF_UP) for p in parciales),Decimal(0))
+            if parcial==c.precio:
+                estado="conciliado por parciales"
+            elif total==c.precio:
+                estado="conciliado por total"
+            else:
+                estado="diferencia"
+            filas.append(ConciliacionHistorica(clave,c.precio,parcial,parcial-c.precio,estado))
+    return tuple(filas)
