@@ -12,7 +12,7 @@ import struct
 import math
 from types import MappingProxyType
 from core.lector_cyp import FormatoCYPInvalido
-from core.mediciones_pzh import _CODIGO, leer_certificaciones_pzh
+from core.mediciones_pzh import leer_certificaciones_pzh
 
 
 def leer_precios_pzh(datos):
@@ -36,7 +36,7 @@ def leer_precios_pzh(datos):
             raise FormatoCYPInvalido("Longitud o identidad de concepto incoherente.")
         r=datos[pos+8:limite]
         k=r[:13].rstrip(b" ")
-        if not _CODIGO.fullmatch(k) or k in precios:
+        if not k or any(x<32 or x==127 for x in k) or k in precios:
             raise FormatoCYPInvalido("Código de concepto no contrastado.")
         j=13
         precio=None
