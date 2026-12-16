@@ -22,3 +22,4 @@ jobs:
       - run: python -m unittest discover -s tests -p test_textos_v8.py -v
       - run: python -m unittest discover -s tests -p test_conciliacion_v8.py -v
       - run: python -m unittest discover -s tests -p test_catalogo_v8.py -v
+      - run: python -m unittest discover -s tests -p test_paginas_orden_v8.py -v
