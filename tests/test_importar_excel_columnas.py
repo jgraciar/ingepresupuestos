@@ -45,8 +45,7 @@ d.init_db()
 from core import importar_excel_insumos as imp                     # noqa: E402
 
 _TMP = tempfile.mkdtemp(suffix='_xlsx')
-LISTA_606 = ('/tmp/claude-1000/-home-sumaritux-Proyectos-ingepresupuestos/'
-             '39847725-e841-4801-9940-a7e93f3b75a8/scratchpad/muestras/mtop/lista606.xlsx')
+LISTA_606 = os.environ.get('INGEPRES_MTOP_606', '')
 
 
 def _xlsx(nombre: str, filas: list, hoja: str = 'Hoja1') -> str:
