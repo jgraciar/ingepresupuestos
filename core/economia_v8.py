@@ -37,6 +37,7 @@ class LecturaEconomicaV8:
     indicadores_pendientes: object
     paginas_datos_pendientes: int
     conceptos_sin_precio: object
+    conceptos_en_revision: object
 
 
 def _fragmento_local(p, slot):
@@ -176,9 +177,11 @@ def leer_economia_v8(datos, *, exigir_indice=False):
                 pagina = struct.unpack_from("<H", p, pos+14)[0]
                 slot = p[pos+16]
                 referencias[codigo].add((pagina, slot))
+    revision = {}
     if exigir_indice:
         cruce = cruzar_referencias(datos, "C")
         referencias = defaultdict(set)
+        revision = cruce.registros_en_revision
         pendientes = {k: "; ".join(v) for k,v in cruce.pendientes.items()}
         for codigo, registro in cruce.registros.items():
             ref = registro[13:17]
@@ -204,6 +207,17 @@ def leer_economia_v8(datos, *, exigir_indice=False):
                 conceptos[codigo] = concepto
         except FormatoCYPInvalido as e:
             pendientes[codigo] = str(e)
+    recuperados_revision = {}
+    for codigo, registro in revision.items():
+        ref = registro[13:17]
+        try:
+            if ref[0] != 0:
+                raise FormatoCYPInvalido("Variante de referencia desconocida.")
+            pagina = struct.unpack_from("<H",ref,1)[0]
+            recuperados_revision[codigo] = _campos(codigo, _registro_encadenado(
+                paginas,pagina,ref[3],corroborar_fragmentos=True))
+        except FormatoCYPInvalido as e:
+            pendientes[codigo] = pendientes.get(codigo,"") + "; " + str(e)
     return LecturaEconomicaV8(MappingProxyType(conceptos), MappingProxyType(pendientes),
                              MappingProxyType(dict(indicadores)), paginas_pendientes,
-                             MappingProxyType(sin_precio))
+                             MappingProxyType(sin_precio), MappingProxyType(recuperados_revision))
