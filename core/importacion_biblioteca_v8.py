@@ -71,7 +71,7 @@ def _ajustes():
     from core.database import (get_decimales_ppto,get_decimales_metrado,
                                get_decimales_cant_acu)
     return (get_decimales_ppto(),get_decimales_metrado(),
-            tuple(sorted(get_decimales_cant_acu().items())))
+            tuple((tipo,get_decimales_cant_acu(tipo)) for tipo in ('MO','MAT','EQ','SC')))
 
 
 @dataclass(frozen=True)
