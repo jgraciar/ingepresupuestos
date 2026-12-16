@@ -15,6 +15,7 @@ from types import MappingProxyType
 from core.lector_cyp import FormatoCYPInvalido
 from core.lector_tablas_v8 import inspeccionar_tabla
 from core.indice_parcial_v8 import _codigo
+from core.referencias_v8 import cruzar_referencias
 
 
 @dataclass(frozen=True)
@@ -102,7 +103,8 @@ def _campos(codigo, r):
     return ConceptoV8(codigo, unidad, resumen, Decimal(str(precio)))
 
 
-def leer_economia_v8(datos):
+def leer_economia_v8(datos, *, exigir_indice=False):
+    """En modo estricto solo acepta referencias corroboradas por el índice."""
     info = inspeccionar_tabla(datos[:26], len(datos), "C")
     if info.bytes_pagina != 512 or info.campos_cabecera != (1, 13, 19):
         raise FormatoCYPInvalido("Variante económica no contrastada.")
@@ -134,6 +136,16 @@ def leer_economia_v8(datos):
                 pagina = struct.unpack_from("<H", p, pos+14)[0]
                 slot = p[pos+16]
                 referencias[codigo].add((pagina, slot))
+    if exigir_indice:
+        cruce = cruzar_referencias(datos, "C")
+        referencias = defaultdict(set)
+        pendientes = {k: "; ".join(v) for k,v in cruce.pendientes.items()}
+        for codigo, registro in cruce.registros.items():
+            ref = registro[13:17]
+            if ref[0] != 0:
+                pendientes[codigo] = "Variante de referencia desconocida."
+            else:
+                referencias[codigo].add((struct.unpack_from("<H", ref, 1)[0], ref[3]))
     conceptos = {}
     for codigo, refs in referencias.items():
         if codigo in pendientes:
