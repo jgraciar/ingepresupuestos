@@ -3550,5 +3550,7 @@
   "🧮 Calc": "🧮 Calc",
   "🧮 Totales": "🧮 Totals"
 ,
-  "Entradas históricas recuperadas. Guarde una nueva versión para conservar los cambios.": "Historical inputs restored. Save a new version to keep your changes."
+  "Entradas históricas recuperadas. Guarde una nueva versión para conservar los cambios.": "Historical inputs restored. Save a new version to keep your changes.",
+  "Exportar versión": "Export version",
+  "Versión histórica exportada.": "Historical version exported."
 }
