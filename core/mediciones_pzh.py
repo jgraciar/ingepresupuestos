@@ -11,13 +11,11 @@ from dataclasses import dataclass
 from collections import defaultdict
 from decimal import Decimal
 import math
-import re
 import struct
 from core.lector_cyp import FormatoCYPInvalido
 
 _MAX_BYTES = 256 * 1024 * 1024
 _MAX_LINEAS = 1_000_000
-_CODIGO = re.compile(rb"[A-Za-z0-9_.%+&-]{1,15}")
 
 
 @dataclass(frozen=True)
@@ -50,6 +48,20 @@ def _error(mensaje):
     raise FormatoCYPInvalido(mensaje)
 
 
+def validar_cabecera_pzh(datos):
+    """Comprueba tamaño y campos horarios observados, no una lista de segundos.
+
+    Las cuatro palabras a partir de offset 4 son compatibles con días desde
+    1980-01-01, hora, minuto y segundo de guardado. La compatibilidad del
+    formato se comprueba después mediante directorios e índices.
+    """
+    if not isinstance(datos, bytes) or not 570 <= len(datos) <= _MAX_BYTES:
+        _error("Longitud PZH no contrastada.")
+    hora,minuto,segundo=struct.unpack_from("<III",datos,8)
+    if datos[:4]!=bytes(4) or hora>23 or minuto>59 or segundo>59:
+        _error("Cabecera PZH no contrastada.")
+
+
 def _clave(k):
     padre, hijo = k[:13].rstrip(b" "), k[13:28].rstrip(b" ")
     if not all(k and all(x>=32 and x!=127 for x in k) for k in (padre,hijo)):
@@ -66,10 +78,7 @@ def leer_certificaciones_pzh(datos):
 
 
 def _leer_tabla(datos,directorio,certificacion):
-    if not isinstance(datos, bytes) or not 570 <= len(datos) <= _MAX_BYTES:
-        _error("Longitud PZH no contrastada.")
-    if datos[:4] != bytes(4) or struct.unpack_from("<I", datos, 16)[0] not in (2,9,22,23,32,37,45,51):
-        _error("Variante de directorio PZH no contrastada.")
+    validar_cabecera_pzh(datos)
     n, inicio, fin, segundo = struct.unpack_from("<IIII", datos, directorio)
     if n > _MAX_LINEAS or not 570 <= inicio <= fin <= segundo <= len(datos):
         _error("Límites de la tabla de mediciones incoherentes.")
