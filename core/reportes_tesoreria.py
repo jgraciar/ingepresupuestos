@@ -6,8 +6,9 @@ from core.complementos import reportes, contexto
 from core.reportes_comparativos import _tabla,_n
 from core.tesoreria_obra import analizar_tesoreria
 
-def documento_tesoreria(nombre,moneda,flujos,fecha_base,saldo_inicial,tasa_anual,decimales=2):
-    r=analizar_tesoreria(flujos,fecha_base,saldo_inicial,tasa_anual,decimales)
+def documento_tesoreria(nombre,moneda,flujos,fecha_base,saldo_inicial,tasa_anual,decimales=2, *, resultado_archivado=None):
+    r=(analizar_tesoreria(flujos,fecha_base,saldo_inicial,tasa_anual,decimales)
+       if resultado_archivado is None else resultado_archivado)
     d=decimales
     bloques=[api.Campos([("Obra",nombre),("Moneda",moneda),
         ("Fecha base",fecha_base.isoformat()),("Tasa efectiva anual",format(tasa_anual*100,"f")+" %"),
@@ -39,7 +40,8 @@ def documento_tesoreria(nombre,moneda,flujos,fecha_base,saldo_inicial,tasa_anual
     reportes.comprobar(doc)
     return doc
 
-def exportar_tesoreria(proyecto_id,nombre,moneda,flujos,fecha_base,saldo_inicial,tasa_anual,ruta,decimales=2):
-    doc=documento_tesoreria(nombre,moneda,flujos,fecha_base,saldo_inicial,tasa_anual,decimales)
+def exportar_tesoreria(proyecto_id,nombre,moneda,flujos,fecha_base,saldo_inicial,tasa_anual,ruta,decimales=2, *, resultado_archivado=None):
+    doc=documento_tesoreria(nombre,moneda,flujos,fecha_base,saldo_inicial,tasa_anual,decimales,
+                            resultado_archivado=resultado_archivado)
     p=SimpleNamespace(id=proyecto_id,nombre=nombre,moneda=contexto.moneda(moneda))
     reportes.generar_documento(doc,p,ruta,proyecto={"id":proyecto_id,"nombre":nombre,"moneda":moneda})
