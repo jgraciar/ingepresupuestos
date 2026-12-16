@@ -18,7 +18,7 @@ from core.mediciones_pzh import leer_certificaciones_pzh
 def leer_precios_pzh(datos):
     if not isinstance(datos, bytes) or not 570 <= len(datos) <= 256*1024*1024:
         raise FormatoCYPInvalido("Longitud de catálogo no contrastada.")
-    if datos[:4]!=bytes(4) or struct.unpack_from("<I",datos,16)[0] not in (2,9,37,51):
+    if datos[:4]!=bytes(4) or struct.unpack_from("<I",datos,16)[0] not in (2,9,22,23,37,45,51):
         raise FormatoCYPInvalido("Cabecera no contrastada.")
     n,inicio,fin,_=struct.unpack_from("<IIII",datos,34)
     siguiente=struct.unpack_from("<I",datos,126)[0]
@@ -85,7 +85,9 @@ def leer_precios_pzh(datos):
     return MappingProxyType(precios)
 
 
-def resumir_certificaciones(lineas,precios):
+def resumir_certificaciones(lineas,precios,*,decimales_parcial=None):
+    if decimales_parcial is not None and (type(decimales_parcial) is not int or not 0<=decimales_parcial<=8):
+        raise FormatoCYPInvalido("Precisión de medición no contrastada.")
     por_fase=defaultdict(lambda:defaultdict(D))
     for m in lineas:
         por_fase[m.fase]
@@ -95,6 +97,8 @@ def resumir_certificaciones(lineas,precios):
         precio=precios.get(m.hijo)
         if precio is None or not isinstance(precio,D) or not precio.is_finite():
             raise FormatoCYPInvalido("Medición certificada sin precio contrastado.")
+        if decimales_parcial is not None:
+            q=q.quantize(D(1).scaleb(-decimales_parcial),rounding=ROUND_HALF_UP)
         por_fase[m.fase][m.padre,m.hijo]+=q
     if not por_fase:
         return ()
@@ -114,5 +118,6 @@ def resumir_certificaciones(lineas,precios):
     return tuple(resultado)
 
 
-def auditar_importes_certificados_pzh(datos):
-    return resumir_certificaciones(leer_certificaciones_pzh(datos),leer_precios_pzh(datos))
+def auditar_importes_certificados_pzh(datos,*,decimales_parcial=None):
+    return resumir_certificaciones(leer_certificaciones_pzh(datos),leer_precios_pzh(datos),
+                                   decimales_parcial=decimales_parcial)
