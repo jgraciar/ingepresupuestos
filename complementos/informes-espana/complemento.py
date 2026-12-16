@@ -348,7 +348,7 @@ def _precio_letras(p, valor):
 
 
 def cuadro_precios_1(p):
-    if p.ajustes.get("modelo_carreteras", {}).get("activo"):
+    if _configuracion(p, "modelo_carreteras").get("activo"):
         return _cuadro_carreteras(p, 1)
     filas = [[x.item, x.unidad, x.descripcion, x.precio_unitario,
               _precio_letras(p, x.precio_unitario)] for x in p.hojas()]
@@ -360,7 +360,7 @@ def cuadro_precios_1(p):
 
 
 def cuadro_precios_2(p):
-    if p.ajustes.get("modelo_carreteras", {}).get("activo"):
+    if _configuracion(p, "modelo_carreteras").get("activo"):
         return _cuadro_carreteras(p, 2)
     bloques = [_cabecera(p), api.Parrafo(
         "Desglose de los precios registrados por componentes. La valoración "
@@ -1245,6 +1245,18 @@ def configurar_contrato(ctx):
                        texto="Introduzca las condiciones documentadas. No se toma el total del presupuesto como adjudicación.")
     if r is not None:
         _guardar_cert_ajustes(ctx, p, a, {**a, **_contrato_cert(r)})
+
+
+def _configuracion(obj, clave):
+    valor = getattr(obj, "ajustes", {}).get(clave, {})
+    if isinstance(valor, str):
+        try:
+            valor = json.loads(valor)
+        except (ValueError, TypeError) as exc:
+            raise api.ErrorComplemento("Configuración documental no válida: " + clave) from exc
+    if not isinstance(valor, dict):
+        raise api.ErrorComplemento("Configuración documental no válida: " + clave)
+    return valor
 
 
 def _json_cert(x):
@@ -8104,7 +8116,7 @@ def _motor_vec():
 
 def configurar_vec(ctx):
     motor = _motor_vec()
-    anterior = ctx.ajustes.get("vec", {})
+    anterior = _configuracion(ctx, "vec")
     respuesta = ctx.pedir_datos("Valor estimado del contrato", [
         *[api.Dato(k, t, "numero", float(anterior.get(k, 0)),
                    minimo=0, maximo=1e12, decimales=ctx.presupuesto.decimales)
@@ -8124,14 +8136,14 @@ def configurar_vec(ctx):
                                   ctx.presupuesto.decimales)
     except ValueError as exc:
         raise api.ErrorComplemento(str(exc)) from exc
-    ctx.guardar_ajustes({**ctx.ajustes, "vec": {
+    ctx.guardar_ajustes({**ctx.ajustes, "vec": _json_cert({
         **{k: str(v) for k, _, v in filas},
-        "referencia": respuesta["referencia"].strip(), "sin_solapes": True}})
+        "referencia": respuesta["referencia"].strip(), "sin_solapes": True})})
 
 
 def informe_vec(p):
     motor = _motor_vec()
-    datos = p.ajustes.get("vec", {})
+    datos = _configuracion(p, "vec")
     if not datos.get("sin_solapes") or not datos.get("referencia", "").strip():
         raise api.ErrorComplemento("Configure y justifique previamente el valor estimado.")
     try:
@@ -8165,7 +8177,7 @@ _EXPEDIENTE_CAMPOS = (
 )
 
 def configurar_expediente(ctx):
-    anterior = ctx.ajustes.get("expediente_documental", {})
+    anterior = _configuracion(ctx, "expediente_documental")
     respuesta = ctx.pedir_datos("Identificación del expediente", [
         *[api.Dato(k, t, "texto", anterior.get(k, "")) for k, t in _EXPEDIENTE_CAMPOS],
         api.Dato("incluir_en_informes", "Incluir identificación y firmas en informes de presupuesto", "si_no", anterior.get("incluir_en_informes", False))],
@@ -8179,16 +8191,16 @@ def configurar_expediente(ctx):
             date.fromisoformat(datos["fecha"])
         except ValueError as exc:
             raise api.ErrorComplemento("Fecha del documento no válida.") from exc
-    ctx.guardar_ajustes({**ctx.ajustes, "expediente_documental": datos})
+    ctx.guardar_ajustes({**ctx.ajustes, "expediente_documental": _json_cert(datos)})
 
 
 def _identificacion_expediente(p):
-    datos = p.ajustes.get("expediente_documental", {})
+    datos = _configuracion(p, "expediente_documental")
     return api.Campos([(t, datos.get(k) or "No consignado") for k, t in _EXPEDIENTE_CAMPOS])
 
 
 def _firmas_expediente(p):
-    datos = p.ajustes.get("expediente_documental", {})
+    datos = _configuracion(p, "expediente_documental")
     return [api.Titulo("Identificación para firma", 2),
             api.Campos([("Autor", datos.get("autor") or "No consignado"),
                         ("Revisión", datos.get("responsable") or "No consignado")]),
@@ -8202,7 +8214,7 @@ def portada_expediente(p):
 
 def resumen_licitacion(p):
     bloques = [_cabecera(p), _identificacion_expediente(p), *_bloques_resumen(p)]
-    if p.ajustes.get("vec", {}).get("sin_solapes"):
+    if _configuracion(p, "vec").get("sin_solapes"):
         bloques += [api.Titulo("Valor estimado del contrato", 2), *informe_vec(p).bloques[1:]]
     else:
         bloques.append(api.Parrafo("Valor estimado del contrato pendiente de declaración."))
@@ -8215,7 +8227,7 @@ def _con_expediente(fn, recurso=False):
     def reporte(p):
         doc = fn(p)
         if (fn in (portada_expediente, resumen_licitacion)
-                or not p.ajustes.get("expediente_documental", {}).get("incluir_en_informes")):
+                or not _configuracion(p, "expediente_documental").get("incluir_en_informes")):
             return doc
         # No alterar documentos históricos ni registros contractuales.
         if not recurso and fn not in (precios_auxiliares, precios_descompuestos, cuadro_precios_1,
@@ -8260,7 +8272,7 @@ def _costes_pbl(p, datos):
 
 
 def configurar_desglose_pbl(ctx):
-    anterior = ctx.ajustes.get("desglose_pbl", {})
+    anterior = _configuracion(ctx, "desglose_pbl")
     respuesta = ctx.pedir_datos("Desglose de costes del PBL", [
         api.Dato("indirectos", "Costes indirectos incluidos en el PEM", "numero",
                  float(anterior.get("indirectos", 0)), minimo=0, maximo=1e12,
@@ -8282,11 +8294,11 @@ def configurar_desglose_pbl(ctx):
         return
     _costes_pbl(ctx.presupuesto, respuesta)
     _salarios_pbl(ctx.presupuesto, respuesta)
-    ctx.guardar_ajustes({**ctx.ajustes, "desglose_pbl": {**respuesta, "indirectos": str(respuesta["indirectos"])}})
+    ctx.guardar_ajustes({**ctx.ajustes, "desglose_pbl": _json_cert({**respuesta, "indirectos": str(respuesta["indirectos"])})})
 
 
 def informe_desglose_pbl(p):
-    datos = p.ajustes.get("desglose_pbl", {})
+    datos = _configuracion(p, "desglose_pbl")
     if not datos:
         return api.Documento("Desglose de costes del presupuesto base de licitación",
             [_cabecera(p), api.Parrafo("Pendiente de configurar y conciliar los costes.")])
@@ -8334,7 +8346,7 @@ def _anualidades(p, datos):
 
 
 def configurar_anualidades(ctx):
-    anterior = ctx.ajustes.get("anualidades", {})
+    anterior = _configuracion(ctx, "anualidades")
     filas = anterior.get("distribucion", [])
     # Migración de la entrada provisional sin perder datos.
     if isinstance(filas, str):
@@ -8364,13 +8376,13 @@ def configurar_anualidades(ctx):
         if asignado != total:
             continue
         _anualidades(p, respuesta)
-        ctx.guardar_ajustes({**ctx.ajustes, "anualidades": respuesta})
+        ctx.guardar_ajustes({**ctx.ajustes, "anualidades": _json_cert(respuesta)})
         return
 
 
 def informe_anualidades(p):
     titulo = "Distribución del presupuesto por anualidades"
-    datos = p.ajustes.get("anualidades", {})
+    datos = _configuracion(p, "anualidades")
     if not datos:
         return api.Documento(titulo, [_cabecera(p), api.Parrafo("Distribución pendiente de consignar.")])
     filas, total = _anualidades(p, datos)
@@ -8461,7 +8473,7 @@ def _datos_carreteras(p, datos):
 
 def configurar_modelo_carreteras(ctx):
     p = ctx.presupuesto
-    anterior = ctx.ajustes.get("modelo_carreteras", {})
+    anterior = _configuracion(ctx, "modelo_carreteras")
     prev = {str(f["id"]): f["tipo"] for f in anterior.get("unidades", [])}
     respuesta = ctx.pedir_datos("Modelo de Carreteras (OC 4/2026)", [
         api.Dato("activo", "Activar modelo de cuadros de precios", "si_no", anterior.get("activo", False)),
@@ -8480,11 +8492,11 @@ def configurar_modelo_carreteras(ctx):
         return
     if respuesta.get("activo"):
         _datos_carreteras(p, respuesta)
-    ctx.guardar_ajustes({**ctx.ajustes,"modelo_carreteras":respuesta})
+    ctx.guardar_ajustes({**ctx.ajustes,"modelo_carreteras":_json_cert(respuesta)})
 
 
 def _cuadro_carreteras(p, numero):
-    datos = p.ajustes["modelo_carreteras"]
+    datos = _configuracion(p, "modelo_carreteras")
     tipos, partes = _datos_carreteras(p, datos)
     titulo = f"Cuadro de precios n.º {numero}"
     bloques = [_cabecera(p), api.Parrafo("Modelo basado en OC 4/2026, apartado 10. Referencia PPTP: "+datos["referencia"])]
