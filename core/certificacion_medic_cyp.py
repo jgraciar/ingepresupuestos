@@ -79,7 +79,8 @@ def leer_resumen_certificaciones_v5(registro):
     l=_Lector(registro.principal)
     if registro.clave!=b"DG_DATCERTIF" or len(registro.secundario):
         raise FormatoCYPInvalido("Resumen de certificaciones no contrastado.")
-    if bytes(l.leer(8))!=b"\xff\xff\x05\x00\x01\x00\x00\x01":
+    cab=bytes(l.leer(8))
+    if cab[:4]!=b"\xff\xff\x05\x00" or cab[4:6] not in (b"\x01\x00",b"\x0c\x00") or cab[6:]!=b"\x00\x01":
         raise FormatoCYPInvalido("Variante de resumen no contrastada.")
     l.leer(24)
     n=l.entero()
