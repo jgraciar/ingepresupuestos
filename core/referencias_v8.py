@@ -59,24 +59,34 @@ def cruzar_referencias(datos, tabla):
             alto, bajo = struct.unpack_from("<HH", e, ancho-8)
             pagina, offset = divmod((alto << 16)+bajo+2, 512)
             candidatos = paginas.get(pagina, ())
-            if len(candidatos) != 1:
-                motivo = "página de datos ausente o duplicada"
+            if not candidatos:
+                motivo = "página de datos ausente"
             elif offset < 8 or (offset-8)%fijo or offset+fijo>512:
                 motivo = "dirección de registro desalineada"
             else:
-                r = candidatos[0][offset:offset+fijo]
-                try:
-                    coincidencia = clave(r) == k
-                except FormatoCYPInvalido:
-                    coincidencia = False
-                indicador = struct.unpack_from("<H", r, fijo-2)[0]
-                if not coincidencia:
+                coincidencias = set()
+                for candidato in candidatos:
+                    r = candidato[offset:offset+fijo]
+                    try:
+                        coincide = clave(r) == k
+                    except FormatoCYPInvalido:
+                        coincide = False
+                    if coincide:
+                        coincidencias.add(r)
+                if not coincidencias:
                     motivo = "clave de datos no coincide"
-                elif indicador not in (0, 1):
-                    motivo = "indicador interno no contrastado"
+                elif len(coincidencias) != 1:
+                    motivo = "versiones del registro ambiguas"
                 else:
-                    registros[k].add(r)
-                    continue
+                    r = next(iter(coincidencias))
+                    indicador = struct.unpack_from("<H", r, fijo-2)[0]
+                    if indicador not in (0, 1):
+                        motivo = "indicador interno no contrastado"
+                    else:
+                        registros[k].add(r)
+                        if len(candidatos) > 1:
+                            incidencias["página repetida corroborada por clave y dirección"] += 1
+                        continue
             pendientes[k].add(motivo)
             incidencias[motivo] += 1
     salida = {}
