@@ -10,7 +10,7 @@ import struct
 from core.lector_cyp import FormatoCYPInvalido
 from core.lector_tablas_v8 import inspeccionar_tabla
 
-_CODIGO = re.compile(rb"[A-Za-z0-9_.%+-]{1,15}")
+_CODIGO = re.compile(rb"[A-Za-z0-9_.%+-]{1,13}")
 
 
 @dataclass(frozen=True)
@@ -54,7 +54,7 @@ def leer_indice_parcial(datos, tabla):
         for j in range(n):
             pos = 16 + j*ancho
             padre = _codigo(p[pos:pos+13])
-            clave = padre if tabla == "C" else (padre, _codigo(p[pos+13:pos+28]))
+            clave = padre if tabla == "C" else (padre, _codigo(p[pos+13:pos+26]))
             if clave in claves:
                 duplicados += 1
             claves.add(clave)
