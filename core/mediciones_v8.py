@@ -8,7 +8,7 @@ productos de dimensiones M.
 """
 from collections import defaultdict
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP, localcontext
 import math
 import struct
 from types import MappingProxyType
@@ -176,3 +176,40 @@ def leer_tabla_mu(datos,tabla):
         salida.append(RegistroMU(padre,hijo,r[0] if tabla=="M" else None,
                                  fase,ref,_u16(r,ancho-2),campos,bruto))
     return tuple(salida)
+
+
+def auditar_parciales_mu(mediciones, cantidades, *, decimales=2):
+    """Contrasta la regla de parciales observada en la clase 2 de la obra.
+
+    El primer factor ausente equivale a unidades no consignadas (cero);
+    las demás dimensiones ausentes se omiten del producto. No se corrigen
+    las cantidades declaradas ni se deducen fases de certificación.
+    """
+    if type(decimales) is not int or not 0 <= decimales <= 6:
+        _error("Precisión de medición no válida.")
+    q=Decimal(1).scaleb(-decimales)
+    totales=defaultdict(Decimal)
+    declarados={}
+    with localcontext() as ctx:
+        ctx.prec=60
+        for m in mediciones:
+            if m.clase!=2 or not any(t in m.campos for t in (12,13,14,15)):
+                continue
+            k=(m.padre,m.hijo,m.fase)
+            parcial=m.campos.get(12,Decimal(0))
+            for t in (13,14,15):
+                parcial*=m.campos.get(t,Decimal(1))
+            totales[k]+=parcial.quantize(q,rounding=ROUND_HALF_UP)
+        for u in cantidades:
+            k=(u.padre,u.hijo,u.fase)
+            if k in declarados:
+                _error("Cantidad U duplicada.")
+            declarados[k]=u.campos.get(3,Decimal(0)).quantize(q,rounding=ROUND_HALF_UP)
+    diferencias=tuple((k,totales[k],declarados[k]) for k in sorted(totales.keys()&declarados.keys())
+                      if totales[k]!=declarados[k])
+    comparables=len(totales.keys()&declarados.keys())
+    return {"comparables":comparables,"coincidentes":comparables-len(diferencias),
+            "diferencias":diferencias,
+            "sin_cantidad":tuple(sorted(totales.keys()-declarados.keys())),
+            "sin_medicion":tuple(sorted(declarados.keys()-totales.keys())),
+            "importacion_autorizada":False}
