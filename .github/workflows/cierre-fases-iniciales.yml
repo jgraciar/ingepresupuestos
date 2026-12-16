@@ -339,3 +339,42 @@ jobs:
           name: evidencia-pdf-entorno
           path: evidencia/
           retention-days: 7
+
+  mtop-606:
+    name: Importación de lista oficial MTOP 606
+    needs: [idiomas, pdf-entorno]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Descargar y verificar muestra oficial
+        run: |
+          curl --fail --location --retry 3 --max-time 120 -A 'Mozilla/5.0' 'https://www.gub.uy/ministerio-transporte-obras-publicas/sites/ministerio-transporte-obras-publicas/files/2026-08/Lista%20oficial%20062026verfin-007.xlsx' -o "$RUNNER_TEMP/lista606.xlsx"
+          echo "10200ae605f4d16a9befb7f96196a9626283728895973f666b716ca4db4b2706  $RUNNER_TEMP/lista606.xlsx" | sha256sum -c -
+          echo "INGEPRES_MTOP_606=$RUNNER_TEMP/lista606.xlsx" >> "$GITHUB_ENV"
+      - name: Dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0
+          python -m pip install -r requirements.txt pytest
+      - name: Validar importación real sin omisiones
+        run: |
+          python -m pytest tests/test_importar_excel_columnas.py::test_lista_mtop_606 -v -rs --junitxml=mtop.xml
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          casos = list(ET.parse('mtop.xml').iter('testcase'))
+          assert len(casos) == 1
+          assert all(casos[0].find(t) is None for t in ('skipped', 'failure', 'error'))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidencia-mtop-606
+          path: mtop.xml
+          retention-days: 7
