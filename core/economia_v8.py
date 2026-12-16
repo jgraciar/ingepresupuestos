@@ -23,7 +23,11 @@ class ConceptoV8:
     codigo: bytes
     unidad: str
     resumen: str
-    precio: Decimal
+    precio: Decimal | None
+    divisa: str = ""
+    indicador: int | None = None
+    tipo: int | None = None
+    campos_adicionales: bytes = b""
 
 
 @dataclass(frozen=True)
@@ -32,6 +36,7 @@ class LecturaEconomicaV8:
     pendientes: object
     indicadores_pendientes: object
     paginas_datos_pendientes: int
+    conceptos_sin_precio: object
 
 
 def _fragmento_local(p, slot):
@@ -84,27 +89,46 @@ def _campos(codigo, r):
             raise FormatoCYPInvalido("Cadena incompleta o no válida.") from e
 
     # Campos opcionales observados en el mismo catálogo.
+    indicador = tipo = None
     if r[pos:pos+1] == b"\x01":
+        if pos+3 > len(r):
+            raise FormatoCYPInvalido("Indicador truncado.")
+        indicador = struct.unpack_from("<H", r, pos+1)[0]
         pos += 3
     if r[pos:pos+1] == b"\x02":
+        if pos+2 > len(r):
+            raise FormatoCYPInvalido("Tipo truncado.")
+        tipo = r[pos+1]
         pos += 2
     if r[pos:pos+1] == b"\x04":
         _, pos = cadena(pos+1)
-    unidad = resumen = ""
+    unidad = resumen = divisa = ""
     if r[pos:pos+1] == b"\x05":
         unidad, pos = cadena(pos+1)
     if r[pos:pos+1] == b"\x06":
         resumen, pos = cadena(pos+1)
+    if r[pos:pos+1] == b"\x07":
+        divisa, pos = cadena(pos+1)
     if r[pos:pos+1] == b"\x08":
+        if pos+3 > len(r):
+            raise FormatoCYPInvalido("Campo auxiliar truncado.")
         pos += 3
     if r[pos:pos+1] != b"\x09":
+        resto = r[pos:]
+        # En las variantes contrastadas, la ausencia de precio es un dato,
+        # no un precio cero. Las extensiones observadas se preservan.
+        if tipo in (4, 5, 6, 8, 9) and resto in (
+                b"", b"\x0e\x03\x0f\x03\x10\x03\x11\x03\x12\x03"):
+            return ConceptoV8(codigo, unidad, resumen, None, divisa,
+                              indicador, tipo, resto)
         raise FormatoCYPInvalido("Precio explícito no localizado.")
     if pos+9 > len(r):
         raise FormatoCYPInvalido("Precio truncado.")
     precio = struct.unpack_from("<d", r, pos+1)[0]
     if not math.isfinite(precio):
         raise FormatoCYPInvalido("Precio no finito.")
-    return ConceptoV8(codigo, unidad, resumen, Decimal(str(precio)))
+    return ConceptoV8(codigo, unidad, resumen, Decimal(str(precio)), divisa,
+                      indicador, tipo, r[pos+9:])
 
 
 def leer_economia_v8(datos, *, exigir_indice=False):
@@ -151,6 +175,7 @@ def leer_economia_v8(datos, *, exigir_indice=False):
             else:
                 referencias[codigo].add((struct.unpack_from("<H", ref, 1)[0], ref[3]))
     conceptos = {}
+    sin_precio = {}
     for codigo, refs in referencias.items():
         if codigo in pendientes:
             continue
@@ -162,8 +187,13 @@ def leer_economia_v8(datos, *, exigir_indice=False):
             pendientes[codigo] = "Página ausente o duplicada."
             continue
         try:
-            conceptos[codigo] = _campos(codigo, _registro_encadenado(paginas, pagina, slot))
+            concepto = _campos(codigo, _registro_encadenado(paginas, pagina, slot))
+            if concepto.precio is None:
+                sin_precio[codigo] = concepto
+            else:
+                conceptos[codigo] = concepto
         except FormatoCYPInvalido as e:
             pendientes[codigo] = str(e)
     return LecturaEconomicaV8(MappingProxyType(conceptos), MappingProxyType(pendientes),
-                             MappingProxyType(dict(indicadores)), paginas_pendientes)
+                             MappingProxyType(dict(indicadores)), paginas_pendientes,
+                             MappingProxyType(sin_precio))
