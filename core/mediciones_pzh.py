@@ -65,7 +65,7 @@ def leer_certificaciones_pzh(datos):
 def _leer_tabla(datos,directorio,certificacion):
     if not isinstance(datos, bytes) or not 570 <= len(datos) <= _MAX_BYTES:
         _error("Longitud PZH no contrastada.")
-    if datos[:4] != bytes(4) or struct.unpack_from("<I", datos, 16)[0] not in (9,37,51):
+    if datos[:4] != bytes(4) or struct.unpack_from("<I", datos, 16)[0] not in (2,9,37,51):
         _error("Variante de directorio PZH no contrastada.")
     n, inicio, fin, segundo = struct.unpack_from("<IIII", datos, directorio)
     if n > _MAX_LINEAS or not 570 <= inicio <= fin <= segundo <= len(datos):
@@ -104,7 +104,7 @@ def _leer_tabla(datos,directorio,certificacion):
                 if pos >= len(r):
                     _error("Indicador de medición truncado.")
                 valor = r[pos]
-                if (tag == 1 and valor != 2) or (tag == 2 and valor != 1):
+                if (tag == 1 and valor not in (1,2)) or (tag == 2 and valor != 1):
                     _error("Indicador de medición no contrastado.")
                 valores[tag] = valor
                 pos += 1
