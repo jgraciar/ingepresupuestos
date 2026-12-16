@@ -48,5 +48,34 @@ class IndiceParcialTest(unittest.TestCase):
                 leer_indice_parcial(datos, tipo)
 
 
+class ContrasteClavesTest(unittest.TestCase):
+    def test_fuentes_independientes_e_indicadores(self):
+        from core.indice_parcial_v8 import contrastar_claves_conceptos
+        pagina = bytearray(512)
+        pagina[:2] = b"\x00D"
+        struct.pack_into("<HH", pagina, 4, 0x8004, 1)
+        for j, (clave, indicador) in enumerate([(b"A01", 1), (b"A03", 1),
+                                                (b"A03", 1), (b"A04", 0)]):
+            p = 8 + j*19
+            pagina[p:p+13] = clave.ljust(13, b" ")
+            struct.pack_into("<H", pagina, p+17, indicador)
+        r = contrastar_claves_conceptos(tabla("C", [b"A01", b"A02"]) + pagina)
+        self.assertEqual(r.comunes, (b"A01",))
+        self.assertEqual(r.solo_indice, (b"A02",))
+        self.assertEqual(r.solo_datos, (b"A03",))
+        self.assertEqual(r.duplicados_datos, 1)
+        self.assertEqual(r.indicadores_pendientes, ((0, 1),))
+        self.assertEqual(r.paginas_datos, 1)
+
+    def test_variante_pendiente(self):
+        from core.indice_parcial_v8 import contrastar_claves_conceptos
+        pagina = bytearray(512)
+        pagina[:2] = b"\x00D"
+        struct.pack_into("<HH", pagina, 4, 0x801b, 1)
+        r = contrastar_claves_conceptos(tabla("C", [b"A01"]) + pagina)
+        self.assertEqual(r.paginas_datos_pendientes, 1)
+        self.assertEqual(r.solo_indice, (b"A01",))
+
+
 if __name__ == "__main__":
     unittest.main()
