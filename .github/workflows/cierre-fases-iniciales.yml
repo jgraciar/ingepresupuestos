@@ -47,7 +47,7 @@ jobs:
           if-no-files-found: warn
 
   regresion:
-    needs: idiomas
+    needs: [idiomas, pdf-entorno]
     name: Regresión completa del núcleo
     runs-on: ubuntu-22.04
     timeout-minutes: 60
@@ -103,7 +103,7 @@ jobs:
           retention-days: 7
 
   obra-real:
-    needs: idiomas
+    needs: [idiomas, pdf-entorno]
     name: Contraste íntegro de Alicante en la misma revisión
     runs-on: ubuntu-22.04
     timeout-minutes: 30
@@ -138,7 +138,7 @@ jobs:
           retention-days: 7
 
   fuentes:
-    needs: idiomas
+    needs: [idiomas, pdf-entorno]
     name: Contraste en línea de fuentes oficiales
     runs-on: ubuntu-22.04
     timeout-minutes: 15
@@ -175,7 +175,7 @@ jobs:
           retention-days: 7
 
   landaben:
-    needs: idiomas
+    needs: [idiomas, pdf-entorno]
     name: Presupuesto oficial de Landaben y recálculo
     runs-on: ubuntu-22.04
     timeout-minutes: 25
@@ -235,7 +235,7 @@ jobs:
           retention-days: 7
 
   windows-calc:
-    needs: idiomas
+    needs: [idiomas, pdf-entorno]
     name: Windows con Calc y las comprobaciones anteriormente omitidas
     runs-on: windows-latest
     timeout-minutes: 45
