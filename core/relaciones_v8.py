@@ -65,7 +65,8 @@ def leer_relaciones_v8(datos):
             if ref[0] != 0:
                 raise FormatoCYPInvalido("Referencia de relación no contrastada.")
             pagina = struct.unpack_from("<H", ref, 1)[0]
-            datos_relacion = _reconstruir_fragmentos(paginas, pagina, ref[3])
+            datos_relacion = _reconstruir_fragmentos(paginas, pagina, ref[3],
+                                                       corroborar_fragmentos=True)
             relaciones[clave] = interpretar_relacion(clave, datos_relacion)
         except FormatoCYPInvalido as e:
             pendientes[clave] = str(e)
