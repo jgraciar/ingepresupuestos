@@ -82,8 +82,9 @@ def _reconstruir_fragmentos(paginas, pagina, slot, *, corroborar_fragmentos=Fals
         slot = siguiente[3]
 
 
-def _registro_encadenado(paginas, pagina, slot):
-    datos = _reconstruir_fragmentos(paginas, pagina, slot)
+def _registro_encadenado(paginas, pagina, slot, *, corroborar_fragmentos=False):
+    datos = _reconstruir_fragmentos(paginas, pagina, slot,
+                                     corroborar_fragmentos=corroborar_fragmentos)
     if not datos.endswith(b"\x3a\x01"):
         raise FormatoCYPInvalido("Terminador de registro no contrastado.")
     return datos[:-2]
@@ -156,7 +157,7 @@ def leer_economia_v8(datos, *, exigir_indice=False):
         p = datos[inicio:inicio+512]
         if p[:2] == b"\x00V":
             paginas[struct.unpack_from("<H", p, 2)[0]].append(p)
-        elif p[:2] == b"\x00D":
+        elif p[:2] == b"\x00D" and not exigir_indice:
             control, variante = struct.unpack_from("<HH", p, 4)
             n = control & 0x0fff
             if control & 0xf000 != 0x8000 or variante != 1 or not 1 <= n <= 26:
@@ -194,11 +195,9 @@ def leer_economia_v8(datos, *, exigir_indice=False):
             pendientes[codigo] = "Referencias ambiguas."
             continue
         pagina, slot = next(iter(refs))
-        if len(paginas[pagina]) != 1:
-            pendientes[codigo] = "Página ausente o duplicada."
-            continue
         try:
-            concepto = _campos(codigo, _registro_encadenado(paginas, pagina, slot))
+            concepto = _campos(codigo, _registro_encadenado(
+                paginas, pagina, slot, corroborar_fragmentos=exigir_indice))
             if concepto.precio is None:
                 sin_precio[codigo] = concepto
             else:
