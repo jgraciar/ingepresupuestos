@@ -105,6 +105,7 @@ def auditar_historico(base):
             "lineas_jerarquia":sum(len(c.relaciones) for c in conceptos.values() if c.tipo in (3,7)),
             "referencias_pendientes":faltantes,
             "metadatos_indice_bytes":len(base.metadatos_indice),
+            "conciliacion":dict(Counter(f.estado for f in conciliar_historico(conceptos))),
             "autorizacion_importacion":False}
 
 
