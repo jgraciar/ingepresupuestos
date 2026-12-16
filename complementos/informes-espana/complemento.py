@@ -8250,12 +8250,12 @@ def _con_expediente(fn, recurso=False):
 
 def _costes_pbl(p, datos):
     d = p.decimales
-    def importe(v):
+    def importe(v, admitir_negativo=False):
         try:
             if isinstance(v, bool):
                 raise ValueError()
             x = Decimal(str(v))
-            if not x.is_finite() or x < 0:
+            if not x.is_finite() or (x < 0 and not admitir_negativo):
                 raise ValueError()
             return x.quantize(Decimal(1).scaleb(-d), rounding=ROUND_HALF_UP)
         except (ValueError, InvalidOperation, TypeError) as exc:
@@ -8269,7 +8269,7 @@ def _costes_pbl(p, datos):
     filas = [("Costes directos de ejecución", pem-ci), ("Costes indirectos de ejecución", ci)]
     for l in p.pie:
         if l.tipo != "subtotal":
-            filas.append((_rotulo_pie(p,l) if not l.es_impuesto else l.etiqueta or l.nombre, importe(l.valor)))
+            filas.append((_rotulo_pie(p,l) if not l.es_impuesto else l.etiqueta or l.nombre, importe(l.valor, admitir_negativo=True)))
     total = sum(v for _,v in filas)
     if total != importe(p.total):
         raise api.ErrorComplemento("El desglose no concilia con el total registrado.")
