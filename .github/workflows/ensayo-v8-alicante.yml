@@ -1,0 +1,37 @@
+name: Ensayo ida y vuelta V8 Alicante
+on:
+  push:
+    branches: [prueba-ida-vuelta-v8-alicante]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  alicante:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0
+          python -m pip install -r requirements.txt
+      - name: Descargar y verificar BC3 oficial
+        run: |
+          curl --fail --location --retry 2 --max-time 60 --proto '=https' --proto-redir '=https' 'https://www.alicante.es/docs/contratacion/Ciudad_Justicia_BC3.zip' -o "$RUNNER_TEMP/alicante.zip"
+          echo "07b7afa5ec28f2a73c8a93f3b5992e6c4e0a4a06ae8e88f8f108fa5dcc171324  $RUNNER_TEMP/alicante.zip" | sha256sum -c
+      - name: Importar, generar binarios experimentales y reimportar
+        run: python -m scripts.ensayo_v8_alicante "$RUNNER_TEMP/alicante.zip" evidencia-v8
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: alicante-ensayo-v8-no-publicable
+          path: evidencia-v8/
+          if-no-files-found: warn
+          retention-days: 7
