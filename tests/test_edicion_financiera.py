@@ -42,3 +42,23 @@ def test_precision_activa_nuevo_escenario(monkeypatch, decimales):
         assert dlg.entradas()["decimales"] == decimales
     finally:
         dlg.close()
+
+
+@pytest.mark.parametrize("credito", [False, True])
+def test_exportar_tesoreria_archivada_sin_recalculo(monkeypatch, tmp_path, credito):
+    from core import reportes_tesoreria as rep
+    from core.tesoreria_obra import analizar_tesoreria
+    from core.financiacion_obra import simular_linea_credito
+    inicio = date(2026, 1, 1)
+    flujos = (Flujo(inicio, CLASES[2], D("12.345"), "Pago"),)
+    args = (flujos, inicio, D("0"), D(".045"))
+    resultado = (simular_linea_credito(*args, LineaCredito(D("100"), D(".06"),
+        D("1"), date(2026, 2, 1)), 3) if credito else analizar_tesoreria(*args, 3))
+    def prohibido(*a, **k):
+        pytest.fail("No debe recalcular una versión histórica")
+    monkeypatch.setattr(rep, "analizar_tesoreria", prohibido)
+    for ext in ("pdf", "xlsx"):
+        ruta = tmp_path / ("historico." + ext)
+        rep.exportar_tesoreria(1, "Histórico v1", "Soles", *args, str(ruta), 3,
+                               resultado_archivado=resultado)
+        assert ruta.stat().st_size > 0
