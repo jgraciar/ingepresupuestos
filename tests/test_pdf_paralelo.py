@@ -144,15 +144,27 @@ def test_la_huella_mide_los_numeros_con_la_fuente_efectiva(monkeypatch):
     from PySide6.QtGui import QFontDatabase
     if 'Inter' in QFontDatabase.families():
         pytest.skip('Inter ya está instalada en el sistema')
-    sin = _huella_sin_lista(monkeypatch)
+    # Qt inicializa las sustituciones y métricas de tablas de forma diferida.
+    # Medir en caliente en los tres estados, sin tolerancias ni redondeos
+    # adicionales, y exigir que la huella se estabilice.
+    def estable():
+        _huella_sin_lista(monkeypatch)
+        a = _huella_sin_lista(monkeypatch)
+        assert _huella_sin_lista(monkeypatch) == a
+        return a
+
+    sin = estable()
     ids = [QFontDatabase.addApplicationFont(r) for r in _INTER]
     try:
-        con = _huella_sin_lista(monkeypatch)
+        assert all(i >= 0 for i in ids)
+        assert 'Inter' in QFontDatabase.families()
+        con = estable()
     finally:
         for i in ids:
-            QFontDatabase.removeApplicationFont(i)
+            assert QFontDatabase.removeApplicationFont(i)
+    assert 'Inter' not in QFontDatabase.families()
     assert sin != con
-    assert _huella_sin_lista(monkeypatch) == sin        # quitada, como antes
+    assert estable() == sin        # quitada, como antes
 
 
 @pytest.mark.skipif((os.cpu_count() or 1) < 2, reason='un solo núcleo')
