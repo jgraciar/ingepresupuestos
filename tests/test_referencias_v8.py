@@ -72,6 +72,31 @@ class ReferenciasV8Test(unittest.TestCase):
         self.assertFalse(r.registros)
         self.assertIn(b"U01",r.pendientes)
 
+    def test_indicadores_distintos_mismo_contenido(self):
+        original = tabla("C", indicador=1)
+        copia = bytearray(original[1024:1536])
+        struct.pack_into("<H", copia, 25, 2)
+        r = cruzar_referencias(original+copia,"C")
+        self.assertIn(b"U01",r.registros)
+        self.assertTrue(r.incidencias)
+
+    def test_ocurrencias_separadas(self):
+        original = tabla("R")
+        idx = bytearray(original[512:1024])
+        d = bytearray(original[1024:1536])
+        struct.pack_into("<H",idx,6,2)
+        idx[52:88] = idx[16:52]
+        idx[52+26:52+28] = b" 0"
+        struct.pack_into("<HH",idx,52+28,1,56)
+        d[58:108] = d[8:58]
+        d[58+26:58+28] = b" 0"
+        datos = original[:512]+idx+d+original[1536:]
+        r = leer_relaciones_v8(datos, conservar_ocurrencias=True)
+        self.assertEqual(len(r.relaciones),2)
+        self.assertFalse(r.pendientes)
+        self.assertEqual({x.ocurrencia for x in r.relaciones.values()},
+                         {b"  ",b" 0"})
+
     def test_lectura_estricta_de_precio(self):
         from core.economia_v8 import leer_economia_v8
         contenido = b"\x05ud\x00\x06Resumen\x00\x09"+struct.pack("<d",12.5)+b"\x3a\x01"
