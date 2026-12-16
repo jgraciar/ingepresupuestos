@@ -5,7 +5,7 @@ Los campos explícitos se preservan. Los porcentajes y variantes desconocidas
 no se convierten en rendimientos ni se usan para recalcular presupuestos.
 """
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 import math
 import struct
@@ -22,6 +22,7 @@ class RelacionV8:
     clase: str
     valor_explicito: Decimal | None
     bytes_adicionales: bytes
+    ocurrencia: bytes = b"  "
 
 
 @dataclass(frozen=True)
@@ -50,8 +51,10 @@ def interpretar_relacion(clave, datos):
     return RelacionV8(padre, hijo, clase, Decimal(str(valor)), resto)
 
 
-def leer_relaciones_v8(datos):
-    cruce = cruzar_referencias(datos, "R")
+def leer_relaciones_v8(datos, *, conservar_ocurrencias=False):
+    """El modo completo distingue líneas con el mismo par padre-hijo."""
+    cruce = cruzar_referencias(datos, "R",
+                               conservar_ocurrencias=conservar_ocurrencias)
     paginas = defaultdict(list)
     for inicio in range(0, len(datos), 512):
         p = datos[inicio:inicio+512]
@@ -67,7 +70,10 @@ def leer_relaciones_v8(datos):
             pagina = struct.unpack_from("<H", ref, 1)[0]
             datos_relacion = _reconstruir_fragmentos(paginas, pagina, ref[3],
                                                        corroborar_fragmentos=True)
-            relaciones[clave] = interpretar_relacion(clave, datos_relacion)
+            relacion = interpretar_relacion(clave[:2], datos_relacion)
+            if conservar_ocurrencias:
+                relacion = replace(relacion, ocurrencia=clave[2])
+            relaciones[clave] = relacion
         except FormatoCYPInvalido as e:
             pendientes[clave] = str(e)
     return LecturaRelacionesV8(MappingProxyType(relaciones),
