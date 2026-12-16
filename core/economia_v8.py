@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Lectura parcial de campos económicos de la tabla C de la versión 8.
 
-Solo admite registros locales de la variante contrastada. Las continuaciones,
-los indicadores desconocidos y los precios ausentes quedan pendientes.
+Reconstruye registros locales y cadenas de fragmentos contrastadas.
+Los indicadores desconocidos y los precios ausentes quedan pendientes.
 No convierte el catálogo ni atribuye un precio cero a un campo ausente.
 """
 from collections import Counter, defaultdict
@@ -33,22 +33,43 @@ class LecturaEconomicaV8:
     paginas_datos_pendientes: int
 
 
-def _registro_local(p, slot):
+def _fragmento_local(p, slot):
     n = struct.unpack_from("<H", p, 10)[0]
     if not 0 <= slot < n <= 240:
         raise FormatoCYPInvalido("Índice de registro fuera de rango.")
     a = struct.unpack_from("<H", p, 510-slot*2)[0]
     b = struct.unpack_from("<H", p, 508-slot*2)[0]
-    if not 12 <= a < b <= 512-2*(n+1) or b-a < 6:
+    if not 12 <= a < b <= 512-2*(n+1) or b-a < 4:
         raise FormatoCYPInvalido("Límites de registro incoherentes.")
-    if p[a:a+4] != b"\xff"*4:
-        raise FormatoCYPInvalido("Registro con continuación no interpretada.")
-    return p[a+4:b-2]
+    return p[a:a+4], p[a+4:b]
+
+
+def _registro_encadenado(paginas, pagina, slot):
+    vistos = set()
+    bloques = []
+    while True:
+        ref = (pagina, slot)
+        if ref in vistos or len(vistos) >= 256:
+            raise FormatoCYPInvalido("Cadena cíclica o superior al límite.")
+        vistos.add(ref)
+        candidatos = paginas.get(pagina, ())
+        if len(candidatos) != 1:
+            raise FormatoCYPInvalido("Página ausente o duplicada.")
+        siguiente, bloque = _fragmento_local(candidatos[0], slot)
+        bloques.append(bloque)
+        if siguiente == b"\xff"*4:
+            datos = b"".join(bloques)
+            if not datos.endswith(b"\x3a\x01"):
+                raise FormatoCYPInvalido("Terminador de registro no contrastado.")
+            return datos[:-2]
+        if siguiente[0] != 0:
+            raise FormatoCYPInvalido("Variante de continuación desconocida.")
+        pagina = struct.unpack_from("<H", siguiente, 1)[0]
+        slot = siguiente[3]
 
 
 def _campos(codigo, r):
-    if r[:1] != b"\x01" or r[3:4] != b"\x02" or r[5:6] != b"\x04":
-        raise FormatoCYPInvalido("Prefijo económico desconocido.")
+    pos = 0
 
     def cadena(pos):
         try:
@@ -57,15 +78,20 @@ def _campos(codigo, r):
         except (ValueError, UnicodeError) as e:
             raise FormatoCYPInvalido("Cadena incompleta o no válida.") from e
 
-    _, pos = cadena(6)
+    # Campos opcionales observados en el mismo catálogo.
+    if r[pos:pos+1] == b"\x01":
+        pos += 3
+    if r[pos:pos+1] == b"\x02":
+        pos += 2
+    if r[pos:pos+1] == b"\x04":
+        _, pos = cadena(pos+1)
     unidad = resumen = ""
     if r[pos:pos+1] == b"\x05":
         unidad, pos = cadena(pos+1)
     if r[pos:pos+1] == b"\x06":
         resumen, pos = cadena(pos+1)
-    if r[pos:pos+1] != b"\x08":
-        raise FormatoCYPInvalido("Campo auxiliar no contrastado.")
-    pos += 3
+    if r[pos:pos+1] == b"\x08":
+        pos += 3
     if r[pos:pos+1] != b"\x09":
         raise FormatoCYPInvalido("Precio explícito no localizado.")
     if pos+9 > len(r):
@@ -120,7 +146,7 @@ def leer_economia_v8(datos):
             pendientes[codigo] = "Página ausente o duplicada."
             continue
         try:
-            conceptos[codigo] = _campos(codigo, _registro_local(paginas[pagina][0], slot))
+            conceptos[codigo] = _campos(codigo, _registro_encadenado(paginas, pagina, slot))
         except FormatoCYPInvalido as e:
             pendientes[codigo] = str(e)
     return LecturaEconomicaV8(MappingProxyType(conceptos), MappingProxyType(pendientes),
