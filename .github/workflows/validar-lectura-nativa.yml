@@ -31,3 +31,4 @@ jobs:
       - run: python -m unittest discover -s tests -p test_paquete_v8.py -v
       - run: python -m unittest discover -s tests -p test_integracion_v8.py -v
       - run: python -m unittest discover -s tests -p test_biblioteca_v8.py -v
+      - run: python -m unittest discover -s tests -p test_palabras_v8.py -v
