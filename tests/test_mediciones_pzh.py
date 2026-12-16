@@ -58,6 +58,29 @@ class MedicionesPZHTest(unittest.TestCase):
         self.assertEqual(a.indicador,1)
         self.assertEqual(b.parcial,Decimal("-2.4"))
 
+    def test_seleccion_e_identificadores_secundarios(self):
+        n=bytearray(muestra(certificacion=True))
+        _,inicio,fin,segundo=struct.unpack_from("<IIII",n,474)
+        segundo_registro=inicio+12+struct.unpack_from("<I",n,inicio)[0]
+        struct.pack_into("<I",n,inicio+8,1)
+        struct.pack_into("<I",n,segundo_registro+8,0)
+        clave=n[inicio+13:inicio+42]
+        n.extend(clave+struct.pack("<I",0))
+        struct.pack_into("<II",n,522,1,1)
+        struct.pack_into("<I",n,566,len(n))
+        a,b=leer_certificaciones_pzh(bytes(n))
+        self.assertEqual((a.identificador_secundario,b.identificador_secundario),(1,0))
+        n[-5]=3
+        with self.assertRaises(FormatoCYPInvalido):
+            leer_certificaciones_pzh(bytes(n))
+
+    def test_orden_de_fases_distinto(self):
+        n=bytearray(muestra(certificacion=True))
+        segundo=struct.unpack_from("<I",n,486)[0]
+        n[segundo:segundo+66]=n[segundo+33:segundo+66]+n[segundo:segundo+33]
+        a,b=leer_certificaciones_pzh(bytes(n))
+        self.assertEqual((a.fase,b.fase),(5,6))
+
     def test_fase_no_corroborada(self):
         n=bytearray(muestra(certificacion=True))
         n[-5]=3
