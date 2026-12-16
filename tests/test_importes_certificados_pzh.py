@@ -22,6 +22,13 @@ class ImportesCertificadosTest(unittest.TestCase):
         with self.assertRaises(FormatoCYPInvalido):
             leer_precios_pzh(datos[:-1]+b"\xff")
 
+    def test_redondeo_de_parciales_configurable(self):
+        lineas=[MedicionPZH(b"A",b"U",i,b"",D("1.005"),None,None,None)
+                for i in range(2)]
+        precios={b"U":D("4")}
+        self.assertEqual(resumir_certificaciones(lineas,precios)[0][1],D("8.04"))
+        self.assertEqual(resumir_certificaciones(lineas,precios,decimales_parcial=2)[0][1],D("8.08"))
+
     def test_acumulado_por_partida_con_deducciones(self):
         def m(p,i,q,f,aux=None):
             return MedicionPZH(p,b"U",i,b"",D(q),None,None,None,f,
