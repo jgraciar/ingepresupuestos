@@ -1377,7 +1377,7 @@ def _grupos_cu(bc3: dict) -> dict[str, str]:
 
 def import_biblioteca_bc3(ruta: str, modo: str = 'merge',
                           nombre_base: str | None = None,
-                          progreso=None) -> dict:
+                          progreso=None, *, antes_commit=None) -> dict:
     """Importa una base de precios BC3 a la Biblioteca de CU.
 
     Cada concepto DESCOMPUESTO (con ~D y que no es capítulo) es un CU; sus
@@ -1423,6 +1423,7 @@ def import_biblioteca_bc3(ruta: str, modo: str = 'merge',
     n_creados = n_actualizados = n_ignorados = n_items = n_rec = 0
     n_cuadran = 0
     descuadres: list[tuple] = []
+    trazabilidad = {} if antes_commit is not None else None
     try:
         # Catálogo actual en memoria
         rec_por_clave: dict[tuple, int] = {}
@@ -1487,6 +1488,8 @@ def import_biblioteca_bc3(ruta: str, modo: str = 'merge',
             existente = cola.pop(0) if cola else None
             if existente and modo == 'solo_nuevos':
                 n_ignorados += 1
+                if trazabilidad is not None:
+                    trazabilidad[cod] = (existente, 'ignorado', None)
                 continue
             if existente and modo == 'merge':
                 cu_id = existente
@@ -1502,6 +1505,8 @@ def import_biblioteca_bc3(ruta: str, modo: str = 'merge',
                     "VALUES (?,?,0,?,?,?,0)", (desc, und, costo, grupo, specs))
                 cu_id = cur.lastrowid
                 n_creados += 1
+            if trazabilidad is not None:
+                trazabilidad[cod] = (cu_id, 'actualizado' if existente and modo == 'merge' else 'creado', costo)
             for it in items:
                 filas_items.append((cu_id, recurso_id(it), 0.0,
                                     it['cantidad'], it['precio']))
@@ -1513,7 +1518,12 @@ def import_biblioteca_bc3(ruta: str, modo: str = 'merge',
         conn.executemany(
             "INSERT INTO biblioteca_acu_items (cu_id, recurso_id, cuadrilla, "
             "cantidad, precio) VALUES (?,?,?,?,?)", filas_items)
+        if antes_commit is not None:
+            antes_commit(conn, trazabilidad)
         conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
     finally:
         conn.close()
 
