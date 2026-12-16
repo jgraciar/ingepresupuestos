@@ -77,9 +77,10 @@ def conciliar_precio(padre, relaciones, conceptos, *, decimales=2):
         ctx.prec = 60
         total = bruto = Decimal(0)
         for r in relaciones:
-            if r.padre != padre.codigo or r.hijo in vistos or r.hijo == padre.codigo:
+            clave = (r.hijo, r.ocurrencia)
+            if r.padre != padre.codigo or clave in vistos or r.hijo == padre.codigo:
                 raise FormatoCYPInvalido("Relación duplicada, circular o ajena.")
-            vistos.add(r.hijo)
+            vistos.add(clave)
             if r.hijo not in conceptos:
                 raise FormatoCYPInvalido("Concepto dependiente ausente.")
             p = calcular_parcial(r, conceptos[r.hijo], decimales=decimales)
