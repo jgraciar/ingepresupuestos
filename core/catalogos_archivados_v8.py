@@ -9,7 +9,6 @@ from decimal import Decimal as D
 import gzip
 import io
 import json
-from pathlib import Path
 from core.lector_cyp import FormatoCYPInvalido
 
 _MAX_MODELO=256*1024*1024
@@ -98,7 +97,7 @@ def incorporar_simple_v8(id_importacion,codigo,*,confirmar=False):
         raise FormatoCYPInvalido("Confirme la incorporación del concepto.")
     with closing(get_db()) as conn:
         try:
-            modelo,mapa,_=_leer(conn,id_importacion)
+            modelo,mapa,fila=_leer(conn,id_importacion)
             c=modelo["conceptos"].get(codigo)
             if (not c or c["estado"]!="precio" or c["precio"] is None
                     or c["tipo"] not in (5,6,7,8) or codigo in mapa
@@ -136,13 +135,21 @@ def incorporar_simple_v8(id_importacion,codigo,*,confirmar=False):
                 cur=conn.execute("""INSERT INTO biblioteca_cu
                     (descripcion,unidad,rendimiento,costo_unitario,grupo,especificaciones,usos)
                     VALUES (?,?,0,?,?,?,0)""",
-                    (resumen,unidad,coste,modelo["conceptos"].get(
-                        next((k for k,v in modelo["conceptos"].items() if v["tipo"]==4),""),{}
-                    ).get("resumen","Catálogo nativo V8"),desc))
+                    (resumen,unidad,coste,fila["raiz"],desc))
                 destino="cu"
             else:
                 tipo={6:"MO",7:"EQ",8:"MAT"}[c["tipo"]]
                 prefijo={6:"01",7:"03",8:"02"}[c["tipo"]]
+                unidad=_unidad_insumo(unidad)
+                igual=conn.execute("SELECT id FROM recursos WHERE tipo=? AND descripcion=? "
+                                   "AND unidad=? AND precio=? ORDER BY id LIMIT 1",
+                                   (tipo,resumen,unidad,float(precio))).fetchone()
+                if igual:
+                    conn.execute("INSERT INTO conceptos_simples_v8 VALUES (?,?,?,?)",
+                                 (id_importacion,codigo,"recurso",igual[0]))
+                    conn.commit()
+                    return {"destino":"recurso","id":igual[0],"existente":True,
+                            "precio_original":str(precio)}
                 n=conn.execute("SELECT MAX(CAST(SUBSTR(codigo,3) AS INTEGER)) "
                                "FROM recursos WHERE SUBSTR(codigo,1,2)=? AND LENGTH(codigo)=7",
                                (prefijo,)).fetchone()[0] or 0
@@ -152,7 +159,7 @@ def incorporar_simple_v8(id_importacion,codigo,*,confirmar=False):
                 cur=conn.execute("""INSERT INTO recursos
                     (codigo,descripcion,tipo,unidad,precio,indice_inei)
                     VALUES (?,?,?,?,?,'')""",
-                    (interno,resumen,tipo,_unidad_insumo(unidad),float(precio)))
+                    (interno,resumen,tipo,unidad,float(precio)))
                 destino="recurso"
             id_destino=cur.lastrowid
             conn.execute("INSERT INTO conceptos_simples_v8 VALUES (?,?,?,?)",
