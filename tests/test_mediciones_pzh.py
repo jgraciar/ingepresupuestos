@@ -50,6 +50,20 @@ class MedicionesPZHTest(unittest.TestCase):
         self.assertEqual(a.parcial,Decimal(0))
         self.assertEqual(b.parcial,Decimal("-2.4"))
 
+    def test_cabecera_horaria_y_presupuesto_sin_mediciones(self):
+        for segundo in range(60):
+            n=bytearray(muestra(certificacion=True))
+            struct.pack_into("<IIII",n,4,14000,23,59,segundo)
+            struct.pack_into("<IIII",n,386,0,600,600,600)
+            # La tabla vacía termina donde comienza la certificación.
+            self.assertEqual(leer_mediciones_pzh(bytes(n)),())
+            self.assertEqual(len(leer_certificaciones_pzh(bytes(n))),2)
+        for offset,valor in ((8,24),(12,60),(16,60)):
+            n=bytearray(muestra(certificacion=True))
+            struct.pack_into("<I",n,offset,valor)
+            with self.assertRaises(FormatoCYPInvalido):
+                leer_certificaciones_pzh(bytes(n))
+
     def test_variante_2_y_deduccion(self):
         n=bytearray(muestra(certificacion=True))
         struct.pack_into("<I",n,16,2)
