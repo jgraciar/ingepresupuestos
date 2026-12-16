@@ -50,7 +50,7 @@ def _fragmento_local(p, slot):
     return p[a:a+4], p[a+4:b]
 
 
-def _reconstruir_fragmentos(paginas, pagina, slot):
+def _reconstruir_fragmentos(paginas, pagina, slot, *, corroborar_fragmentos=False):
     vistos = set()
     bloques = []
     while True:
@@ -60,8 +60,19 @@ def _reconstruir_fragmentos(paginas, pagina, slot):
         vistos.add(ref)
         candidatos = paginas.get(pagina, ())
         if len(candidatos) != 1:
-            raise FormatoCYPInvalido("Página ausente o duplicada.")
-        siguiente, bloque = _fragmento_local(candidatos[0], slot)
+            if not corroborar_fragmentos:
+                raise FormatoCYPInvalido("Página ausente o duplicada.")
+            fragmentos = set()
+            for candidato in candidatos:
+                try:
+                    fragmentos.add(_fragmento_local(candidato, slot))
+                except FormatoCYPInvalido:
+                    continue
+            if len(fragmentos) != 1:
+                raise FormatoCYPInvalido("Fragmento ausente o ambiguo.")
+            siguiente, bloque = next(iter(fragmentos))
+        else:
+            siguiente, bloque = _fragmento_local(candidatos[0], slot)
         bloques.append(bloque)
         if siguiente == b"\xff"*4:
             return b"".join(bloques)
