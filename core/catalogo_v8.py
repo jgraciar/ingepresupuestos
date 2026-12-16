@@ -76,6 +76,7 @@ def auditar_catalogo(economia, relaciones, textos, tablas=(), *, orden=None, dir
     incidencias["conceptos con precio"] = len(economia.conceptos)
     incidencias["conceptos sin precio explícito"] = len(economia.conceptos_sin_precio)
     incidencias["conceptos pendientes"] = len(economia.pendientes)
+    incidencias["conceptos recuperados en revisión"] = len(getattr(economia,"conceptos_en_revision",{}))
     incidencias["relaciones recuperadas"] = len(relaciones.relaciones)
     incidencias["relaciones pendientes"] = len(relaciones.pendientes)
     incidencias["textos recuperados"] = len(textos.textos)
