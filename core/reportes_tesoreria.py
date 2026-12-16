@@ -9,6 +9,9 @@ from core.tesoreria_obra import analizar_tesoreria
 def documento_tesoreria(nombre,moneda,flujos,fecha_base,saldo_inicial,tasa_anual,decimales=2, *, resultado_archivado=None):
     r=(analizar_tesoreria(flujos,fecha_base,saldo_inicial,tasa_anual,decimales)
        if resultado_archivado is None else resultado_archivado)
+    credito=r if 'resultado' in r else None
+    if credito is not None:
+        r=credito['resultado']
     d=decimales
     bloques=[api.Campos([("Obra",nombre),("Moneda",moneda),
         ("Fecha base",fecha_base.isoformat()),("Tasa efectiva anual",format(tasa_anual*100,"f")+" %"),
@@ -36,6 +39,11 @@ def documento_tesoreria(nombre,moneda,flujos,fecha_base,saldo_inicial,tasa_anual
         api.SaltoPagina(),api.Titulo("Movimientos previstos",2),
         _tabla(["Fecha","Clase","Concepto",("Importe",d)],
             [[f.fecha.isoformat(),f.clase,f.concepto,_n(f.importe)] for f in r["flujos"]])]
+    if credito is not None:
+        bloques.extend([api.SaltoPagina(),api.Titulo("Línea de crédito simulada",2),
+            _tabla(["Concepto",("Importe",d)],[[titulo,_n(credito[k])] for titulo,k in (
+                ("Deuda pendiente","deuda_final"),("Máximo utilizado","maximo_utilizado"),
+                ("Límite disponible","limite_disponible"),("Costes financieros","costes_financieros"))])])
     doc=api.Documento("Tesorería y rentabilidad de obra",bloques,horizontal=True)
     reportes.comprobar(doc)
     return doc
