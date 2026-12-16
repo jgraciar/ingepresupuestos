@@ -3331,3 +3331,19 @@ def test_anualidades_validacion_previa_saldos(modulo):
         modulo._filas_anualidades(p, {"distribucion": [
             {"ejercicio": "2027", "importe": 100},
             {"ejercicio": "2027", "importe": 115.99}]})
+
+
+def test_desglose_pbl_con_descuento_registrado(modulo):
+    from dataclasses import replace
+    p = _obra_presupuesto()
+    p.pie = (*p.pie, replace(p.pie[0], nombre="Descuento", codigo="DTO", valor=-10))
+    p.total = 205.99
+    datos = {"indirectos": "20", "referencia": "Anejo"}
+    filas, total = modulo._costes_pbl(p, datos)
+    assert str(total) == "205.99"
+    assert filas[-1][1] == -10
+    with pytest.raises(api.ErrorComplemento):
+        modulo._costes_pbl(p, {**datos, "indirectos": "-1"})
+    p.total = 215.99
+    with pytest.raises(api.ErrorComplemento):
+        modulo._costes_pbl(p, datos)
