@@ -8288,19 +8288,26 @@ def _anualidades(p, datos):
     quantum = Decimal(1).scaleb(-p.decimales)
     filas = []
     vistos = set()
-    for linea in datos.get("distribucion", "").splitlines():
-        if not linea.strip():
-            continue
+    distribucion = datos.get("distribucion", [])
+    if isinstance(distribucion, str):
         try:
-            ejercicio, importe = (x.strip() for x in linea.split(";"))
+            distribucion = [dict(ejercicio=e.strip(), importe=v.strip())
+                            for e,v in (l.split(";") for l in distribucion.splitlines() if l.strip())]
+        except ValueError as exc:
+            raise api.ErrorComplemento("Distribución anterior no válida.") from exc
+    for linea in distribucion:
+        try:
+            ejercicio = str(linea["ejercicio"]).strip()
             if not re.fullmatch(r"[0-9]{4}", ejercicio) or not 1900 <= int(ejercicio) <= 9999 or ejercicio in vistos:
                 raise ValueError()
-            v = Decimal(importe.replace(",", "."))
+            if isinstance(linea["importe"], bool):
+                raise ValueError()
+            v = Decimal(str(linea["importe"]).replace(",", "."))
             if not v.is_finite() or v < 0:
                 raise ValueError()
             v = v.quantize(quantum, rounding=ROUND_HALF_UP)
-        except (ValueError, InvalidOperation) as exc:
-            raise api.ErrorComplemento("Anualidad no válida o duplicada: "+linea) from exc
+        except (ValueError, InvalidOperation, TypeError, KeyError) as exc:
+            raise api.ErrorComplemento("Anualidad no válida o duplicada: "+str(linea)) from exc
         vistos.add(ejercicio)
         filas.append((ejercicio, v))
     total = sum((v for _, v in filas), Decimal(0))
@@ -8313,14 +8320,37 @@ def _anualidades(p, datos):
 
 def configurar_anualidades(ctx):
     anterior = ctx.ajustes.get("anualidades", {})
-    respuesta = ctx.pedir_datos("Distribución por anualidades", [
-        api.Dato("distribucion", "Ejercicio; importe total (una línea por ejercicio)", "parrafo", anterior.get("distribucion", "")),
-        api.Dato("referencia", "Referencia documental", "parrafo", anterior.get("referencia", ""))],
-        texto="Ejemplo de formato: 2027; 12500,50. Use importes con impuestos, sin separadores de miles. No acredita disponibilidad de crédito.")
-    if respuesta is None:
+    filas = anterior.get("distribucion", [])
+    # Migración de la entrada provisional sin perder datos.
+    if isinstance(filas, str):
+        filas = [dict(ejercicio=e.strip(), importe=float(v.strip().replace(",", ".")))
+                 for e,v in (l.split(";") for l in filas.splitlines() if l.strip())]
+    referencia = anterior.get("referencia", "")
+    p = ctx.presupuesto
+    q = Decimal(1).scaleb(-p.decimales)
+    total = Decimal(str(p.total)).quantize(q, rounding=ROUND_HALF_UP)
+    while True:
+        asignado = sum((Decimal(str(f["importe"])).quantize(q, rounding=ROUND_HALF_UP)
+                        for f in filas), Decimal(0))
+        respuesta = ctx.pedir_datos("Distribución por anualidades", [
+            api.Dato("distribucion", "Anualidades", "tabla", filas, columnas=[
+                api.Dato("ejercicio", "Ejercicio", "texto", ""),
+                api.Dato("importe", "Importe con impuestos", "numero", 0,
+                         minimo=0, maximo=1e12, decimales=p.decimales)]),
+            api.Dato("referencia", "Referencia documental", "parrafo", referencia)],
+            texto=f"Total: {total}. Distribuido: {asignado}. Pendiente: {total-asignado}. "
+                  "Añada, edite o elimine filas. No acredita disponibilidad de crédito.")
+        if respuesta is None:
+            return
+        filas = respuesta["distribucion"]
+        referencia = respuesta["referencia"]
+        asignado = sum((Decimal(str(f["importe"])).quantize(q, rounding=ROUND_HALF_UP)
+                        for f in filas), Decimal(0))
+        if asignado != total:
+            continue
+        _anualidades(p, respuesta)
+        ctx.guardar_ajustes({**ctx.ajustes, "anualidades": respuesta})
         return
-    _anualidades(ctx.presupuesto, respuesta)
-    ctx.guardar_ajustes({**ctx.ajustes, "anualidades": respuesta})
 
 
 def informe_anualidades(p):
