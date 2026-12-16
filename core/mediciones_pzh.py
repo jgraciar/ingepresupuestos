@@ -4,7 +4,8 @@
 El lector no necesita el BC3 ni busca cadenas por similitud. Usa la
 entrada de directorio en el desplazamiento 386, los registros delimitados
 por longitud y los dos índices de 32 y 33 bytes. Las extensiones no
-interpretadas se rechazan. No atribuye significado a certificaciones.
+interpretadas se rechazan. El segundo directorio contiene las líneas de
+certificación, identificadas por fase e índice recíproco.
 """
 from dataclasses import dataclass
 from decimal import Decimal
@@ -28,6 +29,18 @@ class MedicionPZH:
     longitud: Decimal | None
     anchura: Decimal | None
     altura: Decimal | None
+    fase: int = 1
+    indicador: int | None = None
+    estado: int | None = None
+    valor_auxiliar: Decimal | None = None
+
+    @property
+    def parcial(self):
+        """Producto de dimensiones, sin tomar el campo auxiliar como cantidad."""
+        dimensiones = (self.unidades,self.longitud,self.anchura,self.altura)
+        if all(v is None for v in dimensiones):
+            return None
+        return math.prod(v if v is not None else Decimal(1) for v in dimensiones)
 
 
 def _error(mensaje):
@@ -42,17 +55,25 @@ def _clave(k):
 
 
 def leer_mediciones_pzh(datos):
-    if not isinstance(datos, bytes) or not 474 <= len(datos) <= _MAX_BYTES:
+    return _leer_tabla(datos,386,False)
+
+
+def leer_certificaciones_pzh(datos):
+    return _leer_tabla(datos,474,True)
+
+
+def _leer_tabla(datos,directorio,certificacion):
+    if not isinstance(datos, bytes) or not 570 <= len(datos) <= _MAX_BYTES:
         _error("Longitud PZH no contrastada.")
-    if datos[:4] != bytes(4) or struct.unpack_from("<I", datos, 16)[0] != 37:
+    if datos[:4] != bytes(4) or struct.unpack_from("<I", datos, 16)[0] not in (9,37,51):
         _error("Variante de directorio PZH no contrastada.")
-    n, inicio, fin, segundo = struct.unpack_from("<IIII", datos, 386)
-    if n > _MAX_LINEAS or not 474 <= inicio <= fin <= segundo <= len(datos):
+    n, inicio, fin, segundo = struct.unpack_from("<IIII", datos, directorio)
+    if n > _MAX_LINEAS or not 570 <= inicio <= fin <= segundo <= len(datos):
         _error("Límites de la tabla de mediciones incoherentes.")
     if segundo != fin + 32*n or segundo+33*n > len(datos):
         _error("Longitudes de los índices incoherentes.")
     # El directorio siguiente confirma el final del segundo índice.
-    siguiente = struct.unpack_from("<I", datos, 478)[0]
+    siguiente = struct.unpack_from("<I", datos, directorio+92)[0]
     if segundo+33*n != siguiente:
         _error("Final de la tabla de mediciones no corroborado.")
     registros = {}
@@ -69,7 +90,7 @@ def leer_mediciones_pzh(datos):
             _error("Identificador de medición no corroborado.")
         identificadores.add(ident)
         r = datos[off+12:limite]
-        if r[0] != 0 or r[29] != 1:
+        if r[0] != 0 or (not certificacion and r[29] != 1) or (certificacion and r[29] == 0):
             _error("Variante de registro de medición no contrastada.")
         padre,hijo = _clave(r[1:29])
         valores = {}
@@ -79,13 +100,21 @@ def leer_mediciones_pzh(datos):
             pos += 1
             if tag in valores:
                 _error("Campo de medición duplicado.")
-            if tag == 4:
+            if tag in (1,2):
+                if pos >= len(r):
+                    _error("Indicador de medición truncado.")
+                valor = r[pos]
+                if (tag == 1 and valor != 2) or (tag == 2 and valor != 1):
+                    _error("Indicador de medición no contrastado.")
+                valores[tag] = valor
+                pos += 1
+            elif tag == 4:
                 z = r.find(b"\x00", pos)
                 if z < 0:
                     _error("Comentario de medición truncado.")
                 valores[tag] = r[pos:z]
                 pos = z+1
-            elif 12 <= tag <= 15:
+            elif 12 <= tag <= 16:
                 if pos+8 > len(r):
                     _error("Dimensión truncada.")
                 v = struct.unpack_from("<d", r, pos)[0]
@@ -96,7 +125,8 @@ def leer_mediciones_pzh(datos):
             else:
                 _error("Campo de medición no interpretado.")
         registros[off] = MedicionPZH(padre,hijo,ident,valores.get(4,b""),
-                                     *(valores.get(t) for t in range(12,16)))
+                                     *(valores.get(t) for t in range(12,16)),
+                                     r[29],valores.get(1),valores.get(2),valores.get(16))
         off = limite
     if len(registros) != n or off != fin:
         _error("Número de mediciones no corroborado.")
@@ -106,11 +136,10 @@ def leer_mediciones_pzh(datos):
         orden = []
         for i in range(n):
             e = datos[base+i*ancho:base+(i+1)*ancho]
-            if ancho == 33 and e[28] != 1:
-                _error("Clase de medición no contrastada.")
             ptr = struct.unpack_from("<I", e, ancho-4)[0]
             m = registros.get(ptr)
-            if m is None or ptr in vistos or _clave(e[:28]) != (m.padre,m.hijo):
+            if (m is None or ptr in vistos or _clave(e[:28]) != (m.padre,m.hijo)
+                    or (ancho == 33 and e[28] != m.fase)):
                 _error("Referencia de medición incoherente.")
             vistos.add(ptr)
             orden.append(ptr)
