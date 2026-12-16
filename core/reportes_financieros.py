@@ -6,8 +6,9 @@ from core.complementos import reportes, contexto
 from core.reportes_comparativos import _tabla, _n
 from core.finanzas_ofertas import analizar_finanzas
 
-def documento_financiero(archivo, escenarios, fecha_base, tasa_anual):
-    resultados=analizar_finanzas(archivo,escenarios,fecha_base,tasa_anual)
+def documento_financiero(archivo, escenarios, fecha_base, tasa_anual, *, resultados_archivados=None):
+    resultados=(analizar_finanzas(archivo,escenarios,fecha_base,tasa_anual)
+                if resultados_archivados is None else resultados_archivados)
     c=archivo.ofertas[0].comparacion
     d=c.decimales
     ofertas={o.proyecto_id:o for o in archivo.ofertas}
@@ -41,8 +42,9 @@ def documento_financiero(archivo, escenarios, fecha_base, tasa_anual):
     reportes.comprobar(doc)
     return doc
 
-def exportar_financiero(archivo, escenarios, fecha_base, tasa_anual, ruta):
-    doc=documento_financiero(archivo,escenarios,fecha_base,tasa_anual)
+def exportar_financiero(archivo, escenarios, fecha_base, tasa_anual, ruta, *, resultados_archivados=None):
+    doc=documento_financiero(archivo,escenarios,fecha_base,tasa_anual,
+                            resultados_archivados=resultados_archivados)
     c=archivo.ofertas[0].comparacion
     p=SimpleNamespace(id=archivo.proyecto_base_id,nombre=c.nombre_base,moneda=contexto.moneda(c.moneda))
     reportes.generar_documento(doc,p,ruta,proyecto={"id":archivo.proyecto_base_id,
