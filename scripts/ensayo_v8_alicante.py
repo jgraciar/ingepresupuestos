@@ -188,15 +188,15 @@ def construir(bc,destino):
             raise FormatoCYPInvalido("Padre ausente del catálogo.")
         cuentas=Counter()
         previas=[]
+        importes=calc.importes(padre) if padre not in caps else []
         explicitos=any(p for *_,p in ls)
         for i,(h,fac,ren,pcts) in enumerate(ls):
             if h not in c:
                 raise FormatoCYPInvalido("Hijo ausente del catálogo.")
             ocurrencia=cuentas[h]
             cuentas[h]+=1
-            if ocurrencia>1:
-                if ocurrencia>2:
-                    raise FormatoCYPInvalido("Más de dos ocurrencias: variante aún no interpretada.")
+            if ocurrencia>=2:
+                raise FormatoCYPInvalido("Más de dos ocurrencias: variante aún no interpretada.")
             suf=b"  " if ocurrencia==0 else b" 0"
             ident=clave(padre)+clave(h)+suf
             cant=calc.cantidad_linea(padre,h,fac,ren)
@@ -216,7 +216,7 @@ def construir(bc,destino):
                 reg=b"\x0e"+numero(valor)
             if padre not in caps:
                 # Calcular sobre el modelo BC3 de entrada, no sobre el lector V8.
-                previas.append(calc.importes(padre)[i])
+                previas.append(importes[i])
             if fac!=1 or pcts:
                 incidencias.append([padre,h,"Factor/coeficiente separado o máscara explícita no representados como campos independientes."])
             claves.append(ident)
