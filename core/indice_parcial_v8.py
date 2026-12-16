@@ -60,3 +60,51 @@ def leer_indice_parcial(datos, tabla):
             claves.add(clave)
         leidas += 1
     return IndiceParcialV8(tabla, tuple(sorted(claves)), leidas, pendientes, duplicados)
+
+
+@dataclass(frozen=True)
+class ContrasteClavesV8:
+    comunes: tuple
+    solo_indice: tuple
+    solo_datos: tuple
+    paginas_datos: int
+    duplicados_datos: int
+    indicadores_pendientes: tuple
+    paginas_datos_pendientes: int
+
+
+def contrastar_claves_conceptos(datos):
+    """Contrasta las claves del índice C con los registros fijos de datos.
+
+    Los indicadores distintos de 1 se conservan como incidencias, sin
+    interpretarlos como altas o bajas. Las claves exclusivas de una fuente
+    no autorizan la importación de conceptos.
+    """
+    indice = leer_indice_parcial(datos, "C")
+    claves = set()
+    paginas = duplicados = pendientes = 0
+    indicadores = {}
+    for inicio in range(0, len(datos), 512):
+        p = datos[inicio:inicio+512]
+        if p[:2] != b"\x00D":
+            continue
+        control, variante = struct.unpack_from("<HH", p, 4)
+        n = control & 0x0fff
+        if control & 0xf000 != 0x8000 or variante != 1 or not 1 <= n <= 26:
+            pendientes += 1
+            continue
+        for j in range(n):
+            pos = 8 + j*19
+            clave = _codigo(p[pos:pos+13])
+            indicador = struct.unpack_from("<H", p, pos+17)[0]
+            if indicador != 1:
+                indicadores[indicador] = indicadores.get(indicador, 0) + 1
+                continue
+            if clave in claves:
+                duplicados += 1
+            claves.add(clave)
+        paginas += 1
+    ind = set(indice.claves)
+    return ContrasteClavesV8(tuple(sorted(ind & claves)), tuple(sorted(ind - claves)),
+                           tuple(sorted(claves - ind)), paginas, duplicados,
+                           tuple(sorted(indicadores.items())), pendientes)
