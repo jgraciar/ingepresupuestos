@@ -6,7 +6,48 @@ on:
 permissions:
   contents: read
 jobs:
+  idiomas:
+    name: Comprobación previa obligatoria de idiomas
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0
+          python -m pip install -r requirements.txt pytest pypdfium2
+      - name: Comprobar todos los catálogos
+        run: |
+          python - <<'PY'
+          from scripts import i18n_faltantes as F
+          from utils.i18n import IDIOMAS
+          errores = {}
+          for cod, _, _ in IDIOMAS:
+              if cod != 'es':
+                  faltan = F.faltantes(cod)
+                  print(f'{cod}: {len(faltan)} cadenas pendientes')
+                  if faltan:
+                      errores[cod] = faltan
+          assert not errores, errores
+          PY
+      - name: Pruebas de internacionalización
+        run: python -m pytest tests/test_i18n.py -q --junitxml=idiomas.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidencia-idiomas
+          path: idiomas.xml
+          if-no-files-found: warn
+
   regresion:
+    needs: idiomas
     name: Regresión completa del núcleo
     runs-on: ubuntu-22.04
     timeout-minutes: 60
@@ -62,6 +103,7 @@ jobs:
           retention-days: 7
 
   obra-real:
+    needs: idiomas
     name: Contraste íntegro de Alicante en la misma revisión
     runs-on: ubuntu-22.04
     timeout-minutes: 30
@@ -96,6 +138,7 @@ jobs:
           retention-days: 7
 
   fuentes:
+    needs: idiomas
     name: Contraste en línea de fuentes oficiales
     runs-on: ubuntu-22.04
     timeout-minutes: 15
@@ -132,6 +175,7 @@ jobs:
           retention-days: 7
 
   landaben:
+    needs: idiomas
     name: Presupuesto oficial de Landaben y recálculo
     runs-on: ubuntu-22.04
     timeout-minutes: 25
@@ -191,6 +235,7 @@ jobs:
           retention-days: 7
 
   windows-calc:
+    needs: idiomas
     name: Windows con Calc y las comprobaciones anteriormente omitidas
     runs-on: windows-latest
     timeout-minutes: 45
