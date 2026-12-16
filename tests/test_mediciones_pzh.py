@@ -50,6 +50,14 @@ class MedicionesPZHTest(unittest.TestCase):
         self.assertEqual(a.parcial,Decimal(0))
         self.assertEqual(b.parcial,Decimal("-2.4"))
 
+    def test_variante_2_y_deduccion(self):
+        n=bytearray(muestra(certificacion=True))
+        struct.pack_into("<I",n,16,2)
+        n[600+12+31]=1
+        a,b=leer_certificaciones_pzh(bytes(n))
+        self.assertEqual(a.indicador,1)
+        self.assertEqual(b.parcial,Decimal("-2.4"))
+
     def test_fase_no_corroborada(self):
         n=bytearray(muestra(certificacion=True))
         n[-5]=3
