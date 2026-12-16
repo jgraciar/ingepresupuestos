@@ -27,6 +27,7 @@ CUADROS = (
 
 
 def registrar(app):
+    app.accion("configurar-expediente", "Informes de España: identificación del expediente…", configurar_expediente)
     app.accion("configurar-vec", "Informes de España: valor estimado del contrato…", configurar_vec)
     app.accion("configurar-presupuesto", "Informes de España: criterios del presupuesto…", configurar_presupuesto)
     app.accion("justificar-indirectos", "Informes de España: justificar costes indirectos…", configurar_indirectos)
@@ -94,6 +95,8 @@ def registrar(app):
         ("presupuesto-capitulos", "Presupuesto por capítulos", presupuesto_capitulos),
         ("resumen-presupuesto", "Resumen del presupuesto", resumen_presupuesto),
         ("valor-estimado", "Valor estimado del contrato", informe_vec),
+        ("portada-expediente", "Portada e identificación del expediente", portada_expediente),
+        ("resumen-licitacion", "Resumen económico de licitación", resumen_licitacion),
         ("certificacion-parcial", "Relación valorada del período", certificacion_parcial),
         ("certificacion-origen", "Relación valorada a origen", certificacion_origen),
         ("certificacion-mediciones", "Control de mediciones certificadas", control_mediciones),
@@ -8136,3 +8139,61 @@ def informe_vec(p):
                   [[t, float(v)] for _, t, v in filas] +
                   [api.Fila(["Valor estimado del contrato (VEC)", float(total)], "subtotal")]),
         api.Parrafo("Justificación: " + datos["referencia"])])
+
+
+_EXPEDIENTE_CAMPOS = (
+    ("administracion", "Administración u organismo"),
+    ("organo", "Órgano de contratación"),
+    ("expediente", "Número de expediente"),
+    ("lote", "Lote"),
+    ("emplazamiento", "Emplazamiento"),
+    ("autor", "Autor del proyecto"),
+    ("titulacion", "Titulación del autor"),
+    ("responsable", "Responsable de revisión"),
+    ("fecha", "Fecha del documento (AAAA-MM-DD)"),
+    ("version", "Versión del documento"),
+    ("modelo", "Referencia del modelo o pliego aplicable"),
+)
+
+def configurar_expediente(ctx):
+    anterior = ctx.ajustes.get("expediente_documental", {})
+    respuesta = ctx.pedir_datos("Identificación del expediente", [
+        api.Dato(k, t, "texto", anterior.get(k, "")) for k, t in _EXPEDIENTE_CAMPOS],
+        texto="Datos declarados para documentos de obra. No acreditan firma ni aprobación.")
+    if respuesta is None:
+        return
+    datos = {k: str(respuesta.get(k, "")).strip() for k, _ in _EXPEDIENTE_CAMPOS}
+    if datos["fecha"]:
+        try:
+            date.fromisoformat(datos["fecha"])
+        except ValueError as exc:
+            raise api.ErrorComplemento("Fecha del documento no válida.") from exc
+    ctx.guardar_ajustes({**ctx.ajustes, "expediente_documental": datos})
+
+
+def _identificacion_expediente(p):
+    datos = p.ajustes.get("expediente_documental", {})
+    return api.Campos([(t, datos.get(k) or "No consignado") for k, t in _EXPEDIENTE_CAMPOS])
+
+
+def _firmas_expediente(p):
+    datos = p.ajustes.get("expediente_documental", {})
+    return [api.Titulo("Identificación para firma", 2),
+            api.Campos([("Autor", datos.get("autor") or "No consignado"),
+                        ("Revisión", datos.get("responsable") or "No consignado")]),
+            api.Parrafo("Espacio reservado para firma externa. Documento sin firma ni aprobación acreditada.")]
+
+
+def portada_expediente(p):
+    return api.Documento("Portada e identificación del expediente",
+                         [_cabecera(p), _identificacion_expediente(p), *_firmas_expediente(p)])
+
+
+def resumen_licitacion(p):
+    bloques = [_cabecera(p), _identificacion_expediente(p), *_bloques_resumen(p)]
+    if p.ajustes.get("vec", {}).get("sin_solapes"):
+        bloques += [api.Titulo("Valor estimado del contrato", 2), *informe_vec(p).bloques[1:]]
+    else:
+        bloques.append(api.Parrafo("Valor estimado del contrato pendiente de declaración."))
+    bloques += _firmas_expediente(p)
+    return api.Documento("Resumen económico de licitación", bloques)
