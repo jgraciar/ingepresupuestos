@@ -1357,7 +1357,7 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
         next(r for r in c.de("accion") if r.clave=="configurar-desglose-pbl").funcion(ctx)
         ctx._ui.pedir_datos = lambda *args, **kwargs: dict(distribucion=[dict(ejercicio="2026",importe=40),dict(ejercicio="2027",importe=46.39)],referencia="PCAP anualidades")
         next(r for r in c.de("accion") if r.clave=="configurar-anualidades").funcion(ctx)
-        ctx._ui.pedir_datos = lambda *args, **kwargs: dict(administracion="Organismo de prueba",expediente="EXP-2026",fecha="2026-01-01",incluir_en_informes=False)
+        ctx._ui.pedir_datos = lambda *args, **kwargs: dict(administracion="Organismo de prueba", organo="Órgano de prueba", expediente="EXP-2026", lote="", emplazamiento="", autor="", titulacion="", responsable="", fecha="2026-01-01", version="", modelo="", incluir_en_informes=False)
         next(r for r in c.de("accion") if r.clave=="configurar-expediente").funcion(ctx)
         p = ctx.presupuesto
         assert p.total == 86.39
