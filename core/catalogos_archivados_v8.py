@@ -59,10 +59,15 @@ def buscar_conceptos_v8(modelo,mapa, *, texto="",solo_con_precio=False,
         raise FormatoCYPInvalido("Paginación no válida.")
     q=texto.strip().casefold()
     coincidencias=[]
+    palabras=set()
+    if q:
+        from base64 import b64decode
+        palabras={p["codigo"] for p in modelo.get("palabras_clave",[])
+                  if q in b64decode(p["palabra_base64"]).decode("cp1252").casefold()}
     for codigo,c in modelo["conceptos"].items():
         if solo_con_precio and c["precio"] is None:
             continue
-        if q and q not in codigo.casefold() and q not in c["resumen"].casefold():
+        if q and q not in codigo.casefold() and q not in c["resumen"].casefold() and codigo not in palabras:
             continue
         coincidencias.append(codigo)
     coincidencias.sort()
