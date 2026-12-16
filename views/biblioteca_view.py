@@ -221,6 +221,8 @@ class BibliotecaView(CatalogoTablaMixin, QWidget):
         a_bc3.triggered.connect(self._importar_bc3)
         a_v8 = menu_imp.addAction(icon("biblioteca"),tr("Desde catálogo nativo V8 (.pz8)"))
         a_v8.triggered.connect(self._importar_v8)
+        a_archivo_v8 = menu_imp.addAction(icon("biblioteca"),tr("Catálogos nativos V8 archivados"))
+        a_archivo_v8.triggered.connect(self._catalogos_v8)
         self.btn_import.setMenu(menu_imp)
         top.addWidget(self.btn_import)
 
@@ -861,6 +863,13 @@ class BibliotecaView(CatalogoTablaMixin, QWidget):
         QApplication.restoreOverrideCursor()
         self.cargar()
         QMessageBox.information(self, "Importación completa", resumen_biblioteca(r))
+
+    def _catalogos_v8(self):
+        from views.catalogos_v8_dialog import DialogoCatalogosV8
+        dlg=DialogoCatalogosV8(self)
+        dlg.exec()
+        if dlg.modificado:
+            self.cargar()
 
     def _importar_v8(self):
         from views.importar_v8_dialog import DialogoImportarV8
