@@ -771,14 +771,18 @@ def test_fuentes_oficiales_en_linea(modulo):
     from urllib.request import urlopen
     if os.environ.get("VALIDAR_FUENTES_ESPANA") != "1":
         pytest.skip("Validación externa opcional en CI")
-    try:
-        # Red no disponible: no simular una comprobación efectiva.
-        html = modulo._descargar_boe(modulo._BOE_FORMULAS)
-        trimestre = modulo._descargar_boe("BOE-A-2026-19466")
-        with urlopen(modulo._INE_CSV, timeout=20) as r:
-            csv = r.read(8_000_001).decode("utf-8-sig")
-    except (OSError, api.ErrorComplemento):
-        pytest.skip("Fuentes públicas no accesibles desde el ejecutor")
+    import time
+    for intento in range(3):
+        try:
+            html = modulo._descargar_boe(modulo._BOE_FORMULAS)
+            trimestre = modulo._descargar_boe("BOE-A-2026-19466")
+            with urlopen(modulo._INE_CSV, timeout=45) as r:
+                csv = r.read(8_000_001).decode("utf-8-sig")
+            break
+        except (OSError, api.ErrorComplemento) as exc:
+            if intento == 2:
+                pytest.fail(f"Fuentes oficiales inaccesibles tras tres intentos: {exc!r}")
+            time.sleep(5 * (intento + 1))
     catalogo = modulo._catalogo_obras_boe()
     oficial = modulo._parsear_formulas_boe(html)
     assert set(oficial) == set(catalogo)
