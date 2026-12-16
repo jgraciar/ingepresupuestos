@@ -51,6 +51,15 @@ class ConversionV8Test(unittest.TestCase):
         self.assertEqual(r.conciliacion["U01"],("10.31","10.3","-0.01"))
         self.assertIn(b"|10.31||0|",r.contenido)
 
+    def test_recalculo_explicito_conserva_trazabilidad(self):
+        r=convertir_v8(catalogo("10.31"),divisa="EUR",modo_precio="recalculado")
+        self.assertTrue(r.importacion_autorizada)
+        self.assertEqual(r.modo_precio,"recalculado")
+        self.assertEqual(r.conciliacion["U01"],("10.31","10.3","-0.01"))
+        self.assertIn(b"|10.3||0|",r.contenido)
+        with self.assertRaises(FormatoCYPInvalido):
+            convertir_v8(catalogo(),divisa="EUR",modo_precio="automatico")
+
     def test_conceptos_revision_y_base_ausente(self):
         for c in (catalogo(revision=True),catalogo(sin_base=True)):
             r=convertir_v8(c,divisa="EUR")
