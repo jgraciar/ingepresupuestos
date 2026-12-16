@@ -59,6 +59,19 @@ class ReferenciasV8Test(unittest.TestCase):
             self.assertFalse(r.registros)
             self.assertIn(b"U01",r.pendientes)
 
+    def test_paginas_repetidas(self):
+        original = tabla("C")
+        pagina = bytearray(original[1024:1536])
+        pagina[8] = ord("X")
+        r = cruzar_referencias(original+pagina,"C")
+        self.assertIn(b"U01",r.registros)
+        self.assertTrue(r.incidencias)
+        pagina = bytearray(original[1024:1536])
+        pagina[8+14] ^= 1
+        r = cruzar_referencias(original+pagina,"C")
+        self.assertFalse(r.registros)
+        self.assertIn(b"U01",r.pendientes)
+
     def test_lectura_estricta_de_precio(self):
         from core.economia_v8 import leer_economia_v8
         contenido = b"\x05ud\x00\x06Resumen\x00\x09"+struct.pack("<d",12.5)+b"\x3a\x01"
