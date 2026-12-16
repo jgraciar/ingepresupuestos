@@ -20,7 +20,8 @@ class ReferenciasV8:
     incidencias: object
 
 
-def cruzar_referencias(datos, tabla):
+def cruzar_referencias(datos, tabla, *, conservar_ocurrencias=False):
+    """La clave completa R conserva los dos bytes de ocurrencia observados."""
     if tabla not in ("C", "R"):
         raise FormatoCYPInvalido("Tabla sin esquema contrastado.")
     info = inspeccionar_tabla(datos[:26], len(datos), tabla)
@@ -31,7 +32,15 @@ def cruzar_referencias(datos, tabla):
 
     def clave(r):
         primero = _codigo(r[:13])
-        return primero if tabla == "C" else (primero, _codigo(r[13:26]))
+        if tabla == "C":
+            return primero
+        par = (primero, _codigo(r[13:26]))
+        if conservar_ocurrencias:
+            sufijo = r[26:28]
+            if sufijo not in (b"  ", b" 0"):
+                raise FormatoCYPInvalido("Identificador de ocurrencia no contrastado.")
+            return par + (sufijo,)
+        return par
 
     paginas = defaultdict(list)
     for inicio in range(0, len(datos), 512):
@@ -75,14 +84,17 @@ def cruzar_referencias(datos, tabla):
                         coincidencias.add(r)
                 if not coincidencias:
                     motivo = "clave de datos no coincide"
-                elif len(coincidencias) != 1:
+                elif len({r[:-2] for r in coincidencias}) != 1:
                     motivo = "versiones del registro ambiguas"
                 else:
-                    r = next(iter(coincidencias))
-                    indicador = struct.unpack_from("<H", r, fijo-2)[0]
-                    if indicador not in (0, 1):
+                    validos = {r for r in coincidencias
+                               if struct.unpack_from("<H", r, fijo-2)[0] in (0, 1)}
+                    if not validos:
                         motivo = "indicador interno no contrastado"
                     else:
+                        r = min(validos)
+                        if len(coincidencias) > 1:
+                            incidencias["contenido idéntico con indicadores distintos"] += 1
                         registros[k].add(r)
                         if len(candidatos) > 1:
                             incidencias["página repetida corroborada por clave y dirección"] += 1
@@ -91,11 +103,11 @@ def cruzar_referencias(datos, tabla):
             incidencias[motivo] += 1
     salida = {}
     for k, valores in registros.items():
-        if len(valores) != 1:
+        if len({r[:-2] for r in valores}) != 1:
             pendientes[k].add("registros de datos ambiguos")
             incidencias["registros de datos ambiguos"] += 1
         elif k not in pendientes:
-            salida[k] = next(iter(valores))
+            salida[k] = min(valores)
     return ReferenciasV8(MappingProxyType(salida),
                          MappingProxyType({k: tuple(sorted(v)) for k,v in pendientes.items()}),
                          MappingProxyType(dict(incidencias)))
