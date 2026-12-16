@@ -43,7 +43,7 @@ def test_cuatro_cuadros_sin_mezclar_naturalezas(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == 'reporte']
-    assert len(registros) == 42
+    assert len(registros) == 43
     p = presupuesto()
     esperados = [(["M1", "M2"], 8.0), (["O1"], 40.0),
                  (["E1"], 30.0), (["S1"], 5.0)]
@@ -262,16 +262,16 @@ def test_catalogo_activo_no_simula_gestion_contractual(modulo):
     app = api.Aplicacion("informes-espana")
     modulo.registrar(app)
     registros = [r for r in app._registros if r.clase == "reporte"]
-    assert len(registros) == 42
+    assert len(registros) == 43
     assert {r.clave for r in registros} == {
         "materiales", "mano-obra", "maquinaria", "subcontratas",
         "precios-auxiliares", "precios-descompuestos", "precios-1", "precios-contradictorios", "unidades-incompletas", "justificacion-indirectos",
         "precios-2", "justificacion-precios", "estado-mediciones",
-        "mediciones-presupuesto", "presupuesto-capitulos", "resumen-presupuesto", "valor-estimado", "desglose-pbl", "portada-expediente", "resumen-licitacion",
+        "mediciones-presupuesto", "presupuesto-capitulos", "resumen-presupuesto", "valor-estimado", "desglose-pbl", "anualidades", "portada-expediente", "resumen-licitacion",
         "certificacion-parcial", "certificacion-origen",
         "certificacion-mediciones", "certificacion-economica", "certificacion-capitulos", "hoja-economica-certificacion", "registro-certificaciones", "certificacion-archivada", "seguimiento-contrato", "revision-precios", "catalogo-formulas-revision", "revision-excepcional", "abonos-cuenta", "retenciones-deducciones", "penalidades-garantias", "aprobaciones-pagos", "intereses-demora", "certificacion-final", "tramites-finales", "garantia-obra", "liquidacion-obra", "cierre-contrato-obra"}
     assert {r.clave for r in app._registros if r.clase == "accion"} == {
-        "configurar-presupuesto", "configurar-vec", "configurar-expediente", "configurar-desglose-pbl", "justificar-indirectos", "seleccionar-certificacion", "configurar-certificacion",
+        "configurar-presupuesto", "configurar-vec", "configurar-expediente", "configurar-desglose-pbl", "configurar-anualidades", "justificar-indirectos", "seleccionar-certificacion", "configurar-certificacion",
         "configurar-contrato", "registrar-certificacion", "seleccionar-archivo-certificacion", "proponer-precio-contradictorio", "resolver-precio-contradictorio", "valorar-unidad-incompleta",
         "registrar-modificacion-contrato", "registrar-rectificacion-certificacion", "revertir-movimiento-certificacion", "registrar-revision-precios", "revision-oficial-boe", "revision-unidades-nuevas", "simular-revision-excepcional", "actualizar-calendario-boe", "registrar-abono-cuenta", "amortizar-abono-cuenta", "plan-devolucion-abono", "liberar-garantia-abono", "revertir-abono-cuenta", "registrar-deduccion", "devolver-retencion", "revertir-deduccion", "calcular-penalidad-demora", "calcular-reajuste-garantia", "aprobar-certificacion", "registrar-factura-certificacion", "registrar-pago-certificacion", "revertir-tramite-certificacion", "regularizar-factura-certificacion", "registrar-reembolso-certificacion", "calcular-intereses-demora", "preparar-certificacion-final", "calcular-revision-final", "aprobar-certificacion-final", "facturar-certificacion-final", "cobrar-certificacion-final", "revertir-tramite-final", "configurar-garantia-obra", "registrar-actuacion-garantia", "preparar-liquidacion-obra", "aprobar-liquidacion-obra", "registrar-cobro-liquidacion", "registrar-cancelacion-garantia", "cerrar-contrato-obra"}
     assert not hasattr(modulo, "liquidacion_obra")
@@ -3272,3 +3272,16 @@ def test_desglose_pbl_concilia_sin_duplicar_indirectos(modulo):
     p.total += 1
     with pytest.raises(api.ErrorComplemento):
         modulo._costes_pbl(p, datos)
+
+
+def test_anualidades_conciliadas(modulo):
+    p = _obra_presupuesto()
+    datos = {"distribucion": "2028;115,99\n2027;100", "referencia": "PCAP"}
+    filas, total = modulo._anualidades(p, datos)
+    assert [e for e,v in filas] == ["2027","2028"]
+    assert str(total) == "215.99"
+    p.ajustes["anualidades"] = datos
+    assert modulo.informe_anualidades(p).bloques[2].filas[-1].celdas[-1] == 215.99
+    for distribucion in ("2027;100\n2027;115,99", "2027;215", "2027;NaN", "2027;-1"):
+        with pytest.raises(api.ErrorComplemento):
+            modulo._anualidades(p, {**datos, "distribucion": distribucion})
