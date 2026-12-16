@@ -1109,7 +1109,7 @@ def test_api_certificaciones_lee_precios_cerrados_y_limita_proyecto(admin):
 
 
 def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
-    """Proyecto eléctrico aislado: carga real del complemento y 78 archivos."""
+    """Proyecto eléctrico aislado: carga real del complemento y 86 archivos."""
     from core import valorizacion as v
     from core import temas, paises
     from openpyxl import load_workbook
@@ -1149,7 +1149,7 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
         assert p.total == 86.39
         assert any(l.es_impuesto and 'IVA' in l.nombre for l in p.pie)
         assert p.certificacion(1).importe_periodo == 24
-        assert len(c.de('reporte')) == 39
+        assert len(c.de('reporte')) == 43
         from dataclasses import replace
         p = replace(p, ajustes=dict(cert_gg=13, cert_bi=6, cert_coef=0.9,
                                     cert_iva=21, cert_precios_proyecto=True,
@@ -1352,6 +1352,15 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
         p = ctx.presupuesto
         assert p.ajustes['vec']['base'] == '71.40'
         assert p.total == 86.39
+        ctx.guardar_ajustes_obra({**p.ajustes, "pem_confirmado":True, "licitacion_publica":True}, esperados=p.ajustes)
+        ctx._ui.pedir_datos = lambda *args, **kwargs: dict(indirectos=3, referencia="Anejo CI", aplicacion_salarial="Aplicable", salarial="Convenio de prueba", salarios=[dict(categoria="Oficial",genero="Mujer",importe=10)])
+        next(r for r in c.de("accion") if r.clave=="configurar-desglose-pbl").funcion(ctx)
+        ctx._ui.pedir_datos = lambda *args, **kwargs: dict(distribucion=[dict(ejercicio="2026",importe=40),dict(ejercicio="2027",importe=46.39)],referencia="PCAP anualidades")
+        next(r for r in c.de("accion") if r.clave=="configurar-anualidades").funcion(ctx)
+        ctx._ui.pedir_datos = lambda *args, **kwargs: dict(administracion="Organismo de prueba",expediente="EXP-2026",fecha="2026-01-01",incluir_en_informes=False)
+        next(r for r in c.de("accion") if r.clave=="configurar-expediente").funcion(ctx)
+        p = ctx.presupuesto
+        assert p.total == 86.39
         carpeta = tmp_path / 'informes-espana'
         carpeta.mkdir()
         for r in c.de('reporte'):
@@ -1365,6 +1374,9 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
                     with pdfplumber.open(ruta) as pdf:
                         assert pdf.pages
                         assert any((page.extract_text() or '').strip() for page in pdf.pages)
+                        if r.clave in ("anualidades", "desglose-pbl"):
+                            texto = "\n".join(page.extract_text() or "" for page in pdf.pages)
+                            assert p.moneda.numero(86.39, p.decimales) in texto
                         if r.clave == 'valor-estimado':
                             texto = '\n'.join(page.extract_text() or '' for page in pdf.pages)
                             assert 'PCAP VEC de prueba' in texto
@@ -1423,7 +1435,7 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
                             assert condiciones[:7] == (1, 13, 6, 0.9, 21, 24, 31.10)
                     finally:
                         wb.close()
-        assert len(list(carpeta.iterdir())) == 78
+        assert len(list(carpeta.iterdir())) == 86
         assert contexto.presupuesto(pid, admin, c.id).total == p.total
         from core import exporter
         from core.ingepresupuestos_db_importer import importar_proyecto_db_directo
