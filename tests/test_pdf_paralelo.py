@@ -144,27 +144,49 @@ def test_la_huella_mide_los_numeros_con_la_fuente_efectiva(monkeypatch):
     from PySide6.QtGui import QFontDatabase
     if 'Inter' in QFontDatabase.families():
         pytest.skip('Inter ya está instalada en el sistema')
-    # Qt inicializa las sustituciones y métricas de tablas de forma diferida.
-    # Medir en caliente en los tres estados, sin tolerancias ni redondeos
-    # adicionales, y exigir que la huella se estabilice.
-    def estable():
-        _huella_sin_lista(monkeypatch)
-        a = _huella_sin_lista(monkeypatch)
-        assert _huella_sin_lista(monkeypatch) == a
-        return a
+    # Qt puede conservar métricas de composición tras retirar una fuente.
+    # Comparar también procesos nuevos, como los hijos reales del renderizador.
+    import subprocess
+    import json
+    codigo = """
+import json, sys
+from PySide6.QtWidgets import QApplication
+from PySide6.QtGui import QFontDatabase
+app = QApplication([])
+from core import pdf_paralelo as pp
+pp._familias_app = lambda: []
+for ruta in json.loads(sys.argv[1]):
+    assert QFontDatabase.addApplicationFont(ruta) >= 0
+print(json.dumps(pp.huella('Inter', sys.argv[2])))
+"""
+    css = pr._base_css(pr.get_formato())
+    def nueva(rutas):
+        return json.loads(subprocess.check_output(
+            [sys.executable, '-c', codigo, json.dumps(rutas), css],
+            cwd=os.path.abspath(os.path.join(AQUI, '..')),
+            text=True, timeout=60))
 
-    sin = estable()
+    sin = nueva([])
+    con = nueva(_INTER)
+    assert sin != con
+    assert nueva([]) == sin
+    assert nueva(_INTER) == con
+
+    # En el mismo proceso la huella debe detectar el cambio igualmente.
+    local_sin = _huella_sin_lista(monkeypatch)
     ids = [QFontDatabase.addApplicationFont(r) for r in _INTER]
     try:
         assert all(i >= 0 for i in ids)
         assert 'Inter' in QFontDatabase.families()
-        con = estable()
+        local_con = _huella_sin_lista(monkeypatch)
+        assert local_sin != local_con
     finally:
         for i in ids:
             assert QFontDatabase.removeApplicationFont(i)
     assert 'Inter' not in QFontDatabase.families()
-    assert sin != con
-    assert estable() == sin        # quitada, como antes
+    # No exigir que Qt borre su caché interna: exigir que el entorno
+    # retirado no se confunda con el que aún tiene Inter registrada.
+    assert _huella_sin_lista(monkeypatch) != local_con
 
 
 @pytest.mark.skipif((os.cpu_count() or 1) < 2, reason='un solo núcleo')
