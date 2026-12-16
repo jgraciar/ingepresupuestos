@@ -17,6 +17,7 @@ from core.textos_v8 import leer_textos_v8
 from core.conciliacion_v8 import conciliar_precio
 from core.paginas_activas_v8 import seleccionar_paginas_activas
 from core.orden_v8 import leer_orden_v8
+from core.palabras_v8 import leer_palabras_v8, auxiliar_con_datos
 
 
 @dataclass(frozen=True)
@@ -30,9 +31,10 @@ class CatalogoV8:
     incidencias: object
     orden: object = None
     directorios: object = None
+    palabras: object = None
 
 
-def auditar_catalogo(economia, relaciones, textos, tablas=(), *, orden=None, directorios=None):
+def auditar_catalogo(economia, relaciones, textos, tablas=(), *, orden=None, directorios=None, palabras=None):
     conceptos = {**economia.conceptos, **economia.conceptos_sin_precio}
     grupos = defaultdict(list)
     padres_pendientes = defaultdict(set)
@@ -85,10 +87,11 @@ def auditar_catalogo(economia, relaciones, textos, tablas=(), *, orden=None, dir
     incidencias["descomposiciones conciliadas"] = sum(x.coincide for x in conciliaciones.values())
     incidencias["descomposiciones con diferencias"] = sum(not x.coincide for x in conciliaciones.values())
     incidencias["padres pendientes"] = len(padres_pendientes)
+    incidencias["asociaciones de palabras"] = len(palabras or {})
     return CatalogoV8(tuple(tablas), economia, relaciones, textos,
                       MappingProxyType(conciliaciones),
                       MappingProxyType({k: tuple(sorted(v)) for k,v in padres_pendientes.items()}),
-                      MappingProxyType(dict(incidencias)), orden, directorios)
+                      MappingProxyType(dict(incidencias)), orden, directorios, palabras)
 
 
 def leer_catalogo_v8(ruta, *, exigir_directorio=True):
@@ -103,14 +106,18 @@ def leer_catalogo_v8(ruta, *, exigir_directorio=True):
                 miembros = {}
                 for i in z.infolist():
                     n = PurePosixPath(i.filename.replace("\\","/"))
-                    if n.suffix.lower() == ".pt8" and n.stem[-1:].upper() in "BCR":
+                    if n.suffix.lower() == ".pt8":
                         k = n.stem[-1:].upper()
                         if k in miembros:
                             raise FormatoCYPInvalido("Tabla duplicada.")
                         miembros[k] = i
-                if set(miembros) != {"B","C","R"}:
+                if not {"B","C","R"} <= set(miembros):
                     raise FormatoCYPInvalido("Tablas económicas incompletas.")
-                datos = {k:z.read(i) for k,i in miembros.items()}
+                metadatos = {t.identificador:t for t in tablas}
+                for k,i in miembros.items():
+                    if k not in "BCRH" and auxiliar_con_datos(z.read(i),metadatos[k].bytes_pagina):
+                        raise FormatoCYPInvalido("Tabla auxiliar con datos aún no interpretados: "+k)
+                datos = {k:z.read(i) for k,i in miembros.items() if k in "BCRH"}
                 directorios = {}
                 if exigir_directorio:
                     for k in datos:
@@ -122,7 +129,9 @@ def leer_catalogo_v8(ruta, *, exigir_directorio=True):
                 relaciones = leer_relaciones_v8(datos["R"], conservar_ocurrencias=True)
                 textos = leer_textos_v8(datos["B"])
                 orden = leer_orden_v8(datos["R"])
+                palabras = leer_palabras_v8(datos["H"]) if "H" in datos else None
         return auditar_catalogo(economia, relaciones, textos, tablas,
-                               orden=orden, directorios=MappingProxyType(directorios))
+                               orden=orden, directorios=MappingProxyType(directorios),
+                               palabras=palabras)
     except (OSError, EOFError, BadZipFile, RuntimeError, NotImplementedError) as e:
         raise FormatoCYPInvalido("Conjunto no legible.") from e
