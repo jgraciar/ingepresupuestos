@@ -33,6 +33,8 @@ class LecturaRelacionesV8:
 
 def interpretar_relacion(clave, datos):
     padre, hijo = clave
+    if not datos and b"%" in hijo:
+        return RelacionV8(padre, hijo, "porcentaje_sin_base", None, b"")
     if datos == b"\x01\x04\x00":
         return RelacionV8(padre, hijo, "jerarquia", None, b"")
     pos = 0
