@@ -120,7 +120,7 @@ def auditar_medic_v3(base):
         registros[k]=m
     certificadas=[m for m in registros.values() if m.importe_acumulado is not None]
     acumulado=sum((m.importe_acumulado for m in certificadas),D(0))
-    resumen=leer_resumen_certificaciones_v5(base.registros["DG_DATCERTIF"]) if "DG_DATCERTIF" in base.registros else ()
+    resumen=leer_resumen_certificaciones_v5(base.registros[b"DG_DATCERTIF"]) if b"DG_DATCERTIF" in base.registros else ()
     return {"registros_medicion":len(registros),"tablas_referenciadas":len(referencias),
             "partidas_certificadas":len(certificadas),
             "acumulado":acumulado,
