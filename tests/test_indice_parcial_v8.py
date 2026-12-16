@@ -20,7 +20,8 @@ def tabla(tipo, registros, control=0):
         else:
             p = 16+j*36
             pagina[p:p+13] = r[0].ljust(13, b" ")
-            pagina[p+13:p+28] = r[1].ljust(15, b" ")
+            pagina[p+13:p+26] = r[1].ljust(13, b" ")
+            pagina[p+26:p+28] = b" 0"
     return bytes(cab+pagina)
 
 
