@@ -1109,7 +1109,7 @@ def test_api_certificaciones_lee_precios_cerrados_y_limita_proyecto(admin):
 
 
 def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
-    """Proyecto eléctrico aislado: carga real del complemento y 76 archivos."""
+    """Proyecto eléctrico aislado: carga real del complemento y 78 archivos."""
     from core import valorizacion as v
     from core import temas, paises
     from openpyxl import load_workbook
@@ -1149,7 +1149,7 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
         assert p.total == 86.39
         assert any(l.es_impuesto and 'IVA' in l.nombre for l in p.pie)
         assert p.certificacion(1).importe_periodo == 24
-        assert len(c.de('reporte')) == 38
+        assert len(c.de('reporte')) == 39
         from dataclasses import replace
         p = replace(p, ajustes=dict(cert_gg=13, cert_bi=6, cert_coef=0.9,
                                     cert_iva=21, cert_precios_proyecto=True,
@@ -1347,6 +1347,11 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
         p = ctx.presupuesto
         assert p.total == 86.39
         assert p.archivo_certificacion(1) == archivada
+        ctx._ui.pedir_datos = lambda *args, **kwargs: dict(base=71.4, opciones=10, prorrogas=0, modificaciones=5, primas=0, suministros=0, referencia='PCAP VEC de prueba', sin_solapes=True)
+        next(r for r in c.de('accion') if r.clave == 'configurar-vec').funcion(ctx)
+        p = ctx.presupuesto
+        assert p.ajustes['vec']['base'] == '71.40'
+        assert p.total == 86.39
         carpeta = tmp_path / 'informes-espana'
         carpeta.mkdir()
         for r in c.de('reporte'):
@@ -1360,6 +1365,10 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
                     with pdfplumber.open(ruta) as pdf:
                         assert pdf.pages
                         assert any((page.extract_text() or '').strip() for page in pdf.pages)
+                        if r.clave == 'valor-estimado':
+                            texto = '\n'.join(page.extract_text() or '' for page in pdf.pages)
+                            assert 'PCAP VEC de prueba' in texto
+                            assert p.moneda.numero(86.4, p.decimales) in texto
                         if r.clave == 'justificacion-precios':
                             assert len(pdf.pages) == 2  # Sin hoja exclusiva de auxiliares vacíos.
                         if r.clave == 'resumen-presupuesto':
@@ -1393,6 +1402,8 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
                     try:
                         assert any(c.value is not None for fila in wb.active.iter_rows() for c in fila)
                         filas = list(wb.active.values)
+                        if r.clave == "valor-estimado":
+                            assert ("Valor estimado del contrato (VEC)", 86.4) in [f[:2] for f in filas]
                         if r.clave == "justificacion-indirectos":
                             assert ("K adoptado",5) in [f[:2] for f in filas]
                             assert ("Costes indirectos estimados",3) in [f[:2] for f in filas]
@@ -1412,7 +1423,7 @@ def test_informes_espana_exporta_catalogo_completo(admin, tmp_path):
                             assert condiciones[:7] == (1, 13, 6, 0.9, 21, 24, 31.10)
                     finally:
                         wb.close()
-        assert len(list(carpeta.iterdir())) == 76
+        assert len(list(carpeta.iterdir())) == 78
         assert contexto.presupuesto(pid, admin, c.id).total == p.total
         from core import exporter
         from core.ingepresupuestos_db_importer import importar_proyecto_db_directo
