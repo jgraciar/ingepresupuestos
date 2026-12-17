@@ -1,0 +1,21 @@
+name: Entorno de contraste local
+on:
+  push:
+    branches: [candidato-integracion-nativa]
+    paths: ['.github/workflows/entorno-contraste-local.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dependencias:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip download --only-binary=:all: --no-deps "werkzeug>=3.0.0" -d wheels
+      - uses: actions/upload-artifact@v4
+        with:
+          name: entorno-contraste-local
+          path: wheels/
+          retention-days: 3
