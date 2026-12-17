@@ -1,4 +1,4 @@
-name: Ensayo de presupuesto nativo simple
+name: Ensayo de presupuesto nativo con mediciones y textos
 on:
   push:
     branches: [candidato-integracion-nativa]
