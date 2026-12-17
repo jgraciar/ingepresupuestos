@@ -15,6 +15,11 @@ class RtfTextoModernoTest(unittest.TestCase):
         self.assertEqual(extraer_texto_rtf(datos), "A\tB\nC{D}")
         self.assertEqual(extraer_texto_rtf(br"{\rtf1 A}" + b"\r\n\0"), "A")
 
+    def test_tabla_y_comillas(self):
+        datos=br"{\rtf1\ldblquote T\rdblquote\par\trowd\cellx1000\cellx2000\pard\intbl A\cell B\cell\row\pard C}"
+        self.assertEqual(extraer_texto_rtf(datos),"“T”\nA\tB\t\nC")
+        self.assertEqual(extraer_texto_rtf(br"{\rtf1\lquote A\rquote}"),"‘A’")
+
     def test_rechaza_variantes_no_interpretadas(self):
         for datos in (br"{\rtf1 A", br"{\rtf1\ansicpg1251 A}",
                       br"{\rtf1\object A}", br"{\rtf1{\*\objdata\bin1 X}}",
