@@ -33,4 +33,4 @@ jobs:
       - name: Validar lectores y contraste PZH
         run: python -m unittest discover -s tests -p "test_*pzh.py" -v
       - name: Validar índices de contenedores modernos
-        run: python -m pytest tests/test_indice_conceptos_moderno.py tests/test_campos_conceptos_modernos.py tests/test_relaciones_modernas.py tests/test_auditoria_economica_moderna.py -v
+        run: python -m pytest tests/test_indice_conceptos_moderno.py tests/test_campos_conceptos_modernos.py tests/test_relaciones_modernas.py tests/test_auditoria_economica_moderna.py tests/test_contraste_cantidades_modernas.py -v
