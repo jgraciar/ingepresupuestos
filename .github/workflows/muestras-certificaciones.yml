@@ -57,6 +57,41 @@ jobs:
             echo "URL PDF $f"
             pdfinfo -url "$f" || true
           done
+      - name: Consultar archivo histórico de la página pública de notas técnicas
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json, urllib.parse, urllib.request, re
+          from pathlib import Path
+          from html.parser import HTMLParser
+          class Parser(HTMLParser):
+              def __init__(self):
+                  super().__init__(convert_charrefs=True); self.links=[]
+              def handle_starttag(self,tag,attrs):
+                  if tag=='a':
+                      self.links.extend(v for k,v in attrs if k=='href' and v)
+          def fetch(url,limit=8000000):
+              req=urllib.request.Request(url,headers={'User-Agent':'IngePresupuestos sample research'})
+              with urllib.request.urlopen(req,timeout=35) as f:
+                  return f.read(limit),f.geturl()
+          old='https://www.rib-software.es/pages/Notas-Tecnicas.htm'
+          rows=[]
+          for date in ('20241201','20230601','20210901'):
+              try:
+                  api='https://archive.org/wayback/available?'+urllib.parse.urlencode({'url':old,'timestamp':date})
+                  b,_=fetch(api)
+                  snap=json.loads(b).get('archived_snapshots',{}).get('closest',{})
+                  row={'date':date,'snapshot':snap}; rows.append(row)
+                  if not snap.get('available'): continue
+                  url=snap['url'].replace('http://web.archive.org/','https://web.archive.org/',1)
+                  b,final=fetch(url); p=Parser(); p.feed(b.decode('utf-8','replace'))
+                  links=[urllib.parse.urljoin(final,v) for v in p.links if re.search(r'certificaci|comparaci.n.de.ofertas|seguimiento|\.presto(?:obra)?(?:$|[?#])',urllib.parse.unquote(v),re.I)]
+                  row['links']=list(dict.fromkeys(links))
+                  for v in row['links']: print('HISTORICO',v,flush=True)
+              except Exception as e:
+                  rows.append({'date':date,'error':str(e)}); print('ARCHIVO',date,str(e),flush=True)
+          Path('evidencia/historico.json').write_text(json.dumps(rows,ensure_ascii=False,indent=2))
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
