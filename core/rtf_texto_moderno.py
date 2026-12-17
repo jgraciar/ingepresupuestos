@@ -8,7 +8,7 @@ from core.lector_cyp import FormatoCYPInvalido
 
 _CONTROL = re.compile(rb"\\([a-zA-Z]+)(-?[0-9]+)? ?")
 _DESTINOS = set(b"fonttbl colortbl header footer headerl headerr headerf footerl footerr footerf generator".split())
-_FORMATO = set(b"rtf ansi deftab paperw paperh margl margt margr margb gutter sectd cols colsx plain pard fi li ri ql qj sb sa sl f fs b i ulnone strike cf fswiss fprq fcharset red green blue deff viewkind lang nouicompat deflang sect highlight tx tqdec rtlch ltrch".split())
+_FORMATO = set(b"rtf ansi deftab paperw paperh margl margt margr margb gutter sectd cols colsx plain pard fi li ri ql qj sb sa sl f fs b i ulnone strike cf fswiss fprq fcharset red green blue deff viewkind lang nouicompat deflang sect highlight tx tqdec rtlch ltrch trowd trgaph trleft trrh trpaddl trpaddr trpaddfl trpaddfr cellx intbl clbrdrb clbrdrl clbrdrr clbrdrt brdrw brdrs brdrcf".split())
 
 
 def extraer_texto_rtf(datos):
@@ -84,8 +84,10 @@ def extraer_texto_rtf(datos):
             if n is None or not -32768<=n<=65535 or omitir:
                 raise FormatoCYPInvalido('Código Unicode incoherente.')
             texto.append(chr(n%65536));omitir=uc
-        elif w in (b'par',b'line',b'tab'):
-            emitir('\t' if w==b'tab' else '\n')
+        elif w in (b'par',b'line',b'tab',b'cell',b'row'):
+            emitir('\t' if w in (b'tab',b'cell') else '\n')
+        elif w in (b'ldblquote',b'rdblquote',b'lquote',b'rquote'):
+            emitir({b'ldblquote':'\u201c',b'rdblquote':'\u201d',b'lquote':'\u2018',b'rquote':'\u2019'}[w])
         elif w not in _FORMATO:
             raise FormatoCYPInvalido('Control RTF no contrastado: '+w.decode('ascii'))
     if pila or omitir:raise FormatoCYPInvalido('Documento RTF truncado.')
