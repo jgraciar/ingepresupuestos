@@ -29,6 +29,9 @@ class Representabilidad92Test(unittest.TestCase):
     def test_mascara_aunque_coincida_el_importe(self):
         self.assertIn('base_porcentual_no_equivalente',
                       motivos_acu(grupo(linea(),porcentaje(b'M%CI'))))
+        self.assertEqual(motivos_acu(grupo(linea(codigo=b'F01'),porcentaje(b'F%CI'))),())
+        self.assertIn('base_porcentual_no_equivalente',
+                      motivos_acu(grupo(linea(codigo=b'X01'),porcentaje(b'F%CI'))))
 
     def test_redondeo_distinto_se_convierte_solo_si_concilia(self):
         a=linea(precio=D('12.35'),parcial=D('12.35'))
@@ -55,6 +58,26 @@ class Representabilidad92Test(unittest.TestCase):
         self.assertEqual(motivos_acu(grupo(z)),())
         a=replace(z,cantidad_nativa=None,requiere_revision=True)
         self.assertIn('dato_ausente',motivos_acu(grupo(a)))
+
+    def test_mascara_selecciona_y_recalcula(self):
+        from core import database as db
+        from unittest.mock import patch
+        a={'id':1,'codigo':'F01','cantidad':1,'precio':12.35,'unidad':'ud','tipo':'MAT'}
+        b=dict(a,id=2,codigo='M01',precio=100)
+        p={'id':3,'codigo':'F%10','cantidad':10,'precio':0,'unidad':'%prev3:F','tipo':'SC'}
+        with patch.object(db,'_DECIMALES_PPTO',2),patch.dict(db._DECIMALES_CANT_ACU,{'MAT':3}):
+            self.assertEqual(db._pu_desde_items([a,b,p]),113.59)
+            self.assertEqual(db._pu_desde_items([dict(a,precio=20),b,p]),122)
+            self.assertEqual(db._pu_desde_items([dict(a,codigo='f01'),b,p]),112.35)
+            with self.assertRaises(ValueError):
+                db._pu_desde_items([dict(a,codigo=None),b,p])
+
+    def test_coeficiente_inicial_ausente_se_deriva_sin_inventarlo(self):
+        a=replace(porcentaje(base=D(0),tasa=D(10),parcial=D(0)),
+                  cantidad_nativa=None,base_observada=None,requiere_revision=True)
+        self.assertEqual(motivos_acu(grupo(a,linea())),())
+        self.assertIn('dato_ausente',motivos_acu(grupo(linea(),a)))
+        self.assertIsNone(a.cantidad_nativa)
 
     def test_clase_9_ordinaria_y_unidad_ausente(self):
         a=replace(linea(),clase=9,unidad=b'Ud.')
