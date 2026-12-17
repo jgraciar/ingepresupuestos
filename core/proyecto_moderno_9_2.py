@@ -57,8 +57,13 @@ def motivos_acu(g, *, permitir_auxiliares=False):
             if x.precio_nativo is not None and x.precio_nativo!=red(x.precio_nativo,2):
                 motivos.add('precision_tasa')
         else:
-            if x.clase not in (5,6,7,8):motivos.add('clase_no_contrastada')
-            if x.unidad is None or not x.unidad or x.unidad.startswith(b'%'):
+            # Clase 9 con código y unidad ordinarios: concepto económico sin
+            # naturaleza acreditada (tipo 0 en el contraste independiente).
+            if x.clase not in (5,6,7,8,9) or (x.clase==9 and b'%' in x.codigo):
+                motivos.add('clase_no_contrastada')
+            # La unidad vacía se conserva vacía, sin inventar "ud".
+            # No es impedimento aritmético si cantidad y precio son explícitos.
+            if (x.unidad or b'').startswith(b'%'):
                 motivos.add('unidad_no_contrastada')
         acumulado+=x.parcial
     return tuple(sorted(motivos))
