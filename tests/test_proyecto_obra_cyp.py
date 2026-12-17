@@ -51,6 +51,10 @@ class ProyectoObraCYPTest(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
         db.init_db()
+        # La inicialización carga los valores persistidos, que tienen prioridad.
+        db.set_config('decimales_metrado','3')
+        db.set_decimales_metrado(3)
+        self.assertEqual(db.get_decimales_metrado(),3)
 
     def test_proyecto_editable_auxiliar_indirectos_y_medicion(self):
         p=fuente()
@@ -68,6 +72,11 @@ class ProyectoObraCYPTest(unittest.TestCase):
             self.assertEqual(c.execute("SELECT parcial FROM metrados_detalle WHERE partida_id=?",(part["id"],)).fetchone()[0],2.5)
             self.assertEqual(c.execute("SELECT COUNT(*) FROM proyectos_nativos_cyp").fetchone()[0],1)
             self.assertEqual(c.execute("SELECT COUNT(*) FROM valorizaciones WHERE proyecto_id=?",(pid,)).fetchone()[0],0)
+
+    def test_rechaza_precision_distinta(self):
+        with closing(db.get_db()) as c,c, patch.object(db,"_DECIMALES_METRADO",2):
+            with self.assertRaisesRegex(FormatoCYPInvalido,"precisión activa"):
+                importar_proyecto_cyp(c,fuente(),confirmar=True,moneda="Euros")
 
     def test_rollback_y_no_fuerza_diferencias(self):
         with closing(db.get_db()) as c,c:
