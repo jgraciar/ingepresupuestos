@@ -147,7 +147,9 @@ jobs:
                   p=P(); p.feed(html)
                   for link in sorted(set(p.links)):
                       if not re.search(r'PresupuestosDonosti|PrestoObra|ENC_EDAR_NE_ACT2016_01_bc3',q.unquote(link),re.I): continue
-                      dest=q.urljoin(url,link)
+                      dest=q.urljoin(url,link.replace(chr(92),'/'))
+                      parts=q.urlsplit(dest)
+                      dest=q.urlunsplit(parts._replace(path=q.quote(q.unquote(parts.path),safe='/')))
                       row={'source':url,'url':dest}; rows.append(row)
                       try:
                           with u.urlopen(u.Request(dest,headers={'User-Agent':'Mozilla/5.0','Referer':url}),timeout=60) as r: b=r.read(100*1024*1024+1)
@@ -158,7 +160,7 @@ jobs:
                           row.update(size=len(b),sha256=hashlib.sha256(b).hexdigest(),header=b[:64].hex(),file=target.name)
                           if zipfile.is_zipfile(target):
                               with zipfile.ZipFile(target) as z:
-                                  row['members']=[{'name':i.filename,'size':i.file_size,'header':z.open(i).read(64).hex()} for i in z.infolist() if not i.is_dir()]
+                                  row['members']=[{'name':i.filename,'size':i.file_size,'header':z.open(i).read(64).hex(),'sha256':hashlib.sha256(z.read(i)).hexdigest()} for i in z.infolist() if not i.is_dir() and i.file_size<100*1024*1024]
                       except Exception as e: row['error']=str(e)
               except Exception as e: rows.append({'source':url,'error':str(e)})
           (root/'inventario.json').write_text(json.dumps(rows,ensure_ascii=False,indent=2))
