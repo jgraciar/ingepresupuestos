@@ -44,6 +44,11 @@ def validar(datos,bc3,raiz,esperado):
     imp=calcular_pie_nativo(p.declarado,pie)
     acus=leer_acus_revision_9_2(datos,raiz=raiz)
     contrastar_bc3(acus,precios,grupos)
+    registros={f[1].split(b'\\\\',1)[0].rstrip(b'#'):f for l in bc3.split(b'~') if (f:=l.strip().split(b'|'))[0]==b'C'}
+    ordinarios9=[x for g in acus for x in g.lineas if x.clase==9 and not x.porcentaje]
+    assert len(ordinarios9)==(75 if j.familia==10 else 0)
+    assert all(registros[x.codigo][6]==b'0' and registros[x.codigo][2]==(x.unidad or b'') for x in ordinarios9)
+    assert all(registros[x.codigo][2]==b'' for g in acus for x in g.lineas if not x.porcentaje and not x.unidad)
     estados=Counter(g.estado for g in acus)
     lineas=[x for g in acus for x in g.lineas]
     diferencias=sum(x.diferencia_redondeo for x in lineas)
