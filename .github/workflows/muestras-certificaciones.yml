@@ -23,6 +23,40 @@ jobs:
             pdfdetach -list "evidencia/$nombre.pdf" | tee "evidencia/$nombre-adjuntos.txt"
             sha256sum "evidencia/$nombre.pdf" >> evidencia/sha256.txt
           done
+      - name: Inspeccionar enlaces oficiales a obras de ejemplo
+        shell: bash
+        run: |
+          python - <<'PY'
+          import urllib.request, urllib.parse, re, json, html
+          from pathlib import Path
+          from html.parser import HTMLParser
+          class Parser(HTMLParser):
+              def __init__(self):
+                  super().__init__(convert_charrefs=True); self.links=[]
+              def handle_starttag(self,tag,attrs):
+                  for k,v in attrs:
+                      if v and k in ('href','src','data-url','data-href','data-file','data-download'):
+                          self.links.append(v)
+          sources=[
+              'https://www.rib-software.com/es/recursos-clientes/presto/notas-tecnicas',
+              'https://www.rib-software.com/es/recursos-clientes/presto',
+              'https://www.rib-software.com/es/training/rib-presto'
+          ]
+          rows=[]
+          for url in sources:
+              try:
+                  with urllib.request.urlopen(url,timeout=40) as f: page=f.read(8*1024*1024).decode('utf-8','replace')
+                  p=Parser(); p.feed(page)
+                  links=sorted(set(urllib.parse.urljoin(url,html.unescape(v)) for v in p.links if re.search(r'\.(zip|presto|prestoobra|bc3)(?:$|[?#])|certificaci|seguimiento|sample.project',v,re.I)))
+                  rows.append({'source':url,'links':links})
+                  for v in links: print('ENLACE',v)
+              except Exception as e: rows.append({'source':url,'error':str(e)})
+          Path('evidencia/enlaces.json').write_text(json.dumps(rows,ensure_ascii=False,indent=2))
+          PY
+          for f in evidencia/*.pdf; do
+            echo "URL PDF $f"
+            pdfinfo -url "$f" || true
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
