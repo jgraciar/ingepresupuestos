@@ -44,7 +44,7 @@ def _tablas(datos):
 
 def _registros(datos,tabla,anchos):
     k,s,e,n,ix=tabla
-    if not (k==len(anchos) and 0<n<=1000000 and 0<ix[0]<e and all(b-a==n*w for a,b,w in zip(ix,ix[1:]+(e,),anchos))):
+    if not (k==len(anchos) and 0<n<=1000000 and 0<=s<=s+e<=len(datos) and 0<ix[0]<e and all(b-a==n*w for a,b,w in zip(ix,ix[1:]+(e,),anchos))):
         raise ValueError('Índice de fases incoherente.')
     indices=[]
     for a,w in zip(ix,anchos):
