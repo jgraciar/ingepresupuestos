@@ -73,11 +73,13 @@ def conciliar_obra(base):
                     raise FormatoCYPInvalido("Capítulo con multiplicador no contrastado.")
                 total+=recorrer(r.hijo,camino,pila|{k})
                 continue
-            cantidad=r.cantidad*r.factor
+            cantidad_original=r.cantidad*r.factor
+            cantidad=cantidad_original.quantize(D(1).scaleb(-condiciones.decimales_medicion),rounding=ROUND_HALF_UP)
             pu=r2(h.precio*(1+condiciones.indirectos/100))
             importe=r2(cantidad*pu)
             filas.append({"ruta":camino,"padre":k,"concepto":r.hijo,
                          "medicion":r.medicion,"cantidad":cantidad,
+                         "cantidad_original":cantidad_original,
                          "precio_directo":h.precio,"precio_venta":pu,
                          "importe":importe})
             total+=importe

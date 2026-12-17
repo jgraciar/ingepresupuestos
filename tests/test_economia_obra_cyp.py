@@ -47,6 +47,19 @@ class EconomiaObraTest(unittest.TestCase):
         self.assertEqual(r["diferencia"],D("19.38"))
         self.assertFalse(r["importacion_autorizada"])
 
+    def test_redondea_cantidad_antes_del_importe_sin_perder_original(self):
+        b=base(v=15,ci=0)
+        conf=configuracion(15,0)
+        bruto=bytearray(conf.principal)
+        bruto[20]=2
+        b.registros[conf.clave]=RegistroCYP(conf.clave,memoryview(bruto),conf.secundario)
+        cap=concepto(12,b"CAP",3,[(b"U",None,1.235)])
+        b.registros[cap.clave]=cap
+        p,=conciliar_obra(b)["partidas"]
+        self.assertEqual(p["cantidad_original"],D("1.235"))
+        self.assertEqual(p["cantidad"],D("1.24"))
+        self.assertEqual(p["importe"],D("15.50"))
+
     def test_no_infiere_condiciones(self):
         with self.assertRaises(FormatoCYPInvalido):
             leer_condiciones_obra(base(ci=float("nan")))
