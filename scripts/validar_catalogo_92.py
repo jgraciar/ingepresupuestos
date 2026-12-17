@@ -18,7 +18,7 @@ def validar(datos,raiz,bc3):
     from core.proyeccion_derribo_moderno import red
     cat=preparar_catalogo_92(datos,bc3,raiz=raiz)
     v=preparar_proyecto_92(datos,raiz=raiz,bc3_contraste=bc3,incluir_mediciones=True)
-    esperado=(8,0,27,35) if v.familia==12 else (584,140,228,1828)
+    esperado=(8,3,24,35) if v.familia==12 else (584,228,140,1828)
     assert (len(cat.recursos),len(cat.analisis),len(cat.archivados),len(cat.relaciones))==esperado
     with TemporaryDirectory() as tmp:
         db.DB_PATH=Path(tmp)/'catalogo.sqlite';db.al_guardar=None;db.init_db()
@@ -51,13 +51,22 @@ def validar(datos,raiz,bc3):
             assert len(m['relaciones'])==esperado[3]
             assert antes==db.calcular_totales(pid,conn=c)
             assert all(c.execute('SELECT id FROM recursos WHERE id=?',(int(i),)).fetchone() for i in m['recursos'])
-            for g in cat.analisis:
+            c.execute('SAVEPOINT copia_catalogo')
+            np=c.execute("INSERT INTO proyectos(nombre,moneda,gf_pct,utilidad_pct,igv_pct) VALUES ('Copia','Euros',0,0,0)").lastrowid
+            for n,g in enumerate(cat.analisis):
                 x=m['analisis'][g.codigo.hex()];i=x['id']
                 items=[dict(r) for r in c.execute("""SELECT a.id,a.cantidad,a.precio,a.desperdicio,r.unidad,r.tipo,r.codigo
                     FROM biblioteca_acu_items a JOIN recursos r ON r.id=a.recurso_id WHERE a.cu_id=? ORDER BY a.id""",(i,))]
                 assert [z['id'] for z in items]==x['lineas']
                 assert red(D(str(db._pu_desde_items(items))),2)==red(g.declarado,2)
                 assert red(D(str(c.execute('SELECT costo_unitario FROM biblioteca_cu WHERE id=?',(i,)).fetchone()[0])),2)==red(g.declarado,2)
+                a=db.acu_de_pool(c,'bib',i)
+                parte=c.execute('INSERT INTO partidas(proyecto_id,item,descripcion,unidad,metrado,precio_unitario,nivel,es_titulo) VALUES (?,?,?,?,1,0,1,0)',
+                    (np,str(n+1),'Prueba','ud')).lastrowid
+                assert db.copiar_items_acu(c,parte,a['items'],proyecto_id=np)==len(g.lineas)
+                assert red(D(str(db._recalcular_pu(c,parte))),2)==red(g.declarado,2)
+            c.execute('ROLLBACK TO copia_catalogo');c.execute('RELEASE copia_catalogo')
+            assert antes==db.calcular_totales(pid,conn=c)
             # Editar un precio de un recurso residual aislado de los recursos
             # del proyecto, comprobar que no altera ninguna partida.
             i=next(iter(m['recursos']))
