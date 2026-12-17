@@ -64,7 +64,7 @@ def validar(ruta):
                 filas,t=db.calcular_totales(pid,conn=c)
                 if {f['partida']['id']:r2(f['total']) for f in filas}!=esperados or r2(t['cd'])!=m.declarado:raise ValueError('Importes persistidos distintos.')
                 for k,items in acus.items():
-                    reales=db.get_acu_items(c,ids[k])
+                    reales,_=db.get_acu_items(c,ids[k])
                     por_id={r['id']:r for r in reales}
                     if len(reales)!=len(items) or any(r2(por_id[i]['parcial'])!=x.parcial for i,x in zip(acuid[k],items)):
                         raise ValueError('Parciales de ACU persistidos distintos.')
