@@ -1,0 +1,49 @@
+name: Ensayo de revision 10
+on:
+  push:
+    branches: [candidato-integracion-nativa]
+    paths:
+      - '.github/workflows/ensayo-revision-10.yml'
+      - 'core/proyeccion_revision_10.py'
+      - 'scripts/validar_presupuesto_simple_moderno.py'
+      - 'tests/test_proyeccion_revision_10.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ensayo:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    env:
+      PYTHONUTF8: '1'
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install werkzeug
+      - name: Validar archivo oficial y persistencia
+        shell: bash
+        run: |
+          python - <<'PY'
+          import hashlib,io,subprocess,sys,urllib.request,zipfile
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          u='https://hacienda.navarra.es/sicpportal/mtoGeneraDocumentoAclaracion.aspx?ADA=2401161315466177C6E6&ADL=0&ADLDOC=1'
+          req=urllib.request.Request(u,headers={'User-Agent':'Mozilla/5.0'})
+          with urllib.request.urlopen(req,timeout=60) as f:
+              b=f.read(2000000)
+          with zipfile.ZipFile(io.BytesIO(b)) as z:
+              fs=[x for x in z.infolist() if x.filename.lower().endswith('.presto')]
+              assert len(fs)==1 and fs[0].file_size==155581
+              datos=z.read(fs[0])
+          assert hashlib.sha256(datos).hexdigest()=='12a159156fd438c4c46b7e85eee70bd8a65822334e190557e351067c976e351e'
+          with TemporaryDirectory() as d:
+              p=Path(d)/'obra.pre';p.write_bytes(datos)
+              subprocess.run([sys.executable,'scripts/validar_presupuesto_simple_moderno.py',str(p),'--raiz','VS','--revision10'],check=True)
+          PY
