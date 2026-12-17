@@ -63,7 +63,7 @@ jobs:
                   if needle not in norm(label): continue
                   for key in ("href","data-href","data-url","onclick"):
                       v=attrs.get(key) or ""
-                      if v.startswith(("https://","/","./","../")): out.append(urllib.parse.urljoin(url,v))
+                      if v and not v.startswith(("#","javascript:","mailto:")): out.append(urllib.parse.urljoin(url,v))
                       for u in re.findall(r"""['"]((?:https://|/|\.\.?/)[^'"]+)['"]""",v):
                           out.append(urllib.parse.urljoin(url,u))
               return list(dict.fromkeys(u for u in out if urllib.parse.urlsplit(u).scheme=="https"))[:8]
@@ -92,7 +92,17 @@ jobs:
                   if direct: urls=[source]
                   else:
                       page,final,_=get(source,8*1024*1024)
-                      urls=candidates(page.decode("utf-8",errors="replace"),final,needle)
+                      raw=page.decode("utf-8",errors="replace")
+                  urls=candidates(raw,final,needle)
+                  if not urls:
+                      decoded=html.unescape(raw)
+                      for m in list(re.finditer(re.escape(needle),decoded,re.I))[:4]:
+                          snippet=decoded[max(0,m.start()-650):m.end()+350]
+                          print("HTML objetivo",name,repr(snippet),flush=True)
+                          for u in re.findall(r"""(?:href|data-url|data-href)\s*=\s*['"]([^'"]+)['"]""",snippet,re.I):
+                              if ".zip" in norm(u) or "descarga" in norm(u) or "download" in norm(u) or "document" in norm(u):
+                                  urls.append(urllib.parse.urljoin(final,u))
+                      urls=list(dict.fromkeys(u for u in urls if urllib.parse.urlsplit(u).scheme=="https"))[:8]
                   if not urls: raise ValueError("No se encontró un enlace directo en el HTML")
                   for url in urls:
                       try:
@@ -108,6 +118,7 @@ jobs:
                           row["intentos"].append({"url":url,"error":str(e)})
               except Exception as e: row["error"]=str(e)
               print(json.dumps({k:v for k,v in row.items() if k!="archivos"},ensure_ascii=False),flush=True)
+              print("FORMATOS", name, [(e["archivo"],e["bytes"],e.get("cabecera_hex")) for e in row.get("archivos",[]) if e["extension"] in EXTS],flush=True)
           (OUT/"inventario.json").write_text(json.dumps(results,indent=2,ensure_ascii=False),encoding="utf-8")
           import os
           with open(os.environ["GITHUB_STEP_SUMMARY"],"a",encoding="utf-8") as s:
