@@ -8,6 +8,8 @@ on:
       - 'scripts/validar_presupuesto_simple_moderno.py'
       - 'tests/test_proyeccion_revision_10.py'
       - 'core/proyecto_moderno_simple.py'
+      - 'core/pie_nativo_moderno.py'
+      - 'tests/test_pie_nativo_moderno.py'
       - 'tests/test_proyecto_moderno_simple.py'
       - 'scripts/validar_proyecto_moderno.py'
   workflow_dispatch:
@@ -34,6 +36,8 @@ jobs:
         run: python -m unittest discover -s tests -p test_proyeccion_revision_10.py -v
       - name: Probar importador transaccional
         run: python -m unittest discover -s tests -p test_proyecto_moderno_simple.py -v
+      - name: Probar lector de pie
+        run: python -m unittest discover -s tests -p test_pie_nativo_moderno.py -v
       - name: Validar archivo oficial y persistencia
         shell: bash
         run: |
@@ -54,4 +58,29 @@ jobs:
               p=Path(d)/'obra.pre';p.write_bytes(datos)
               subprocess.run([sys.executable,'scripts/validar_presupuesto_simple_moderno.py',str(p),'--raiz','VS','--revision10'],check=True)
               subprocess.run([sys.executable,'scripts/validar_proyecto_moderno.py',str(p),'VS'],check=True)
+          PY
+      - name: Validar pie de la obra de revision 0
+        shell: bash
+        run: |
+          python - <<'PY'
+          import hashlib,io,subprocess,sys,urllib.request,zipfile
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from decimal import Decimal
+          from core.campos_conceptos_modernos import leer_campos_conceptos
+          u='https://hacienda.navarra.es/sicpportal/mtoGeneraDocumentoAclaracion.aspx?ADA=220318111839486DFF70&ADL=0&ADLDOC=1'
+          req=urllib.request.Request(u,headers={'User-Agent':'Mozilla/5.0'})
+          with urllib.request.urlopen(req,timeout=60) as f:
+              b=f.read(10*1024*1024+1)
+          assert len(b)<=10*1024*1024
+          with zipfile.ZipFile(io.BytesIO(b)) as z:
+              fs=[x for x in z.infolist() if x.filename.lower().endswith('.presto')]
+              assert len(fs)==1 and fs[0].file_size<=20*1024*1024
+              datos=z.read(fs[0])
+          assert hashlib.sha256(datos).hexdigest()=='df761d32e9d672b0f8a5f8d6d1bdfce88263ae2bfc52de567dc89b57e06b38d7'
+          raices=[c.codigo for c in leer_campos_conceptos(datos) if c.clase is None and c.precio_0 is not None and abs(c.precio_0-Decimal('382106.37'))<Decimal('0.000000001')]
+          assert len(raices)==1
+          with TemporaryDirectory() as d:
+              p=Path(d)/'obra.pre';p.write_bytes(datos)
+              subprocess.run([sys.executable,'scripts/validar_proyecto_moderno.py',str(p),raices[0].decode('ascii')],check=True)
           PY
