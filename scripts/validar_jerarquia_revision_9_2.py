@@ -15,7 +15,7 @@ def leer_bc3(datos):
     for l in datos.split(b'~'):
         f=l.strip().split(b'|')
         if f[0]==b'C':
-            k=f[1].rstrip(b'#')
+            k=f[1].split(b'\\',1)[0].rstrip(b'#')
             if k in precios:raise ValueError('Concepto BC3 duplicado.')
             precios[k]=D((f[4] or b'0').decode('ascii'))
         if f[0]==b'D':
