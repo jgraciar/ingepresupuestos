@@ -8,6 +8,8 @@ on:
       - 'core/descompuestos_revision_9_2.py'
       - 'core/proyecto_moderno_9_2.py'
       - 'core/mediciones_revision_9_2.py'
+      - 'core/catalogo_residual_92.py'
+      - 'scripts/validar_catalogo_92.py'
       - 'core/textos_revision_9_2.py'
       - 'core/rtf_texto_moderno.py'
       - 'core/archivo_certificacion_f10.py'
@@ -69,6 +71,7 @@ jobs:
                   subprocess.run([sys.executable,'scripts/validar_proyecto_92.py',str(p),raiz],check=True)
                   subprocess.run([sys.executable,'scripts/validar_proyecto_92.py',str(p),raiz,str(b)],check=True)
                   subprocess.run([sys.executable,'scripts/validar_mediciones_92.py',str(p),raiz,str(b)],check=True)
+                  subprocess.run([sys.executable,'scripts/validar_catalogo_92.py',str(p),raiz,str(b)],check=True)
               with descargar('ADA=250224091802DC339FB0&ADL=0&ADLDOC=1','f737a0c33d4fde100d0fbd4649234cad94adc619fdc4ce1de443cbe8d0594c81') as z:
                   validar(leer(z,'_sinadjuntos.Presto'),leer(z,'_sinadjuntos.bc3'),'2208','03d1860d341b4f53db9685ad78e5b9f60147eac910ca27bd46f281d29c159d26','79cd9e3a8f103cef6eb07e38c6201d1cd7adb52565e3e7de1fa8d6b2cfeb85cc',(80,623,20,81))
               with descargar('ADA=200109125412E06E6CBC&ADL=2&ADLDOC=2','6128edfc7126dc1ec228967374b95de8668592840c03ed79c274c0ddfd4b4db8') as z, descargar('ADA=200109125412E06E6CBC&ADL=2&ADLDOC=1','b9b0ee1852f66d2b96699b49b6525ba04a8fe4071d09d10b558e29d2d0904e3e') as bc:
