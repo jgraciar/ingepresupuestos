@@ -1273,6 +1273,18 @@ def init_db():
         except Exception:
             pass
 
+    # Los catálogos nativos son globales. Preservar la fuente de las
+    # primeras importaciones antes de permitir el borrado de proyectos.
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='catalogos_nativos_92'").fetchone():
+        try:
+            from core.catalogo_residual_92 import migrar_catalogos_92
+            migrar_catalogos_92(conn)
+            conn.commit()
+        except BaseException:
+            conn.rollback()
+            conn.close()
+            raise
+
     # Datos huérfanos de proyectos borrados hasta la 3.2.8: el menú de la
     # tarjeta en Inicio borraba con una conexión sin `PRAGMA foreign_keys`
     # y el ON DELETE CASCADE no corría. One-shot con bandera.
