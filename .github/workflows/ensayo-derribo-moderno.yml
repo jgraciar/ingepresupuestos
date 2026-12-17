@@ -1,0 +1,51 @@
+name: Ensayo de presupuesto de derribo con ACU
+on:
+  push:
+    branches: [candidato-integracion-nativa]
+    paths:
+      - '.github/workflows/ensayo-derribo-moderno.yml'
+      - 'scripts/validar_derribo_moderno.py'
+      - 'core/proyeccion_derribo_moderno.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ensayo:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    env:
+      PYTHONUTF8: '1'
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install werkzeug
+      - name: Ejecutar pruebas de proyección
+        run: python -m unittest discover -s tests -p test_proyeccion_derribo_moderno.py -v
+      - name: Descargar original oficial y verificar persistencia
+        shell: bash
+        run: |
+          python - <<'PY'
+          import hashlib,io,subprocess,sys,urllib.request,zipfile
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          u='https://hacienda.navarra.es/sicpportal/mtoGeneraDocumentoAclaracion.aspx?ADA=250224091802DC339FB0&ADL=0&ADLDOC=1'
+          req=urllib.request.Request(u,headers={'User-Agent':'IngePresupuestos/1.0 (contraste de documentos publicos)'})
+          with urllib.request.urlopen(req,timeout=60) as f:
+              b=f.read(10*1024*1024+1)
+          if hashlib.sha256(b).hexdigest()!='f737a0c33d4fde100d0fbd4649234cad94adc619fdc4ce1de443cbe8d0594c81':
+              raise ValueError('Archivo de referencia diferente.')
+          with zipfile.ZipFile(io.BytesIO(b)) as z:
+              fs=[x for x in z.infolist() if x.filename.endswith('DESCALZOS55-61_2025-derribo.Presto')]
+              if len(fs)!=1 or fs[0].file_size!=2170132:raise ValueError('Muestra distinta.')
+              datos=z.read(fs[0])
+          with TemporaryDirectory() as d:
+              p=Path(d)/'obra.pre';p.write_bytes(datos)
+              subprocess.run([sys.executable,'scripts/validar_derribo_moderno.py',str(p)],check=True)
+          PY
