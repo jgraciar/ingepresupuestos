@@ -73,6 +73,17 @@ jobs:
           PY
           echo "INGEPRES_MTOP_606=$muestras/lista606.xlsx" >> "$GITHUB_ENV"
           echo "LANDABEN_BC3=$muestras/landaben.bc3" >> "$GITHUB_ENV"
+          curl -fL --retry 2 --max-time 120 'https://www.alicante.es/docs/contratacion/Ciudad_Justicia_BC3.zip' -o "$muestras/alicante.zip"
+          python - "$muestras/alicante.zip" <<'PY'
+          import sys, zipfile, hashlib
+          from pathlib import Path
+          p=Path(sys.argv[1])
+          with zipfile.ZipFile(p) as z:
+              assert z.testzip() is None
+              assert any(n.lower().endswith('.bc3') for n in z.namelist())
+          print(p.name,p.stat().st_size,hashlib.sha256(p.read_bytes()).hexdigest())
+          PY
+          echo "ALICANTE_BC3=$muestras/alicante.zip" >> "$GITHUB_ENV"
       - name: Validar PDF con fuentes aisladas e intérprete virtual
         shell: bash
         run: |
