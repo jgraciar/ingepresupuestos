@@ -55,3 +55,19 @@ El código U01EZ010 figura en cuatro ocurrencias presupuestarias y también como
 Para 12/9, diez grupos incompletos contienen campos ausentes de precio/rendimiento, y tres de ellos carecen también de PU declarado. El BC3 acompañante contiene ceros explícitos en dichos campos. El módulo core/contraste_ausencias_92.py contrasta toda la jerarquía y todos los descompuestos antes de permitir una proyección opcional de cálculo a cero. No afirma que los ceros existieran en el archivo nativo. Exige consentimiento expreso, conserva ambos originales y sus hashes, el modelo nativo sin modificar y la relación individual de campos proyectados. Un BC3 no coincidente se rechaza; un grupo discrepante no se corrige. El contraste local sobre las dos parejas reales identificó exactamente los diez grupos y verificó la selección de 548/548 grupos de 12/9 (543 presupuestarios, 5 auxiliares), y 250/251 de 10/2 (234 presupuestarios, 16 auxiliares exclusivos). De los 798 grupos seleccionados, diez requieren completar datos originalmente ausentes. La persistencia y el comportamiento en tres sistemas quedan pendientes de la ejecución 50159572436. Sin BC3 de contraste, los diez grupos siguen archivados.
 
 JURCAB es una discrepancia documental, no de redondeo: PU nativo 1,55, componente sin precio ni rendimiento, suma 0,00. Se conserva el precio presupuestado y el análisis fuente, sin inventar ningún dato. No equivale a certificar un descompuesto editable. El cierre completo de las variantes requiere además mediciones, certificaciones, clasificación, informes/exportaciones, interfaz y regresión. Main intacta.
+
+
+## Persistencia local de la última ampliación (17 de diciembre de 2026)
+
+Se ejecutaron cuatro ensayos completos de scripts/validar_proyecto_92.py sobre SQLite aislado, con las dos muestras reales y sus BC3 acompañantes y nuevamente sin BC3. Los blobs Git de database.py (3f976ac), proyecto_moderno_9_2.py (182509a), contraste_ausencias_92.py (6e4f6ac) y validar_proyecto_92.py (1d67e4e) coincidieron con los del repositorio. Los cuatro ensayos finalizaron correctamente.
+
+| Revisión | BC3 | ACU presupuestarios únicos | Auxiliares exclusivos | Compartidos (incluidos en presupuestarios) | Archivados | Total con pie |
+|---|---|---:|---:|---:|---:|---:|
+| 12/9 | Sí | 543 | 5 | 0 | 0 | 3393648,40 |
+| 12/9 | No | 533 | 5 | 0 | 10 | 3393648,40 |
+| 10/2 | Sí | 234 | 16 | 1 | 1 | 1922406,88 |
+| 10/2 | No | 234 | 16 | 1 | 1 | 1922406,88 |
+
+Se comprobó la reapertura, los originales y hashes, los parciales, la edición y restauración del PEM y pie, la reversión ante un error forzado, el consentimiento para proyección de ausencias, su trazabilidad y la actualización de los enlaces del auxiliar compartido. En 10/2 persiste JURCAB como grupo archivado. No se crearon certificaciones activas.
+
+Límite del entorno local: no estaba instalada la dependencia de autenticación werkzeug. Se utilizó exclusivamente un módulo de guarda local cuyas funciones de autenticación lanzan una excepción si se invocan; no se invocaron. No se alteró el código de cálculo ni se incorporó dicha guarda al repositorio. Esta prueba acredita la persistencia económica local, no autenticación ni regresión multiplataforma. La ejecución 50159572436 seguía en cola al registrar los resultados.
