@@ -1,4 +1,4 @@
-name: Ensayo de presupuesto nativo con mediciones y textos
+name: Ensayo de presupuesto nativo con pie documental
 on:
   push:
     branches: [candidato-integracion-nativa]
@@ -7,7 +7,42 @@ on:
 permissions:
   contents: read
 jobs:
+  evidencia:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils
+      - name: Obtener y verificar el documento de referencia
+        run: |
+          python - <<'PY'
+          import hashlib,json,subprocess,urllib.request
+          from pathlib import Path
+          u='https://hacienda.navarra.es/sicpportal/mtoGeneraDocumento.aspx?DOA=220318111839486DFF70&DOL=2'
+          req=urllib.request.Request(u,headers={'User-Agent':'IngePresupuestos/1.0 (contraste de documentos publicos)'})
+          with urllib.request.urlopen(req,timeout=60) as f:
+              b=f.read(15*1024*1024+1)
+          h=hashlib.sha256(b).hexdigest()
+          if h!='303f4ba5c3b9ece59dfef8c909078bc2fdc73f7da743bff84e30850c026990e1': raise ValueError('Documento distinto')
+          p=Path('referencia.pdf');p.write_bytes(b)
+          hallazgos=[]
+          for n in (2,57):
+              t=subprocess.check_output(['pdftotext','-layout','-f',str(n),'-l',str(n),str(p),'-'],text=True)
+              hallazgos.append({'pagina':n,'lineas':t.splitlines()})
+              subprocess.run(['pdftoppm','-f',str(n),'-l',str(n),'-r','120','-png',str(p),f'pie-p{n}'],check=True)
+          Path('pie-evidencia.json').write_text(json.dumps({'sha256':h,'url':u,'hallazgos':hallazgos},ensure_ascii=False),encoding='utf-8')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pie-documental-verificado
+          path: |
+            pie-evidencia.json
+            pie-p*.png
+          retention-days: 7
   ensayo:
+    needs: evidencia
     strategy:
       fail-fast: false
       matrix:
@@ -27,6 +62,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-image0 libxcb-render-util0 libxcb-xinerama0 libxcb-xkb1
       - run: python -m pip install -r requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: pie-documental-verificado
+          path: evidencia-pie
       - name: Recuperar muestra oficial y comprobar el motor de destino
         shell: bash
         run: |
@@ -47,5 +86,5 @@ jobs:
           print("SHA256 fuente",hashlib.sha256(datos).hexdigest(),flush=True)
           with TemporaryDirectory() as d:
               p=Path(d)/"obra.pre";p.write_bytes(datos)
-              subprocess.run([sys.executable,"scripts/validar_presupuesto_simple_moderno.py",str(p),"--raiz","PRESU-PROYECTO"],check=True)
+              subprocess.run([sys.executable,"scripts/validar_presupuesto_simple_moderno.py",str(p),"--raiz","PRESU-PROYECTO","--pie-evidencia","evidencia-pie/pie-evidencia.json"],check=True)
           PY
