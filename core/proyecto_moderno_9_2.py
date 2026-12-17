@@ -137,9 +137,12 @@ class VistaPrevia92:
     bc3_contraste: bytes | None = None
     sha256_bc3: str | None = None
     ausencias_proyectadas: tuple = ()
+    incluir_mediciones: bool = False
+    mediciones_editables: int = 0
+    mediciones_archivadas: int = 0
 
 
-def _modelo(datos,raiz,bc3_contraste=None):
+def _modelo(datos,raiz,bc3_contraste=None,incluir_mediciones=False):
     j=proyectar_revision_9_2(datos,raiz=raiz)
     p=j.presupuesto
     fuente=leer_acus_revision_9_2(datos,raiz=raiz)
@@ -154,17 +157,24 @@ def _modelo(datos,raiz,bc3_contraste=None):
     incluidos=set(activos)|set(auxiliares)
     compartidos=tuple(sorted({x.codigo for g in grupos if g.codigo in incluidos
         for x in g.lineas if x.auxiliar and x.codigo in activos}))
+    from core.mediciones_revision_9_2 import leer_mediciones_92
+    ms=leer_mediciones_92(datos,j) if incluir_mediciones else None
+    if ms is not None and any(f.cantidad_proyectada!=red(f.cantidad_proyectada,2) for f in p.filas):
+        raise ValueError('La precisión de medición a dos decimales alteraría el presupuesto.')
     v=VistaPrevia92(datos,hashlib.sha256(datos).hexdigest(),raiz,j.familia,j.revision,p.declarado,pie,
         sum(f.titulo for f in p.filas),sum(not f.titulo for f in p.filas),
         activos,auxiliares,compartidos,archivados,len(p.conceptos_fuera_de_raiz),
         sum(f.cantidad_nativa is None or f.precio_nativo is None for f in p.filas),
         bc3_contraste=bc3_contraste,sha256_bc3=None if bc3_contraste is None else hashlib.sha256(bc3_contraste).hexdigest(),
-        ausencias_proyectadas=ausencias)
-    return v,j,grupos,cs,fuente
+        ausencias_proyectadas=ausencias,incluir_mediciones=incluir_mediciones,
+        mediciones_editables=0 if ms is None else sum(len(ls) for k,ls in ms.grupos),
+        mediciones_archivadas=0 if ms is None else len(ms.archivados),
+        alcance='presupuesto_pie_acu_mediciones_parciales_sin_certificaciones' if ms is not None else 'presupuesto_pie_y_acu_parciales_sin_certificaciones_ni_mediciones')
+    return v,j,grupos,cs,fuente,ms
 
 
-def preparar_proyecto_92(datos,*,raiz,bc3_contraste=None):
-    return _modelo(datos,raiz,bc3_contraste)[0]
+def preparar_proyecto_92(datos,*,raiz,bc3_contraste=None,incluir_mediciones=False):
+    return _modelo(datos,raiz,bc3_contraste,incluir_mediciones)[0]
 
 
 def importar_proyecto_92(conn,v,*,moneda,confirmar=False,aceptar_acu_parciales=False,
@@ -174,10 +184,10 @@ def importar_proyecto_92(conn,v,*,moneda,confirmar=False,aceptar_acu_parciales=F
     if confirmar is not True or aceptar_acu_parciales is not True:
         raise ValueError('Confirme alcance parcial, clasificación provisional y ACU no convertidos.')
     if moneda not in MONEDAS:raise ValueError('Moneda no reconocida.')
-    if (db.get_decimales_ppto()!=2 or db.get_decimales_metrado()!=3 or
+    if (db.get_decimales_ppto()!=2 or db.get_decimales_metrado()!=(2 if v.incluir_mediciones else 3) or
             any(db.get_decimales_cant_acu(t)!=3 for t in ('MO','EQ','MAT','SC'))):
         raise ValueError('Precisión activa incompatible.')
-    nuevo,j,grupos,cs,fuente=_modelo(v.original,v.raiz,v.bc3_contraste)
+    nuevo,j,grupos,cs,fuente,ms=_modelo(v.original,v.raiz,v.bc3_contraste,v.incluir_mediciones)
     if nuevo!=v:raise ValueError('Vista previa alterada.')
     if v.ausencias_proyectadas and aceptar_ausencias_proyectadas is not True:
         raise ValueError('Confirme los ceros de intercambio proyectados: los datos nativos siguen ausentes.')
@@ -189,6 +199,8 @@ def importar_proyecto_92(conn,v,*,moneda,confirmar=False,aceptar_acu_parciales=F
         pid=conn.execute("""INSERT INTO proyectos(nombre,moneda,gf_pct,utilidad_pct,igv_pct)
             VALUES (?,?,0,0,0)""",(txt(cs[p.raiz].resumen) or txt(p.raiz),moneda)).lastrowid
         ids=defaultdict(list);esperados={};traza=[];recursos={};acu_map={}
+        por_medicion=dict(ms.grupos) if ms is not None else {};med_map={}
+        def num(x):return None if x is None else float(x)
         for f,r in zip(p.filas,j.relaciones):
             if (f.ruta,f.codigo,f.padre)!=(r.ruta,r.hijo,r.padre):
                 raise ValueError('Traza jerárquica incompatible.')
@@ -201,6 +213,16 @@ def importar_proyecto_92(conn,v,*,moneda,confirmar=False,aceptar_acu_parciales=F
                 len(f.ruta),int(f.titulo))).lastrowid
             if not f.titulo:ids[f.codigo].append(i)
             esperados[i]=f.importe
+            lineas=por_medicion.get((f.padre,f.codigo),()) if not f.titulo else ()
+            vals=[(None,orden,l.comentario or '',num(l.factor),num(l.dimensiones[0]),None,
+                   *[num(x) for x in l.dimensiones[1:]],num(l.parcial)) for orden,l in enumerate(lineas)]
+            if vals:
+                mids=db.guardar_filas_metrado(conn,i,vals)
+                reales=tuple(tuple(r) for r in conn.execute("""SELECT id,orden,descripcion,n_estructuras,n_elementos,
+                    area,largo,ancho,alto,parcial FROM metrados_detalle WHERE partida_id=? ORDER BY orden""",(i,)))
+                if reales!=tuple((mid,*val[1:]) for mid,val in zip(mids,vals)):
+                    raise ValueError('Medición persistida diferente.')
+                med_map[str(i)]=[{'id':mid,**_jsonable(asdict(l))} for mid,l in zip(mids,lineas)]
             traza.append({'id':i,'codigo':f.codigo.hex(),'padre':f.padre.hex(),'ruta':f.ruta,
                 'cantidad_nativa':_jsonable(f.cantidad_nativa),'precio_nativo':_jsonable(f.precio_nativo),
                 'relacion':_jsonable(asdict(r)),'acu_editable':not f.titulo and f.codigo in editables})
@@ -277,7 +299,9 @@ def importar_proyecto_92(conn,v,*,moneda,confirmar=False,aceptar_acu_parciales=F
             'auxiliares_compartidos':{k.hex():subids[k] for k in v.auxiliares_compartidos},
             'acus_fuente':[_jsonable(asdict(g)) for g in fuente],
             'sha256_bc3_contraste':v.sha256_bc3,
-            'ausencias_proyectadas':_jsonable(v.ausencias_proyectadas)}
+            'ausencias_proyectadas':_jsonable(v.ausencias_proyectadas),
+            'mediciones_editables':med_map,
+            'mediciones_archivadas':None if ms is None else _jsonable(ms.archivados)}
         if v.bc3_contraste is not None:
             conn.execute('''CREATE TABLE IF NOT EXISTS proyectos_nativos_contrastes (
                 proyecto_id INTEGER PRIMARY KEY REFERENCES proyectos(id) ON DELETE CASCADE,
@@ -295,7 +319,8 @@ def importar_proyecto_92(conn,v,*,moneda,confirmar=False,aceptar_acu_parciales=F
             'acu_ocurrencias_editables':len(acu_map)-len(subids),
             'auxiliares_editables':len(v.auxiliares_editables),
             'auxiliares_compartidos':len(v.auxiliares_compartidos),
-            'acus_con_ausencias_proyectadas':len(v.ausencias_proyectadas),'alcance':v.alcance}
+            'acus_con_ausencias_proyectadas':len(v.ausencias_proyectadas),
+            'mediciones_editables':v.mediciones_editables,'mediciones_archivadas':v.mediciones_archivadas,'alcance':v.alcance}
     except BaseException:
         conn.execute('ROLLBACK TO importar_92')
         conn.execute('RELEASE importar_92')
