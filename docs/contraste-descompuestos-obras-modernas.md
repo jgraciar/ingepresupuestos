@@ -28,3 +28,18 @@ En derribo, la tasa de %CI es 1, mientras que en el archivo sin adjuntos es 7. U
 ## Pie económico
 
 La ejecución 50123343519 superó en Linux y Windows el ensayo con pie documental, mediciones y textos de Navarra. El total sin IVA es 439422,32, el editado 441141,57 y el restaurado 439422,32. La inspección local de la cabecera nativa no ha identificado los porcentajes de GG y BI inequívocamente. No se asignan por inferencia. Continúa pendiente su lectura directa, la fiscalidad, la reconstrucción editable de ACU y la validación externa. No se modifica main.
+
+## Separación de presupuesto activo y catálogo residual — contraste posterior
+
+Se recuperaron los archivos públicos originales del artefacto 17114021432 de la ejecución 50049201288 y el código de la revisión 1ad3993. Se recorrió la raíz económica explícita 2208, excluyendo la raíz interna ### y las ramas de planificación. No se eliminan conceptos ni se sustituyen tasas.
+
+| Obra | Revisión familia 12 | Conceptos alcanzables incluida raíz | Conceptos fuera de raíz | Grupos activos conciliados en auditoría | Activos incompletos | Activos excluidos | Diferencias numéricas activas |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Descalzos derribo | 11 | 129 | 1866 | 3 | 0 | 0 | 0 |
+| Descalzos sin adjuntos | 9 | 1784 | 35 | 538 | 7 | 3 | 0 |
+
+En derribo, las 124 discrepancias del auditor inicial pertenecían a grupos fuera de la raíz. Con el auditor actualizado hay 121 diferencias numéricas residuales (120 grupos discrepantes completos y uno incompleto); de los 548 grupos residuales evaluados, 420 concilian y ocho contienen ausencias, además de tres grupos excluidos. No equivale a certificar toda la biblioteca. Los tres descompuestos activos C03.08, C03.09 y C03.11 concilian (14,90; 1,81; 30,97). Los siete capítulos activos también reproducen sus importes mediante cantidad de tres decimales y precio/parcial de dos: 37748,25; 150594,65; 108264,16; 16730,53; 22277,80; 3643,50; 8663,77. Total 347922,66, idéntico al concepto raíz DERRIBO 55-61 del BC3 independiente (código distinto de la raíz nativa).
+
+En sin adjuntos siguen pendientes 0405, 0406, 0413, 0415, 0416, 0417 y 0510 por ausencias ordinarias, y 2319, 2320, 2322 por exclusión. Las igualdades numéricas no son evidencia de reconstrucción editable.
+
+El módulo core/alcance_economico_moderno.py distingue ambos alcances, preserva referencias ausentes y mantiene importacion_autorizada=False. Tres pruebas nuevas y seis pruebas del auditor anterior superadas localmente; ejecución local sobre los dos originales confirmada. Quedan pendientes proyección editable, persistencia/reapertura y contraste de cantidades, orden, mediciones y certificaciones. No se modifica main.
