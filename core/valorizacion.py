@@ -23,6 +23,8 @@ Ver `[[project_modulo_ejecucion_obra]]`.
 
 from core.database import get_db, parcial_wysiwyg, _r2
 from core import obra_crud
+from core.saldo_inicial_cyp import leer_saldo_inicial, validar_periodo_posterior
+from core.lector_cyp import FormatoCYPInvalido
 
 # Orden de las filas: por sub-presupuesto (el Principal primero, luego en el
 # orden de sus pestañas) y dentro de cada uno por ítem. Cada sub-presupuesto
@@ -68,6 +70,16 @@ def _validar_periodo(proyecto_id, desde, hasta, excluir_id=None, conn=None):
     from utils.i18n import tr
     if desde and hasta and desde > hasta:
         raise PeriodoInvalido(tr("La fecha de inicio es posterior a la de fin."))
+    propia = conn is None
+    c = get_db() if propia else conn
+    try:
+        try:
+            validar_periodo_posterior(c,proyecto_id,desde,hasta)
+        except FormatoCYPInvalido as e:
+            raise PeriodoInvalido(str(e)) from e
+    finally:
+        if propia:
+            c.close()
     otra = periodo_que_choca(proyecto_id, desde, hasta, excluir_id, conn)
     if otra:
         raise PeriodoInvalido(tr(
@@ -86,6 +98,9 @@ def crear_valorizacion(proyecto_id: int, periodo_desde: str = '',
     try:
         _validar_periodo(proyecto_id, periodo_desde, periodo_hasta, conn=conn)
         n = obra_crud.siguiente_numero(conn, 'valorizaciones', proyecto_id)
+        inicial = leer_saldo_inicial(conn,proyecto_id)
+        if inicial is not None:
+            n = max(n,inicial['ultima_certificacion']+1)
         cur = conn.execute(
             "INSERT INTO valorizaciones (proyecto_id, numero, periodo_desde, "
             "periodo_hasta) VALUES (?,?,?,?)",
@@ -240,6 +255,10 @@ def get_valorizacion_detalle(val_id: int, *, incluir_reajuste=True, conn=None) -
             return [], {}
         pid = val['proyecto_id']
         numero = val['numero']
+        inicial = validar_periodo_posterior(conn,pid,val['periodo_desde'],val['periodo_hasta'])
+        if inicial is not None and numero<=inicial['ultima_certificacion']:
+            raise PeriodoInvalido('Numeración de período anterior al saldo inicial.')
+        saldos = inicial['partidas'] if inicial is not None else {}
         partidas = conn.execute(
             "SELECT * FROM partidas_ppto p WHERE proyecto_id=? ORDER BY "
             + ORDEN_POR_SUB, (pid,)
@@ -285,8 +304,9 @@ def get_valorizacion_detalle(val_id: int, *, incluir_reajuste=True, conn=None) -
 
         def _pu(n, _id=p['id'], _pu=pu):
             return pu_cerrado.get((_id, n), _pu)
-        ant_metr = sum(m for n, m in periodos.items() if n < numero)
-        ant_val = _r2(sum(parcial_wysiwyg(m, _pu(n))
+        historico = saldos.get(str(p['id']),{})
+        ant_metr = float(historico.get('cantidad',0)) + sum(m for n, m in periodos.items() if n < numero)
+        ant_val = _r2(float(historico.get('importe',0)) + sum(parcial_wysiwyg(m, _pu(n))
                           for n, m in periodos.items() if n < numero))
         act_metr = periodos.get(numero, 0)
         act_val = parcial_wysiwyg(act_metr, _pu(numero))
@@ -364,6 +384,9 @@ def get_valorizacion_detalle(val_id: int, *, incluir_reajuste=True, conn=None) -
         'sal_val': _r2(base_tot - acu_tot),
         'pct_fisico': (acu_tot / base_tot * 100) if base_tot else 0.0,
     }
+    if inicial is not None:
+        resumen['saldo_inicial'] = float(inicial['acumulado'])
+        resumen['fecha_corte_historico'] = inicial['fecha_corte']
     # Lo valorizado en el período, repartido por subpresupuesto: con varias
     # fórmulas polinómicas cada una reajusta la parte que cubre.
     por_sub: dict = {}

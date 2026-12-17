@@ -107,6 +107,9 @@ def simular_periodo(pid, val_id, usuario, condiciones, *, precios_proyecto_confi
                          (pid, val_id)).fetchone()
         if v is None:
             raise CertificacionInvalida("Período no disponible en este proyecto.")
+        from core.saldo_inicial_cyp import leer_saldo_inicial
+        if leer_saldo_inicial(conn,pid) is not None:
+            raise CertificacionInvalida('La simulación del líquido a origen requiere las condiciones económicas históricas confirmadas.')
         periodos = conn.execute("SELECT id,numero,estado FROM valorizaciones WHERE proyecto_id=? AND numero<=? ORDER BY numero",
                                (pid, v["numero"])).fetchall()
         importes = []
