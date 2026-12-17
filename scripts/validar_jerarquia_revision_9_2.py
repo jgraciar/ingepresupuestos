@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Contraste independiente de la jerarquía nativa, sin importar ACU."""
+import hashlib
+import json
+import sys
+from pathlib import Path
+from decimal import Decimal as D
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from core.proyeccion_revision_9_2 import proyectar_revision_9_2
+from core.pie_nativo_moderno import leer_pie_nativo,calcular_pie_nativo
+
+def leer_bc3(datos):
+    precios={}; grupos={}
+    for l in datos.split(b'~'):
+        f=l.strip().split(b'|')
+        if f[0]==b'C':
+            k=f[1].rstrip(b'#')
+            if k in precios:raise ValueError('Concepto BC3 duplicado.')
+            precios[k]=D((f[4] or b'0').decode('ascii'))
+        if f[0]==b'D':
+            k=f[1].rstrip(b'#');v=f[2].rstrip(b'\\').split(b'\\')
+            if len(v)%3 or k in grupos:raise ValueError('Grupo BC3 no contrastado.')
+            grupos[k]=[(h.rstrip(b'#'),D((a or b'1').decode('ascii'))*D((q or b'0').decode('ascii')))
+                       for h,a,q in zip(v[::3],v[1::3],v[2::3])]
+    return precios,grupos
+
+def validar(datos,bc3,raiz,esperado):
+    j=proyectar_revision_9_2(datos,raiz=raiz)
+    p=j.presupuesto; precios,grupos=leer_bc3(bc3)
+    por_padre={}
+    for f in p.filas:
+        por_padre.setdefault(f.padre,[]).append((f.codigo,f.cantidad_proyectada))
+        assert precios[f.codigo]==f.precio_proyectado,(f.codigo,'precio')
+    for k,ls in por_padre.items():
+        assert grupos[k]==ls,(k,'orden o cantidad')
+    assert precios[raiz]==p.declarado
+    n=(sum(f.titulo for f in p.filas),sum(not f.titulo for f in p.filas),
+       sum(f.cantidad_nativa is None or f.precio_nativo is None for f in p.filas),len(por_padre))
+    assert n==esperado,n
+    pie=leer_pie_nativo(datos)
+    imp=calcular_pie_nativo(p.declarado,pie)
+    return {'familia':j.familia,'revision':j.revision,'capitulos':n[0],'partidas':n[1],
+        'relaciones_con_ausencias':n[2],'grupos':n[3],'pem':str(p.declarado),
+        'total_pie':str(imp.total),'gg':str(pie.gg),'bi':str(pie.bi),
+        'iva':str(pie.iva_ejecucion),'descompuestos_pendientes':len(j.con_descompuesto),
+        'estado':'jerarquia_y_pie_contrastados_no_importacion_general'}
+
+if __name__=='__main__':
+    args=sys.argv
+    d=Path(args[1]).read_bytes(); b=Path(args[2]).read_bytes()
+    assert hashlib.sha256(d).hexdigest()==args[4]
+    assert hashlib.sha256(b).hexdigest()==args[5]
+    print(json.dumps(validar(d,b,args[3].encode('ascii'),tuple(map(int,args[6:10])))))
