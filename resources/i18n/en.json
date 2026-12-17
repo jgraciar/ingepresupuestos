@@ -3612,5 +3612,12 @@
   "Importe": "Amount",
   "Posición en el historial": "Position in history",
   "IVA (%)": "VAT (%)",
-  "Historial declarado": "Declared history"
+  "Historial declarado": "Declared history",
+  "Saldo histórico confirmado: se incluye en el avance anterior, no en el período actual.": "Confirmed historical balance: included in prior progress, not the current period.",
+  "Fecha de corte: {fecha} | Última certificación: {n}": "Cutoff date: {fecha} | Last certificate: {n}",
+  "Sin confirmar": "Not confirmed",
+  "Fecha de corte (AAAA-MM-DD)": "Cutoff date (YYYY-MM-DD)",
+  "Última certificación": "Last certificate",
+  "He comprobado documentalmente el acumulado, la fecha y la numeración.": "I have verified the cumulative amount, date and numbering against the documents.",
+  "Activar saldo inicial": "Activate opening balance"
 }

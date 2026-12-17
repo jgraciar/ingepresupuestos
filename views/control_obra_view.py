@@ -657,11 +657,18 @@ class _ValorizacionesPanel(QWidget):
         from contextlib import closing
         from core.ejecucion_nativa_cyp import consultar_ejecucion_nativa
         from views.ejecucion_nativa_dialog import DialogoEjecucionNativa
+        from core.saldo_inicial_cyp import leer_saldo_inicial
         try:
             with closing(get_db()) as c:
                 datos=consultar_ejecucion_nativa(c,self.pid)
+                saldo=leer_saldo_inicial(c,self.pid)
+                sin_periodos=c.execute('SELECT 1 FROM valorizaciones WHERE proyecto_id=?',(self.pid,)).fetchone() is None
             if datos is not None:
-                DialogoEjecucionNativa(datos,self).exec()
+                dlg=DialogoEjecucionNativa(datos,self,proyecto_id=self.pid,
+                    permitir_activar=sin_periodos and _co_editable(self._proy),saldo=saldo)
+                dlg.exec()
+                if dlg.activado:
+                    self._recargar_lista()
         except Exception as e:
             QMessageBox.warning(self,tr("Certificaciones históricas importadas"),str(e))
 

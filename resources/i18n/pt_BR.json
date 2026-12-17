@@ -3611,5 +3611,12 @@
   "Importe": "Valor",
   "Posición en el historial": "Posição no histórico",
   "IVA (%)": "IVA (%)",
-  "Historial declarado": "Histórico declarado"
+  "Historial declarado": "Histórico declarado",
+  "Saldo histórico confirmado: se incluye en el avance anterior, no en el período actual.": "Saldo histórico confirmado: incluído no avanço anterior, não no período atual.",
+  "Fecha de corte: {fecha} | Última certificación: {n}": "Data de corte: {fecha} | Última certificação: {n}",
+  "Sin confirmar": "Não confirmado",
+  "Fecha de corte (AAAA-MM-DD)": "Data de corte (AAAA-MM-DD)",
+  "Última certificación": "Última certificação",
+  "He comprobado documentalmente el acumulado, la fecha y la numeración.": "Conferi o valor acumulado, a data e a numeração com os documentos.",
+  "Activar saldo inicial": "Ativar saldo inicial"
 }
