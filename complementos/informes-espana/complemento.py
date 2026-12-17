@@ -142,7 +142,7 @@ def _naturaleza(r):
     if (unidad.startswith("%ci") or
             re.match(r"^(?:costes?|costos?|c\.)\s+indirectos\b", descripcion, re.I)):
         return "CI"
-    if r.tipo == "SC" and unidad in ("%prev", "%prev3"):
+    if r.tipo == "SC" and unidad in ("%prev", "%prev3", "%prev3:f", "%prev3:u"):
         return "OTROS_PCT"
     return r.tipo
 
