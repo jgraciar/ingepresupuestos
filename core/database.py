@@ -1566,7 +1566,7 @@ def base_overhead(unidad) -> str:
         return 'CI'
     if u.strip() == '%ci_bruto':
         return 'CI_BRUTO'
-    if u.strip() in ('%prev','%ci_prev'):
+    if u.strip() in ('%prev','%ci_prev','%prev3','%ci_prev3'):
         return 'PREV'
     for marca, base in _BASES_OVERHEAD:
         if marca in u:
@@ -1615,8 +1615,15 @@ def porcentajes_encadenados(items, base_bruta):
         if (it['unidad'] or '').startswith('%'):
             base = (acumulado if base_overhead(it['unidad']) == 'PREV' else
                     importe_base_overhead(it['unidad'],base_tipo,base_directa,base_bruta))
-            it['parcial'] = _rn((it['cantidad'] or 0) / 100 * base, _DECIMALES_PPTO)
-            it['precio'] = base
+            # Variante explícita: el coeficiente base/100 se redondea
+            # antes de multiplicar por la tasa. No modifica %prev histórico.
+            if (it['unidad'] or '').strip().lower() in ('%prev3','%ci_prev3'):
+                coef = _rn(base / 100, 3)
+                it['parcial'] = _rn(coef * (it['cantidad'] or 0), _DECIMALES_PPTO)
+                it['precio'] = _rn(coef * 100, 2)
+            else:
+                it['parcial'] = _rn((it['cantidad'] or 0) / 100 * base, _DECIMALES_PPTO)
+                it['precio'] = base
         acumulado += it['parcial']
     return _rn(acumulado,_DECIMALES_PPTO)
 
