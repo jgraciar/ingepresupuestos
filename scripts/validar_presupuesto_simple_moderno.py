@@ -19,7 +19,7 @@ from tempfile import TemporaryDirectory
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 
 
-def validar(ruta, raiz):
+def validar(ruta, raiz, evidencia_pie=None):
     from core import database as db
     from core.proyeccion_presupuesto_simple_moderno import proyectar_presupuesto_simple
     from core.campos_conceptos_modernos import leer_campos_conceptos
@@ -29,6 +29,7 @@ def validar(ruta, raiz):
     cs={c.codigo:c for c in leer_campos_conceptos(datos)}
     mediciones,textos=leer_detalle_simple(datos,m)
     detalles={}; especificaciones={}
+    pie_resultado=None
     def txt(v):
         return v.decode('cp1252') if isinstance(v,bytes) else v or ''
     def r2(v):
@@ -112,21 +113,50 @@ def validar(ruta, raiz):
             c.execute("ROLLBACK TO editar_medicion");c.execute("RELEASE editar_medicion")
             _,rest_med=db.calcular_totales(pid,conn=c)
             if r2(rest_med['cd'])!=m.declarado:raise ValueError('Rollback de medición incoherente.')
+            if evidencia_pie is not None:
+                from core.pie_documental_moderno import leer_pie_documentado, guardar_pie_documentado
+                from dataclasses import asdict
+                pie=leer_pie_documentado(evidencia_pie,pagina_detalle=57,pagina_portada=2,pem_esperado=m.declarado)
+                with c:
+                    c.execute("CREATE TABLE ensayo_pie_documental (proyecto_id INTEGER PRIMARY KEY, fuente_sha256 TEXT NOT NULL, evidencia_json TEXT NOT NULL)")
+                    c.execute("INSERT INTO ensayo_pie_documental VALUES (?,?,?)",
+                              (pid,h,json.dumps(evidencia_pie,ensure_ascii=True,sort_keys=True)))
+                    guardar_pie_documentado(c,pid,pie,confirmar=True)
+                c.execute("SAVEPOINT editar_con_pie")
+                c.execute("UPDATE partidas SET metrado=metrado+1 WHERE id=?",(f['id'],))
+                _,editado=db.calcular_totales(pid,conn=c)
+                pem_ed=r2(editado['cd'])
+                if r2(editado['total'])!=pem_ed+r2(pem_ed*pie.gg_pct/100)+r2(pem_ed*pie.bi_pct/100):
+                    raise ValueError('El pie no se recalcula al editar.')
+                c.execute("ROLLBACK TO editar_con_pie");c.execute("RELEASE editar_con_pie")
+                pie_resultado={**asdict(pie),'total_editado':str(r2(editado['total']))}
+        if evidencia_pie is not None:
+            with closing(db.get_db()) as c:
+                huella,evid=c.execute("SELECT fuente_sha256,evidencia_json FROM ensayo_pie_documental WHERE proyecto_id=?",(pid,)).fetchone()
+                if huella!=h or json.loads(evid)!=evidencia_pie:
+                    raise ValueError('Evidencia documental no conservada.')
+                _,tot_pie=db.calcular_totales(pid,conn=c)
+                if tuple(r2(tot_pie[k]) for k in ('cd','gf','utilidad','total'))!=(pie.pem,pie.gg,pie.bi,pie.total_sin_impuestos):
+                    raise ValueError('Pie persistido diferente.')
+                pie_resultado={k:str(v) if isinstance(v,D) else v for k,v in pie_resultado.items()}
         return {'estado':'superado','sha256':h,'pem':str(m.declarado),'filas':len(m.filas),
                 'capitulos':sum(x.titulo for x in m.filas),'partidas':sum(not x.titulo for x in m.filas),
                 'pem_editado':str(r2(nuevo['cd'])),'pem_restaurado':str(r2(rest['cd'])),
                 'partidas_medidas':len(detalles),'lineas_medicion':sum(map(len,detalles.values())),
                 'textos_extensos':sum(bool(v) for v in especificaciones.values()),
                 'pem_editado_medicion':str(r2(nuevo_med['cd'])),'pem_restaurado_medicion':str(r2(rest_med['cd'])),
-                'alcance':'ensayo_economico_con_mediciones_y_textos_sin_pie_ni_certificaciones'}
+                'pie_documental':pie_resultado,
+                'alcance':'ensayo_economico_con_mediciones_y_textos_y_pie_documental_sin_certificaciones' if evidencia_pie else 'ensayo_economico_con_mediciones_y_textos_sin_pie_ni_certificaciones'}
 
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('archivo',type=Path);p.add_argument('--raiz',required=True)
+    p.add_argument('--pie-evidencia',type=Path)
     a=p.parse_args()
     with TemporaryDirectory(prefix='datos-aislados-') as tmp:
         os.environ['XDG_DATA_HOME']=tmp;os.environ['APPDATA']=tmp;os.environ['QT_QPA_PLATFORM']='offscreen'
-        print(json.dumps(validar(a.archivo,a.raiz.encode('ascii')),ensure_ascii=True))
+        evidencia=json.loads(a.pie_evidencia.read_text(encoding='utf-8')) if a.pie_evidencia else None
+        print(json.dumps(validar(a.archivo,a.raiz.encode('ascii'),evidencia),ensure_ascii=True))
 
 if __name__=='__main__':main()
