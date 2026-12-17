@@ -30,3 +30,5 @@ jobs:
       - run: python scripts/i18n_faltantes.py pt_BR
       - run: python -m pytest tests/test_i18n.py -q
       - run: python -m unittest discover -s tests -p "test_*cyp.py" -v
+      - name: Validar lectores y contraste PZH
+        run: python -m unittest discover -s tests -p "test_*pzh.py" -v
