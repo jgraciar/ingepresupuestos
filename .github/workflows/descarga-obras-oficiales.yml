@@ -1,0 +1,125 @@
+name: Descarga y contraste de obras oficiales
+on:
+  push:
+    branches: [diagnostico-descarga-obras-oficiales]
+    paths: ['.github/workflows/descarga-obras-oficiales.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  descargar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Descargar fuentes oficiales y verificar archivos
+        run: |
+          python - <<'PY'
+          import hashlib, html, io, json, re, urllib.parse, urllib.request, zipfile
+          from pathlib import Path
+          from html.parser import HTMLParser
+          
+          OUT=Path("evidencia")
+          OUT.mkdir(exist_ok=True)
+          LIMIT=150*1024*1024
+          EXTS={".presto",".prestoobra",".po18",".po10",".pzh",".pz8",".bc3"}
+          SOURCES=[
+           ("anoeta","https://www.contratacion.euskadi.eus/contenidos/anuncio_contratacion/expjaso538286/es_doc/","aurrekontu berria",False),
+           ("anana","https://www.euskadi.eus/anuncio_contratacion/ejecucion-del-proyecto-constructivo-del-nuevo-centro-ekoetxea-anana-alava/web01-s2ekono/es/","pe eko",False),
+           ("belartza","https://www.euskadi.eus/anuncio_contratacion/contratacion-del-suministro-instalacion-y-puesta-marcha-fotovoltaica-vertido-y-autoconsumo-cubierta-del-edificio-belartza/web01-tramite/es/","-bc3.zip",False),
+           ("kabiezes","https://www.contratacion.euskadi.eus/ac70cPublicidadWar/trazabilidad/681712?R01HNoPortal=true&idioma=es","rl1375-p2-bg-presupuesto-d01-v03.zip",False),
+           ("galdar","https://contrataciondelestado.es/FileSystem/servlet/GetDocumentByIdServlet?DocumentIdParam=rM5XRl449%2BxNxBlW3OuM3ncPKzATDybJy%2FYFah%2BK%2BBZGM8eudCO8cEY7cA1uMAdT9%2B1FgS6GPN7%2F4QCyecLgNXalDWlQdlG%2BGYmfsoJtyz73GVhXrFFqN7yFncy7YfRK&cifrado=QUC1GjXXSiLkydRHJBmbpw%3D%3D","",True)
+          ]
+          def get(url,limit,referer=None):
+              if urllib.parse.urlsplit(url).scheme!="https":
+                  raise ValueError("Solo se admiten URLs HTTPS")
+              headers={"User-Agent":"IngePresupuestos/1.0 (contraste de documentos publicos)","Accept":"*/*"}
+              if referer: headers["Referer"]=referer
+              req=urllib.request.Request(url,headers=headers)
+              with urllib.request.urlopen(req,timeout=45) as r:
+                  if int(r.headers.get("Content-Length","0") or 0)>limit:
+                      raise ValueError("Tamaño anunciado excesivo")
+                  b=r.read(limit+1)
+                  if len(b)>limit: raise ValueError("Límite de descarga excedido")
+                  return b,r.geturl(),r.status
+          def norm(s): return urllib.parse.unquote_plus(html.unescape(s)).casefold()
+          class Links(HTMLParser):
+              def __init__(self):
+                  super().__init__(convert_charrefs=True); self.current=None; self.links=[]
+              def handle_starttag(self,tag,attrs):
+                  if tag=="a":
+                      self.current=(dict(attrs),[])
+              def handle_data(self,data):
+                  if self.current: self.current[1].append(data)
+              def handle_endtag(self,tag):
+                  if tag=="a" and self.current:
+                      self.links.append(self.current); self.current=None
+          def candidates(page,url,needle):
+              p=Links(); p.feed(page); out=[]
+              for attrs,parts in p.links:
+                  label=" ".join(parts)+" "+" ".join(v or "" for v in attrs.values())
+                  if needle not in norm(label): continue
+                  for key in ("href","data-href","data-url","onclick"):
+                      v=attrs.get(key) or ""
+                      if v.startswith(("https://","/","./","../")): out.append(urllib.parse.urljoin(url,v))
+                      for u in re.findall(r"""['"]((?:https://|/|\.\.?/)[^'"]+)['"]""",v):
+                          out.append(urllib.parse.urljoin(url,u))
+              return list(dict.fromkeys(u for u in out if urllib.parse.urlsplit(u).scheme=="https"))[:8]
+          def inventory(data,prefix="",depth=0):
+              items=[]
+              with zipfile.ZipFile(io.BytesIO(data)) as z:
+                  if len(z.infolist())>10000: raise ValueError("Demasiadas entradas")
+                  for f in z.infolist():
+                      if f.is_dir(): continue
+                      ext=Path(f.filename).suffix.casefold()
+                      name=prefix+f.filename
+                      entry={"archivo":name,"bytes":f.file_size,"extension":ext}
+                      if ext in EXTS:
+                          with z.open(f) as stream:
+                              entry["cabecera_hex"]=stream.read(64).hex()
+                      items.append(entry)
+                      if ext==".zip" and depth==0 and f.file_size<=LIMIT:
+                          try: items.extend(inventory(z.read(f),name+"/",depth+1))
+                          except (zipfile.BadZipFile,RuntimeError,ValueError) as e:
+                              entry["error_anidado"]=str(e)
+              return items
+          results=[]
+          for name,source,needle,direct in SOURCES:
+              row={"obra":name,"fuente":source,"estado":"fallo","intentos":[]}; results.append(row)
+              try:
+                  if direct: urls=[source]
+                  else:
+                      page,final,_=get(source,8*1024*1024)
+                      urls=candidates(page.decode("utf-8",errors="replace"),final,needle)
+                  if not urls: raise ValueError("No se encontró un enlace directo en el HTML")
+                  for url in urls:
+                      try:
+                          data,final,status=get(url,LIMIT,source)
+                          if not zipfile.is_zipfile(io.BytesIO(data)): raise ValueError("Respuesta no ZIP")
+                          entries=inventory(data)
+                          exts={e["extension"] for e in entries}
+                          if not exts & EXTS: raise ValueError("ZIP sin formatos buscados")
+                          row.update(estado="descargado",url=final,http=status,bytes=len(data),sha256=hashlib.sha256(data).hexdigest(),archivos=entries,pareja_moderna=".presto" in exts and ".bc3" in exts)
+                          (OUT/(name+".zip")).write_bytes(data)
+                          break
+                      except Exception as e:
+                          row["intentos"].append({"url":url,"error":str(e)})
+              except Exception as e: row["error"]=str(e)
+              print(json.dumps({k:v for k,v in row.items() if k!="archivos"},ensure_ascii=False),flush=True)
+          (OUT/"inventario.json").write_text(json.dumps(results,indent=2,ensure_ascii=False),encoding="utf-8")
+          import os
+          with open(os.environ["GITHUB_STEP_SUMMARY"],"a",encoding="utf-8") as s:
+              s.write("## Descarga de obras oficiales\n\n| Obra | Estado | Extensiones | Pareja moderna y BC3 |\n|---|---|---|---|\n")
+              for r in results:
+                  s.write("| "+r["obra"]+" | "+r["estado"]+" | "+", ".join(sorted({e["extension"] for e in r.get("archivos",[]) if e["extension"] in EXTS}))+" | "+("Sí" if r.get("pareja_moderna") else "No")+" |\n")
+          raise SystemExit(0 if any(r.get("pareja_moderna") for r in results) else 1)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: contraste-obras-oficiales
+          path: evidencia/
+          retention-days: 3
+          if-no-files-found: warn
