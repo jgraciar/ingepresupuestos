@@ -1025,9 +1025,9 @@ def init_db():
                       OR LOWER(COALESCE(r.unidad,'')) LIKE '%eq%'""")]
             for cu_id in afectados:
                 items = [dict(x) for x in conn.execute(
-                    """SELECT ai.cantidad, ai.desperdicio,
+                    """SELECT ai.id, ai.cantidad, ai.desperdicio,
                               COALESCE(ai.precio, r.precio, 0) AS precio,
-                              r.unidad, r.tipo
+                              r.unidad, r.tipo, r.codigo AS codigo_recurso
                        FROM biblioteca_acu_items ai
                        JOIN recursos r ON r.id = ai.recurso_id
                        WHERE ai.cu_id=?""", (cu_id,))]
@@ -1555,6 +1555,20 @@ _BASES_OVERHEAD = (
 )
 
 
+def mascara_prev3(unidad):
+    """Máscara de código para modalidades de subtotal anterior contrastadas.
+
+    None: modalidad histórica; cadena vacía: todos los anteriores; F/U:
+    únicamente códigos que comienzan exactamente por la letra indicada.
+    """
+    u=(unidad or '').strip()
+    if u.lower() in ('%prev3','%ci_prev3'):
+        return ''
+    if u in ('%prev3:F','%prev3:U'):
+        return u[-1]
+    return None
+
+
 def base_overhead(unidad) -> str:
     """Sobre qué subtotal del ACU se aplica un insumo con unidad «porcentaje».
 
@@ -1566,7 +1580,7 @@ def base_overhead(unidad) -> str:
         return 'CI'
     if u.strip() == '%ci_bruto':
         return 'CI_BRUTO'
-    if u.strip() in ('%prev','%ci_prev','%prev3','%ci_prev3'):
+    if u.strip() in ('%prev','%ci_prev') or mascara_prev3(unidad) is not None:
         return 'PREV'
     for marca, base in _BASES_OVERHEAD:
         if marca in u:
@@ -1611,13 +1625,22 @@ def porcentajes_encadenados(items, base_bruta):
     base_directa = sum(base_tipo.values())
     secuencia = sorted(items, key=lambda it: it['id']) if all(it.get('id') is not None for it in items) else items
     acumulado = 0.0
+    anteriores = []
     for it in secuencia:
         if (it['unidad'] or '').startswith('%'):
             base = (acumulado if base_overhead(it['unidad']) == 'PREV' else
                     importe_base_overhead(it['unidad'],base_tipo,base_directa,base_bruta))
             # Variante explícita: el coeficiente base/100 se redondea
             # antes de multiplicar por la tasa. No modifica %prev histórico.
-            if (it['unidad'] or '').strip().lower() in ('%prev3','%ci_prev3'):
+            mascara = mascara_prev3(it['unidad'])
+            if mascara is not None:
+                if mascara:
+                    def codigo(anterior):
+                        c=anterior.get('codigo_recurso',anterior.get('codigo'))
+                        if c is None:
+                            raise ValueError('Falta el código del recurso para calcular la base porcentual.')
+                        return c
+                    base=sum(a['parcial'] for a in anteriores if codigo(a).startswith(mascara))
                 coef = _rn(base / 100, 3)
                 it['parcial'] = _rn(coef * (it['cantidad'] or 0), _DECIMALES_PPTO)
                 it['precio'] = _rn(coef * 100, 2)
@@ -1625,6 +1648,7 @@ def porcentajes_encadenados(items, base_bruta):
                 it['parcial'] = _rn((it['cantidad'] or 0) / 100 * base, _DECIMALES_PPTO)
                 it['precio'] = base
         acumulado += it['parcial']
+        anteriores.append(it)
     return _rn(acumulado,_DECIMALES_PPTO)
 
 
@@ -1676,7 +1700,7 @@ def _recalcular_pu(conn, part_id: int, _vistos: frozenset = frozenset()) -> floa
     un ciclo que se hubiera colado por un archivo ajeno."""
     items = conn.execute(
         """SELECT ai.id, ai.cantidad, ai.desperdicio, COALESCE(ai.precio, r.precio, 0) as precio,
-                  r.unidad, r.tipo
+                  r.unidad, r.tipo, r.codigo AS codigo_recurso
            FROM acu_items ai JOIN recursos r ON r.id=ai.recurso_id WHERE ai.partida_id=?""",
         (part_id,)
     ).fetchall()
@@ -1711,7 +1735,7 @@ def partidas_pu_inconsistente(conn, pid: int) -> list[dict]:
     ordenado por ítem."""
     rows = conn.execute(
         """SELECT ai.id, ai.partida_id, ai.cantidad, ai.desperdicio,
-                  COALESCE(ai.precio, r.precio, 0) AS precio, r.unidad, r.tipo,
+                  COALESCE(ai.precio, r.precio, 0) AS precio, r.unidad, r.tipo, r.codigo AS codigo_recurso,
                   p.item, p.descripcion, p.precio_unitario,
                   p.es_subanalisis, ai.sub_partida_id
            FROM acu_items ai
@@ -1837,7 +1861,7 @@ def get_acu_items(conn, part_id: int) -> list[dict]:
     items = conn.execute(
         """SELECT ai.id, ai.recurso_id, ai.cuadrilla, ai.cantidad,
                   COALESCE(ai.desperdicio, 0) AS desperdicio,
-                  COALESCE(sp.item, r.codigo) AS codigo,
+                  COALESCE(sp.item, r.codigo) AS codigo, r.codigo AS codigo_recurso,
                   COALESCE(sp.descripcion, r.descripcion) AS descripcion, r.tipo,
                   COALESCE(sp.unidad, r.unidad) AS unidad, r.indice_inei,
                   COALESCE(ai.precio, r.precio, 0) as precio,
