@@ -56,6 +56,15 @@ class Representabilidad92Test(unittest.TestCase):
         a=replace(z,cantidad_nativa=None,requiere_revision=True)
         self.assertIn('dato_ausente',motivos_acu(grupo(a)))
 
+    def test_clase_9_ordinaria_y_unidad_ausente(self):
+        a=replace(linea(),clase=9,unidad=b'Ud.')
+        self.assertEqual(motivos_acu(grupo(a)),())
+        vacia=replace(a,unidad=None)
+        self.assertEqual(motivos_acu(grupo(vacia)),())
+        pct=replace(a,codigo=b'%CI',unidad=b'%')
+        self.assertIn('clase_no_contrastada',motivos_acu(grupo(pct)))
+        self.assertIn('unidad_no_contrastada',motivos_acu(grupo(pct)))
+
     def test_auxiliares_no_se_aplanan(self):
         a=replace(linea(),auxiliar=True)
         self.assertIn('auxiliar_anidado',motivos_acu(grupo(a)))
