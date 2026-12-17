@@ -99,6 +99,71 @@ def preparar_catalogo_92(datos,bc3,*,raiz):
     return Catalogo92(tuple(recursos),tuple(analisis),tuple(arch),
         tuple(cs[k] for k in resid),tuple(r for k in resid for r in rs[k]))
 
+def recuperar_catalogo_92(conn,sha256):
+    """Recuperar los dos originales y el inventario histórico, sin proyecto."""
+    r=conn.execute("""SELECT original,bc3,sha256_bc3,mapa_json,sha256_mapa
+        FROM fuentes_catalogos_92 WHERE sha256=?""",(sha256,)).fetchone()
+    if r is None:raise ValueError('Catálogo no archivado.')
+    original,bc3,hbc,mapa,hm=r
+    if (hashlib.sha256(original).hexdigest()!=sha256 or
+            hashlib.sha256(bc3).hexdigest()!=hbc or
+            hashlib.sha256(mapa.encode('utf-8')).hexdigest()!=hm):
+        raise ValueError('Archivo de catálogo alterado.')
+    m=json.loads(mapa)
+    if m.get('version')!=1 or m.get('sha256')!=sha256 or m.get('sha256_bc3')!=hbc:
+        raise ValueError('Mapa de catálogo incoherente.')
+    return original,bc3,m
+
+
+def _crear_archivo_global(conn):
+    # Sin FK al proyecto: el catálogo es global y su procedencia sobrevive.
+    conn.execute("""CREATE TABLE IF NOT EXISTS fuentes_catalogos_92 (
+        sha256 TEXT PRIMARY KEY, original BLOB NOT NULL, bc3 BLOB NOT NULL,
+        sha256_bc3 TEXT NOT NULL, mapa_json TEXT NOT NULL,
+        sha256_mapa TEXT NOT NULL)""")
+
+
+def _guardar_archivo_global(conn,original,bc3,mapa):
+    h=hashlib.sha256(original).hexdigest()
+    hbc=hashlib.sha256(bc3).hexdigest()
+    texto=json.dumps(mapa,ensure_ascii=True,sort_keys=True)
+    conn.execute("""INSERT INTO fuentes_catalogos_92 VALUES (?,?,?,?,?,?)""",
+        (h,original,bc3,hbc,texto,hashlib.sha256(texto.encode('utf-8')).hexdigest()))
+    if recuperar_catalogo_92(conn,h)!=(original,bc3,json.loads(texto)):
+        raise ValueError('Archivo global diferente.')
+
+
+def migrar_catalogos_92(conn):
+    """Preservar catálogos de la primera implementación antes de borrar origen.
+
+    No recrea recursos ni altera las referencias existentes. Es idempotente.
+    Si falta la fuente, se rechaza la migración y se revierte íntegramente.
+    """
+    conn.execute('SAVEPOINT migrar_catalogos92')
+    try:
+        _crear_archivo_global(conn)
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='catalogos_nativos_92'").fetchone():
+            filas=conn.execute('SELECT proyecto_id,sha256,mapa_json FROM catalogos_nativos_92').fetchall()
+            for pid,h,texto in filas:
+                if conn.execute('SELECT 1 FROM fuentes_catalogos_92 WHERE sha256=?',(h,)).fetchone():
+                    recuperar_catalogo_92(conn,h)
+                    continue
+                original,origen=recuperar_fuente_moderno(conn,pid)
+                r=conn.execute('SELECT bc3,sha256 FROM proyectos_nativos_contrastes WHERE proyecto_id=?',(pid,)).fetchone()
+                m=json.loads(texto)
+                if (r is None or hashlib.sha256(original).hexdigest()!=h or
+                        hashlib.sha256(r[0]).hexdigest()!=r[1] or
+                        r[1]!=origen.get('sha256_bc3_contraste') or
+                        m.get('sha256')!=h or m.get('sha256_bc3')!=r[1]):
+                    raise ValueError('Fuente de catálogo anterior incoherente.')
+                _guardar_archivo_global(conn,original,r[0],m)
+        conn.execute('RELEASE migrar_catalogos92')
+    except BaseException:
+        conn.execute('ROLLBACK TO migrar_catalogos92')
+        conn.execute('RELEASE migrar_catalogos92')
+        raise
+
+
 def importar_catalogo_92(conn,pid,*,confirmar=False,aceptar_sin_naturaleza=False):
     """Crear recursos y CU reutilizables; nunca modificar las partidas.
 
@@ -124,7 +189,8 @@ def importar_catalogo_92(conn,pid,*,confirmar=False,aceptar_sin_naturaleza=False
         conn.execute("""CREATE TABLE IF NOT EXISTS catalogos_nativos_92 (
             proyecto_id INTEGER PRIMARY KEY REFERENCES proyectos(id) ON DELETE CASCADE,
             sha256 TEXT NOT NULL, mapa_json TEXT NOT NULL)""")
-        if conn.execute('SELECT 1 FROM catalogos_nativos_92 WHERE proyecto_id=? OR sha256=?',(pid,h)).fetchone():
+        migrar_catalogos_92(conn)
+        if conn.execute('SELECT 1 FROM fuentes_catalogos_92 WHERE sha256=?',(h,)).fetchone() or conn.execute('SELECT 1 FROM catalogos_nativos_92 WHERE proyecto_id=? OR sha256=?',(pid,h)).fetchone():
             raise ValueError('Catálogo ya importado.')
         if conn.execute('SELECT 1 FROM biblioteca_cu WHERE grupo=?',(grupo,)).fetchone():
             raise ValueError('Grupo de catálogo ya existente.')
@@ -167,6 +233,7 @@ def importar_catalogo_92(conn,pid,*,confirmar=False,aceptar_sin_naturaleza=False
               'conceptos':_jsonable([asdict(c) for c in cat.conceptos]),
               'relaciones':_jsonable([asdict(r) for r in cat.relaciones]),
               'recursos_residuales':[k.hex() for k in cat.recursos]}
+        _guardar_archivo_global(conn,datos,contraste[0],mapa)
         conn.execute('INSERT INTO catalogos_nativos_92 VALUES (?,?,?)',
             (pid,h,json.dumps(mapa,ensure_ascii=True,sort_keys=True)))
         conn.execute('RELEASE catalogo92')
