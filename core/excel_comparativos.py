@@ -318,6 +318,8 @@ def construir_excel_dinamico(archivo):
                         expr=_sumif(acu,"F","W",ai,af,'"'+b+'"')
                     else:
                         expr=_sumif(acu,"F","N",ai,ar-1,'"'+b+'"')
+                    if l.unidad.strip().lower() in ("%prev3","%ci_prev3") and (orden_conocido or not prev):
+                        expr=f"ROUND(({expr})/100,3)*100"
                     _f(acu,ar,13,expr,8)
                     parcial=_red(f"L{ar}*M{ar}/100",d)
                     if prev and not orden_conocido:
