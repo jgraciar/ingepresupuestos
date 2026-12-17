@@ -8,6 +8,11 @@ on:
       - 'core/descompuestos_revision_9_2.py'
       - 'core/proyecto_moderno_9_2.py'
       - 'core/mediciones_revision_9_2.py'
+      - 'core/textos_revision_9_2.py'
+      - 'core/rtf_texto_moderno.py'
+      - 'core/archivo_certificacion_f10.py'
+      - 'core/inventario_fases_f12.py'
+      - 'tests/test_rtf_texto_moderno.py'
       - 'scripts/validar_mediciones_92.py'
       - 'core/contraste_ausencias_92.py'
       - 'core/database.py'
@@ -35,7 +40,9 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install werkzeug
       - name: Comprobar límites de representabilidad
-        run: python -m unittest discover -s tests -p test_proyecto_moderno_9_2.py -v
+        run: |
+          python -m unittest discover -s tests -p test_proyecto_moderno_9_2.py -v
+          python -m unittest discover -s tests -p test_rtf_texto_moderno.py -v
       - name: Contrastar originales
         shell: bash
         run: |
