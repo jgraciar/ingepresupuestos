@@ -1,0 +1,31 @@
+name: Localizar archivos adjuntos de certificaciones
+on:
+  push:
+    branches: [diagnostico-descarga-obras-oficiales]
+    paths: ['.github/workflows/muestras-certificaciones.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  muestras:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils
+      - name: Descargar documentación oficial e inspeccionar adjuntos
+        shell: bash
+        run: |
+          mkdir -p evidencia
+          for nombre in ejemplo-certificaciones-seguimiento presupuesto-certificacion-revit-presto certificacion-y-seguimiento; do
+            url="https://www.rib-software.com/pdf/es/$nombre.pdf"
+            curl --fail --location --max-time 60 --retry 1 "$url" -o "evidencia/$nombre.pdf" || continue
+            echo "DOCUMENTO $nombre"
+            pdfdetach -list "evidencia/$nombre.pdf" | tee "evidencia/$nombre-adjuntos.txt"
+            sha256sum "evidencia/$nombre.pdf" >> evidencia/sha256.txt
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: referencias-certificaciones
+          path: evidencia/
+          retention-days: 3
