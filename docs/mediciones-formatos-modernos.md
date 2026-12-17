@@ -63,3 +63,21 @@ Se ejecutó localmente el nuevo módulo `core/formulas_mediciones_modernas.py` s
 | Total | 2290 | 2268 | 18 | 4 | 0 |
 
 Clasificación priorizada según las reglas probadas, no identificación inequívoca de la configuración: puede haber varias precisiones compatibles con la misma línea. Ejemplo de redondeo previo: 4 × 84,52566 se almacena como parcial 338,12, reproducible con 4 × 84,53. El módulo devuelve las reglas compatibles (dimensiones sin redondeo, 2 o 3 decimales; parcial 2 o 3 decimales) y conserva la precisión original. No corrige los valores almacenados. Las 1296 líneas restantes no tienen parcial explícito; no se incluyen en el porcentaje de coincidencia. Los 15 casos unitarios locales de mediciones, acumulados, orden y factores se superaron (4 nuevos). Pendiente: localizar las reglas de precisión declaradas en cabeceras, expresiones complejas, grupos ambiguos, variante de relaciones e índices de certificación. No se autoriza importación editable ni se modifica main.
+
+## Recuperación de relaciones en modo revisión
+
+Se amplió leer_relaciones_modernas(datos, revision=True) sin cambiar la interpretación ni los límites de índices del modo estricto predeterminado. La revisión conserva claves cuyo concepto no existe, índices 2–4 de etiqueta 5 y campos adicionales 3, 4, 8, 12/18 y 13/19 como bytes; no les asigna semántica. Los índices duplicados o superiores a 4 siguen rechazándose. La cola no interpretada queda delimitada por los offsets originales.
+
+Ejecutado localmente sobre los cuatro originales:
+
+| Obra | Relaciones recuperadas | Referencias incompletas | Valores de índices 2–4 |
+|---|---:|---:|---:|
+| Navarra 2022 | 280 | 0 | 0 |
+| San Jorge 2020 | 3228 | 2 | 0 |
+| Descalzos derribo 2025 | 3504 | 0 | 0 |
+| Descalzos sin adjuntos 2025 | 3495 | 1 | 71 |
+| Total | 10507 | 3 | 71 |
+
+San Jorge: las relaciones ED028/E31240MT132 (cantidad 1,1) y ED058/E31240MT132 (cantidad 8) hacen referencia al mismo hijo ausente. Descalzos sin adjuntos: LVL/15.07 tiene padre ausente y no contiene valor 5/0. Los conceptos ausentes tampoco aparecen en los BC3 respectivos; no se crean conceptos ficticios. El modo revisión recupera la estructura, no valida su integridad semántica. Los 71 valores adicionales de Descalzos se distribuyen en índices 2 (4), 3 (64) y 4 (3). No se identifican con fases sin evidencia independiente. Las tres incidencias de relaciones son distintas de la incidencia de mediciones registrada anteriormente.
+
+Se ejecutaron localmente tres pruebas nuevas de revisión (referencia ausente, índices/campos adicionales, rechazo de duplicados e índices no contrastados). Se verificó también la lectura estricta de los dos binarios completos del catálogo de Madrid: 144183 relaciones cada uno, sin referencias incompletas. La validación automática de la revisión publicada queda pendiente. La importación editable continúa bloqueada en obras con referencias no conciliadas; no se modifica main.
