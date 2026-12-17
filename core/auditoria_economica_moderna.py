@@ -42,9 +42,10 @@ def _redondear(v, dec):
 def auditar_descompuestos(conceptos, relaciones):
     """Hipótesis observada: clase 4 capítulo, clase 9 porcentaje.
 
-    Conserva el orden físico y usa 3 decimales en cantidad y 2 en precio
-    y parcial. Normaliza el ruido binario del precio a 10 decimales antes
-    del redondeo monetario. En este contraste exclusivamente, los campos
+    Calcula primero componentes ordinarios y después porcentajes, en
+    orden físico dentro de cada grupo. Usa 3 decimales en cantidad y 2
+    en precio y parcial. Normaliza el ruido binario de cantidades y
+    precios a 10 decimales antes de aplicar el redondeo. En este contraste exclusivamente, los campos
     ausentes se evalúan como cero y se cuentan por separado.
     """
     mapa = {c.codigo: c for c in conceptos}
@@ -68,7 +69,7 @@ def auditar_descompuestos(conceptos, relaciones):
                 continue
             total = D(0)
             n = ok = cq = cp = 0
-            for r in sorted(filas, key=lambda x: x.posicion):
+            for r in sorted(filas, key=lambda x: (mapa[x.hijo].clase == 9, x.posicion)):
                 hijo = mapa[r.hijo]
                 q = dict(r.valores_5).get(0)
                 p = hijo.precio_0
@@ -77,7 +78,7 @@ def auditar_descompuestos(conceptos, relaciones):
                 if hijo.clase == 9:
                     n += 1
                     ok += q is not None and abs(q*100-total) <= D('0.000001')
-                total += _redondear(_redondear(q if q is not None else D(0),3)
+                total += _redondear(_redondear(_redondear(q if q is not None else D(0),10),3)
                                     * _redondear(_redondear(p if p is not None else D(0),10),2),2)
             resultados.append(DescompuestoAuditado(k,_redondear(_redondear(c.precio_0,10),2),
                               total,n,ok,cq,cp))
