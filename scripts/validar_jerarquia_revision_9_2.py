@@ -9,6 +9,8 @@ from decimal import Decimal as D
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from core.proyeccion_revision_9_2 import proyectar_revision_9_2
 from core.pie_nativo_moderno import leer_pie_nativo,calcular_pie_nativo
+from core.descompuestos_revision_9_2 import leer_acus_revision_9_2,contrastar_bc3
+from collections import Counter
 
 def leer_bc3(datos):
     precios={}; grupos={}
@@ -40,11 +42,20 @@ def validar(datos,bc3,raiz,esperado):
     assert n==esperado,n
     pie=leer_pie_nativo(datos)
     imp=calcular_pie_nativo(p.declarado,pie)
-    return {'familia':j.familia,'revision':j.revision,'capitulos':n[0],'partidas':n[1],
+    acus=leer_acus_revision_9_2(datos,raiz=raiz)
+    contrastar_bc3(acus,precios,grupos)
+    estados=Counter(g.estado for g in acus)
+    lineas=[x for g in acus for x in g.lineas]
+    diferencias=sum(x.diferencia_redondeo for x in lineas)
+    anidados=sum(any(x.auxiliar for x in g.lineas) for g in acus)
+    assert (len(acus),len(lineas),diferencias,anidados)==((548,2756,80,6) if j.familia==12 else (251,1048,7,25))
+    assert [g.codigo for g in acus if g.estado=='discrepancia']==([] if j.familia==12 else [b'JURCAB'])
+    return {'grupos_acu':len(acus),'lineas_acu':len(lineas),'estados_acu':dict(estados),
+        'diferencias_redondeo_pct':diferencias,'grupos_anidados':anidados,'familia':j.familia,'revision':j.revision,'capitulos':n[0],'partidas':n[1],
         'relaciones_con_ausencias':n[2],'grupos':n[3],'pem':str(p.declarado),
         'total_pie':str(imp.total),'gg':str(pie.gg),'bi':str(pie.bi),
         'iva':str(pie.iva_ejecucion),'descompuestos_pendientes':len(j.con_descompuesto),
-        'estado':'jerarquia_y_pie_contrastados_no_importacion_general'}
+        'estado':'jerarquia_pie_y_acu_contrastados_no_importacion_general'}
 
 if __name__=='__main__':
     args=sys.argv
