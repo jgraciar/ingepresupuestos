@@ -1,0 +1,41 @@
+name: Recuperar muestra publica Arlegui
+on:
+  push:
+    branches: [diagnostico-descarga-arlegui]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  descargar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Descargar documentos oficiales
+        shell: bash
+        run: |
+          mkdir -p muestras
+          curl -fL --retry 2 --max-time 60 -A 'Mozilla/5.0' 'https://hacienda.navarra.es/sicpportal/mtoGeneraDocumentoAclaracion.aspx?ADA=2401161315466177C6E6&ADL=0&ADLDOC=1' -o muestras/arlegui.zip
+          curl -fL --retry 2 --max-time 60 -A 'Mozilla/5.0' 'https://hacienda.navarra.es/sicpportal/mtoGeneraDocumento.aspx?DOA=2401161315466177C6E6&DOL=7' -o muestras/arlegui-presupuesto.pdf
+          python - <<'PY'
+          from pathlib import Path
+          import zipfile,hashlib
+          p=Path('muestras')
+          with zipfile.ZipFile(p/'arlegui.zip') as z:
+              assert z.testzip() is None
+              fs=[f for f in z.infolist() if f.filename.lower().endswith('.presto')]
+              assert fs, 'No hay archivo nativo'
+              for f in fs:
+                  assert f.file_size<=20000000
+                  out=p/Path(f.filename).name
+                  out.write_bytes(z.read(f))
+                  print(f.filename,f.file_size)
+          assert (p/'arlegui-presupuesto.pdf').read_bytes().startswith(b'%PDF-'), 'Respuesta no PDF'
+          for f in p.iterdir():
+              print(f.name,f.stat().st_size,hashlib.sha256(f.read_bytes()).hexdigest())
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arlegui-originales
+          path: muestras/
+          retention-days: 7
