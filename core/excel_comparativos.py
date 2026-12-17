@@ -15,7 +15,7 @@ from openpyxl.workbook.properties import CalcProperties
 from openpyxl.worksheet.datavalidation import DataValidation
 
 from core.comparar_presupuestos import ComparacionInvalida, _ruta_capitulo
-from core.database import base_overhead, recurso_por_hora, recurso_por_dia, partida_global, admite_desperdicio
+from core.database import base_overhead, mascara_prev3, recurso_por_hora, recurso_por_dia, partida_global, admite_desperdicio
 
 TIPOS = {"MO":"Mano de obra","MAT":"Materiales","EQ":"Maquinaria","SC":"Subcontratas"}
 AZUL = "17365D"
@@ -309,7 +309,11 @@ def construir_excel_dinamico(archivo):
                     if prev and not orden_conocido:
                         expr=f"U{ar}"
                     elif b=="PREV":
-                        expr=_sum(acu,"N",ai,ar-1)
+                        mascara=mascara_prev3(l.unidad)
+                        if mascara and ar>ai:
+                            expr=f'SUMPRODUCT(--EXACT(LEFT(D{ai}:D{ar-1},1),"{mascara}"),N{ai}:N{ar-1})'
+                        else:
+                            expr=_sum(acu,"N",ai,ar-1)
                     elif b=="CI_BRUTO":
                         expr=_sum(acu,"V",ai,af)
                     elif b=="CI":
@@ -318,7 +322,7 @@ def construir_excel_dinamico(archivo):
                         expr=_sumif(acu,"F","W",ai,af,'"'+b+'"')
                     else:
                         expr=_sumif(acu,"F","N",ai,ar-1,'"'+b+'"')
-                    if l.unidad.strip().lower() in ("%prev3","%ci_prev3") and (orden_conocido or not prev):
+                    if mascara_prev3(l.unidad) is not None and (orden_conocido or not prev):
                         expr=f"ROUND(({expr})/100,3)*100"
                     _f(acu,ar,13,expr,8)
                     parcial=_red(f"L{ar}*M{ar}/100",d)
