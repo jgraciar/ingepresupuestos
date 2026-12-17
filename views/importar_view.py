@@ -822,6 +822,9 @@ class ImportarView(QWidget):
         ll.addWidget(self.bar)
 
         actions = QHBoxLayout()
+        btn_dbd = QPushButton(tr("Importar obra DBD"))
+        btn_dbd.clicked.connect(self._importar_dbd)
+        actions.addWidget(btn_dbd)
         actions.addStretch(1)
         self.btn_importar = QPushButton(tr("Importar"))
         self.btn_importar.setIcon(icon("guardar"))
@@ -1280,6 +1283,19 @@ class ImportarView(QWidget):
         self._worker.finished_multi.connect(self._on_ok_multi)
         self._worker.failed.connect(self._on_fail)
         self._worker.start()
+
+    def _importar_dbd(self):
+        if self._worker is not None:
+            return
+        from views.importar_cyp_dialog import DialogoImportarCYP
+        dlg=DialogoImportarCYP(self)
+        if dlg.exec() and dlg.resultado:
+            r=dlg.resultado
+            if "proyecto_id" in r:
+                self._on_ok(r["proyecto_id"],tr("PEM declarado: {n}").format(n=r["pem"]))
+            else:
+                QMessageBox.information(self,tr("Importación completa"),
+                    tr("Archivo de revisión guardado: {n}").format(n=r["archivo_id"]))
 
     def _on_ok(self, pid: int, resumen: str):
         self.bar.setVisible(False)

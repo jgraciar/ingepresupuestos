@@ -221,6 +221,8 @@ class BibliotecaView(CatalogoTablaMixin, QWidget):
         a_bc3.triggered.connect(self._importar_bc3)
         a_v8 = menu_imp.addAction(icon("biblioteca"),tr("Desde catálogo nativo V8 (.pz8)"))
         a_v8.triggered.connect(self._importar_v8)
+        a_dbd = menu_imp.addAction(icon("biblioteca"),tr("Importar catálogo DBD"))
+        a_dbd.triggered.connect(self._importar_dbd)
         a_archivo_v8 = menu_imp.addAction(icon("biblioteca"),tr("Catálogos nativos V8 archivados"))
         a_archivo_v8.triggered.connect(self._catalogos_v8)
         self.btn_import.setMenu(menu_imp)
@@ -870,6 +872,14 @@ class BibliotecaView(CatalogoTablaMixin, QWidget):
         dlg.exec()
         if dlg.modificado:
             self.cargar()
+
+    def _importar_dbd(self):
+        from views.importar_cyp_dialog import DialogoImportarCYP
+        from core.bc3_importer import resumen_biblioteca
+        dlg=DialogoImportarCYP(self,catalogo=True)
+        if dlg.exec() and dlg.resultado:
+            self.cargar()
+            QMessageBox.information(self,tr("Importación completa"),resumen_biblioteca(dlg.resultado))
 
     def _importar_v8(self):
         from views.importar_v8_dialog import DialogoImportarV8
