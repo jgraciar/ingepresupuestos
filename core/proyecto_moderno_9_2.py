@@ -40,7 +40,7 @@ def regla_prev3(x,base, *, primera=False):
             red(red(base/100,3)*red(x.precio_nativo,2),2)==x.parcial)
 
 
-def motivos_acu(g, *, permitir_auxiliares=False):
+def motivos_acu(g, *, permitir_auxiliares=False, permitir_porcentaje_derivado=False):
     """Prueba de representabilidad, no solamente de igualdad inicial."""
     motivos=set()
     if g.estado=='discrepancia':motivos.add('discrepancia')
@@ -52,9 +52,13 @@ def motivos_acu(g, *, permitir_auxiliares=False):
         if x.auxiliar and (not permitir_auxiliares or x.porcentaje):motivos.add('auxiliar_anidado')
         mascara=x.codigo.split(b'%',1)[0] if x.porcentaje else b''
         base=sum((a.parcial for a in prev if a.codigo.startswith(mascara)),D(0))
-        regla=regla_prev3(x,base,primera=not prev)
-        # Una tasa explícita situada antes de todos los componentes tiene
-        # base vacía. Se deriva un coeficiente de cálculo cero, no un dato nativo.
+        regla_directa=(permitir_porcentaje_derivado and x.porcentaje and x.clase==9
+                       and not mascara and x.cantidad_nativa is None and not x.valores_nativos
+                       and x.precio_nativo is not None and x.base_anterior==base
+                       and red(base*red(x.precio_nativo,2)/100,2)==x.parcial)
+        regla=regla_prev3(x,base,primera=not prev) or regla_directa
+        # La base inicial vacía o la regla directa contrastada permiten
+        # calcular sin convertir una ausencia en dato nativo.
         inicial=x.porcentaje and x.cantidad_nativa is None and regla
         if (x.cantidad_nativa is None and not inicial) or x.precio_nativo is None:
             motivos.update(('dato_ausente','incompleto'))
