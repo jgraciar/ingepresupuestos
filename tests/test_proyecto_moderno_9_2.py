@@ -30,9 +30,25 @@ class Representabilidad92Test(unittest.TestCase):
         self.assertIn('base_porcentual_no_equivalente',
                       motivos_acu(grupo(linea(),porcentaje(b'M%CI'))))
 
-    def test_redondeo_distinto_no_se_convierte(self):
-        p=replace(porcentaje(),diferencia_redondeo=True)
-        self.assertIn('redondeo_porcentual',motivos_acu(grupo(linea(),p)))
+    def test_redondeo_distinto_se_convierte_solo_si_concilia(self):
+        a=linea(precio=D('12.35'),parcial=D('12.35'))
+        p=replace(porcentaje(base=D('12.35'),tasa=D(7),parcial=D('.87')),
+                  diferencia_redondeo=True)
+        self.assertEqual(motivos_acu(grupo(a,p)),())
+        incorrecto=replace(p,parcial=D('.88'))
+        self.assertIn('redondeo_porcentual',motivos_acu(grupo(a,incorrecto)))
+
+    def test_motor_conserva_reglas_historicas_y_edicion(self):
+        from core import database as db
+        from unittest.mock import patch
+        a={'id':1,'cantidad':1,'precio':12.35,'unidad':'ud','tipo':'MAT'}
+        p={'id':2,'cantidad':7,'precio':0,'unidad':'%prev3','tipo':'SC'}
+        with patch.object(db,'_DECIMALES_PPTO',2),patch.dict(db._DECIMALES_CANT_ACU,{'MAT':3}):
+            self.assertEqual(db._pu_desde_items([a,p]),13.22)
+            self.assertEqual(db._pu_desde_items([a,dict(p,unidad='%prev')]),13.21)
+            self.assertEqual(db._pu_desde_items([a,dict(p,cantidad=9)]),13.47)
+            self.assertEqual(db._pu_desde_items([a,dict(p,cantidad=9,unidad='%prev')]),13.46)
+            self.assertEqual(db._pu_desde_items([dict(p,unidad='%ci_prev3'),a]),13.22)
 
     def test_cero_explicito_no_es_ausencia(self):
         z=linea(cantidad=D(0),parcial=D(0))
