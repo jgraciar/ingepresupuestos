@@ -21,6 +21,7 @@ class MedicionModerna:
     fin_interpretado: int
     fin_registro: int
     referencia_completa: bool
+    ordinal: int | None = None
 
 
 def leer_mediciones_modernas(datos):
@@ -101,14 +102,14 @@ def leer_mediciones_modernas(datos):
             ultimo=tag
             if tag in textos:v[tag]=texto()
             elif tag in indicadores:v[tag]=tomar(1)[0]
-            elif tag==3:v[tag]=tomar(4)
+            elif tag==3:v[tag]=int.from_bytes(tomar(4),"little")
             elif inicio_dim<=tag<inicio_dim+4:
                 x=struct.unpack('<d',tomar(8))[0]
                 if not math.isfinite(x) or abs(x)>10**15:raise ValueError('Dimensión no válida.')
                 v[tag]=Decimal(str(x))
             else:
                 q-=1;break
-        resultados.append(MedicionModerna(i,tuple(vs),*ks,v.get(7 if familia==10 else 9),tuple(v.get(t) for t in range(inicio_dim,inicio_dim+4)),p,q,fin,all(x in codigos for x in ks)))
+        resultados.append(MedicionModerna(i,tuple(vs),*ks,v.get(7 if familia==10 else 9),tuple(v.get(t) for t in range(inicio_dim,inicio_dim+4)),p,q,fin,all(x in codigos for x in ks),v.get(3)))
     if familia==10:
         for j,o in enumerate(indices[0]):
             if datos[s+ix[0]+44*j:s+ix[0]+44*j+36]!=b''.join(x.ljust(18,b' ') for x in claves[o]):raise ValueError('Clave de índice incoherente.')
