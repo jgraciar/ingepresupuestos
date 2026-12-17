@@ -1,0 +1,18 @@
+# Fase 7 — Estado consolidado a 2026-12-17
+
+No reiniciar desarrollos aprobados. Conservar el alcance de cada prueba, distinguir variante de formato, funcionalidad y evidencia de ejecución. Las muestras privadas no entran en GitHub.
+
+| Variante | Código ya integrado y alcance | Evidencia y cierre pendiente |
+|---|---|---|
+| DBD/IDX/DAT históricos | `core/proyecto_obra_cyp.py`: proyección editable, auxiliares, mediciones, conciliación económica y archivo de ejecución; `scripts/validar_obras_nativas.py`: contraste tras persistencia y reapertura SQLite. | [Validación histórica 49929075155](https://github.com/jgraciar/ingepresupuestos/actions/runs/49929075155) superada en Linux/Windows. No repetir la implementación; conservar resultados anteriores de obras reales. Historial archivado no equivale a periodos activos. |
+| PZH | `core/mediciones_pzh.py`, `core/importes_certificados_pzh.py`: idénticos por SHA de blob a la rama investigacion-importacion-nativa; lectura de mediciones y certificaciones. `core/importacion_obra_pzh.py`: archivo inmutable. Auditoría de estructura y contraste de identidades/relaciones incorporados posteriormente. | [49910523478](https://github.com/jgraciar/ingepresupuestos/actions/runs/49910523478) superada. El módulo de archivo conserva importacion_autorizada=False. No confundir con la proyección editable DBD. Validar exclusivamente carencias comprobadas de identidad, jerarquía, persistencia y reconstrucción del PZH. El contraste con BC3 es opcional, no condición de compatibilidad autónoma. |
+| PZ8/PT8 | `core/mediciones_v8.py` y `core/cantidades_obra_v8.py` idénticos por SHA a la rama de investigación; conceptos, relaciones, textos, biblioteca y conversión de catálogos ya desarrollados. | [49897499547](https://github.com/jgraciar/ingepresupuestos/actions/runs/49897499547) superada. [49900051255](https://github.com/jgraciar/ingepresupuestos/actions/runs/49900051255) ensayo B/C/R superado; no acredita escritura completa de mediciones/certificaciones. Mantener el ensayo y concentrar trabajo en tablas y variantes pendientes. |
+| Otros contenedores nativos | Existen muestras de los formatos modernos e históricos; revisar lectores y firmas antes de implementar. | Priorizar los formatos pendientes conforme al estado de investigación. No declarar compatibilidad por extensión o mera detección de cabecera. |
+
+## Regresión y coordinación
+
+- La regresión [50072341552](https://github.com/jgraciar/ingepresupuestos/actions/runs/50072341552) obtuvo 2442 pruebas principales y cuatro PDF adicionales superadas, 51 subpruebas y cinco omisiones externas justificadas; véase validacion-externa-pendiente.md.
+- La ejecución rápida 50085960920 superó sus casos CYP, pero no incluía los casos PZH nuevos. Se ha corregido su selección en el commit 181965ad6ba640124f5b03ef44d7719c97dece96. No atribuir a esa ejecución resultados de pruebas que no ejecutó.
+- El candidato de integración contiene las ramas candidato-importacion-v8 y candidato-integracion-pzh-v8 (sin commits exclusivos pendientes). La rama investigación tiene historia divergente; no fusionarla indiscriminadamente. Comparar archivos por SHA de blob antes de trasladar cambios. El ensayo independiente de ida y vuelta V8 conserva tres commits exclusivos.
+- Mantener main sin cambios hasta la integración aprobada. El criterio de no bloquear por las cinco pruebas externas no autoriza publicar importadores funcionalmente incompletos.
+- La compatibilidad macOS existente se preservará y deberá contrastarse junto a Linux/Windows; no se declara ejecutada una validación de macOS por este documento.
