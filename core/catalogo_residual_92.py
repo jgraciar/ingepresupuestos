@@ -81,6 +81,13 @@ def preparar_catalogo_92(datos,bc3,*,raiz):
                 anterior=sum((x.parcial for x in lineas if x.codigo.startswith(mascara)),D(0))
                 base=red(q*100,2) if q is not None else None
                 parcial=red(red(q or D(0),3)*red(pu or D(0),2),2)
+                if q is None and (pu is None or dict(b.get(k,())).get(h)!=red(pu,2)/100):
+                    m.append('tasa_derivada_no_contrastada')
+                if (j.familia==10 and t.clase==9 and q is None and not v and pu is not None
+                        and not mascara and dict(b.get(k,())).get(h)==red(pu,2)/100):
+                    # En esta variante el porcentaje sin coeficiente se
+                    # aplica directamente al subtotal, sin redondeo intermedio.
+                    parcial=red(anterior*red(pu,2)/100,2)
                 if base is not None:
                     revisar|=base!=anterior
                     dif=parcial!=red(base*red(pu or D(0),2)/100,2)
@@ -89,7 +96,7 @@ def preparar_catalogo_92(datos,bc3,*,raiz):
             lineas.append(LineaACU(h,t.clase,t.unidad,q,pu,r.valores_5,pct,base,anterior,
                                   parcial,False,revisar,dif,r.posicion))
         g=GrupoACU(k,c.precio_0,sum((x.parcial for x in lineas),D(0)),tuple(lineas))
-        m.extend(motivos_acu(g))
+        m.extend(motivos_acu(g,permitir_porcentaje_derivado=j.familia==10))
         try:contrastar_bc3((g,),p,b)
         except (ValueError,KeyError):m.append('descompuesto_no_contrastado')
         if m:arch.append((k,tuple(sorted(set(m)))))
@@ -215,7 +222,10 @@ def importar_catalogo_92(conn,pid,*,confirmar=False,aceptar_sin_naturaleza=False
                 (_txt(c.resumen),_txt(c.unidad),float(red(g.declarado,2)),grupo,tx.get(g.codigo,''))).lastrowid
             ids=[]
             for x in g.lineas:
-                unidad=('%ci_prev3' if x.codigo==b'%CI' else '%prev3') if x.porcentaje else _txt(x.unidad)
+                if x.porcentaje:
+                    directa=x.cantidad_nativa is None
+                    unidad=('%ci_prev' if directa else '%ci_prev3') if x.codigo==b'%CI' else ('%prev' if directa else '%prev3')
+                else:unidad=_txt(x.unidad)
                 tipo='SC' if x.porcentaje else _tipo(x.clase)
                 rid=recurso(x.codigo,unidad,tipo,x.precio_nativo)
                 q=red(x.precio_nativo,2) if x.porcentaje else red(x.cantidad_nativa,3)
