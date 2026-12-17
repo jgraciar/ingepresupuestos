@@ -28,4 +28,24 @@ class PorcentajesF10Test(unittest.TestCase):
         self.assertEqual((a[0].declarado,a[0].calculado,a[0].ausencias_ordinarias),(D(20),D(0),1))
         self.assertEqual(auditar_grupos(cs,[r(b'X',None,1,False)]),((),(b'A',)))
 
+    def test_coincidencia_con_ausencia_no_es_conciliacion(self):
+        cs=[c(b'A',5,'0'),c(b'M',8,None),c(b'M%1',9,'10'),c(b'%2',9,'5')]
+        a,_=auditar_grupos(cs,[r(b'M','1',1),r(b'M%1',None,2),r(b'%2',None,3)])
+        self.assertEqual(a[0].calculado,a[0].declarado)
+        self.assertEqual(a[0].estado,'incompleto')
+        self.assertEqual([x.completa for x in a[0].bases_inferidas],[False,False])
+
+    def test_mascara_excluye_ausencias_no_pertinentes(self):
+        cs=[c(b'A',5,'22'),c(b'M',8,'20'),c(b'L',6,None),c(b'M%1',9,'10')]
+        a,_=auditar_grupos(cs,[r(b'M','1',1),r(b'L',None,2),r(b'M%1',None,3)])
+        self.assertTrue(a[0].bases_inferidas[0].completa)
+        self.assertEqual(a[0].estado,'incompleto')
+
+    def test_estados_con_datos_completos(self):
+        cs=[c(b'A',5,'22'),c(b'M',8,'20'),c(b'M%1',9,'10')]
+        a,_=auditar_grupos(cs,[r(b'M','1',1),r(b'M%1',None,2)])
+        self.assertEqual(a[0].estado,'conciliado_en_auditoria')
+        a,_=auditar_grupos(cs,[r(b'M','1',1),r(b'M%1','0',2)])
+        self.assertEqual(a[0].estado,'discrepancia')
+
 if __name__=='__main__':unittest.main()
