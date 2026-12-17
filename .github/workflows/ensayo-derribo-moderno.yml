@@ -6,6 +6,9 @@ on:
       - '.github/workflows/ensayo-derribo-moderno.yml'
       - 'scripts/validar_derribo_moderno.py'
       - 'core/proyeccion_derribo_moderno.py'
+      - 'core/proyecto_moderno_acu.py'
+      - 'core/pie_nativo_moderno.py'
+      - 'core/proyecto_moderno_simple.py'
   workflow_dispatch:
 permissions:
   contents: read
