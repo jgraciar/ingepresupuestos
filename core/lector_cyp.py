@@ -221,8 +221,8 @@ def leer_base_directa(dbd, idx, dat, *, auditar_huecos=False):
     return BaseCYP(0,dbd,registros,len(dat),libres,bytes_libres,vi,meta,huecos)
 
 
-def leer_base_desde_dbd(ruta):
-    """Abre DBD, IDX y DAT del mismo nombre, sin seguir enlaces simbólicos."""
+def leer_componentes_desde_dbd(ruta):
+    """Recupera los tres componentes de la misma base sin modificarla."""
     ruta=Path(ruta)
     if ruta.suffix.lower()!=".dbd":
         raise FormatoCYPInvalido("Seleccione el descriptor DBD.")
@@ -246,4 +246,8 @@ def leer_base_desde_dbd(ruta):
             contenido[k]=f.read(tamaños[k]+1)
         if len(contenido[k])!=tamaños[k]:
             raise FormatoCYPInvalido("Componente modificado durante la lectura.")
-    return leer_base_directa(contenido[".dbd"],contenido[".idx"],contenido[".dat"])
+    return contenido[".dbd"],contenido[".idx"],contenido[".dat"]
+
+
+def leer_base_desde_dbd(ruta):
+    return leer_base_directa(*leer_componentes_desde_dbd(ruta))
