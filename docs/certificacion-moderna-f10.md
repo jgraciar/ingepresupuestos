@@ -9,3 +9,17 @@ Muestra oficial recuperada de la ejecución 50049201288: presupuesto San Jorge 2
 - Se preservan las etiquetas no interpretadas. Los datos monetarios son valores nativos sin modificación; los importes anteriores se muestran a dos decimales.
 
 La muestra contiene datos explícitos de certificación; todavía no acredita por sí sola que las certificaciones se emitieran o pagaran. No se dispone de documentos de certificación independientes de esta obra para verificar sus pies, impuestos o fechas de emisión. Queda pendiente reconstruir los importes por partida, la jerarquía (hay una relación adicional 02/12 que no debe sumarse indiscriminadamente), el pie económico y la persistencia editable; la variante moderna de familia 12 aún requiere muestra con certificaciones pobladas. No se modifica main.
+
+## Conciliación por partida y fase
+
+Se ejecutó localmente el módulo `core/auditoria_certificacion_f10.py` sobre el original de San Jorge recuperado del artefacto 17114021432. Las dos partidas alcanzables desde la raíz de la fase coinciden con sus mediciones secundarias (indicador principal 3, índice de fase 1 o 2). El precio actual de concepto de índice 1 reproduce los importes declarados mediante ROUND_HALF_UP a dos decimales:
+
+| Fase | Partida | Cantidad | Precio actual índice 1 | Importe recalculado | Importe raíz/calendario |
+|---|---|---:|---:|---:|---:|
+| 1 | 11.01/10UMOB004 | 26,1 | 179,45 | 4683,65 | 4683,65 |
+| 2 | 12/07USV100 | 2 | 61,66 | 123,32 | 123,32 |
+| Total | | | | 4806,97 | 4806,97 |
+
+El acumulado de índice 1 del concepto raíz es también 4806,97. La fase 2 contiene además la relación 02/12 de 89,84, fuera de la rama alcanzable desde la raíz de esa fase. Se conserva separada; no se suma, no se elimina ni se determina su significado sin evidencia. Las diez fases sin importe se mantienen como fechas sin cantidad monetaria. El módulo devuelve importacion_autorizada=False y no altera los originales.
+
+Los precios empleados son los de concepto presentes en el archivo, no una prueba independiente del precio histórico. Las relaciones de clase 2 contienen también valores de índice 0 diferentes (3497,60 y 98,46), que no se sustituyen ni se interpretan como precios certificados. El contraste no acredita emisión, pago, impuestos o pie de certificación. Tres pruebas unitarias nuevas superadas localmente; pendiente validación automática, recuperación del pie y persistencia de archivo histórico. No se modifica main.
