@@ -208,7 +208,7 @@ def _recalcular_cu_biblioteca(conn, cu_ids) -> None:
     for cu_id in cu_ids:
         items = [dict(x) for x in conn.execute(
             """SELECT bi.id, bi.cantidad, bi.desperdicio, COALESCE(bi.precio, r.precio, 0) AS precio,
-                      r.unidad, r.tipo
+                      r.unidad, r.tipo, r.codigo AS codigo_recurso
                FROM biblioteca_acu_items bi JOIN recursos r ON r.id = bi.recurso_id
                WHERE bi.cu_id = ?""", (cu_id,))]
         conn.execute("UPDATE biblioteca_cu SET costo_unitario=? WHERE id=?",
