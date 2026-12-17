@@ -24,7 +24,7 @@ def validar(datos,raiz):
     v=preparar_proyecto_92(datos,raiz=raiz)
     j=proyectar_revision_9_2(datos,raiz=raiz)
     grupos=leer_acus_revision_9_2(datos,raiz=raiz)
-    assert len(v.acu_editables)+len(v.acu_archivados)==len(grupos)
+    assert len(v.acu_editables)+len(v.auxiliares_editables)+len(v.acu_archivados)==len(grupos)
     assert v.acu_editables and v.acu_archivados
     def r2(x):return red(D(str(x)),2)
     with TemporaryDirectory() as tmp:
@@ -51,6 +51,12 @@ def validar(datos,raiz):
             assert b==datos and m['pie_nativo_importado'] and not m['certificaciones_activas_importadas']
             assert len(m['acus_fuente'])==len(grupos)
             assert len(m['acus_archivados'])==len(v.acu_archivados)
+            assert len(m['auxiliares_editables'])==len(v.auxiliares_editables)
+            assert c.execute('SELECT count(*) FROM partidas WHERE proyecto_id=? AND es_subanalisis=1',(pid,)).fetchone()[0]==len(v.auxiliares_editables)
+            for k,si in m['auxiliares_editables'].items():
+                assert c.execute('SELECT count(*) FROM acu_items WHERE sub_partida_id=?',(si,)).fetchone()[0]>0
+                reales,_=db.get_acu_items(c,si);por_id={a['id']:a for a in reales}
+                assert all(r2(por_id[x['id']]['parcial'])==D(x['parcial']) for x in m['acus_editables'][str(si)])
             assert c.execute('SELECT count(*) FROM valorizaciones WHERE proyecto_id=?',(pid,)).fetchone()[0]==0
             esperados={t['id']:f.importe for t,f in zip(m['partidas'],j.presupuesto.filas)}
             filas,tot=db.calcular_totales(pid,conn=c)
@@ -76,7 +82,7 @@ def validar(datos,raiz):
             # Modificar una línea ordinaria en un ACU y comprobar su recálculo.
             candidatos=c.execute("""SELECT a.id,a.partida_id,p.metrado,p.precio_unitario
                 FROM acu_items a JOIN recursos r ON r.id=a.recurso_id JOIN partidas p ON p.id=a.partida_id
-                WHERE p.proyecto_id=? AND p.metrado>0 AND a.precio>0 AND substr(r.unidad,1,1)!='%' 
+                WHERE p.proyecto_id=? AND p.metrado>0 AND a.precio>0 AND a.sub_partida_id IS NULL AND substr(r.unidad,1,1)!='%' 
                 ORDER BY a.id""",(pid,)).fetchall()
             assert candidatos
             a=candidatos[0]
@@ -88,6 +94,30 @@ def validar(datos,raiz):
             comprobar_pie_nativo(db.calcular_totales(pid,conn=c)[1],calcular_pie_nativo(nuevo_pem,v.pie))
             c.execute('ROLLBACK TO editar_acu');c.execute('RELEASE editar_acu')
             comprobar_pie_nativo(db.calcular_totales(pid,conn=c)[1],calcular_pie_nativo(v.pem,v.pie))
+            # Edición de un auxiliar hoja: los padres reciben su nuevo precio,
+            # y los auxiliares no aparecen como partidas del presupuesto.
+            hijos=c.execute("""SELECT p.id,p.precio_unitario,a.id AS linea
+                FROM partidas p JOIN acu_items a ON a.partida_id=p.id
+                JOIN recursos re ON re.id=a.recurso_id
+                WHERE p.proyecto_id=? AND p.es_subanalisis=1 AND a.sub_partida_id IS NULL
+                AND a.precio>0 AND substr(re.unidad,1,1)!='%'
+                AND NOT EXISTS (SELECT 1 FROM acu_items b WHERE b.partida_id=p.id AND b.sub_partida_id IS NOT NULL)
+                ORDER BY p.id,a.id""",(pid,)).fetchall()
+            if hijos:
+                hijo=hijos[0];sid=hijo['id']
+                c.execute('SAVEPOINT editar_aux')
+                c.execute('UPDATE acu_items SET cantidad=cantidad+1 WHERE id=?',(hijo['linea'],))
+                pu_aux=r2(db._recalcular_pu(c,sid))
+                assert pu_aux!=r2(hijo['precio_unitario'])
+                enlaces=c.execute('SELECT precio FROM acu_items WHERE sub_partida_id=?',(sid,)).fetchall()
+                assert enlaces and all(r2(e[0])==pu_aux for e in enlaces)
+                ff,tt=db.calcular_totales(pid,conn=c)
+                assert sid not in {x['partida']['id'] for x in ff}
+                assert r2(tt['cd'])==sum((r2(x['total']) for x in ff if not x['partida']['es_titulo']),D(0))
+                comprobar_pie_nativo(tt,calcular_pie_nativo(r2(tt['cd']),v.pie))
+                c.execute('ROLLBACK TO editar_aux');c.execute('RELEASE editar_aux')
+                comprobar_pie_nativo(db.calcular_totales(pid,conn=c)[1],calcular_pie_nativo(v.pem,v.pie))
+
         return {**r,'familia':v.familia,'revision':v.revision,'sha256':v.sha256,
             'estado':'superado','pem_editado_acu':str(nuevo_pem)}
 
