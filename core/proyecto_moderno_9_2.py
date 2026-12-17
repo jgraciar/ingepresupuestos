@@ -27,6 +27,15 @@ def _jsonable(x):
     return x
 
 
+def regla_prev3(x,acumulado):
+    """Solo bases explícitas contrastadas: coeficiente a tres decimales."""
+    return (x.porcentaje and x.codigo.startswith(b'%') and
+            x.cantidad_nativa is not None and x.precio_nativo is not None and
+            x.base_observada==acumulado and
+            red(acumulado/100,3)==red(x.cantidad_nativa,3) and
+            red(red(acumulado/100,3)*red(x.precio_nativo,2),2)==x.parcial)
+
+
 def motivos_acu(g, *, permitir_auxiliares=False):
     """Prueba de representabilidad, no solamente de igualdad inicial."""
     motivos=set()
@@ -39,11 +48,11 @@ def motivos_acu(g, *, permitir_auxiliares=False):
         if x.auxiliar and (not permitir_auxiliares or x.porcentaje):motivos.add('auxiliar_anidado')
         if x.cantidad_nativa is None or x.precio_nativo is None:motivos.add('dato_ausente')
         if x.requiere_revision:motivos.add('regla_no_contrastada')
-        if x.diferencia_redondeo:motivos.add('redondeo_porcentual')
+        if x.diferencia_redondeo and not regla_prev3(x,acumulado):motivos.add('redondeo_porcentual')
         if x.porcentaje:
-            # %prev se aplica a TODOS los anteriores. Una máscara que
-            # coincide casualmente en importe no acredita esa semántica.
-            if not x.codigo.startswith(b'%') or x.base_observada!=acumulado:
+            # El coeficiente debe corresponder al subtotal de TODOS los anteriores.
+            # Una máscara que coincide casualmente en importe no acredita esa semántica.
+            if not regla_prev3(x,acumulado):
                 motivos.add('base_porcentual_no_equivalente')
             if x.precio_nativo is not None and x.precio_nativo!=red(x.precio_nativo,2):
                 motivos.add('precision_tasa')
@@ -182,8 +191,8 @@ def importar_proyecto_92(conn,v,*,moneda,confirmar=False,aceptar_acu_parciales=F
                 lines=[]
                 for orden,x in enumerate(g.lineas):
                     c=cs[x.codigo]
-                    unidad='%prev' if x.porcentaje else txt(x.unidad)
-                    tipo='MO' if x.clase==6 else 'EQ' if x.clase==7 else 'MAT'
+                    unidad=('%ci_prev3' if x.codigo==b'%CI' else '%prev3') if x.porcentaje else txt(x.unidad)
+                    tipo='SC' if x.porcentaje else 'MO' if x.clase==6 else 'EQ' if x.clase==7 else 'MAT'
                     key=(x.codigo,unidad,tipo)
                     if key not in recursos:
                         codigo=txt(x.codigo);candidato=codigo;sufijo=0
