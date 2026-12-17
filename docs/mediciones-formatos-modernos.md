@@ -33,3 +33,21 @@ Sumar los subtotales de índice 0 por pareja en familia 12 (sin usar el último 
 En familia 10 no existe subtotal explícito para la mayoría de parejas. Una comprobación exploratoria del producto de dimensiones (parciales a dos decimales, excluyendo indicador principal 3) concilia 310/311 parejas comunes; la restante (7 frente a 14 en el BC3) presenta segundo índice de acumulación y necesita interpretación. Otra pareja carece de referencia completa. En Descalzos sin adjuntos la suma de parciales nativos concilia 236/236; el producto directo de dimensiones no reproduce todas las cantidades (18 parejas discrepantes). No se sustituyen las cantidades declaradas ni se inventan fórmulas.
 
 Cuatro pruebas unitarias nuevas ejecutadas localmente sin fallo. Quedan pendientes fórmulas, orden lógico, semántica de índices y certificaciones. No se autoriza importación editable ni se publica main.
+
+## Orden de líneas y discrepancia de San Jorge
+
+La etiqueta 3 contiene un ordinal entero de 32 bits. Se conserva en MedicionModerna.ordinal. El módulo orden_mediciones_modernas devuelve una proyección independiente del orden físico; no renumera registros, no elimina huecos y no resuelve ordinales duplicados o mixtos por conjetura. Contrastado localmente sobre los cuatro originales:
+
+| Obra | Grupos | Ordinal consecutivo | Ordinal con huecos | Sin ordinal | Ambiguos | Reordenados |
+|---|---:|---:|---:|---:|---:|---:|
+| Navarra 2022 | 167 | 3 | 2 | 162 | 0 | 5 |
+| San Jorge 2020 | 312 | 12 | 24 | 272 | 4 | 16 |
+| Descalzos derribo | 277 | 0 | 0 | 277 | 0 | 0 |
+| Descalzos sin adjuntos | 236 | 60 | 8 | 168 | 0 | 18 |
+| Total | 992 | 75 | 34 | 879 | 4 | 39 |
+
+El orden explícito reproduce, por ejemplo, las líneas BC3 de San Jorge 1/USJDEM04 (ordinales físicos 1,3,2) y Navarra 02/02.21 (1,2,4,3). Los grupos sin ordinal conservan orden físico sin certificar que sea el lógico universal; los cuatro ambiguos quedan marcados. Once pruebas locales de mediciones, acumulados y orden superadas (cuatro nuevas).
+
+La discrepancia de San Jorge 11.01/10UMOB004 se localiza en el original: la relación nativa contiene cantidad 14 en el índice 0 y 26,1 en el índice 1; los registros de medición contienen una línea presupuestaria de 7 con subtotal y acumulado 7 y otra línea con indicador principal 3, índice 1 y acumulado 26,1. El BC3 declara 14 tanto en D como en M, pero exporta una sola línea de 1 × 7. No se dobla la línea ni se mezcla el segundo índice. La cantidad declarada coincide, el desglose no, y queda una incidencia real de conciliación. No se atribuye todavía significado de certificación al índice 1. Los 754/755 del contraste anterior no cambian.
+
+Pendiente: fórmulas, cuatro grupos ambiguos, referencia incompleta, interpretación de índices y conciliación de revisiones de obra. No se modifica main.
