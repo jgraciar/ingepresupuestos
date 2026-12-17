@@ -27,45 +27,51 @@ def _jsonable(x):
     return x
 
 
-def regla_prev3(x,acumulado):
-    """Solo bases explícitas contrastadas: coeficiente a tres decimales."""
-    return (x.porcentaje and x.codigo.startswith(b'%') and
-            x.cantidad_nativa is not None and x.precio_nativo is not None and
-            x.base_observada==acumulado and
-            red(acumulado/100,3)==red(x.cantidad_nativa,3) and
-            red(red(acumulado/100,3)*red(x.precio_nativo,2),2)==x.parcial)
+def regla_prev3(x,base, *, primera=False):
+    """Coeficiente a tres decimales; ausencia inicial con base vacía demostrable."""
+    if not x.porcentaje or x.precio_nativo is None:
+        return False
+    if x.codigo.split(b'%',1)[0] not in (b'',b'F',b'U'):
+        return False
+    if x.cantidad_nativa is None:
+        return primera and base==0 and x.base_anterior==0 and x.parcial==0
+    return (x.base_observada==base and
+            red(base/100,3)==red(x.cantidad_nativa,3) and
+            red(red(base/100,3)*red(x.precio_nativo,2),2)==x.parcial)
 
 
 def motivos_acu(g, *, permitir_auxiliares=False):
     """Prueba de representabilidad, no solamente de igualdad inicial."""
     motivos=set()
-    if g.estado!='conciliado':motivos.add(g.estado)
-    if g.declarado is None:motivos.add('precio_grupo_ausente')
+    if g.estado=='discrepancia':motivos.add('discrepancia')
+    if g.declarado is None:motivos.update(('precio_grupo_ausente','incompleto'))
     if not g.lineas:motivos.add('vacio')
     if len({x.codigo for x in g.lineas})!=len(g.lineas):motivos.add('recurso_repetido')
-    acumulado=D(0)
+    prev=[]
     for x in g.lineas:
         if x.auxiliar and (not permitir_auxiliares or x.porcentaje):motivos.add('auxiliar_anidado')
-        if x.cantidad_nativa is None or x.precio_nativo is None:motivos.add('dato_ausente')
-        if x.requiere_revision:motivos.add('regla_no_contrastada')
-        if x.diferencia_redondeo and not regla_prev3(x,acumulado):motivos.add('redondeo_porcentual')
+        mascara=x.codigo.split(b'%',1)[0] if x.porcentaje else b''
+        base=sum((a.parcial for a in prev if a.codigo.startswith(mascara)),D(0))
+        regla=regla_prev3(x,base,primera=not prev)
+        # Una tasa explícita situada antes de todos los componentes tiene
+        # base vacía. Se deriva un coeficiente de cálculo cero, no un dato nativo.
+        inicial=x.porcentaje and x.cantidad_nativa is None and regla
+        if (x.cantidad_nativa is None and not inicial) or x.precio_nativo is None:
+            motivos.update(('dato_ausente','incompleto'))
+        if x.requiere_revision and not inicial:
+            motivos.update(('regla_no_contrastada','incompleto'))
+        if x.diferencia_redondeo and not regla:motivos.add('redondeo_porcentual')
         if x.porcentaje:
-            # El coeficiente debe corresponder al subtotal de TODOS los anteriores.
-            # Una máscara que coincide casualmente en importe no acredita esa semántica.
-            if not regla_prev3(x,acumulado):
-                motivos.add('base_porcentual_no_equivalente')
+            if not regla:motivos.add('base_porcentual_no_equivalente')
+            if mascara and any(a.auxiliar for a in prev):motivos.add('mascara_con_auxiliares')
             if x.precio_nativo is not None and x.precio_nativo!=red(x.precio_nativo,2):
                 motivos.add('precision_tasa')
         else:
-            # Clase 9 con código y unidad ordinarios: concepto económico sin
-            # naturaleza acreditada (tipo 0 en el contraste independiente).
             if x.clase not in (5,6,7,8,9) or (x.clase==9 and b'%' in x.codigo):
                 motivos.add('clase_no_contrastada')
-            # La unidad vacía se conserva vacía, sin inventar "ud".
-            # No es impedimento aritmético si cantidad y precio son explícitos.
             if (x.unidad or b'').startswith(b'%'):
                 motivos.add('unidad_no_contrastada')
-        acumulado+=x.parcial
+        prev.append(x)
     return tuple(sorted(motivos))
 
 
@@ -196,7 +202,8 @@ def importar_proyecto_92(conn,v,*,moneda,confirmar=False,aceptar_acu_parciales=F
                 lines=[]
                 for orden,x in enumerate(g.lineas):
                     c=cs[x.codigo]
-                    unidad=('%ci_prev3' if x.codigo==b'%CI' else '%prev3') if x.porcentaje else txt(x.unidad)
+                    mascara=x.codigo.split(b'%',1)[0] if x.porcentaje else b''
+                    unidad=(('%prev3:'+txt(mascara)) if mascara else ('%ci_prev3' if x.codigo==b'%CI' else '%prev3')) if x.porcentaje else txt(x.unidad)
                     tipo='SC' if x.porcentaje else 'MO' if x.clase==6 else 'EQ' if x.clase==7 else 'MAT'
                     key=(x.codigo,unidad,tipo)
                     if key not in recursos:
