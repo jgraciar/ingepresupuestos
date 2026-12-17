@@ -1,0 +1,50 @@
+name: Contraste de fases modernas
+on:
+  push:
+    branches: [candidato-integracion-nativa]
+    paths:
+      - '.github/workflows/contraste-fases-modernas.yml'
+      - 'core/inventario_fases_f12.py'
+      - 'tests/test_inventario_fases_f12.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contraste:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s tests -p test_inventario_fases_f12.py -v
+      - name: Contrastar cuatro originales públicos
+        run: |
+          python - <<'PY'
+          import hashlib,io,urllib.request,zipfile
+          from core.inventario_fases_f12 import inventariar_fases_f12
+          base='https://hacienda.navarra.es/sicpportal/mtoGeneraDocumentoAclaracion.aspx?'
+          muestras={
+            '220318111839486DFF70': [('df761d32e9d672b0f8a5f8d6d1bdfce88263ae2bfc52de567dc89b57e06b38d7',1,192,0)],
+            '250224091802DC339FB0': [('03d1860d341b4f53db9685ad78e5b9f60147eac910ca27bd46f281d29c159d26',1892,268,60),('f43e314bfa24844400b801ce472a617a8cde26b7ffe9ade05cd0f43d36dcb26b',1,302,0)],
+            '2401161315466177C6E6': [('12a159156fd438c4c46b7e85eee70bd8a65822334e190557e351067c976e351e',51,141,24)]
+          }
+          for expediente,esperados in muestras.items():
+              req=urllib.request.Request(base+'ADA='+expediente+'&ADL=0&ADLDOC=1',headers={'User-Agent':'Mozilla/5.0'})
+              with urllib.request.urlopen(req,timeout=60) as f:
+                  blob=f.read(10*1024*1024+1)
+              assert len(blob)<=10*1024*1024
+              faltan={x[0]:x[1:] for x in esperados}
+              with zipfile.ZipFile(io.BytesIO(blob)) as z:
+                  for f in z.infolist():
+                      if not f.filename.lower().endswith('.presto'): continue
+                      assert f.file_size<=20*1024*1024
+                      datos=z.read(f); h=hashlib.sha256(datos).hexdigest()
+                      assert h in faltan,'Original distinto'
+                      a=inventariar_fases_f12(datos)
+                      assert (len(a.fechas),len(a.relaciones),sum(x.clase==5 for x in a.fechas))==faltan.pop(h)
+                      assert not a.relaciones_clase_2 and not a.importacion_autorizada
+                      print(expediente,h,len(a.fechas),len(a.relaciones))
+              assert not faltan
+          PY
