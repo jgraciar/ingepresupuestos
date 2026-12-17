@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Importación económica parcial de presupuestos modernos simples, 12/0 y 12/10.
 
-No importa certificaciones, pie nativo ni catálogo residual editable. Exige
+Importa el pie ordinario cuando está contrastado; no importa certificaciones
+ni catálogo residual editable. Exige
 confirmación explícita de ese alcance y conserva el original íntegro.
 """
 from dataclasses import dataclass
@@ -17,6 +18,7 @@ from core.proyeccion_revision_10 import proyectar_arlegui
 from core.textos_modernos import leer_textos_modernos
 from core.rtf_texto_moderno import extraer_texto_rtf
 from core.inventario_fases_f12 import inventariar_fases_f12
+from core.pie_nativo_moderno import PieNativo, leer_pie_nativo, calcular_pie_nativo, configurar_pie_nativo
 
 
 @dataclass(frozen=True)
@@ -32,6 +34,7 @@ class VistaPreviaModerna:
     cantidades_ausentes: int
     conceptos_residuales: int
     alcance: str = 'presupuesto_textos_mediciones_sin_pie_ni_certificaciones'
+    pie: PieNativo | None = None
 
 
 def _modelo(datos, raiz):
@@ -48,10 +51,12 @@ def _modelo(datos, raiz):
     if inventario.relaciones_clase_2:
         raise ValueError('Hay posibles certificaciones: utilice revisión del archivo.')
     cs={c.codigo:c for c in leer_campos_conceptos(datos)}
+    pie=leer_pie_nativo(datos)
+    calcular_pie_nativo(p.declarado,pie)
     v=VistaPreviaModerna(datos,hashlib.sha256(datos).hexdigest(),raiz,i.revision,p.declarado,
         sum(f.titulo for f in p.filas),sum(not f.titulo for f in p.filas),
         sum(map(len,ms.values())),sum(not f.titulo and f.cantidad_nativa is None for f in p.filas),
-        len(p.conceptos_fuera_de_raiz))
+        len(p.conceptos_fuera_de_raiz),'presupuesto_textos_mediciones_pie_ordinario_sin_certificaciones',pie)
     return v,p,ms,ts,cs
 
 
@@ -63,7 +68,7 @@ def importar_proyecto_moderno(conn,v,*,confirmar=False,moneda):
     from core import database as db
     from core.config import MONEDAS
     if confirmar is not True:
-        raise ValueError('Confirme la importación parcial sin pie ni certificaciones.')
+        raise ValueError('Confirme la importación parcial sin certificaciones ni catálogo residual editable.')
     if moneda not in MONEDAS:
         raise ValueError('Moneda no reconocida.')
     if db.get_decimales_ppto()!=2 or db.get_decimales_metrado()!=2:
@@ -76,7 +81,7 @@ def importar_proyecto_moderno(conn,v,*,confirmar=False,moneda):
         return _r2(D(str(x)))
     conn.execute('SAVEPOINT importar_moderno')
     try:
-        # El pie cero es provisional explícito; no se lee del archivo.
+        # Crear el proyecto sin pie hasta conciliar las partidas.
         proyecto=conn.execute("""INSERT INTO proyectos(nombre,moneda,gf_pct,utilidad_pct,igv_pct)
             VALUES (?,?,0,0,0)""",(txt(cs[v.raiz].resumen) or txt(v.raiz),moneda)).lastrowid
         esperados={}; traza=[]; detalles={}
@@ -107,11 +112,13 @@ def importar_proyecto_moderno(conn,v,*,confirmar=False,moneda):
             reales=tuple(tuple(r) for r in conn.execute("""SELECT id,orden,descripcion,n_estructuras,n_elementos,
                 area,largo,ancho,alto,parcial FROM metrados_detalle WHERE partida_id=? ORDER BY orden""",(pid,)))
             if reales!=ls:raise ValueError('Medición persistida diferente.')
+        pie_importado=configurar_pie_nativo(conn,proyecto,v.pem,v.pie,confirmar=True) if v.pie is not None else None
         conn.execute("""CREATE TABLE IF NOT EXISTS proyectos_nativos_modernos (
             proyecto_id INTEGER PRIMARY KEY REFERENCES proyectos(id) ON DELETE CASCADE,
             original BLOB NOT NULL, sha256 TEXT NOT NULL, mapa_json TEXT NOT NULL)""")
-        modelo={'version':1,'raiz':v.raiz.hex(),'revision':v.revision,'alcance':v.alcance,
-            'pie_nativo_importado':False,'certificaciones_activas_importadas':False,
+        modelo={'version':2,'raiz':v.raiz.hex(),'revision':v.revision,'alcance':v.alcance,
+            'pie_nativo_importado':pie_importado is not None,'certificaciones_activas_importadas':False,
+            'pie_origen':None if v.pie is None else {k:None if val is None else str(val) for k,val in vars(v.pie).items()},
             'conceptos_residuales':[k.hex() for k in p.conceptos_fuera_de_raiz],'partidas':traza}
         conn.execute('INSERT INTO proyectos_nativos_modernos VALUES (?,?,?,?)',
             (proyecto,v.original,v.sha256,json.dumps(modelo,ensure_ascii=True,sort_keys=True)))
@@ -122,7 +129,7 @@ def importar_proyecto_moderno(conn,v,*,confirmar=False,moneda):
                 raise ValueError('Fuente archivada diferente.')
         conn.execute('RELEASE importar_moderno')
         return {'proyecto_id':proyecto,'pem':str(v.pem),'partidas':v.partidas,'capitulos':v.capitulos,
-            'mediciones':v.mediciones,'alcance':v.alcance}
+            'mediciones':v.mediciones,'alcance':v.alcance,'total':str(pie_importado.total if pie_importado is not None else v.pem)}
     except BaseException:
         conn.execute('ROLLBACK TO importar_moderno')
         conn.execute('RELEASE importar_moderno')
@@ -134,6 +141,10 @@ def recuperar_fuente_moderno(conn,proyecto):
     if r is None or hashlib.sha256(r[0]).hexdigest()!=r[1]:
         raise ValueError('Fuente inexistente o alterada.')
     m=json.loads(r[2])
-    if m.get('version')!=1 or m.get('pie_nativo_importado') is not False or m.get('certificaciones_activas_importadas') is not False:
+    if m.get('version') not in (1,2) or type(m.get('pie_nativo_importado')) is not bool or m.get('certificaciones_activas_importadas') is not False:
         raise ValueError('Mapa de procedencia incompatible.')
+    if m['version']==1 and m['pie_nativo_importado']:
+        raise ValueError('Mapa de procedencia incompatible.')
+    if m['version']==2 and m['pie_nativo_importado']!=(m.get('pie_origen') is not None):
+        raise ValueError('Procedencia del pie incoherente.')
     return r[0],m
