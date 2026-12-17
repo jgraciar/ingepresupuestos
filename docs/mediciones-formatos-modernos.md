@@ -51,3 +51,15 @@ El orden explícito reproduce, por ejemplo, las líneas BC3 de San Jorge 1/USJDE
 La discrepancia de San Jorge 11.01/10UMOB004 se localiza en el original: la relación nativa contiene cantidad 14 en el índice 0 y 26,1 en el índice 1; los registros de medición contienen una línea presupuestaria de 7 con subtotal y acumulado 7 y otra línea con indicador principal 3, índice 1 y acumulado 26,1. El BC3 declara 14 tanto en D como en M, pero exporta una sola línea de 1 × 7. No se dobla la línea ni se mezcla el segundo índice. La cantidad declarada coincide, el desglose no, y queda una incidencia real de conciliación. No se atribuye todavía significado de certificación al índice 1. Los 754/755 del contraste anterior no cambian.
 
 Pendiente: fórmulas, cuatro grupos ambiguos, referencia incompleta, interpretación de índices y conciliación de revisiones de obra. No se modifica main.
+
+## Factores multiplicativos y precisión de los parciales
+
+Se ejecutó localmente el nuevo módulo `core/formulas_mediciones_modernas.py` sobre los cuatro originales. Los sufijos de los 3586 registros se recorren hasta su final; los campos 27, 48, 49 y 69 se conservan sin atribuirles semántica. En Descalzos sin adjuntos se identifican 126 expresiones de factor en etiqueta 57, codificación 1, con indicador 67 igual a 1. Son literales decimales (1, 1.03, 1.06, 1.25, 2, 3, 4, 8 y 23). El BC3 las exporta ya evaluadas como cantidad; no contiene líneas de fórmula explícita. Ejemplo: 20 horas × 8 = 160. Las expresiones no literales quedan pendientes, nunca se ejecutan.
+
+| Obra | Parciales explícitos | Producto con factor a 2 decimales | Requieren 3 decimales del parcial (sin redondeo previo) | Requieren redondeo previo de dimensiones a 2 decimales | Sin regla compatible |
+|---|---:|---:|---:|---:|---:|
+| Descalzos derribo 2025 | 1185 | 1185 | 0 | 0 | 0 |
+| Descalzos sin adjuntos 2025 | 1105 | 1083 | 18 | 4 | 0 |
+| Total | 2290 | 2268 | 18 | 4 | 0 |
+
+Clasificación priorizada según las reglas probadas, no identificación inequívoca de la configuración: puede haber varias precisiones compatibles con la misma línea. Ejemplo de redondeo previo: 4 × 84,52566 se almacena como parcial 338,12, reproducible con 4 × 84,53. El módulo devuelve las reglas compatibles (dimensiones sin redondeo, 2 o 3 decimales; parcial 2 o 3 decimales) y conserva la precisión original. No corrige los valores almacenados. Las 1296 líneas restantes no tienen parcial explícito; no se incluyen en el porcentaje de coincidencia. Los 15 casos unitarios locales de mediciones, acumulados, orden y factores se superaron (4 nuevos). Pendiente: localizar las reglas de precisión declaradas en cabeceras, expresiones complejas, grupos ambiguos, variante de relaciones e índices de certificación. No se autoriza importación editable ni se modifica main.
