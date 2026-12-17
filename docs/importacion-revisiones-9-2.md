@@ -85,3 +85,19 @@ Se implementa core/mediciones_revision_9_2.py y la opción incluir_mediciones en
 Excepciones: registro 438 de 12/9, referencia ajena al presupuesto (0611/zxcvbnm.); registros 124 y 191 de 10/2, fases no presupuestarias; registro 125 de 10/2 (11.01/10UMOB004), cantidad de línea 7 frente a cantidad de partida 14, no se completa artificialmente; registro 322 de 10/2, referencia incompleta ajena al presupuesto (2.2/107087). Las mediciones originales se conservan en el binario archivado y sus identificadores se registran en el mapa de procedencia. No se crean certificaciones activas.
 
 Los dos ensayos locales de scripts/validar_mediciones_92.py finalizaron correctamente: reapertura de 1741 líneas, verificación de cada parcial mediante la misma regla de la hoja de mediciones, edición de una línea, recálculo y restauración del PEM y pie, rollback forzado y rechazo de precisión incompatible. El PEM editado fue 2439137,83 en 12/9 y 1393451,58 en 10/2; se restauraron 2438841,83 y 1392644,80 respectivamente. Se mantuvo la guarda local de autenticación no invocada descrita anteriormente. No se ha probado la interfaz gráfica en este ensayo. La ejecución multiplataforma 50162453712 está en cola. Main intacta.
+
+
+## Textos, clasificación de recursos y fases archivadas
+
+Se amplía el lector RTF para comillas tipográficas y tablas (tabuladores por celda, salto por fila); los objetos y binarios siguen rechazados. El RTF se conserva íntegro en la fuente y el texto editable se persiste en especificaciones de cada partida o subanálisis. Los textos de recursos, conceptos residuales y raíz se archivan como texto y hash del RTF. El BC3 no sustituye al texto nativo.
+
+| Revisión | Anexos recuperados | Ocurrencias de presupuesto con texto | Diferencias con BC3 | No exportados | Recursos con naturaleza no asignada en destino |
+|---|---:|---:|---:|---:|---:|
+| 12/9 | 1467 | 620 | 12 | 2 | 74 |
+| 10/2 | 863 | 317 | 0 | 0 | 38 |
+
+Se contrasta la naturaleza de los recursos ordinarios con los BC3: clases 6, 7 y 8 corresponden a tipos 1 (mano de obra), 2 (maquinaria) y 3 (material); las clases 5/9 ordinarias son tipo 0 (sin naturaleza). Se conserva código, clase, naturaleza y tipo de destino de cada recurso. El tipo MAT de destino para los no asignados sigue siendo provisional; no es una clasificación acreditada.
+
+El proyecto 10/2 enlaza al archivo de certificaciones ya contrastado, con 55 fechas, 351 relaciones de fase, 12 fases mensuales de 2011 y 544 registros de medición archivados. Dos fases tienen importes explícitos 4683,65 y 123,32; acumulado 4806,97. No se crean periodos activos, pues no se dispone de precios históricos acreditados, certificaciones independientes ni pie por periodo. El archivo 12/9 conserva el inventario de 1892 fechas y 268 relaciones; 60 fechas clase 5 y ninguna relación clase 2, sin evidencia positiva de certificaciones registradas.
+
+En Linux local se ejecutó el script validar_mediciones_92.py de blob 331f6326, con ambos originales y BC3 de contraste, y se verificaron los hashes de los tres módulos modificados. Los dos ensayos superaron la reapertura, coincidencia de cada texto y hash, edición/restauración de especificaciones, recuperación del archivo de fases y clasificación registrada, mediciones, ACU, presupuesto, pie y rollback. Las cuatro pruebas unitarias RTF también superaron, incluida la prueba nueva de comillas/tablas. PEM y pie conservados. Se utilizó la misma guarda local de autenticación no invocada descrita previamente. No se valida todavía la presentación gráfica de tablas ni las certificaciones activas. La ejecución multiplataforma de esta ampliación está pendiente. Main intacta.
