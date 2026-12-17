@@ -158,7 +158,7 @@ class _Escala:
                 """SELECT ai.id, ai.partida_id, ai.cuadrilla, ai.cantidad,
                           COALESCE(ai.desperdicio, 0) AS desperdicio,
                           COALESCE(ai.precio, r.precio, 0) AS precio,
-                          r.unidad, r.tipo
+                          r.unidad, r.tipo, r.codigo AS codigo_recurso
                    FROM acu_items ai
                      JOIN recursos r ON r.id = ai.recurso_id
                      JOIN partidas p ON p.id = ai.partida_id
