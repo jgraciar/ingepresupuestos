@@ -119,5 +119,43 @@ class Representabilidad92Test(unittest.TestCase):
         self.assertEqual((activos,auxiliares),((),()))
         self.assertEqual(len(archivados),2)
 
+class ContrasteAusenciasTest(unittest.TestCase):
+    def preparar(self, *, discrepancia=False, precio=b'0', cantidad=b'0'):
+        from types import SimpleNamespace as N
+        a=replace(linea(cantidad=D(0),precio=D(0),parcial=D(0)),
+                  cantidad_nativa=None,precio_nativo=None,requiere_revision=True)
+        g=replace(grupo(a),declarado=D(1) if discrepancia else D(0))
+        f=N(codigo=b'A',padre=b'R',cantidad_proyectada=D(1),precio_proyectado=g.declarado)
+        j=N(presupuesto=N(raiz=b'R',declarado=g.declarado,filas=(f,)))
+        v=str(g.declarado).encode('ascii')
+        b=(b'~C|R##||Raiz|'+v+b'|~C|A|ud|Partida|'+v+
+           b'|~C|M|ud|Recurso|'+precio+b'|~D|R|A\\1\\1\\|~D|A|M\\1\\'+cantidad+b'\\|')
+        return j,g,b
+
+    def test_ausencia_proyectada_no_muta_fuente(self):
+        from core.contraste_ausencias_92 import proyectar_ausencias_con_bc3
+        j,g,b=self.preparar()
+        gs,t=proyectar_ausencias_con_bc3(j,(g,),b)
+        self.assertEqual(len(t),1)
+        self.assertEqual(gs[0].estado,'conciliado')
+        self.assertIsNone(g.lineas[0].precio_nativo)
+        self.assertIsNone(g.lineas[0].cantidad_nativa)
+
+    def test_cero_no_explicito_no_autoriza(self):
+        from core.contraste_ausencias_92 import proyectar_ausencias_con_bc3
+        j,g,b=self.preparar(precio=b'')
+        self.assertEqual(proyectar_ausencias_con_bc3(j,(g,),b),((g,),()))
+
+    def test_discrepancia_no_se_compensa(self):
+        from core.contraste_ausencias_92 import proyectar_ausencias_con_bc3
+        j,g,b=self.preparar(discrepancia=True)
+        self.assertEqual(proyectar_ausencias_con_bc3(j,(g,),b),((g,),()))
+
+    def test_bc3_distinto_rechazado(self):
+        from core.contraste_ausencias_92 import proyectar_ausencias_con_bc3
+        j,g,b=self.preparar(precio=b'9')
+        with self.assertRaises(ValueError):proyectar_ausencias_con_bc3(j,(g,),b)
+
 if __name__=='__main__':unittest.main()
+
 
