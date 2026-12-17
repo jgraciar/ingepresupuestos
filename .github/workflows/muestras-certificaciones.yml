@@ -9,7 +9,7 @@ permissions:
 jobs:
   muestras:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 15
     steps:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils
       - name: Descargar documentación oficial e inspeccionar adjuntos
@@ -91,6 +91,39 @@ jobs:
               except Exception as e:
                   rows.append({'date':date,'error':str(e)}); print('ARCHIVO',date,str(e),flush=True)
           Path('evidencia/historico.json').write_text(json.dumps(rows,ensure_ascii=False,indent=2))
+          PY
+      - name: Descargar presupuestos oficiales de Lanzarote
+        shell: bash
+        run: |
+          mkdir -p evidencia/lanzarote
+          python -m pip install gdown
+          cat > evidencia/lanzarote/fuentes.tsv <<'EOF'
+          OBR-2018-03-a 0BzygfF4lB2Rpa0gxNnlRU2lmbktHMENJUWMtN2tDeS1zNmdV
+          OBR-2018-03-b 0BzygfF4lB2RpQ0NDZFBOMjBoUjRrQi1ieDNZZzZPZTltbzY0
+          OBR-2018-04-a 0BzygfF4lB2RpUUhsTzhIVk1OeUd5Y0dORzJMTmw1S2Q1MFVV
+          OBR-2018-04-b 0BzygfF4lB2RpT2dMQktyUGJSYzg2bTUwemdLbzRiaG9OWVBz
+          EOF
+          echo 'https://www.centrosturisticos.com/en/perfil-del-contratante' > evidencia/lanzarote/origen.txt
+          while read -r label id; do
+            mkdir -p "evidencia/lanzarote/$label"
+            (cd "evidencia/lanzarote/$label" && timeout 60 gdown "https://drive.google.com/uc?id=$id") > "evidencia/lanzarote/$label.log" 2>&1 || true
+            cat "evidencia/lanzarote/$label.log"
+          done < evidencia/lanzarote/fuentes.tsv
+          python - <<'PY'
+          import pathlib, hashlib, json, zipfile
+          root=pathlib.Path('evidencia/lanzarote')
+          rows=[]
+          for p in root.glob('OBR-*/*'):
+              if not p.is_file(): continue
+              b=p.read_bytes()
+              row=dict(file=str(p),size=len(b),sha256=hashlib.sha256(b).hexdigest(),header=b[:64].hex(),extension=p.suffix)
+              if zipfile.is_zipfile(p):
+                  with zipfile.ZipFile(p) as z: row['members']=z.namelist()
+              if p.suffix.lower()=='.bc3':
+                  row['certification_markers']=[line[:300] for line in b.decode('cp1252',errors='replace').splitlines() if line.startswith('~V')]
+              rows.append(row)
+          (root/'inventario.json').write_text(json.dumps(rows,indent=2))
+          print(json.dumps(rows,indent=2))
           PY
       - uses: actions/upload-artifact@v4
         if: always()
