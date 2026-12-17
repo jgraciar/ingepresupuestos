@@ -5,6 +5,14 @@ on:
     paths:
       - '.github/workflows/cierre-integracion-nativa.yml'
       - 'scripts/validar_obras_nativas.py'
+      - '.github/workflows/validar-integracion-pzh-v8.yml'
+      - 'core/**'
+      - 'views/**'
+      - 'tests/**'
+      - 'resources/**'
+      - 'requirements.txt'
+  pull_request:
+    branches: [candidato-integracion-nativa]
   workflow_dispatch:
 permissions:
   contents: read
@@ -93,6 +101,8 @@ jobs:
       - run: python -m unittest discover -s tests -p "test_*cyp.py" -v
       - name: Regresión de lectores, conversión e interfaz V8
         run: python -m pytest tests -k v8 -q -rs --junitxml=windows-v8.xml
+      - name: Regresión de mediciones y certificaciones nativas adicionales
+        run: python -m unittest discover -s tests -p "test_*pzh.py" -v
       - run: python -m pytest tests/test_core.py tests/test_i18n.py tests/test_reglas_negocio.py tests/test_subpartidas.py tests/test_subpartidas_ui.py tests/test_valorizacion.py tests/test_valorizacion_periodo_y_pu.py tests/test_comparativos_certificaciones.py tests/test_informes_espana.py -q -rs --junitxml=windows.xml
       - uses: actions/upload-artifact@v4
         if: always()
