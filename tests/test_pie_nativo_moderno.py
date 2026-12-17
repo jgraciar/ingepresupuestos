@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+import struct
+import unittest
+from decimal import Decimal as D
+from types import SimpleNamespace
+from unittest.mock import patch
+from core import pie_nativo_moderno as p
+
+def campo(t,v):
+    return t+v+b'\0'
+
+def definicion(k,n):
+    return campo(b'\x01\x01',k)+campo(b'\x02\x01',n)+campo(b'\x03\x01',b'Descripcion')+b'\x04\x05\x05\x01\x17\x0a\x00\x00'
+
+def valor(k,v):
+    return campo(b'\x01\x01',k)+b'\x02\x01\x05\x05\x08\x00'+struct.pack('<d',v)+b'\0'
+
+class PieNativoTest(unittest.TestCase):
+    def leer(self,defs,vals):
+        with patch.object(p,'leer_indice_conceptos',return_value=SimpleNamespace(familia=12,revision=10)), \
+             patch.object(p,'_tablas',return_value={24:defs,30:vals}), \
+             patch.object(p,'_registros',side_effect=lambda b,t,f:t):
+            return p.leer_pie_nativo(b'')
+
+    def test_union_por_identificador_y_cero_explicito(self):
+        ds=[definicion(b'A',b'PorGastosGenerales'),definicion(b'B',b'PorBenIndustrial'),
+            definicion(b'C',b'PorIVAEjecuci\xf3n'),definicion(b'D',b'PorIVA')]
+        self.assertEqual(self.leer(ds,[valor(b'C',21),valor(b'A',10.5),valor(b'B',0)]),
+                         p.PieNativo(D('10.5'),D(0),D(21),None))
+
+    def test_rechaza_duplicados_y_no_finitos(self):
+        ds=[definicion(b'A',b'PorGastosGenerales')]
+        for vs in ([valor(b'A',10),valor(b'A',11)],[valor(b'A',float('nan'))],[valor(b'A',101)]):
+            with self.assertRaises(ValueError):self.leer(ds,vs)
+        with self.assertRaises(ValueError):self.leer(ds+ds,[])
+
+    def test_familia_10_textual(self):
+        r=campo(b'\x01',b'PorGastosGenerales')+campo(b'\x02',b'13,5')+campo(b'\x03',b'Descripcion')+b'\x04\x05\x05\x08\x06\x01\x00'
+        with patch.object(p,'leer_indice_conceptos',return_value=SimpleNamespace(familia=10,revision=2)), \
+             patch.object(p,'_tablas',return_value={31:[r]}), \
+             patch.object(p,'_registros',side_effect=lambda b,t,f:t):
+            self.assertEqual(p.leer_pie_nativo(b''),p.PieNativo(D('13.5'),None,None,None))
+
+if __name__=='__main__':unittest.main()
