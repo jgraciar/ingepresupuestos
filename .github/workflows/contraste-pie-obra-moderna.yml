@@ -1,0 +1,51 @@
+name: Contraste documental del pie económico
+on:
+  push:
+    branches: [candidato-integracion-nativa]
+    paths: ['.github/workflows/contraste-pie-obra-moderna.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  documento:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils
+      - name: Descargar presupuesto y extraer pie
+        run: |
+          python - <<'PY'
+          import hashlib,urllib.request,subprocess,re,json
+          from pathlib import Path
+          url="https://hacienda.navarra.es/sicpportal/mtoGeneraDocumento.aspx?DOA=220318111839486DFF70&DOL=2"
+          req=urllib.request.Request(url,headers={"User-Agent":"IngePresupuestos/1.0 (contraste de documentos publicos)"})
+          with urllib.request.urlopen(req,timeout=60) as f:
+              b=f.read(15*1024*1024+1)
+          if len(b)>15*1024*1024 or not b.startswith(b"%PDF-"):
+              raise ValueError("Respuesta no PDF o tamaño excesivo")
+          p=Path("presupuesto.pdf");p.write_bytes(b)
+          print("SHA256 PDF",hashlib.sha256(b).hexdigest(),flush=True)
+          print(subprocess.check_output(["pdfinfo",str(p)],text=True),flush=True)
+          texto=subprocess.check_output(["pdftotext","-layout",str(p),"-"],text=True)
+          paginas=texto.split("\f")
+          patron=re.compile(r"gastos generales|beneficio industrial|ejecuci[oó]n material|presupuesto (?:base|de contrata|de licitaci[oó]n)|439[ .]422[,\.]32|382[ .]106[,\.]37",re.I)
+          evidencia=[]
+          for i,pag in enumerate(paginas,1):
+              if patron.search(pag):
+                  ls=pag.splitlines();pos=[j for j,l in enumerate(ls) if patron.search(l)]
+                  for j in pos:
+                      if re.search(r"gastos generales|beneficio industrial|439[ .]422[,\.]32|382[ .]106[,\.]37",ls[j],re.I):
+                          evidencia.append({"pagina":i,"lineas":ls[max(0,j-3):j+5]})
+          print(json.dumps(evidencia,ensure_ascii=False,indent=2),flush=True)
+          Path("pie-evidencia.json").write_text(json.dumps({"sha256":hashlib.sha256(b).hexdigest(),"url":url,"hallazgos":evidencia},ensure_ascii=False,indent=2),encoding="utf-8")
+          if not evidencia: raise ValueError("No se encontró evidencia textual del pie")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidencia-pie-obra
+          path: pie-evidencia.json
+          retention-days: 7
