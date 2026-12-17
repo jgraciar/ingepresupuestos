@@ -19,15 +19,22 @@ from tempfile import TemporaryDirectory
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 
 
-def validar(ruta, raiz, evidencia_pie=None):
+def validar(ruta, raiz, evidencia_pie=None, *, revision10=False):
     from core import database as db
     from core.proyeccion_presupuesto_simple_moderno import proyectar_presupuesto_simple
     from core.campos_conceptos_modernos import leer_campos_conceptos
     from core.detalle_presupuesto_simple_moderno import leer_detalle_simple
     datos=ruta.read_bytes()
-    m=proyectar_presupuesto_simple(datos,raiz=raiz)
+    if revision10:
+        from core.proyeccion_revision_10 import proyectar_arlegui
+        from core.textos_modernos import leer_textos_modernos
+        from core.rtf_texto_moderno import extraer_texto_rtf
+        m,mediciones=proyectar_arlegui(datos,raiz=raiz)
+        textos={k:extraer_texto_rtf(v) for k,v in leer_textos_modernos(datos).items()}
+    else:
+        m=proyectar_presupuesto_simple(datos,raiz=raiz)
+        mediciones,textos=leer_detalle_simple(datos,m)
     cs={c.codigo:c for c in leer_campos_conceptos(datos)}
-    mediciones,textos=leer_detalle_simple(datos,m)
     detalles={}; especificaciones={}
     pie_resultado=None
     def txt(v):
@@ -40,7 +47,7 @@ def validar(ruta, raiz, evidencia_pie=None):
         db.init_db()
         db.set_decimales_ppto(2);db.set_decimales_metrado(2)
         db.set_config('decimales_ppto','2');db.set_config('decimales_metrado','2')
-        esperados={}
+        esperados={}; ocurrencias={}
         with closing(db.get_db()) as c,c:
             pid=c.execute("""INSERT INTO proyectos(nombre,moneda,gf_pct,utilidad_pct,igv_pct)
                 VALUES (?,'Euros',0,0,0)""",(txt(cs[raiz].resumen),)).lastrowid
@@ -57,6 +64,7 @@ def validar(ruta, raiz, evidencia_pie=None):
                      0 if f.titulo else float(f.cantidad_proyectada),
                      0 if f.titulo else float(f.precio_proyectado),len(f.ruta),int(f.titulo),textos.get(f.codigo,''))).lastrowid
                 especificaciones[i]=textos.get(f.codigo,'')
+                if not f.titulo: ocurrencias.setdefault(f.codigo,[]).append(i)
                 ls=mediciones.get((f.padre,f.codigo),()) if not f.titulo else ()
                 if ls:
                     vals=[(None,j,l.comentario or '',None,
@@ -67,7 +75,7 @@ def validar(ruta, raiz, evidencia_pie=None):
                     detalles[i]=tuple((fid,*v[1:]) for fid,v in zip(ids,vals))
                     mapa.append({'partida':i,'mediciones':[(fid,l.identificador) for fid,l in zip(ids,ls)]})
                 esperados[i]=f.importe
-                mapa.append((i,f.codigo.hex(),f.cantidad_nativa is None,f.precio_nativo is None))
+                mapa.append({'partida':i,'codigo':f.codigo.hex(),'padre':f.padre.hex(),'ruta':f.ruta,'cantidad_ausente':f.cantidad_nativa is None,'precio_ausente':f.precio_nativo is None})
             h=hashlib.sha256(datos).hexdigest()
             c.execute("INSERT INTO ensayo_fuente_moderno VALUES (?,?,?,?)",(pid,datos,h,json.dumps(mapa)))
         with closing(db.get_db()) as c:
@@ -83,6 +91,23 @@ def validar(ruta, raiz, evidencia_pie=None):
                 raise ValueError('Número de mediciones persistidas incoherente.')
             if dict(c.execute("SELECT id,especificaciones FROM partidas WHERE proyecto_id=?",(pid,)).fetchall())!=especificaciones:
                 raise ValueError('Descripción extensa persistida diferente.')
+            if revision10:
+                assert len(m.filas)==236 and sum(map(len,detalles.values()))==283
+                assert len(ocurrencias)==45 and len(detalles)==120
+                assert sum(f.cantidad_nativa is None for f in m.filas if not f.titulo)==96
+                # Seleccionar una ocurrencia con una medición positiva y una hermana.
+                grupo=next(ids for ids in ocurrencias.values() if len(ids)>1 and any(i in detalles and any(v[4] is not None and v[-1]>0 for v in detalles[i]) for i in ids))
+                i=next(i for i in grupo if i in detalles and any(v[4] is not None and v[-1]>0 for v in detalles[i]))
+                hermano=next(j for j in grupo if j!=i)
+                antes=tuple(c.execute("SELECT metrado,precio_unitario FROM partidas WHERE id=?",(hermano,)).fetchone())
+                medicion_hermana=tuple(tuple(r) for r in c.execute("SELECT * FROM metrados_detalle WHERE partida_id=? ORDER BY orden",(hermano,)))
+                c.execute("SAVEPOINT independiente")
+                c.execute("UPDATE partidas SET metrado=metrado+1 WHERE id=?",(i,))
+                filas_ed,_=db.calcular_totales(pid,conn=c)
+                assert next(r2(r['total']) for r in filas_ed if r['partida']['id']==hermano)==esperados[hermano]
+                assert tuple(c.execute("SELECT metrado,precio_unitario FROM partidas WHERE id=?",(hermano,)).fetchone())==antes
+                assert tuple(tuple(r) for r in c.execute("SELECT * FROM metrados_detalle WHERE partida_id=? ORDER BY orden",(hermano,)))==medicion_hermana
+                c.execute("ROLLBACK TO independiente");c.execute("RELEASE independiente")
             # Edición real de una cantidad positiva, seguida de rollback.
             f=next(r['partida'] for r in filas if not r['partida']['es_titulo'] and r['partida']['precio_unitario']>0 and r['partida']['metrado']>0)
             c.execute("SAVEPOINT editar")
@@ -153,10 +178,11 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('archivo',type=Path);p.add_argument('--raiz',required=True)
     p.add_argument('--pie-evidencia',type=Path)
+    p.add_argument('--revision10',action='store_true')
     a=p.parse_args()
     with TemporaryDirectory(prefix='datos-aislados-') as tmp:
         os.environ['XDG_DATA_HOME']=tmp;os.environ['APPDATA']=tmp;os.environ['QT_QPA_PLATFORM']='offscreen'
         evidencia=json.loads(a.pie_evidencia.read_text(encoding='utf-8')) if a.pie_evidencia else None
-        print(json.dumps(validar(a.archivo,a.raiz.encode('ascii'),evidencia),ensure_ascii=True))
+        print(json.dumps(validar(a.archivo,a.raiz.encode('ascii'),evidencia,revision10=a.revision10),ensure_ascii=True))
 
 if __name__=='__main__':main()
