@@ -32,3 +32,5 @@ jobs:
       - run: python -m unittest discover -s tests -p "test_*cyp.py" -v
       - name: Validar lectores y contraste PZH
         run: python -m unittest discover -s tests -p "test_*pzh.py" -v
+      - name: Validar índices de contenedores modernos
+        run: python -m pytest tests/test_indice_conceptos_moderno.py -v
