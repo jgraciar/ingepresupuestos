@@ -140,6 +140,11 @@ class VistaPrevia92:
     incluir_mediciones: bool = False
     mediciones_editables: int = 0
     mediciones_archivadas: int = 0
+    textos_concepto: int = 0
+    textos_presupuesto: int = 0
+    textos_exportados_diferentes: int = 0
+    textos_no_exportados: int = 0
+    fases_archivadas: int = 0
 
 
 def _modelo(datos,raiz,bc3_contraste=None,incluir_mediciones=False):
@@ -161,6 +166,17 @@ def _modelo(datos,raiz,bc3_contraste=None,incluir_mediciones=False):
     ms=leer_mediciones_92(datos,j) if incluir_mediciones else None
     if ms is not None and any(f.cantidad_proyectada!=red(f.cantidad_proyectada,2) for f in p.filas):
         raise ValueError('La precisión de medición a dos decimales alteraría el presupuesto.')
+    from core.textos_revision_9_2 import leer_textos_92
+    textos=leer_textos_92(datos,bc3_contraste)
+    tc={t.codigo:t for t in textos}
+    if j.familia==10:
+        from core.archivo_certificacion_f10 import preparar_archivo_f10, leer_archivo_f10
+        fases=preparar_archivo_f10(datos)
+        nf=len(leer_archivo_f10(fases)['auditoria']['fases'])
+    else:
+        from core.inventario_fases_f12 import inventariar_fases_f12
+        fases=inventariar_fases_f12(datos)
+        nf=sum(f.clase==5 for f in fases.fechas)
     v=VistaPrevia92(datos,hashlib.sha256(datos).hexdigest(),raiz,j.familia,j.revision,p.declarado,pie,
         sum(f.titulo for f in p.filas),sum(not f.titulo for f in p.filas),
         activos,auxiliares,compartidos,archivados,len(p.conceptos_fuera_de_raiz),
@@ -169,8 +185,11 @@ def _modelo(datos,raiz,bc3_contraste=None,incluir_mediciones=False):
         ausencias_proyectadas=ausencias,incluir_mediciones=incluir_mediciones,
         mediciones_editables=0 if ms is None else sum(len(ls) for k,ls in ms.grupos),
         mediciones_archivadas=0 if ms is None else len(ms.archivados),
-        alcance='presupuesto_pie_acu_mediciones_parciales_sin_certificaciones' if ms is not None else 'presupuesto_pie_y_acu_parciales_sin_certificaciones_ni_mediciones')
-    return v,j,grupos,cs,fuente,ms
+        alcance='presupuesto_pie_textos_acu_mediciones_parciales_sin_certificaciones_activas' if ms is not None else 'presupuesto_pie_textos_y_acu_parciales_sin_certificaciones_activas_ni_mediciones',
+        textos_concepto=len(textos),textos_presupuesto=sum(f.codigo in tc for f in p.filas),
+        textos_exportados_diferentes=sum(t.contraste=='texto_exportado_diferente' for t in textos),
+        textos_no_exportados=sum(t.contraste=='no_exportado' for t in textos),fases_archivadas=nf)
+    return v,j,grupos,cs,fuente,ms,textos,fases
 
 
 def preparar_proyecto_92(datos,*,raiz,bc3_contraste=None,incluir_mediciones=False):
@@ -187,7 +206,7 @@ def importar_proyecto_92(conn,v,*,moneda,confirmar=False,aceptar_acu_parciales=F
     if (db.get_decimales_ppto()!=2 or db.get_decimales_metrado()!=(2 if v.incluir_mediciones else 3) or
             any(db.get_decimales_cant_acu(t)!=3 for t in ('MO','EQ','MAT','SC'))):
         raise ValueError('Precisión activa incompatible.')
-    nuevo,j,grupos,cs,fuente,ms=_modelo(v.original,v.raiz,v.bc3_contraste,v.incluir_mediciones)
+    nuevo,j,grupos,cs,fuente,ms,textos,fases=_modelo(v.original,v.raiz,v.bc3_contraste,v.incluir_mediciones)
     if nuevo!=v:raise ValueError('Vista previa alterada.')
     if v.ausencias_proyectadas and aceptar_ausencias_proyectadas is not True:
         raise ValueError('Confirme los ceros de intercambio proyectados: los datos nativos siguen ausentes.')
@@ -200,6 +219,14 @@ def importar_proyecto_92(conn,v,*,moneda,confirmar=False,aceptar_acu_parciales=F
             VALUES (?,?,0,0,0)""",(txt(cs[p.raiz].resumen) or txt(p.raiz),moneda)).lastrowid
         ids=defaultdict(list);esperados={};traza=[];recursos={};acu_map={}
         por_medicion=dict(ms.grupos) if ms is not None else {};med_map={}
+        tc={t.codigo:t for t in textos};text_map={};clas_map={}
+        def escribir_texto(i,k):
+            if k not in tc:return
+            t=tc[k]
+            conn.execute('UPDATE partidas SET especificaciones=? WHERE id=?',(t.texto,i))
+            if conn.execute('SELECT especificaciones FROM partidas WHERE id=?',(i,)).fetchone()[0]!=t.texto:
+                raise ValueError('Texto persistido diferente.')
+            text_map[str(i)]=k.hex()
         def num(x):return None if x is None else float(x)
         for f,r in zip(p.filas,j.relaciones):
             if (f.ruta,f.codigo,f.padre)!=(r.ruta,r.hijo,r.padre):
@@ -213,6 +240,7 @@ def importar_proyecto_92(conn,v,*,moneda,confirmar=False,aceptar_acu_parciales=F
                 len(f.ruta),int(f.titulo))).lastrowid
             if not f.titulo:ids[f.codigo].append(i)
             esperados[i]=f.importe
+            escribir_texto(i,f.codigo)
             lineas=por_medicion.get((f.padre,f.codigo),()) if not f.titulo else ()
             vals=[(None,orden,l.comentario or '',num(l.factor),num(l.dimensiones[0]),None,
                    *[num(x) for x in l.dimensiones[1:]],num(l.parcial)) for orden,l in enumerate(lineas)]
@@ -233,6 +261,7 @@ def importar_proyecto_92(conn,v,*,moneda,confirmar=False,aceptar_acu_parciales=F
         for k in (*v.auxiliares_editables,*v.auxiliares_compartidos):
             c=cs[k];u=txt(c.unidad);nombre=subpartidas._nombre_libre(conn,pid,txt(c.resumen) or txt(k),u)
             subids[k]=subpartidas.crear(conn,pid,nombre,u)
+            escribir_texto(subids[k],k)
         orden_topologico=[];visitados=set()
         def visitar(k):
             if k in visitados:return
@@ -257,6 +286,9 @@ def importar_proyecto_92(conn,v,*,moneda,confirmar=False,aceptar_acu_parciales=F
                         recursos[key]=conn.execute("""INSERT INTO recursos(codigo,descripcion,tipo,unidad,precio)
                             VALUES (?,?,?,?,?)""",(candidato,txt(c.resumen) or codigo,tipo,unidad,
                             float(red(x.precio_nativo,2)))).lastrowid
+                        clas_map[str(recursos[key])]={'codigo':x.codigo.hex(),'clase':x.clase,'tipo_destino':tipo,
+                            'naturaleza':'porcentaje' if x.porcentaje else {6:'mano_de_obra',7:'maquinaria',8:'material'}.get(x.clase,'sin_naturaleza_asignada'),
+                            'provisional':not x.porcentaje and x.clase not in (6,7,8)}
                     cantidad=red(x.precio_nativo,2) if x.porcentaje else red(x.cantidad_nativa,3)
                     if x.auxiliar:
                         aid=subpartidas.enlazar(conn,i,subids[x.codigo],float(cantidad),orden,recurso_id=recursos[key])
@@ -290,16 +322,25 @@ def importar_proyecto_92(conn,v,*,moneda,confirmar=False,aceptar_acu_parciales=F
         conn.execute("""CREATE TABLE IF NOT EXISTS proyectos_nativos_modernos (
             proyecto_id INTEGER PRIMARY KEY REFERENCES proyectos(id) ON DELETE CASCADE,
             original BLOB NOT NULL, sha256 TEXT NOT NULL, mapa_json TEXT NOT NULL)""")
+        if v.familia==10:
+            from core.archivo_certificacion_f10 import archivar_certificacion_f10
+            archivo_fases=archivar_certificacion_f10(conn,fases,confirmar=True)
+            fase_map={'archivo_f10_id':archivo_fases,'modelo_sha256':fases.modelo_sha256,'importacion_autorizada':False}
+        else:
+            fase_map=_jsonable(asdict(fases))
         modelo={'version':2,'familia':v.familia,'revision':v.revision,'raiz':v.raiz.hex(),
             'alcance':v.alcance,'pie_nativo_importado':True,'certificaciones_activas_importadas':False,
             'pie_origen':_jsonable(asdict(v.pie)),'partidas':traza,'acus_editables':acu_map,
-            'clasificacion_provisional':True,'conceptos_residuales':[k.hex() for k in p.conceptos_fuera_de_raiz],
+            'clasificacion_provisional':any(c['provisional'] for c in clas_map.values()),
+            'clasificacion_recursos':clas_map,'conceptos_residuales':[k.hex() for k in p.conceptos_fuera_de_raiz],
             'acus_archivados':_jsonable(v.acu_archivados),
             'auxiliares_editables':{k.hex():subids[k] for k in v.auxiliares_editables},
             'auxiliares_compartidos':{k.hex():subids[k] for k in v.auxiliares_compartidos},
             'acus_fuente':[_jsonable(asdict(g)) for g in fuente],
             'sha256_bc3_contraste':v.sha256_bc3,
             'ausencias_proyectadas':_jsonable(v.ausencias_proyectadas),
+            'textos_fuente':[_jsonable(asdict(t)) for t in textos],
+            'textos_editables':text_map,'fases_archivadas':fase_map,
             'mediciones_editables':med_map,
             'mediciones_archivadas':None if ms is None else _jsonable(ms.archivados)}
         if v.bc3_contraste is not None:
@@ -320,7 +361,11 @@ def importar_proyecto_92(conn,v,*,moneda,confirmar=False,aceptar_acu_parciales=F
             'auxiliares_editables':len(v.auxiliares_editables),
             'auxiliares_compartidos':len(v.auxiliares_compartidos),
             'acus_con_ausencias_proyectadas':len(v.ausencias_proyectadas),
-            'mediciones_editables':v.mediciones_editables,'mediciones_archivadas':v.mediciones_archivadas,'alcance':v.alcance}
+            'mediciones_editables':v.mediciones_editables,'mediciones_archivadas':v.mediciones_archivadas,
+            'textos_concepto':v.textos_concepto,'textos_presupuesto':v.textos_presupuesto,
+            'textos_exportados_diferentes':v.textos_exportados_diferentes,'textos_no_exportados':v.textos_no_exportados,
+            'recursos_sin_naturaleza':sum(c['provisional'] for c in clas_map.values()),
+            'fases_archivadas':v.fases_archivadas,'alcance':v.alcance}
     except BaseException:
         conn.execute('ROLLBACK TO importar_92')
         conn.execute('RELEASE importar_92')
