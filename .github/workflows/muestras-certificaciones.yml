@@ -93,6 +93,7 @@ jobs:
           Path('evidencia/historico.json').write_text(json.dumps(rows,ensure_ascii=False,indent=2))
           PY
       - name: Descargar presupuestos oficiales de Lanzarote
+        if: always()
         shell: bash
         run: |
           mkdir -p evidencia/lanzarote
