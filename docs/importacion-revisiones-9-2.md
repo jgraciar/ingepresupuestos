@@ -101,3 +101,19 @@ Se contrasta la naturaleza de los recursos ordinarios con los BC3: clases 6, 7 y
 El proyecto 10/2 enlaza al archivo de certificaciones ya contrastado, con 55 fechas, 351 relaciones de fase, 12 fases mensuales de 2011 y 544 registros de medición archivados. Dos fases tienen importes explícitos 4683,65 y 123,32; acumulado 4806,97. No se crean periodos activos, pues no se dispone de precios históricos acreditados, certificaciones independientes ni pie por periodo. El archivo 12/9 conserva el inventario de 1892 fechas y 268 relaciones; 60 fechas clase 5 y ninguna relación clase 2, sin evidencia positiva de certificaciones registradas.
 
 En Linux local se ejecutó el script validar_mediciones_92.py de blob 331f6326, con ambos originales y BC3 de contraste, y se verificaron los hashes de los tres módulos modificados. Los dos ensayos superaron la reapertura, coincidencia de cada texto y hash, edición/restauración de especificaciones, recuperación del archivo de fases y clasificación registrada, mediciones, ACU, presupuesto, pie y rollback. Las cuatro pruebas unitarias RTF también superaron, incluida la prueba nueva de comillas/tablas. PEM y pie conservados. Se utilizó la misma guarda local de autenticación no invocada descrita previamente. No se valida todavía la presentación gráfica de tablas ni las certificaciones activas. La ejecución multiplataforma de esta ampliación está pendiente. Main intacta.
+
+
+## Catálogo residual y reutilización
+
+Se incorpora core/catalogo_residual_92.py como operación separada, optativa y transaccional sobre un proyecto importado con BC3 de contraste archivado. No se altera el presupuesto ni se agregan conceptos residuales al PEM. Se crea un grupo de biblioteca por hash de fuente y recursos con códigos no colisionantes, sin modificar los recursos existentes. Se requiere aceptación expresa del alcance global y de la naturaleza provisional. El catálogo registra todos los conceptos residuales y sus relaciones salientes, incluidas las ausencias y motivos de exclusión. Las dependencias auxiliares anidadas no se aplanan para aparentar editabilidad.
+
+| Revisión | Conceptos residuales | Recursos simples | ACU reutilizables | Archivados | Relaciones conservadas |
+|---|---:|---:|---:|---:|---:|
+| 12/9 | 35 | 8 | 3 | 24 | 35 |
+| 10/2 | 952 | 584 | 228 | 140 | 1828 |
+
+En 116 líneas porcentuales de 91 grupos, el índice 1 es exactamente igual al 0. Se admite su proyección presupuestaria solo si ambos coinciden y el grupo concilia todos los componentes y precios con el BC3. Se conserva el índice adicional sin atribuirle significado de fase. Esta ampliación recupera 91 ACU adicionales respecto de los 140 inicialmente seleccionados.
+
+Ensayos locales: ambos catálogos se importaron y reabrieron en SQLite, con PEM y pie intactos; se verificaron los 231 ACU recalculándolos y copiándolos a un proyecto de prueba mediante acu_de_pool y copiar_items_acu. Todos conservaron el CU original. Se probó también el rechazo de importación duplicada en la primera ampliación y la reversión de la copia de prueba en la última. Se utilizó la guarda de autenticación local descrita anteriormente. No se ha ensayado todavía la interfaz gráfica. Los 164 conceptos archivados incluyen registros no económicos, precios ausentes, dependencias anidadas, discrepancias y referencias incompletas; no se consideran 164 ACU pendientes. La fuente y el mapa siguen vinculados al proyecto de origen; si este se elimina, no está garantizada la conservación de la trazabilidad del catálogo global. Falta validar esta gestión del ciclo de vida antes de publicar la operación en la interfaz.
+
+Se añade scripts/validar_catalogo_92.py al contraste de las dos obras en los tres sistemas. Incluye autorización, rollback forzado, rechazo de duplicados, reapertura, recálculo y copia de los 231 ACU, y aislamiento del presupuesto. Main intacta.
