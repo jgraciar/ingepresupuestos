@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Importación económica parcial 12/9 y 10/2.
 
-Solo activa ACU planos con regla de cálculo representable. Las demás
+Activa ACU con regla de cálculo representable, incluidos auxiliares
+acíclicos exclusivamente de descompuestos. Las demás
 líneas se archivan íntegras con su motivo de exclusión. Las cantidades y
 precios ausentes no se transforman en datos nativos. No importa periodos
 de certificación ni mediciones activas. No se expone aún en la interfaz.
@@ -26,7 +27,7 @@ def _jsonable(x):
     return x
 
 
-def motivos_acu(g):
+def motivos_acu(g, *, permitir_auxiliares=False):
     """Prueba de representabilidad, no solamente de igualdad inicial."""
     motivos=set()
     if g.estado!='conciliado':motivos.add(g.estado)
@@ -35,7 +36,7 @@ def motivos_acu(g):
     if len({x.codigo for x in g.lineas})!=len(g.lineas):motivos.add('recurso_repetido')
     acumulado=D(0)
     for x in g.lineas:
-        if x.auxiliar:motivos.add('auxiliar_anidado')
+        if x.auxiliar and (not permitir_auxiliares or x.porcentaje):motivos.add('auxiliar_anidado')
         if x.cantidad_nativa is None or x.precio_nativo is None:motivos.add('dato_ausente')
         if x.requiere_revision:motivos.add('regla_no_contrastada')
         if x.diferencia_redondeo:motivos.add('redondeo_porcentual')
@@ -54,6 +55,49 @@ def motivos_acu(g):
     return tuple(sorted(motivos))
 
 
+def seleccionar_acus(grupos, con_partida):
+    """Seleccionar un subgrafo completo y acíclico, sin aplanar auxiliares.
+
+    Si un auxiliar también figura como partida presupuestaria, no duplicar
+    su análisis con enlaces económicos independientes todavía.
+    """
+    por_codigo={g.codigo:g for g in grupos}
+    if len(por_codigo)!=len(grupos):raise ValueError('Descompuesto duplicado.')
+    con_partida=set(con_partida)
+    memoria={}
+    def revisar(k,camino=frozenset()):
+        if k in camino:return ('ciclo_auxiliares',)
+        if k in memoria:return memoria[k]
+        g=por_codigo.get(k)
+        if g is None:return ('auxiliar_ausente',)
+        m=set(motivos_acu(g,permitir_auxiliares=True))
+        for x in g.lineas:
+            if not x.auxiliar:continue
+            if x.codigo in con_partida:
+                m.add('auxiliar_tambien_presupuestario');continue
+            hijo=por_codigo.get(x.codigo)
+            if hijo is None or hijo.declarado is None or x.precio_nativo is None or red(hijo.declarado,2)!=red(x.precio_nativo,2):
+                m.add('precio_auxiliar_no_conciliado');continue
+            if revisar(x.codigo,camino|{k}):m.add('auxiliar_no_representable')
+        memoria[k]=tuple(sorted(m))
+        return memoria[k]
+    activos=[];auxiliares=[];incluidos=set()
+    def incluir(k):
+        if k in incluidos:return
+        for x in por_codigo[k].lineas:
+            if x.auxiliar:incluir(x.codigo)
+        incluidos.add(k)
+        (activos if k in con_partida else auxiliares).append(k)
+    for k in sorted(con_partida & por_codigo.keys()):
+        if not revisar(k):incluir(k)
+    archivados=[]
+    for k in sorted(por_codigo.keys()-incluidos):
+        m=set(revisar(k))
+        if k not in con_partida:m.add('auxiliar_sin_enlace_editable')
+        archivados.append((k,tuple(sorted(m))))
+    return tuple(activos),tuple(auxiliares),tuple(archivados)
+
+
 @dataclass(frozen=True)
 class VistaPrevia92:
     original: bytes
@@ -66,6 +110,7 @@ class VistaPrevia92:
     capitulos: int
     partidas: int
     acu_editables: tuple[bytes,...]
+    auxiliares_editables: tuple[bytes,...]
     acu_archivados: tuple[tuple[bytes,tuple[str,...]],...]
     conceptos_residuales: int
     ausencias_presupuesto: int
@@ -79,16 +124,10 @@ def _modelo(datos,raiz):
     cs={c.codigo:c for c in leer_campos_conceptos(datos)}
     pie=leer_pie_nativo(datos)
     calcular_pie_nativo(p.declarado,pie)
-    con_partida=set(j.con_descompuesto)
-    activos=[];archivados=[]
-    for g in grupos:
-        m=set(motivos_acu(g))
-        if g.codigo not in con_partida:m.add('auxiliar_sin_partida')
-        if m:archivados.append((g.codigo,tuple(sorted(m))))
-        else:activos.append(g.codigo)
+    activos,auxiliares,archivados=seleccionar_acus(grupos,j.con_descompuesto)
     v=VistaPrevia92(datos,hashlib.sha256(datos).hexdigest(),raiz,j.familia,j.revision,p.declarado,pie,
         sum(f.titulo for f in p.filas),sum(not f.titulo for f in p.filas),
-        tuple(activos),tuple(archivados),len(p.conceptos_fuera_de_raiz),
+        activos,auxiliares,archivados,len(p.conceptos_fuera_de_raiz),
         sum(f.cantidad_nativa is None or f.precio_nativo is None for f in p.filas))
     return v,j,grupos,cs
 
@@ -131,9 +170,15 @@ def importar_proyecto_92(conn,v,*,moneda,confirmar=False,aceptar_acu_parciales=F
             traza.append({'id':i,'codigo':f.codigo.hex(),'padre':f.padre.hex(),'ruta':f.ruta,
                 'cantidad_nativa':_jsonable(f.cantidad_nativa),'precio_nativo':_jsonable(f.precio_nativo),
                 'relacion':_jsonable(asdict(r)),'acu_editable':not f.titulo and f.codigo in editables})
-        for g in grupos:
-            if g.codigo not in editables:continue
-            for i in ids[g.codigo]:
+        from core import subpartidas
+        por_codigo={g.codigo:g for g in grupos};subids={}
+        # La lista de auxiliares está en orden topológico (hijos primero).
+        for k in v.auxiliares_editables:
+            c=cs[k];u=txt(c.unidad);nombre=subpartidas._nombre_libre(conn,pid,txt(c.resumen) or txt(k),u)
+            subids[k]=subpartidas.crear(conn,pid,nombre,u)
+        for k in (*v.auxiliares_editables,*v.acu_editables):
+            g=por_codigo[k]
+            for i in ([subids[k]] if k in subids else ids[k]):
                 lines=[]
                 for orden,x in enumerate(g.lineas):
                     c=cs[x.codigo]
@@ -148,8 +193,11 @@ def importar_proyecto_92(conn,v,*,moneda,confirmar=False,aceptar_acu_parciales=F
                             VALUES (?,?,?,?,?)""",(candidato,txt(c.resumen) or codigo,tipo,unidad,
                             float(red(x.precio_nativo,2)))).lastrowid
                     cantidad=red(x.precio_nativo,2) if x.porcentaje else red(x.cantidad_nativa,3)
-                    aid=conn.execute("""INSERT INTO acu_items(partida_id,recurso_id,cantidad,precio,orden)
-                        VALUES (?,?,?,?,?)""",(i,recursos[key],float(cantidad),float(red(x.precio_nativo,2)),orden)).lastrowid
+                    if x.auxiliar:
+                        aid=subpartidas.enlazar(conn,i,subids[x.codigo],float(cantidad),orden,recurso_id=recursos[key])
+                    else:
+                        aid=conn.execute("""INSERT INTO acu_items(partida_id,recurso_id,cantidad,precio,orden)
+                            VALUES (?,?,?,?,?)""",(i,recursos[key],float(cantidad),float(red(x.precio_nativo,2)),orden)).lastrowid
                     lines.append((aid,x))
                 if r2(db._recalcular_pu(conn,i))!=red(g.declarado,2):
                     raise ValueError('PU de destino diferente: '+repr(g.codigo))
@@ -169,6 +217,7 @@ def importar_proyecto_92(conn,v,*,moneda,confirmar=False,aceptar_acu_parciales=F
             'pie_origen':_jsonable(asdict(v.pie)),'partidas':traza,'acus_editables':acu_map,
             'clasificacion_provisional':True,'conceptos_residuales':[k.hex() for k in p.conceptos_fuera_de_raiz],
             'acus_archivados':_jsonable(v.acu_archivados),
+            'auxiliares_editables':{k.hex():i for k,i in subids.items()},
             'acus_fuente':[_jsonable(asdict(g)) for g in grupos]}
         conn.execute('INSERT INTO proyectos_nativos_modernos VALUES (?,?,?,?)',
             (pid,v.original,v.sha256,json.dumps(modelo,ensure_ascii=True,sort_keys=True)))
@@ -178,7 +227,8 @@ def importar_proyecto_92(conn,v,*,moneda,confirmar=False,aceptar_acu_parciales=F
         conn.execute('RELEASE importar_92')
         return {'proyecto_id':pid,'pem':str(v.pem),'total':str(pie.total),'capitulos':v.capitulos,
             'partidas':v.partidas,'acu_editables':len(v.acu_editables),'acu_archivados':len(v.acu_archivados),
-            'acu_ocurrencias_editables':len(acu_map),'alcance':v.alcance}
+            'acu_ocurrencias_editables':len(acu_map)-len(subids),
+            'auxiliares_editables':len(subids),'alcance':v.alcance}
     except BaseException:
         conn.execute('ROLLBACK TO importar_92')
         conn.execute('RELEASE importar_92')
