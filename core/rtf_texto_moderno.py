@@ -8,7 +8,7 @@ from core.lector_cyp import FormatoCYPInvalido
 
 _CONTROL = re.compile(rb"\\([a-zA-Z]+)(-?[0-9]+)? ?")
 _DESTINOS = set(b"fonttbl colortbl header footer headerl headerr headerf footerl footerr footerf generator".split())
-_FORMATO = set(b"rtf ansi deftab paperw paperh margl margt margr margb gutter sectd cols colsx plain pard fi li ri ql qj sb sa sl f fs b i ulnone strike cf fswiss fprq fcharset red green blue deff viewkind lang nouicompat deflang sect".split())
+_FORMATO = set(b"rtf ansi deftab paperw paperh margl margt margr margb gutter sectd cols colsx plain pard fi li ri ql qj sb sa sl f fs b i ulnone strike cf fswiss fprq fcharset red green blue deff viewkind lang nouicompat deflang sect highlight tx tqdec rtlch ltrch".split())
 
 
 def extraer_texto_rtf(datos):
