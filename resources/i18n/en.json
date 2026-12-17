@@ -3604,5 +3604,13 @@
   "Seleccione expresamente los puestos de medición que correspondan al presupuesto.": "Explicitly select the measurement slots belonging to the budget.",
   "Bytes no indexados: {n}": "Unindexed bytes: {n}",
   "Conservar solo en el archivo": "Keep only in archive",
-  "Archivo de revisión guardado: {n}": "Review archive saved: {n}"
+  "Archivo de revisión guardado: {n}": "Review archive saved: {n}",
+  "Certificaciones históricas importadas": "Imported historical certificates",
+  "Consulta de la fuente original. Estos importes no se incluyen en las valorizaciones activas.": "Original source review. These amounts are not included in active valuations.",
+  "Diferencia con acumulado declarado: {n}": "Difference from declared cumulative amount: {n}",
+  "Registros sin partida inequívoca: {n}": "Records without an unambiguous budget item: {n}",
+  "Importe": "Amount",
+  "Posición en el historial": "Position in history",
+  "IVA (%)": "VAT (%)",
+  "Historial declarado": "Declared history"
 }

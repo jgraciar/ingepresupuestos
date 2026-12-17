@@ -465,6 +465,9 @@ class _ValorizacionesPanel(QWidget):
         _rm.addAction(tr("Simular certificación económica…"), self._simular_certificacion)
         self.btn_reporte.setMenu(_rm)
         tb.addWidget(self.btn_reporte)
+        self.btn_historico = _btn(N_("Certificaciones históricas importadas"), self._historico_nativo)
+        self.btn_historico.hide()
+        tb.addWidget(self.btn_historico)
         tb.addStretch()
         self.lbl_estado = QLabel("")
         self.lbl_estado.setStyleSheet("background:transparent; border:none;"
@@ -553,6 +556,8 @@ class _ValorizacionesPanel(QWidget):
         estado = ((prow['estado'] if prow else '') or '').lower()
         n = conn.execute("SELECT COUNT(*) c FROM partidas_ppto WHERE proyecto_id=? "
                          "AND es_titulo=0", (self.pid,)).fetchone()['c']
+        from core.ejecucion_nativa_cyp import tiene_historial_nativo
+        self.btn_historico.setVisible(tiene_historial_nativo(conn,self.pid))
         conn.close()
         # El aviso de estado lo da el banner global de ControlObraView.
         self.aviso.hide()
@@ -647,6 +652,18 @@ class _ValorizacionesPanel(QWidget):
                 out.append({'_sub': nombre_de.get(sid, '—')})
             out.append(f)
         return out
+
+    def _historico_nativo(self):
+        from contextlib import closing
+        from core.ejecucion_nativa_cyp import consultar_ejecucion_nativa
+        from views.ejecucion_nativa_dialog import DialogoEjecucionNativa
+        try:
+            with closing(get_db()) as c:
+                datos=consultar_ejecucion_nativa(c,self.pid)
+            if datos is not None:
+                DialogoEjecucionNativa(datos,self).exec()
+        except Exception as e:
+            QMessageBox.warning(self,tr("Certificaciones históricas importadas"),str(e))
 
     def _simular_certificacion(self):
         if not self._val_id:

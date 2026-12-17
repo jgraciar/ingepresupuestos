@@ -3603,5 +3603,13 @@
   "Seleccione expresamente los puestos de medición que correspondan al presupuesto.": "Selecione expressamente as posições de medição correspondentes ao orçamento.",
   "Bytes no indexados: {n}": "Bytes não indexados: {n}",
   "Conservar solo en el archivo": "Manter apenas no arquivo",
-  "Archivo de revisión guardado: {n}": "Arquivo de revisão salvo: {n}"
+  "Archivo de revisión guardado: {n}": "Arquivo de revisão salvo: {n}",
+  "Certificaciones históricas importadas": "Certificações históricas importadas",
+  "Consulta de la fuente original. Estos importes no se incluyen en las valorizaciones activas.": "Consulta da fonte original. Estes valores não são incluídos nas medições ativas.",
+  "Diferencia con acumulado declarado: {n}": "Diferença em relação ao valor acumulado declarado: {n}",
+  "Registros sin partida inequívoca: {n}": "Registros sem item inequívoco: {n}",
+  "Importe": "Valor",
+  "Posición en el historial": "Posição no histórico",
+  "IVA (%)": "IVA (%)",
+  "Historial declarado": "Histórico declarado"
 }
