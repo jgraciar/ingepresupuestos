@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Ensayo aislado de persistencia y edición económica; no importador público.
 
-No crea ACU, mediciones, periodos ni un pie económico de origen. El cero
+No crea ACU, periodos ni un pie económico de origen. El cero
 del pie es una configuración explícita del ensayo de PEM exclusivamente.
 No escribe en la base de trabajo del usuario.
 """
@@ -23,9 +23,12 @@ def validar(ruta, raiz):
     from core import database as db
     from core.proyeccion_presupuesto_simple_moderno import proyectar_presupuesto_simple
     from core.campos_conceptos_modernos import leer_campos_conceptos
+    from core.detalle_presupuesto_simple_moderno import leer_detalle_simple
     datos=ruta.read_bytes()
     m=proyectar_presupuesto_simple(datos,raiz=raiz)
     cs={c.codigo:c for c in leer_campos_conceptos(datos)}
+    mediciones,textos=leer_detalle_simple(datos,m)
+    detalles={}; especificaciones={}
     def txt(v):
         return v.decode('cp1252') if isinstance(v,bytes) else v or ''
     def r2(v):
@@ -47,11 +50,21 @@ def validar(ruta, raiz):
                 item='.'.join(str(i).zfill(3) for i in f.ruta)
                 cc=cs[f.codigo]
                 i=c.execute("""INSERT INTO partidas
-                    (proyecto_id,item,descripcion,unidad,metrado,precio_unitario,nivel,es_titulo)
-                    VALUES (?,?,?,?,?,?,?,?)""",
+                    (proyecto_id,item,descripcion,unidad,metrado,precio_unitario,nivel,es_titulo,especificaciones)
+                    VALUES (?,?,?,?,?,?,?,?,?)""",
                     (pid,item,txt(cc.resumen),'' if f.titulo else txt(cc.unidad),
                      0 if f.titulo else float(f.cantidad_proyectada),
-                     0 if f.titulo else float(f.precio_proyectado),len(f.ruta),int(f.titulo))).lastrowid
+                     0 if f.titulo else float(f.precio_proyectado),len(f.ruta),int(f.titulo),textos.get(f.codigo,''))).lastrowid
+                especificaciones[i]=textos.get(f.codigo,'')
+                ls=mediciones.get((f.padre,f.codigo),()) if not f.titulo else ()
+                if ls:
+                    vals=[(None,j,l.comentario or '',None,
+                          None if l.dimensiones[0] is None else float(l.dimensiones[0]),None,
+                          *[None if v is None else float(v) for v in l.dimensiones[1:]],float(l.parcial))
+                          for j,l in enumerate(ls)]
+                    ids=db.guardar_filas_metrado(c,i,vals)
+                    detalles[i]=tuple((fid,*v[1:]) for fid,v in zip(ids,vals))
+                    mapa.append({'partida':i,'mediciones':[(fid,l.identificador) for fid,l in zip(ids,ls)]})
                 esperados[i]=f.importe
                 mapa.append((i,f.codigo.hex(),f.cantidad_nativa is None,f.precio_nativo is None))
             h=hashlib.sha256(datos).hexdigest()
@@ -62,8 +75,13 @@ def validar(ruta, raiz):
                 raise ValueError('El motor de destino no conserva todos los importes.')
             original,huella=c.execute("SELECT original,sha256 FROM ensayo_fuente_moderno WHERE proyecto_id=?",(pid,)).fetchone()
             if original!=datos or huella!=h:raise ValueError('Fuente archivada incoherente.')
-            if c.execute("SELECT count(*) FROM metrados_detalle WHERE partida_id IN (SELECT id FROM partidas WHERE proyecto_id=?)",(pid,)).fetchone()[0]:
-                raise ValueError('Se crearon mediciones no autorizadas.')
+            for i,ls in detalles.items():
+                recuperados=tuple(tuple(r) for r in c.execute("""SELECT id,orden,descripcion,n_estructuras,n_elementos,area,largo,ancho,alto,parcial FROM metrados_detalle WHERE partida_id=? ORDER BY orden""",(i,)))
+                if recuperados!=ls:raise ValueError('Detalle de medición persistido diferente.')
+            if c.execute("SELECT count(*) FROM metrados_detalle WHERE partida_id IN (SELECT id FROM partidas WHERE proyecto_id=?)",(pid,)).fetchone()[0]!=sum(map(len,detalles.values())):
+                raise ValueError('Número de mediciones persistidas incoherente.')
+            if dict(c.execute("SELECT id,especificaciones FROM partidas WHERE proyecto_id=?",(pid,)).fetchall())!=especificaciones:
+                raise ValueError('Descripción extensa persistida diferente.')
             # Edición real de una cantidad positiva, seguida de rollback.
             f=next(r['partida'] for r in filas if not r['partida']['es_titulo'] and r['partida']['precio_unitario']>0 and r['partida']['metrado']>0)
             c.execute("SAVEPOINT editar")
@@ -74,10 +92,33 @@ def validar(ruta, raiz):
             c.execute("ROLLBACK TO editar");c.execute("RELEASE editar")
             _,rest=db.calcular_totales(pid,conn=c)
             if r2(rest['cd'])!=m.declarado:raise ValueError('Rollback económico incoherente.')
+            # Modificar una línea real de medición y actualizar el metrado como la planilla.
+            from math import prod
+            i,ls=next((i,ls) for i,ls in detalles.items() if any(v[4] is not None and v[-1]>0 for v in ls))
+            anterior=next(v for v in ls if v[4] is not None and v[-1]>0)
+            cambiado=list(anterior); cambiado[4]+=1
+            cambiado[-1]=db._rn(prod(v for v in cambiado[3:9] if v is not None),2)
+            nuevas=[tuple(cambiado) if v[0]==anterior[0] else v for v in ls]
+            precio=next(r['partida']['precio_unitario'] for r in filas if r['partida']['id']==i)
+            oldq=sum(D(str(v[-1])) for v in ls)
+            newq=sum(D(str(v[-1])) for v in nuevas)
+            c.execute("SAVEPOINT editar_medicion")
+            if db.guardar_filas_metrado(c,i,nuevas)!=[v[0] for v in ls]:
+                raise ValueError('La edición modificó IDs de línea.')
+            c.execute("UPDATE partidas SET metrado=? WHERE id=?",(float(newq),i))
+            _,nuevo_med=db.calcular_totales(pid,conn=c)
+            if r2(nuevo_med['cd'])!=m.declarado-r2(oldq*D(str(precio)))+r2(newq*D(str(precio))):
+                raise ValueError('Recálculo de medición incoherente.')
+            c.execute("ROLLBACK TO editar_medicion");c.execute("RELEASE editar_medicion")
+            _,rest_med=db.calcular_totales(pid,conn=c)
+            if r2(rest_med['cd'])!=m.declarado:raise ValueError('Rollback de medición incoherente.')
         return {'estado':'superado','sha256':h,'pem':str(m.declarado),'filas':len(m.filas),
                 'capitulos':sum(x.titulo for x in m.filas),'partidas':sum(not x.titulo for x in m.filas),
                 'pem_editado':str(r2(nuevo['cd'])),'pem_restaurado':str(r2(rest['cd'])),
-                'alcance':'ensayo_economico_sin_mediciones_pie_ni_certificaciones'}
+                'partidas_medidas':len(detalles),'lineas_medicion':sum(map(len,detalles.values())),
+                'textos_extensos':sum(bool(v) for v in especificaciones.values()),
+                'pem_editado_medicion':str(r2(nuevo_med['cd'])),'pem_restaurado_medicion':str(r2(rest_med['cd'])),
+                'alcance':'ensayo_economico_con_mediciones_y_textos_sin_pie_ni_certificaciones'}
 
 
 def main():
