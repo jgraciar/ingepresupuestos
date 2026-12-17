@@ -16,6 +16,7 @@ class BaseInferida:
     base: D
     tasa: D
     parcial: D
+    completa: bool = True
 
 @dataclass(frozen=True)
 class GrupoAuditado:
@@ -24,6 +25,15 @@ class GrupoAuditado:
     calculado: D
     bases_inferidas: tuple[BaseInferida, ...]
     ausencias_ordinarias: int
+
+    @property
+    def estado(self):
+        """Una igualdad numérica no acredita datos ausentes ni edición."""
+        if self.ausencias_ordinarias or any(not b.completa for b in self.bases_inferidas):
+            return 'incompleto'
+        if self.declarado != self.calculado:
+            return 'discrepancia'
+        return 'conciliado_en_auditoria'
 
 def rnd(v,n):
     return v.quantize(D(1).scaleb(-n),rounding=ROUND_HALF_UP)
@@ -45,15 +55,18 @@ def auditar_grupos(conceptos, relaciones):
                 h=m[r.hijo];q=dict(r.valores_5).get(0);p=h.precio_0
                 if h.clase==9 and q is None and p is not None and b'%' in r.hijo:
                     mask=r.hijo.split(b'%',1)[0]
-                    base=sum((v for codigo,v in prev if codigo.startswith(mask)),D(0))
-                    imp=rnd(base*rnd(p,2)/100,2)
-                    bases.append(BaseInferida(r.hijo,base,p,imp))
+                    seleccion=[(v,ok) for codigo,v,ok in prev if codigo.startswith(mask)]
+                    base=sum((v for v,_ in seleccion),D(0))
+                    completa=all(ok for _,ok in seleccion)
+                    imp=rnd(base*rnd(rnd(p,10),2)/100,2)
+                    bases.append(BaseInferida(r.hijo,base,p,imp,completa))
                 else:
-                    ausencias+=q is None or p is None
+                    completa=q is not None and p is not None
+                    ausencias+=not completa
                     imp=rnd(rnd(rnd(q or D(0),10),3)*rnd(rnd(p or D(0),10),2),2)
-                prev.append((r.hijo,imp))
-            resultados.append(GrupoAuditado(k,rnd(m[k].precio_0,2),
-                sum((v for _,v in prev),D(0)),tuple(bases),ausencias))
+                prev.append((r.hijo,imp,completa))
+            resultados.append(GrupoAuditado(k,rnd(rnd(m[k].precio_0,10),2),
+                sum((v for _,v,_ in prev),D(0)),tuple(bases),ausencias))
     return tuple(resultados),tuple(excluidos)
 
 def auditar_f10(datos):
