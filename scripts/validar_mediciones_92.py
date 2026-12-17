@@ -45,6 +45,44 @@ def validar(datos,raiz,bc3):
         with closing(db.get_db()) as c:
             b,m=recuperar_fuente_moderno(c,pid)
             assert b==datos and not m['certificaciones_activas_importadas']
+            from core.textos_revision_9_2 import leer_textos_92
+            tx=leer_textos_92(datos,bc3);por_codigo={t.codigo.hex():t for t in tx}
+            assert (len(tx),v.textos_presupuesto,v.textos_exportados_diferentes,v.textos_no_exportados)==(
+                (1467,620,12,2) if v.familia==12 else (863,317,0,0))
+            assert len(m['textos_fuente'])==len(tx)
+            for t in m['textos_fuente']:
+                orig=por_codigo[t['codigo']]
+                assert (t['texto'],t['sha256_rtf'],t['contraste'])==(orig.texto,orig.sha256_rtf,orig.contraste)
+            assert sum(str(t['id']) in m['textos_editables'] for t in m['partidas'])==v.textos_presupuesto
+            for i,k in m['textos_editables'].items():
+                assert c.execute('SELECT especificaciones FROM partidas WHERE id=?',(int(i),)).fetchone()[0]==por_codigo[k].texto
+            for i,t in m['clasificacion_recursos'].items():
+                assert c.execute('SELECT tipo FROM recursos WHERE id=?',(int(i),)).fetchone()[0]==t['tipo_destino']
+                assert t['provisional']==(t['naturaleza']=='sin_naturaleza_asignada')
+            assert r['recursos_sin_naturaleza']==(74 if v.familia==12 else 38)
+            if v.familia==10:
+                from core.archivo_certificacion_f10 import recuperar_certificacion_f10, leer_archivo_f10
+                fa=recuperar_certificacion_f10(c,m['fases_archivadas']['archivo_f10_id'])
+                fm=leer_archivo_f10(fa)
+                assert fa.original==datos and fa.modelo_sha256==m['fases_archivadas']['modelo_sha256']
+                assert fm['auditoria']['total_raiz']=={'decimal':'4806.97'}
+                assert fm['auditoria']['acumulado_concepto_raiz']=={'decimal':'4806.97'}
+                assert [x['importe_raiz']['decimal'] for x in fm['auditoria']['fases'] if x['importe_raiz'] is not None]==['4683.65','123.32']
+                assert len(fm['fechas'])==55 and len(fm['relaciones_fase'])==351
+            else:
+                fa=m['fases_archivadas']
+                assert len(fa['fechas'])==1892 and len(fa['relaciones'])==268
+                assert not any(x['clase']==2 for x in fa['relaciones'])
+                assert fa['importacion_autorizada'] is False
+            # Los textos son editables, pero el original queda inmutable.
+            ti=next(iter(m['textos_editables']));tk=m['textos_editables'][ti]
+            c.execute('SAVEPOINT editar_texto')
+            c.execute('UPDATE partidas SET especificaciones=? WHERE id=?',('Texto de prueba',int(ti)))
+            assert c.execute('SELECT especificaciones FROM partidas WHERE id=?',(int(ti),)).fetchone()[0]=='Texto de prueba'
+            assert recuperar_fuente_moderno(c,pid)[0]==datos
+            c.execute('ROLLBACK TO editar_texto');c.execute('RELEASE editar_texto')
+            assert c.execute('SELECT especificaciones FROM partidas WHERE id=?',(int(ti),)).fetchone()[0]==por_codigo[tk].texto
+
             assert m['mediciones_archivadas']==[list(x) for x in ms.archivados]
             por_partida={(bytes.fromhex(t['padre']),bytes.fromhex(t['codigo'])):t['id'] for t in m['partidas']}
             assert len(m['mediciones_editables'])==len(ms.grupos)
