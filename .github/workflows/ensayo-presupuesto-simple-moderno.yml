@@ -25,7 +25,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-image0 libxcb-xcb-util1 libxcb-render-util0 libxcb-xinerama0 libxcb-xkb1
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-image0 libxcb-render-util0 libxcb-xinerama0 libxcb-xkb1
       - run: python -m pip install -r requirements.txt
       - name: Recuperar muestra oficial y comprobar el motor de destino
         shell: bash
@@ -43,6 +43,7 @@ jobs:
               fs=[x for x in z.infolist() if not x.is_dir() and x.filename.lower().endswith(".presto")]
               if len(fs)!=1 or fs[0].file_size!=288730: raise ValueError("Muestra diferente")
               datos=z.read(fs[0])
+          if hashlib.sha256(datos).hexdigest()!="df761d32e9d672b0f8a5f8d6d1bdfce88263ae2bfc52de567dc89b57e06b38d7": raise ValueError("Huella de muestra distinta")
           print("SHA256 fuente",hashlib.sha256(datos).hexdigest(),flush=True)
           with TemporaryDirectory() as d:
               p=Path(d)/"obra.pre";p.write_bytes(datos)
