@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Contraste de persistencia, reversión y edición con las muestras 9 y 2."""
+import json
+import os
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from contextlib import closing
+from decimal import Decimal as D
+from dataclasses import replace
+from unittest.mock import patch
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+
+
+def validar(datos,raiz):
+    from core import database as db
+    from core.proyecto_moderno_9_2 import preparar_proyecto_92,importar_proyecto_92
+    from core.proyecto_moderno_simple import recuperar_fuente_moderno
+    from core.proyeccion_revision_9_2 import proyectar_revision_9_2
+    from core.descompuestos_revision_9_2 import leer_acus_revision_9_2
+    from core.pie_nativo_moderno import calcular_pie_nativo,comprobar_pie_nativo
+    from core.proyeccion_derribo_moderno import red
+    v=preparar_proyecto_92(datos,raiz=raiz)
+    j=proyectar_revision_9_2(datos,raiz=raiz)
+    grupos=leer_acus_revision_9_2(datos,raiz=raiz)
+    assert len(v.acu_editables)+len(v.acu_archivados)==len(grupos)
+    assert v.acu_editables and v.acu_archivados
+    def r2(x):return red(D(str(x)),2)
+    with TemporaryDirectory() as tmp:
+        db.DB_PATH=Path(tmp)/'prueba.sqlite';db.al_guardar=None;db.init_db()
+        db.set_decimales_ppto(2);db.set_decimales_metrado(3);db.set_decimales_cant_acu(3)
+        with closing(db.get_db()) as c,c:
+            def contar():return tuple(c.execute('SELECT count(*) FROM '+t).fetchone()[0] for t in
+                ('proyectos','partidas','recursos','acu_items','pie_rubros'))
+            n=contar()
+            for vv,kw in ((v,{}),(replace(v,pem=D(1)),{'confirmar':True,'aceptar_acu_parciales':True})):
+                try:importar_proyecto_92(c,vv,moneda='Euros',**kw)
+                except ValueError:pass
+                else:raise AssertionError('Importación no autorizada.')
+                assert contar()==n
+            with patch('core.proyecto_moderno_9_2.configurar_pie_nativo',side_effect=ValueError('fallo de ensayo')):
+                try:importar_proyecto_92(c,v,moneda='Euros',confirmar=True,aceptar_acu_parciales=True)
+                except ValueError as e:assert str(e)=='fallo de ensayo',str(e)
+                else:raise AssertionError('Rollback no ejecutado.')
+            assert contar()==n
+            r=importar_proyecto_92(c,v,moneda='Euros',confirmar=True,aceptar_acu_parciales=True)
+            pid=r['proyecto_id']
+        with closing(db.get_db()) as c:
+            b,m=recuperar_fuente_moderno(c,pid)
+            assert b==datos and m['pie_nativo_importado'] and not m['certificaciones_activas_importadas']
+            assert len(m['acus_fuente'])==len(grupos)
+            assert len(m['acus_archivados'])==len(v.acu_archivados)
+            assert c.execute('SELECT count(*) FROM valorizaciones WHERE proyecto_id=?',(pid,)).fetchone()[0]==0
+            esperados={t['id']:f.importe for t,f in zip(m['partidas'],j.presupuesto.filas)}
+            filas,tot=db.calcular_totales(pid,conn=c)
+            assert {f['partida']['id']:r2(f['total']) for f in filas}==esperados
+            comprobar_pie_nativo(tot,calcular_pie_nativo(v.pem,v.pie))
+            for t in m['partidas']:
+                ls=m['acus_editables'].get(str(t['id']))
+                assert t['acu_editable']==bool(ls)
+                assert c.execute('SELECT count(*) FROM acu_items WHERE partida_id=?',(t['id'],)).fetchone()[0]==len(ls or [])
+                if ls:
+                    reales,_=db.get_acu_items(c,t['id']);por_id={a['id']:a for a in reales}
+                    assert all(r2(por_id[x['id']]['parcial'])==D(x['parcial']) for x in ls)
+            # Editar la cantidad de una partida con ACU, sin alterar los precios
+            # ni propagar a otra ocurrencia del mismo código.
+            f=next(a['partida'] for a in filas if str(a['partida']['id']) in m['acus_editables'] and a['partida']['precio_unitario']>0)
+            i=f['id']
+            c.execute('SAVEPOINT edicion')
+            c.execute('UPDATE partidas SET metrado=metrado+1 WHERE id=?',(i,))
+            _,nuevo=db.calcular_totales(pid,conn=c)
+            comprobar_pie_nativo(nuevo,calcular_pie_nativo(v.pem+D(str(f['precio_unitario'])),v.pie))
+            c.execute('ROLLBACK TO edicion');c.execute('RELEASE edicion')
+            comprobar_pie_nativo(db.calcular_totales(pid,conn=c)[1],calcular_pie_nativo(v.pem,v.pie))
+            # Modificar una línea ordinaria en un ACU y comprobar su recálculo.
+            candidatos=c.execute("""SELECT a.id,a.partida_id,p.metrado,p.precio_unitario
+                FROM acu_items a JOIN recursos r ON r.id=a.recurso_id JOIN partidas p ON p.id=a.partida_id
+                WHERE p.proyecto_id=? AND p.metrado>0 AND a.precio>0 AND substr(r.unidad,1,1)!='%' 
+                ORDER BY a.id""",(pid,)).fetchall()
+            assert candidatos
+            a=candidatos[0]
+            c.execute('SAVEPOINT editar_acu')
+            c.execute('UPDATE acu_items SET cantidad=cantidad+1 WHERE id=?',(a['id'],))
+            pu=r2(db._recalcular_pu(c,a['partida_id']))
+            assert pu!=r2(a['precio_unitario'])
+            nuevo_pem=v.pem-esperados[a['partida_id']]+r2(D(str(a['metrado']))*pu)
+            comprobar_pie_nativo(db.calcular_totales(pid,conn=c)[1],calcular_pie_nativo(nuevo_pem,v.pie))
+            c.execute('ROLLBACK TO editar_acu');c.execute('RELEASE editar_acu')
+            comprobar_pie_nativo(db.calcular_totales(pid,conn=c)[1],calcular_pie_nativo(v.pem,v.pie))
+        return {**r,'familia':v.familia,'revision':v.revision,'sha256':v.sha256,
+            'estado':'superado','pem_editado_acu':str(nuevo_pem)}
+
+if __name__=='__main__':
+    with TemporaryDirectory() as tmp:
+        os.environ['XDG_DATA_HOME']=tmp;os.environ['APPDATA']=tmp;os.environ['QT_QPA_PLATFORM']='offscreen'
+        print(json.dumps(validar(Path(sys.argv[1]).read_bytes(),sys.argv[2].encode('ascii'))))
