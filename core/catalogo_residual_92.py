@@ -67,9 +67,12 @@ def preparar_catalogo_92(datos,bc3,*,raiz):
         lineas=[]
         for r in ordenadas:
             h=r.hijo;t=cs[h];v=dict(r.valores_5);q=v.get(0);pu=t.precio_0
-            if len(v)!=len(r.valores_5) or set(v)-{0}:
-                m.append('indice_economico_no_contrastado')
             pct=b'%' in h and (t.clase==9 or t.unidad==b'%')
+            # Un índice adicional idéntico en una línea porcentual no cambia
+            # la proyección del índice 0. No se le atribuye significado de fase.
+            indices_ok=set(v)<={0} or (pct and set(v)=={0,1} and v[0]==v[1])
+            if len(v)!=len(r.valores_5) or not indices_ok:
+                m.append('indice_economico_no_contrastado')
             revisar=q is None or pu is None
             base=anterior=None;dif=False
             if pct:
