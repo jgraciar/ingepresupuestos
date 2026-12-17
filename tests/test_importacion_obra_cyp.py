@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
 import sqlite3
@@ -50,12 +51,12 @@ class ImportacionObraCYPTest(unittest.TestCase):
                 ruta.with_suffix(ext).write_bytes(x)
             self.assertEqual(preparar_archivo_obra_cyp(ruta),p)
             db=Path(d)/"archivo.sqlite"
-            with sqlite3.connect(db) as c:
+            with closing(sqlite3.connect(db)) as c, c:
                 with self.assertRaises(FormatoCYPInvalido):
                     guardar_archivo_obra_cyp(c,p)
                 i=guardar_archivo_obra_cyp(c,p,confirmar=True)
                 self.assertEqual(guardar_archivo_obra_cyp(c,p,confirmar=True),i)
-            with sqlite3.connect(db) as c:
+            with closing(sqlite3.connect(db)) as c, c:
                 recuperado=recuperar_archivo_obra_cyp(c,i)
                 self.assertEqual(recuperado.componentes,partes)
                 self.assertEqual(leer_preparacion(recuperado),m)
@@ -63,7 +64,7 @@ class ImportacionObraCYPTest(unittest.TestCase):
 
     def test_transaccion_externa_y_corrupcion(self):
         p=preparar_obra_cyp(*componentes())
-        with sqlite3.connect(":memory:") as c:
+        with closing(sqlite3.connect(":memory:")) as c, c:
             c.execute("CREATE TABLE ajeno (x INTEGER)")
             c.execute("INSERT INTO ajeno VALUES (1)")
             guardar_archivo_obra_cyp(c,p,confirmar=True)
