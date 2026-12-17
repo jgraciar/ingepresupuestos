@@ -86,3 +86,75 @@ def leer_pie_nativo(datos):
             if not math.isfinite(x):raise ValueError('Porcentaje inválido.')
             guardar(_NAMES[defs[clave]],D(str(x)))
     return PieNativo(*(encontrados.get(k) for k in ('gg','bi','iva_ejecucion','iva_general')))
+
+
+@dataclass(frozen=True)
+class ImportesPieNativo:
+    pem: D
+    gg: D
+    bi: D
+    subtotal: D
+    iva: D
+    total: D
+
+
+def calcular_pie_nativo(pem, pie):
+    """Proyección española del pie ordinario, sin inferir datos ausentes.
+
+    Exige coincidencia de los dos tipos de IVA cuando ambos existen.
+    No generaliza esta fórmula a descuentos, impuestos de certificación
+    ni otros regímenes fiscales.
+    """
+    from decimal import localcontext, ROUND_HALF_UP
+    if not isinstance(pem,D) or not pem.is_finite() or pem<0:
+        raise ValueError('PEM no representable.')
+    if any(v is None or not isinstance(v,D) or not v.is_finite() or not 0<=v<=100
+           for v in (pie.gg,pie.bi,pie.iva_ejecucion)):
+        raise ValueError('Porcentaje económico ausente o inválido.')
+    if pie.iva_general is not None and pie.iva_general!=pie.iva_ejecucion:
+        raise ValueError('Tipos de IVA diferentes: régimen no contrastado.')
+    with localcontext() as ctx:
+        ctx.prec=64
+        def r2(v):return v.quantize(D('.01'),rounding=ROUND_HALF_UP)
+        if pem!=r2(pem):raise ValueError('Precisión del PEM no contrastada.')
+        gg=r2(pem*pie.gg/100); bi=r2(pem*pie.bi/100)
+        sub=pem+gg+bi; iva=r2(sub*pie.iva_ejecucion/100)
+        return ImportesPieNativo(pem,gg,bi,sub,iva,sub+iva)
+
+
+def configurar_pie_nativo(conn, proyecto, pem, pie, *, confirmar=False):
+    """Configura un pie nuevo en una transacción, nunca sobrescribe uno."""
+    from core import database as db
+    if confirmar is not True:raise ValueError('Confirme la aplicación del pie económico.')
+    if db.get_decimales_ppto()!=2:raise ValueError('Precisión del pie no contrastada.')
+    esperado=calcular_pie_nativo(pem,pie)
+    conn.execute('SAVEPOINT configurar_pie_nativo')
+    try:
+        if conn.execute('SELECT 1 FROM pie_rubros WHERE proyecto_id=?',(proyecto,)).fetchone():
+            raise ValueError('El proyecto ya tiene pie económico.')
+        if D(str(db._rn(db.calcular_totales(proyecto,conn=conn)[1]['cd'],2)))!=pem:
+            raise ValueError('PEM del proyecto diferente.')
+        conn.execute('UPDATE proyectos SET gf_pct=?,utilidad_pct=?,igv_pct=? WHERE id=?',
+                     (float(pie.gg),float(pie.bi),float(pie.iva_ejecucion),proyecto))
+        for orden,(codigo,nombre,pct,tipo) in enumerate((
+            ('GG','Gastos generales',pie.gg,'pct_cd'),
+            ('UTIL','Beneficio industrial',pie.bi,'pct_cd'),
+            ('SUB','Presupuesto de ejecución por contrata sin IVA',D(0),'subtotal'),
+            ('IGV','IVA',pie.iva_ejecucion,'pct_sub'))):
+            conn.execute("""INSERT INTO pie_rubros (proyecto_id,codigo,nombre,pct,activo,orden,tipo,mostrar_pct)
+                VALUES (?,?,?,?,1,?,?,?)""",(proyecto,codigo,nombre,float(pct),orden,tipo,int(tipo!='subtotal')))
+        comprobar_pie_nativo(db.calcular_totales(proyecto,conn=conn)[1],esperado)
+        conn.execute('RELEASE configurar_pie_nativo')
+        return esperado
+    except BaseException:
+        conn.execute('ROLLBACK TO configurar_pie_nativo')
+        conn.execute('RELEASE configurar_pie_nativo')
+        raise
+
+
+def comprobar_pie_nativo(tot, esperado):
+    from decimal import ROUND_HALF_UP
+    reales=tuple(D(str(tot[k])).quantize(D('.01'),rounding=ROUND_HALF_UP)
+                 for k in ('cd','gf','utilidad','subtotal','igv','total'))
+    if reales!=(esperado.pem,esperado.gg,esperado.bi,esperado.subtotal,esperado.iva,esperado.total):
+        raise ValueError('El motor de destino no conserva el pie económico.')
