@@ -13,7 +13,7 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 
 
-def validar(datos,raiz):
+def validar(datos,raiz,bc3=None):
     from core import database as db
     from core.proyecto_moderno_9_2 import preparar_proyecto_92,importar_proyecto_92
     from core.proyecto_moderno_simple import recuperar_fuente_moderno
@@ -21,11 +21,14 @@ def validar(datos,raiz):
     from core.descompuestos_revision_9_2 import leer_acus_revision_9_2
     from core.pie_nativo_moderno import calcular_pie_nativo,comprobar_pie_nativo
     from core.proyeccion_derribo_moderno import red
-    v=preparar_proyecto_92(datos,raiz=raiz)
+    v=preparar_proyecto_92(datos,raiz=raiz,bc3_contraste=bc3)
     j=proyectar_revision_9_2(datos,raiz=raiz)
     grupos=leer_acus_revision_9_2(datos,raiz=raiz)
     assert len(v.acu_editables)+len(v.auxiliares_editables)+len(v.acu_archivados)==len(grupos)
-    assert v.acu_editables and v.acu_archivados
+    assert v.acu_editables
+    if bc3 is not None:
+        assert len(v.ausencias_proyectadas)==(10 if v.familia==12 else 0)
+        assert [k for k,_ in v.acu_archivados]==([] if v.familia==12 else [b'JURCAB'])
     def r2(x):return red(D(str(x)),2)
     with TemporaryDirectory() as tmp:
         db.DB_PATH=Path(tmp)/'prueba.sqlite';db.al_guardar=None;db.init_db()
@@ -39,17 +42,34 @@ def validar(datos,raiz):
                 except ValueError:pass
                 else:raise AssertionError('Importación no autorizada.')
                 assert contar()==n
-            with patch('core.proyecto_moderno_9_2.configurar_pie_nativo',side_effect=ValueError('fallo de ensayo')):
+            if v.ausencias_proyectadas:
                 try:importar_proyecto_92(c,v,moneda='Euros',confirmar=True,aceptar_acu_parciales=True)
+                except ValueError as e:assert 'ceros de intercambio' in str(e)
+                else:raise AssertionError('Proyección de ausencias sin consentimiento.')
+                assert contar()==n
+            with patch('core.proyecto_moderno_9_2.configurar_pie_nativo',side_effect=ValueError('fallo de ensayo')):
+                try:importar_proyecto_92(c,v,moneda='Euros',confirmar=True,aceptar_acu_parciales=True,aceptar_ausencias_proyectadas=True)
                 except ValueError as e:assert str(e)=='fallo de ensayo',str(e)
                 else:raise AssertionError('Rollback no ejecutado.')
             assert contar()==n
-            r=importar_proyecto_92(c,v,moneda='Euros',confirmar=True,aceptar_acu_parciales=True)
+            r=importar_proyecto_92(c,v,moneda='Euros',confirmar=True,aceptar_acu_parciales=True,aceptar_ausencias_proyectadas=True)
             pid=r['proyecto_id']
         with closing(db.get_db()) as c:
             b,m=recuperar_fuente_moderno(c,pid)
             assert b==datos and m['pie_nativo_importado'] and not m['certificaciones_activas_importadas']
             assert len(m['acus_fuente'])==len(grupos)
+            if bc3 is not None:
+                import hashlib
+                assert tuple(c.execute('SELECT bc3,sha256 FROM proyectos_nativos_contrastes WHERE proyecto_id=?',(pid,)).fetchone())==(bc3,hashlib.sha256(bc3).hexdigest())
+                assert m['sha256_bc3_contraste']==hashlib.sha256(bc3).hexdigest()
+                assert len(m['ausencias_proyectadas'])==len(v.ausencias_proyectadas)
+                fuente={g['codigo']:g for g in m['acus_fuente']}
+                for k,campos in m['ausencias_proyectadas']:
+                    for h,nombres in campos:
+                        if 'precio_grupo' in nombres:assert fuente[k]['declarado'] is None
+                        else:
+                            x=next(x for x in fuente[k]['lineas'] if x['codigo']==h)
+                            for campo in nombres:assert x[campo+'_nativa' if campo=='cantidad' else 'precio_nativo'] is None
             assert len(m['acus_archivados'])==len(v.acu_archivados)
             assert len(m['auxiliares_editables'])==len(v.auxiliares_editables)
             assert len(m['auxiliares_compartidos'])==len(v.auxiliares_compartidos)
@@ -143,4 +163,4 @@ def validar(datos,raiz):
 if __name__=='__main__':
     with TemporaryDirectory() as tmp:
         os.environ['XDG_DATA_HOME']=tmp;os.environ['APPDATA']=tmp;os.environ['QT_QPA_PLATFORM']='offscreen'
-        print(json.dumps(validar(Path(sys.argv[1]).read_bytes(),sys.argv[2].encode('ascii'))))
+        print(json.dumps(validar(Path(sys.argv[1]).read_bytes(),sys.argv[2].encode('ascii'),Path(sys.argv[3]).read_bytes() if len(sys.argv)>3 else None)))
