@@ -8,6 +8,7 @@ partidas y capítulos y el coste de sus análisis de precios.
 """
 from decimal import Decimal as D, ROUND_HALF_UP, localcontext
 import json
+import math
 from core.lector_cyp import FormatoCYPInvalido
 from core.importacion_obra_cyp import (leer_preparacion,preparar_obra_cyp,
                                       guardar_archivo_obra_cyp)
@@ -25,6 +26,13 @@ def _texto(s):
 
 def _exacto(n,dec):
     return n==n.quantize(D(1).scaleb(-dec),rounding=ROUND_HALF_UP)
+
+def _normalizar_binario(n,dec):
+    """Sólo elimina el residuo de representación double, nunca cifras reales."""
+    q=n.quantize(D(1).scaleb(-dec),rounding=ROUND_HALF_UP)
+    if abs(n-q)<=D(str(math.ulp(float(n))))*2:
+        return q
+    return n
 
 def _comprobar_preparacion(p):
     m=leer_preparacion(p)
@@ -90,7 +98,9 @@ def importar_proyecto_cyp(conn,p,*,confirmar=False,moneda,seleccion_mediciones=N
             mapa_rec[ident]=rid
         return mapa_rec[ident]
     def linea(pid,k,tipo,unidad,desc,q,precio,orden,sub=None):
-        if not _exacto(q,db.get_decimales_cant_acu(tipo)):
+        precision=db.get_decimales_cant_acu(tipo)
+        q=_normalizar_binario(q,precision)
+        if not _exacto(q,precision):
             error("Rendimiento de recurso con precisión no representable.")
         rid=recurso(k,tipo,unidad,desc,precio)
         if sub is not None:

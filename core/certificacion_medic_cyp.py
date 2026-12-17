@@ -103,6 +103,48 @@ def leer_resumen_certificaciones_v5(registro):
     return tuple(res)
 
 
+def leer_resumen_certificaciones(registro):
+    """Normaliza v4/v5: ordinal, acumulado e impuesto propio de cada registro.
+
+    No atribuye al ordinal un número oficial de certificación ni convierte
+    campos de fecha o liquidación que aún no se han contrastado.
+    """
+    cab=bytes(registro.principal[:4])
+    if cab==b"\xff\xff\x05\x00":
+        filas=leer_resumen_certificaciones_v5(registro)
+    elif cab==b"\xff\xff\x04\x00":
+        l=_Lector(registro.principal)
+        if (registro.clave!=b"DG_DATCERTIF" or len(registro.secundario)
+                or bytes(l.leer(8))!=b"\xff\xff\x04\x00\x01\x00\x00\x01"):
+            raise FormatoCYPInvalido("Variante de resumen histórico no contrastada.")
+        l.leer(20)
+        n=l.entero()
+        if n>10000 or n>(len(l.datos)-l.pos-20)//32:
+            raise FormatoCYPInvalido("Número de acumulados históricos incoherente.")
+        filas=[]
+        for j in range(n):
+            bruto=bytes(l.leer(32))
+            if bruto[0]!=1:
+                raise FormatoCYPInvalido("Indicador de resumen histórico no contrastado.")
+            importe=_numero(_Lector(bruto[9:17]))
+            if importe!=importe.quantize(D(".01"),rounding=ROUND_HALF_UP):
+                raise FormatoCYPInvalido("Precisión del acumulado histórico no contrastada.")
+            filas.append((j+1,importe,bruto))
+        cola=bytes(l.leer(len(l.datos)-l.pos))
+        if len(cola)<20 or int.from_bytes(cola[18:20],"little")!=len(cola)-20:
+            raise FormatoCYPInvalido("Pie de resumen histórico no contrastado.")
+    else:
+        raise FormatoCYPInvalido("Versión de resumen de certificación no contrastada.")
+    salida=[]
+    for n,importe,bruto in filas:
+        impuesto=_numero(_Lector(bruto[1:9]))
+        if not 0<=impuesto<=100:
+            raise FormatoCYPInvalido("Impuesto histórico fuera de alcance.")
+        salida.append({"ordinal":n,"acumulado":importe,"impuesto_pct":impuesto,
+                       "registro":bruto})
+    return tuple(salida)
+
+
 def auditar_medic_v3(base):
     registros={}
     referencias=set()

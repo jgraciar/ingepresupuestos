@@ -17,7 +17,7 @@ from core.conceptos_obra_cyp import reconstruir_obra
 from core.economia_obra_cyp import conciliar_obra
 from core.tablas_medicion_cyp import leer_tabla_medicion, auditar_tablas_medicion
 from core.certificacion_historica_cyp import leer_medcer
-from core.certificacion_medic_cyp import leer_medic_v3, leer_resumen_certificaciones_v5
+from core.certificacion_medic_cyp import leer_medic_v3, leer_resumen_certificaciones
 from core.certificacion_medic_v4_cyp import leer_medic_v4
 
 
@@ -81,11 +81,13 @@ def preparar_obra_cyp(dbd,idx,dat):
                 "precio":precio,"importe":importe})
     acumulado=sum((x["importe"] for x in certificados),D(0))
     historial=[]
+    detalle_historial=[]
     avisos=[]
     r=base.registros.get(b"DG_DATCERTIF")
     if r is not None:
         try:
-            historial=[(n,v) for n,v,_ in leer_resumen_certificaciones_v5(r)]
+            detalle_historial=leer_resumen_certificaciones(r)
+            historial=[(x['ordinal'],x['acumulado']) for x in detalle_historial]
         except FormatoCYPInvalido:
             avisos.append("Cabecera de certificación preservada sin interpretación completa.")
     if base.huecos_no_indexados:
@@ -103,6 +105,7 @@ def preparar_obra_cyp(dbd,idx,dat):
         "economia":eco,"tablas":tablas,"revision_mediciones":revision,
         "mediciones":mediciones,"certificados":certificados,
         "acumulado_certificado":acumulado,"historial_declarado":historial,
+        "detalle_historial":detalle_historial,
         "avisos":avisos,"huecos_no_indexados":base.huecos_no_indexados,
         "version_indice":base.version_indice,"registros_fuente":len(base.registros),
         "importacion_autorizada":False})
