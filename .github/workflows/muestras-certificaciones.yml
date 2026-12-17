@@ -9,7 +9,7 @@ permissions:
 jobs:
   muestras:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils
       - name: Descargar documentación oficial e inspeccionar adjuntos
@@ -125,6 +125,44 @@ jobs:
               rows.append(row)
           (root/'inventario.json').write_text(json.dumps(rows,indent=2))
           print(json.dumps(rows,indent=2))
+          PY
+      - name: Descargar originales de Donostia y Tenerife
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p evidencia/obras
+          python - <<'PY'
+          import urllib.request as u, urllib.parse as q, re, json, hashlib, zipfile, pathlib
+          from html.parser import HTMLParser
+          class P(HTMLParser):
+              def __init__(self): super().__init__(); self.links=[]
+              def handle_starttag(self,t,a):
+                  for k,v in a:
+                      if v and k in ('href','data-href','data-url','onclick'): self.links.append(v)
+          root=pathlib.Path('evidencia/obras')
+          rows=[]
+          for url in ['https://www.contratacion.euskadi.eus/contenidos/anuncio_contratacion/expjaso468753/es_doc/','https://www.aguastenerife.org/index.php?Itemid=586&id=249&option=com_content&view=article']:
+              try:
+                  with u.urlopen(u.Request(url,headers={'User-Agent':'Mozilla/5.0'}),timeout=30) as r: html=r.read().decode('utf-8','replace')
+                  p=P(); p.feed(html)
+                  for link in sorted(set(p.links)):
+                      if not re.search(r'PresupuestosDonosti|PrestoObra|ENC_EDAR_NE_ACT2016_01_bc3',q.unquote(link),re.I): continue
+                      dest=q.urljoin(url,link)
+                      row={'source':url,'url':dest}; rows.append(row)
+                      try:
+                          with u.urlopen(u.Request(dest,headers={'User-Agent':'Mozilla/5.0','Referer':url}),timeout=60) as r: b=r.read(100*1024*1024+1)
+                          if len(b)>100*1024*1024: raise ValueError('size limit')
+                          name=pathlib.Path(q.unquote(q.urlsplit(dest).path)).name
+                          target=root/(str(len(rows))+'-'+name)
+                          target.write_bytes(b)
+                          row.update(size=len(b),sha256=hashlib.sha256(b).hexdigest(),header=b[:64].hex(),file=target.name)
+                          if zipfile.is_zipfile(target):
+                              with zipfile.ZipFile(target) as z:
+                                  row['members']=[{'name':i.filename,'size':i.file_size,'header':z.open(i).read(64).hex()} for i in z.infolist() if not i.is_dir()]
+                      except Exception as e: row['error']=str(e)
+              except Exception as e: rows.append({'source':url,'error':str(e)})
+          (root/'inventario.json').write_text(json.dumps(rows,ensure_ascii=False,indent=2))
+          print(json.dumps(rows,ensure_ascii=False,indent=2))
           PY
       - uses: actions/upload-artifact@v4
         if: always()
