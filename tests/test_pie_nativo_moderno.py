@@ -34,6 +34,14 @@ class PieNativoTest(unittest.TestCase):
             with self.assertRaises(ValueError):self.leer(ds,vs)
         with self.assertRaises(ValueError):self.leer(ds+ds,[])
 
+    def test_importes_reales_y_cero(self):
+        for pem,pct,esperado in (
+            ('382106.37',(6,9,0,0),('22926.38','34389.57','439422.32','0.00','439422.32')),
+            ('147405.85',(10,6,21,21),('14740.59','8844.35','170990.79','35908.07','206898.86')),
+            ('347922.66',(0,0,0,0),('0.00','0.00','347922.66','0.00','347922.66'))):
+            a=p.calcular_pie_nativo(D(pem),p.PieNativo(*map(D,pct)))
+            self.assertEqual((a.gg,a.bi,a.subtotal,a.iva,a.total),tuple(map(D,esperado)))
+
     def test_familia_10_textual(self):
         r=campo(b'\x01',b'PorGastosGenerales')+campo(b'\x02',b'13,5')+campo(b'\x03',b'Descripcion')+b'\x04\x05\x05\x08\x06\x01\x00'
         with patch.object(p,'leer_indice_conceptos',return_value=SimpleNamespace(familia=10,revision=2)), \
