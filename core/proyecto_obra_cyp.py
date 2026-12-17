@@ -34,18 +34,19 @@ def _normalizar_binario(n,dec):
         return q
     return n
 
-def _comprobar_preparacion(p):
+def _comprobar_preparacion(p, *, aceptar_recuperacion_indexada=False):
     m=leer_preparacion(p)
     # No se confía en un modelo modificado por el llamante.
     if preparar_obra_cyp(*p.componentes).huella_modelo!=p.huella_modelo:
         raise FormatoCYPInvalido("Modelo de revisión alterado.")
-    if m["huecos_no_indexados"]:
+    if m["huecos_no_indexados"] and aceptar_recuperacion_indexada is not True:
         raise FormatoCYPInvalido("Fuente con huecos no indexados: utilice el archivo de revisión.")
     if any(D(c["diferencia"]) for c in m["economia"]["capitulos"]):
         raise FormatoCYPInvalido("Presupuesto con diferencias económicas no resueltas.")
     return m
 
-def importar_proyecto_cyp(conn,p,*,confirmar=False,moneda,seleccion_mediciones=None):
+def importar_proyecto_cyp(conn,p,*,confirmar=False,moneda,seleccion_mediciones=None,
+                           aceptar_recuperacion_indexada=False):
     """Crea un proyecto editable y su archivo histórico en un savepoint.
 
     moneda: nombre de moneda del catálogo de destino, confirmado por el usuario.
@@ -53,6 +54,9 @@ def importar_proyecto_cyp(conn,p,*,confirmar=False,moneda,seleccion_mediciones=N
     ordinal, desde cero. El puesto elegido debe cuadrar con el presupuesto.
     No se selecciona una tabla de certificación por coincidencia numérica.
     Sin selección se conserva el metrado contractual y se archivan las tablas.
+    aceptar_recuperacion_indexada permite una recuperación PARCIAL, expresa,
+    de registros indexados. No valida ni elimina los bytes fuera del índice.
+    Mantiene todas las comprobaciones económicas y archiva la fuente completa.
     """
     from core import database as db
     from core.subpartidas import enlazar
@@ -61,7 +65,8 @@ def importar_proyecto_cyp(conn,p,*,confirmar=False,moneda,seleccion_mediciones=N
         raise FormatoCYPInvalido("Confirme la creación del proyecto editable.")
     if moneda not in MONEDAS:
         raise FormatoCYPInvalido("Moneda de destino no reconocida.")
-    m=_comprobar_preparacion(p)
+    m=_comprobar_preparacion(p,aceptar_recuperacion_indexada=aceptar_recuperacion_indexada)
+    alcance='recuperacion_indexada' if m['huecos_no_indexados'] else 'presupuesto_indexado'
     eco=m["economia"]
     conf=eco["condiciones"]
     dm=conf["decimales_medicion"]
@@ -262,14 +267,17 @@ def importar_proyecto_cyp(conn,p,*,confirmar=False,moneda,seleccion_mediciones=N
             mapa_json TEXT NOT NULL)""")
         traza={"partidas":mapa,"auxiliares":mapa_aux,"mediciones":mapa_med,
                "recursos":[(*k,v) for k,v in mapa_rec.items()],
-               "precision":dm,"certificaciones_activas_importadas":False}
+               "precision":dm,"certificaciones_activas_importadas":False,
+               "alcance":alcance,"huecos_no_indexados":m["huecos_no_indexados"],
+               "bytes_no_indexados":sum(b-a for a,b in m["huecos_no_indexados"])}
         conn.execute("INSERT INTO proyectos_nativos_cyp VALUES (?,?,?)",
                      (proyecto,archivo,json.dumps(traza,ensure_ascii=True)))
         conn.execute("RELEASE importar_proyecto_cyp")
         return {"proyecto_id":proyecto,"archivo_id":archivo,
                 "partidas":len(filas),"capitulos":len(caps),"auxiliares":len(mapa_aux),
                 "mediciones_editables":len(mapa_med),"pem":eco["declarado"],
-                "certificaciones_archivadas":len(m["certificados"])}
+                "certificaciones_archivadas":len(m["certificados"]),
+                "alcance":alcance,"bytes_no_indexados":traza["bytes_no_indexados"]}
     except BaseException:
         conn.execute("ROLLBACK TO importar_proyecto_cyp")
         conn.execute("RELEASE importar_proyecto_cyp")

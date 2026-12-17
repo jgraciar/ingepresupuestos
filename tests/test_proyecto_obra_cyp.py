@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import struct
+import json
 import unittest
 from contextlib import closing
 from pathlib import Path
@@ -8,7 +9,7 @@ from unittest.mock import patch
 from core import database as db
 from core.config import MONEDAS
 from core.lector_cyp import RegistroCYP,FormatoCYPInvalido
-from core.importacion_obra_cyp import preparar_obra_cyp
+from core.importacion_obra_cyp import preparar_obra_cyp,recuperar_archivo_obra_cyp
 from core.proyecto_obra_cyp import importar_proyecto_cyp
 from test_conceptos_obra_cyp import concepto
 from test_economia_obra_cyp import configuracion
@@ -20,7 +21,7 @@ def con(k,t,p,rel=()):
     bruto=bytes(r.principal).replace(struct.pack("<d",12.5),struct.pack("<d",p),1)
     return RegistroCYP(r.clave,memoryview(bruto),r.secundario)
 
-def fuente(diferencia=False):
+def fuente(diferencia=False,hueco=False):
     med=b"MEDCER00000001"
     tab=b"TBLMED00000001"
     t=tabla([linea(1,[2.5],b"Tramo",v=2)],v=2)
@@ -33,7 +34,7 @@ def fuente(diferencia=False):
         con(b"U",2,12.5,[(b"AUX",None,1.25)]),
         con(b"AUX",2,10,[(b"M",None,2)]),con(b"M",48,5),
         configuracion(15,2),t,m]
-    dat=b""
+    dat=b"residuo" if hueco else b""
     es=[]
     for r in rs:
         es.append(entrada(r.clave,len(dat),len(r.principal)))
@@ -72,6 +73,26 @@ class ProyectoObraCYPTest(unittest.TestCase):
             self.assertEqual(c.execute("SELECT parcial FROM metrados_detalle WHERE partida_id=?",(part["id"],)).fetchone()[0],2.5)
             self.assertEqual(c.execute("SELECT COUNT(*) FROM proyectos_nativos_cyp").fetchone()[0],1)
             self.assertEqual(c.execute("SELECT COUNT(*) FROM valorizaciones WHERE proyecto_id=?",(pid,)).fetchone()[0],0)
+
+    def test_recuperacion_indexada_explicita_y_original_intacto(self):
+        p=fuente(hueco=True)
+        with closing(db.get_db()) as c,c:
+            with self.assertRaisesRegex(FormatoCYPInvalido,"huecos no indexados"):
+                importar_proyecto_cyp(c,p,confirmar=True,moneda="Euros")
+            with self.assertRaisesRegex(FormatoCYPInvalido,"diferencias económicas"):
+                importar_proyecto_cyp(c,fuente(diferencia=True,hueco=True),
+                    confirmar=True,moneda="Euros",aceptar_recuperacion_indexada=True)
+            r=importar_proyecto_cyp(c,p,confirmar=True,moneda="Euros",
+                aceptar_recuperacion_indexada=True)
+            self.assertEqual(r["alcance"],"recuperacion_indexada")
+            self.assertEqual(r["bytes_no_indexados"],7)
+            original=recuperar_archivo_obra_cyp(c,r["archivo_id"])
+            self.assertEqual(original.componentes,p.componentes)
+            traza=json.loads(c.execute("SELECT mapa_json FROM proyectos_nativos_cyp WHERE proyecto_id=?",
+                (r["proyecto_id"],)).fetchone()[0])
+            self.assertEqual(traza["huecos_no_indexados"],[[0,7]])
+            self.assertEqual(traza["alcance"],"recuperacion_indexada")
+            self.assertFalse(traza["certificaciones_activas_importadas"])
 
     def test_rechaza_precision_distinta(self):
         with closing(db.get_db()) as c,c, patch.object(db,"_DECIMALES_METRADO",2):
