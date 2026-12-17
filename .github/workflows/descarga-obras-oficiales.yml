@@ -89,11 +89,7 @@ jobs:
           for name,source,needle,direct in SOURCES:
               row={"obra":name,"fuente":source,"estado":"fallo","intentos":[]}; results.append(row)
               try:
-                  if direct: urls=[source]
-                  else:
-                      page,final,_=get(source,8*1024*1024)
-                      raw=page.decode("utf-8",errors="replace")
-                  urls=candidates(raw,final,needle)
+                  urls=[source]
                   if not urls:
                       decoded=html.unescape(raw)
                       for m in list(re.finditer(re.escape(needle),decoded,re.I))[:4]:
