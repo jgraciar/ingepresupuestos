@@ -1,0 +1,105 @@
+name: Diagnóstico de mediciones nativas en obras oficiales
+on:
+  push:
+    branches: [diagnostico-descarga-obras-oficiales]
+    paths: ['.github/workflows/diagnostico-mediciones-modernas.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnostico:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 7807e9c134befa99b4e79032906026602e6b0bf3
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Contrastar tablas con presupuestos oficiales
+        run: |
+          python - <<'PY'
+          import hashlib, io, json, struct, urllib.request, zipfile, re
+          from pathlib import Path
+          from collections import Counter
+          from core.indice_conceptos_moderno import leer_indice_conceptos
+          from core.campos_conceptos_modernos import leer_campos_conceptos
+          from core.relaciones_modernas import leer_relaciones_modernas
+          LIMIT=100*1024*1024
+          base="https://hacienda.navarra.es/sicpportal/mtoGeneraDocumentoAclaracion.aspx?"
+          grupos={
+              "navarra2022":["ADA=220318111839486DFF70&ADL=0&ADLDOC=1","ADA=220318111839486DFF70&ADL=1&ADLDOC=1"],
+              "descalzos2025":["ADA=250224091802DC339FB0&ADL=0&ADLDOC=1"],
+              "sanjorge2020":["ADA=200109125412E06E6CBC&ADL=2&ADLDOC=1","ADA=200109125412E06E6CBC&ADL=2&ADLDOC=2"],
+          }
+          def descargar(url):
+              req=urllib.request.Request(url,headers={"User-Agent":"IngePresupuestos/1.0 (contraste de documentos publicos)"})
+              with urllib.request.urlopen(req,timeout=60) as f:
+                  b=f.read(LIMIT+1)
+              if len(b)>LIMIT: raise ValueError("Descarga excesiva")
+              return b
+          def archivos(data,depth=0):
+              with zipfile.ZipFile(io.BytesIO(data)) as z:
+                  for e in z.infolist():
+                      if e.is_dir() or e.file_size>LIMIT: continue
+                      ext=Path(e.filename).suffix.lower()
+                      if ext in (".presto",".prestoobra",".bc3"):
+                          yield Path(e.filename).name,z.read(e)
+                      elif ext==".zip" and depth==0:
+                          yield from archivos(z.read(e),1)
+          def tablas(b):
+              f,r,d=struct.unpack_from("<HHI",b)
+              salida=[]
+              if f not in (10,12) or not 8<=d<len(b)-23:
+                  raise ValueError("Cabecera no contrastada")
+              while d+23<=len(b) and len(salida)<100:
+                  t,k,s,e,n=struct.unpack_from("<HBQQI",b,d)
+                  if not(1<=k<=8 and d+23+8*k<=s<=len(b) and s+e<=len(b) and n<=1000000):
+                      break
+                  ix=struct.unpack_from("<"+"Q"*k,b,d+23)
+                  if not all(0<=a<=e for a in ix) or list(ix)!=sorted(ix):
+                      break
+                  anchos=[(y-x)//n if n and (y-x)%n==0 else None for x,y in zip(ix,ix[1:]+(e,))]
+                  row={"tipo":t,"indices":k,"inicio":s,"bytes":e,"registros":n,"offsets":ix,"anchos":anchos}
+                  if n and anchos[0] and anchos[0]>=8:
+                      offsets=[struct.unpack_from("<Q",b,s+ix[0]+j*anchos[0]+anchos[0]-8)[0] for j in range(n)]
+                      if len(set(offsets))==n and max(offsets)<ix[0]:
+                          o=sorted(offsets)
+                          row["primeros_registros_hex"]=[b[s+a:s+min(c,a+160)].hex() for a,c in zip(o[:4],(o[1:]+[ix[0]])[:4])]
+                  salida.append(row);d+=23+8*k
+              return {"familia":f,"revision":r,"fin_directorio":d,"tablas":salida}
+          resultados=[]
+          for grupo,urls in grupos.items():
+              ficheros={}
+              for u in urls:
+                  try:
+                      for nombre,b in archivos(descargar(base+u)):ficheros[nombre]=b
+                  except Exception as e: print("ERROR DESCARGA",grupo,str(e),flush=True)
+              for nombre,b in ficheros.items():
+                  if nombre.lower().endswith(".bc3"):
+                      registros=re.split(rb"(?m)^[ \t]*~",b)
+                      tipos=Counter(x.split(b"|",1)[0].decode("ascii","replace") for x in registros[1:])
+                      m=[x for x in registros[1:] if x.startswith(b"M|")]
+                      row={"obra":grupo,"archivo":nombre,"sha256":hashlib.sha256(b).hexdigest(),"registros_bc3":dict(tipos),"muestras_M":[x[:240].decode("cp1252","replace") for x in m[:4]]}
+                  else:
+                      row={"obra":grupo,"archivo":nombre,"sha256":hashlib.sha256(b).hexdigest(),"bytes":len(b)}
+                      try:row.update(tablas(b))
+                      except Exception as e:row["error_directorio"]=str(e)
+                      for etiqueta,lector in (("conceptos",leer_indice_conceptos),("campos",leer_campos_conceptos),("relaciones",leer_relaciones_modernas)):
+                          try:
+                              v=lector(b)
+                              row[etiqueta]=len(v.conceptos if etiqueta=="conceptos" else v)
+                          except Exception as e:row[etiqueta+"_error"]=type(e).__name__+": "+str(e)
+                  resultados.append(row)
+                  print(json.dumps(row,ensure_ascii=True),flush=True)
+          Path("diagnostico.json").write_text(json.dumps(resultados,indent=2,ensure_ascii=True),encoding="utf-8")
+          if not any(r.get("tablas") for r in resultados) or not any(r.get("registros_bc3",{}).get("M",0) for r in resultados):
+              raise SystemExit("No se obtuvo evidencia de obra con mediciones")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: diagnostico-tablas-obras
+          path: diagnostico.json
+          retention-days: 3
