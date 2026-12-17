@@ -71,3 +71,17 @@ Se ejecutaron cuatro ensayos completos de scripts/validar_proyecto_92.py sobre S
 Se comprobó la reapertura, los originales y hashes, los parciales, la edición y restauración del PEM y pie, la reversión ante un error forzado, el consentimiento para proyección de ausencias, su trazabilidad y la actualización de los enlaces del auxiliar compartido. En 10/2 persiste JURCAB como grupo archivado. No se crearon certificaciones activas.
 
 Límite del entorno local: no estaba instalada la dependencia de autenticación werkzeug. Se utilizó exclusivamente un módulo de guarda local cuyas funciones de autenticación lanzan una excepción si se invocan; no se invocaron. No se alteró el código de cálculo ni se incorporó dicha guarda al repositorio. Esta prueba acredita la persistencia económica local, no autenticación ni regresión multiplataforma. La ejecución 50159572436 seguía en cola al registrar los resultados.
+
+
+## Mediciones presupuestarias editables (17 de diciembre de 2026)
+
+Se implementa core/mediciones_revision_9_2.py y la opción incluir_mediciones en el importador. Exige precisión de medición de dos decimales (y tres para cantidades de ACU), verifica que esta precisión no altera las cantidades presupuestarias y conserva el original. Se ordenan los ordinales explícitos antes de los ausentes, conservando el orden físico entre estos últimos; se comprueba cada acumulado de índice 0. En 12/9 se verifican también los parciales almacenados y la suma de subtotales. En 10/2 los parciales se derivan de las dimensiones y se contrastan con los acumulados; los índices de fase no se suman al presupuesto. Las expresiones decimales literales se convierten en el factor editable existente de la planilla, sin ejecutar fórmulas arbitrarias.
+
+| Revisión | Registros fuente | Grupos editables | Líneas editables | Factores literales | Archivados |
+|---|---:|---:|---:|---:|---:|
+| 12/9 | 1202 | 235 | 1201 | 126 | 1 |
+| 10/2 | 544 | 310 | 540 | 0 | 4 |
+
+Excepciones: registro 438 de 12/9, referencia ajena al presupuesto (0611/zxcvbnm.); registros 124 y 191 de 10/2, fases no presupuestarias; registro 125 de 10/2 (11.01/10UMOB004), cantidad de línea 7 frente a cantidad de partida 14, no se completa artificialmente; registro 322 de 10/2, referencia incompleta ajena al presupuesto (2.2/107087). Las mediciones originales se conservan en el binario archivado y sus identificadores se registran en el mapa de procedencia. No se crean certificaciones activas.
+
+Los dos ensayos locales de scripts/validar_mediciones_92.py finalizaron correctamente: reapertura de 1741 líneas, verificación de cada parcial mediante la misma regla de la hoja de mediciones, edición de una línea, recálculo y restauración del PEM y pie, rollback forzado y rechazo de precisión incompatible. El PEM editado fue 2439137,83 en 12/9 y 1393451,58 en 10/2; se restauraron 2438841,83 y 1392644,80 respectivamente. Se mantuvo la guarda local de autenticación no invocada descrita anteriormente. No se ha probado la interfaz gráfica en este ensayo. La ejecución multiplataforma 50162453712 está en cola. Main intacta.
