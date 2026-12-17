@@ -21,9 +21,16 @@ class RelacionModerna:
     posicion: int
     fin_registro: int
     fin_interpretado: int
+    referencia_completa: bool = True
+    campos_adicionales: tuple[tuple[int, bytes], ...] = ()
 
 
-def leer_relaciones_modernas(datos):
+def leer_relaciones_modernas(datos, *, revision=False):
+    """El modo revisión conserva referencias ausentes e índices 2–4.
+
+    No les asigna semántica económica ni permite importar el presupuesto.
+    El modo estricto conserva su alcance y límites anteriores.
+    """
     conceptos = leer_indice_conceptos(datos)
     familia = conceptos.familia
     codigos = {c.codigo for c in conceptos.conceptos}
@@ -78,15 +85,19 @@ def leer_relaciones_modernas(datos):
                 raise ValueError('Campo de código no contrastado.')
             q+=len(pref)
             z=datos.find(b'\0',q,min(fin,q+1025))
-            if z<=q or datos[q:z] not in codigos:
+            if z<=q or any(x<32 or x==127 for x in datos[q:z]):
+                raise ValueError('Código de relación inválido.')
+            if not revision and datos[q:z] not in codigos:
                 raise ValueError('Concepto de relación ausente.')
             claves.append(datos[q:z]);q=z+1
-        valores={}
+        valores={}; adicionales={}
         # Solo prefijo conocido. El resto queda opaco, incluso cuando
         # contiene campos que pueden explicar los porcentajes o fases.
         while q<fin:
             t=datos[q]
             ancho={3:4,5:9,8:2,18 if familia==10 else 12:2}.get(t)
+            if revision and t in (4, 19 if familia==10 else 13):
+                ancho=2 if t==4 else 8
             if ancho is None:
                 break
             if q+1+ancho>fin:
@@ -94,11 +105,16 @@ def leer_relaciones_modernas(datos):
             if t==5:
                 k=datos[q+1]
                 v=struct.unpack_from('<d',datos,q+2)[0]
-                if k not in (0,1) or k in valores or not math.isfinite(v) or abs(v)>10**15:
+                if k not in ((0,1,2,3,4) if revision else (0,1)) or k in valores or not math.isfinite(v) or abs(v)>10**15:
                     raise ValueError('Valor de relación incoherente.')
                 valores[k]=Decimal(str(v))
+            elif revision:
+                if t in adicionales:
+                    raise ValueError('Campo de relación repetido.')
+                adicionales[t]=datos[q+1:q+1+ancho]
             q+=1+ancho
-        r=RelacionModerna(i,tuple(campos),*claves,tuple(sorted(valores.items())),p,fin,q)
+        r=RelacionModerna(i,tuple(campos),*claves,tuple(sorted(valores.items())),p,fin,q,
+                         all(k in codigos for k in claves),tuple(adicionales.items()))
         resultados.append(r);por_offset[o]=r
     if familia==10:
         for idx,(a,w,l) in enumerate(zip(ix,anchos,indices)):
