@@ -24,3 +24,12 @@ Como cálculo de contraste, aplicando GG y BI por separado al PEM y el IVA de ej
 | Descalzos derribo | 347922,66 | 0,00 | 0,00 | 347922,66 | 0,00 | 347922,66 |
 
 El cálculo no acredita por sí mismo el método de aplicación del impuesto en todas las variantes o las certificaciones. Falta trasladar el pie a proyectos editables, validar el motor con cada obra y comprobar otros rubros, descuentos y regímenes fiscales. Se conservan las ausencias distintas de cero. Main intacta.
+
+
+## Integración en presupuesto editable
+
+El lector de las cinco muestras superó la ejecución [50137662198](https://github.com/jgraciar/ingepresupuestos/actions/runs/50137662198). Se amplió el módulo con cálculo decimal por rubro y configuración transaccional del pie de destino, utilizando códigos GG, UTIL, SUB e IGV del motor y nombres españoles. GG y BI tienen base PEM, IVA base subtotal. El código IGV es interno y su etiqueta visible es IVA. Se conservan explícitamente los porcentajes cero y se rechazan porcentajes obligatorios ausentes o tipos de IVA general/ejecución diferentes sin régimen contrastado. No se sobrescribe un pie existente.
+
+El importador simple 12/0 y 12/10 incorpora los cuatro parámetros a la vista previa y el mapa de procedencia versionado. Tras conciliar las partidas y mediciones, aplica el pie y compara PEM, GG, BI, subtotal, IVA y total con el cálculo decimal; cualquier diferencia revierte el proyecto entero. Los mapas anteriores de versión 1 siguen siendo legibles. No se crean certificaciones. El ensayo compara también los importes del pie tras reabrir la base, modificar una cantidad y restaurarla.
+
+Validación nueva [50138419122](https://github.com/jgraciar/ingepresupuestos/actions/runs/50138419122), en cola al registrar este texto: revisiones 0 y 10 sobre las dos fuentes originales, Linux/Windows/macOS, incluyendo pruebas unitarias. No declarar superada hasta comprobar el resultado. Revisiones 9 y 11 y familia 10/2: lector de porcentajes contrastado, aplicación al importador editable pendiente. Otros regímenes, certificaciones y conexión a interfaz pendientes. Main intacta.
