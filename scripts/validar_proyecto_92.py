@@ -52,8 +52,9 @@ def validar(datos,raiz):
             assert len(m['acus_fuente'])==len(grupos)
             assert len(m['acus_archivados'])==len(v.acu_archivados)
             assert len(m['auxiliares_editables'])==len(v.auxiliares_editables)
-            assert c.execute('SELECT count(*) FROM partidas WHERE proyecto_id=? AND es_subanalisis=1',(pid,)).fetchone()[0]==len(v.auxiliares_editables)
-            for k,si in m['auxiliares_editables'].items():
+            assert len(m['auxiliares_compartidos'])==len(v.auxiliares_compartidos)
+            assert c.execute('SELECT count(*) FROM partidas WHERE proyecto_id=? AND es_subanalisis=1',(pid,)).fetchone()[0]==len(v.auxiliares_editables)+len(v.auxiliares_compartidos)
+            for k,si in {**m['auxiliares_editables'],**m['auxiliares_compartidos']}.items():
                 assert c.execute('SELECT count(*) FROM acu_items WHERE sub_partida_id=?',(si,)).fetchone()[0]>0
                 reales,_=db.get_acu_items(c,si);por_id={a['id']:a for a in reales}
                 assert all(r2(por_id[x['id']]['parcial'])==D(x['parcial']) for x in m['acus_editables'][str(si)])
@@ -69,6 +70,24 @@ def validar(datos,raiz):
                 if ls:
                     reales,_=db.get_acu_items(c,t['id']);por_id={a['id']:a for a in reales}
                     assert all(r2(por_id[x['id']]['parcial'])==D(x['parcial']) for x in ls)
+            for k,sid in m['auxiliares_compartidos'].items():
+                usos=[x['id'] for x in m['partidas'] if x['codigo']==k and x['acu_editable']]
+                assert usos
+                for i in usos:
+                    assert [tuple(x) for x in c.execute('SELECT sub_partida_id,cantidad FROM acu_items WHERE partida_id=?',(i,))]==[(sid,1)]
+                a=c.execute("""SELECT a.id FROM acu_items a JOIN recursos r ON r.id=a.recurso_id
+                    WHERE a.partida_id=? AND a.precio>0 AND substr(r.unidad,1,1)!='%' AND a.sub_partida_id IS NULL ORDER BY a.id LIMIT 1""",(sid,)).fetchone()
+                if a:
+                    c.execute('SAVEPOINT editar_compartido')
+                    c.execute('UPDATE acu_items SET cantidad=cantidad+1 WHERE id=?',(a[0],))
+                    pu=r2(db._recalcular_pu(c,sid))
+                    for i in usos:
+                        assert r2(c.execute('SELECT precio_unitario FROM partidas WHERE id=?',(i,)).fetchone()[0])==pu
+                    assert all(r2(x[0])==pu for x in c.execute('SELECT precio FROM acu_items WHERE sub_partida_id=?',(sid,)))
+                    _,tt=db.calcular_totales(pid,conn=c)
+                    comprobar_pie_nativo(tt,calcular_pie_nativo(r2(tt['cd']),v.pie))
+                    c.execute('ROLLBACK TO editar_compartido');c.execute('RELEASE editar_compartido')
+                    comprobar_pie_nativo(db.calcular_totales(pid,conn=c)[1],calcular_pie_nativo(v.pem,v.pie))
             # Editar la cantidad de una partida con ACU, sin alterar los precios
             # ni propagar a otra ocurrencia del mismo código.
             f=next(a['partida'] for a in filas if str(a['partida']['id']) in m['acus_editables'] and a['partida']['precio_unitario']>0)
