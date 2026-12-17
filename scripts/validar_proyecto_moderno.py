@@ -14,6 +14,8 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 def validar(ruta,raiz):
     from core import database as db
     from core.proyecto_moderno_simple import preparar_proyecto_moderno, importar_proyecto_moderno, recuperar_fuente_moderno
+    from core.pie_nativo_moderno import calcular_pie_nativo, comprobar_pie_nativo
+    from core.proyeccion_presupuesto_simple_moderno import _r2
     datos=ruta.read_bytes(); v=preparar_proyecto_moderno(datos,raiz=raiz)
     with TemporaryDirectory() as tmp:
         db.DB_PATH=Path(tmp)/'prueba.sqlite';db.al_guardar=None;db.init_db()
@@ -28,15 +30,18 @@ def validar(ruta,raiz):
             assert sum(x['cantidad_nativa'] is None for x in m['partidas'] if c.execute('SELECT es_titulo FROM partidas WHERE id=?',(x['id'],)).fetchone()[0]==0)==v.cantidades_ausentes
             assert sum(len(x['mediciones']) for x in m['partidas'])==v.mediciones
             filas,tot=db.calcular_totales(pid,conn=c)
-            assert D(str(tot['cd']))==v.pem
-            assert not m['pie_nativo_importado'] and not m['certificaciones_activas_importadas']
+            assert _r2(D(str(tot['cd'])))==v.pem
+            assert m['pie_nativo_importado'] and not m['certificaciones_activas_importadas']
+            comprobar_pie_nativo(tot,calcular_pie_nativo(v.pem,v.pie))
+            assert m['pie_origen']=={k:None if val is None else str(val) for k,val in vars(v.pie).items()}
             assert c.execute('SELECT count(*) FROM valorizaciones WHERE proyecto_id=?',(pid,)).fetchone()[0]==0
             f=next(x['partida'] for x in filas if not x['partida']['es_titulo'] and x['partida']['metrado']>0 and x['partida']['precio_unitario']>0)
             c.execute('SAVEPOINT edicion')
             c.execute('UPDATE partidas SET metrado=metrado+1 WHERE id=?',(f['id'],))
-            assert D(str(db.calcular_totales(pid,conn=c)[1]['cd']))==v.pem+D(str(f['precio_unitario']))
+            editado=db.calcular_totales(pid,conn=c)[1]
+            comprobar_pie_nativo(editado,calcular_pie_nativo(v.pem+D(str(f['precio_unitario'])),v.pie))
             c.execute('ROLLBACK TO edicion');c.execute('RELEASE edicion')
-            assert D(str(db.calcular_totales(pid,conn=c)[1]['cd']))==v.pem
+            comprobar_pie_nativo(db.calcular_totales(pid,conn=c)[1],calcular_pie_nativo(v.pem,v.pie))
         return {**r,'sha256':v.sha256,'estado':'superado'}
 
 
