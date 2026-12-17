@@ -36,6 +36,7 @@ jobs:
       QT_QPA_PLATFORM: offscreen
       PYTHONUTF8: '1'
       VALIDAR_CALC: '1'
+      VALIDAR_FUENTES_ESPANA: '1'
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -47,6 +48,57 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libreoffice-calc mdbtools unixodbc libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
           python -m pip install -r requirements.txt pytest pypdfium2
+      - name: Preparar referencias públicas de regresión
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/muestras-regresion"
+          muestras="$RUNNER_TEMP/muestras-regresion"
+          curl -fL --retry 3 --max-time 120 'https://www.gub.uy/ministerio-transporte-obras-publicas/sites/ministerio-transporte-obras-publicas/files/2026-08/Lista%20oficial%20062026verfin-007.xlsx' -o "$muestras/lista606.xlsx"
+          curl -fL --retry 3 --max-time 120 'https://hacienda.navarra.es/sicpportal/mtoGeneraDocumento.aspx?DOA=2503310900192BA02875&DOL=5' -o "$muestras/landaben.bc3"
+          python - "$muestras" <<'PY'
+          from pathlib import Path
+          import sys, zipfile, hashlib
+          import openpyxl
+          d=Path(sys.argv[1])
+          with zipfile.ZipFile(d/'lista606.xlsx') as z:
+              assert z.testzip() is None
+          w=openpyxl.load_workbook(d/'lista606.xlsx',read_only=True)
+          assert 'JUNIO 2026' in w.sheetnames and 'NUEVOS MATERIALES' in w.sheetnames
+          w.close()
+          b=(d/'landaben.bc3').read_bytes()
+          assert b.lstrip(b'\xef\xbb\xbf \r\n').startswith(b'~V|'), 'Respuesta no BC3'
+          for f in d.iterdir():
+              print(f.name,f.stat().st_size,hashlib.sha256(f.read_bytes()).hexdigest())
+          PY
+          echo "INGEPRES_MTOP_606=$muestras/lista606.xlsx" >> "$GITHUB_ENV"
+          echo "LANDABEN_BC3=$muestras/landaben.bc3" >> "$GITHUB_ENV"
+      - name: Validar PDF con fuentes aisladas e intérprete virtual
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidencia "$RUNNER_TEMP/fontcache"
+          python -m venv --system-site-packages "$RUNNER_TEMP/pdf-venv"
+          cat > "$RUNNER_TEMP/pdf-fonts.conf" <<EOF
+          <?xml version="1.0"?>
+          <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+          <fontconfig>
+            <dir>/usr/share/fonts/truetype/dejavu</dir>
+            <dir>/usr/share/fonts/truetype/liberation</dir>
+            <dir>/usr/share/fonts/truetype/liberation2</dir>
+            <cachedir>$RUNNER_TEMP/fontcache</cachedir>
+          </fontconfig>
+          EOF
+          export FONTCONFIG_FILE="$RUNNER_TEMP/pdf-fonts.conf"
+          for test in test_la_huella_mide_los_numeros_con_la_fuente_efectiva test_un_hijo_sin_inter_no_se_usa test_con_inter_de_la_app_el_hijo_la_registra test_hijo_con_el_interprete_base; do
+            "$RUNNER_TEMP/pdf-venv/bin/python" -m pytest "tests/test_pdf_paralelo.py::$test" -q -rs --junitxml="evidencia/$test.xml"
+            python - "evidencia/$test.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          r=ET.parse(sys.argv[1]).getroot()
+          casos=r.findall('.//testcase')
+          assert len(casos)==1 and not any(c.find('skipped') is not None for c in casos), 'Prueba PDF no ejecutada'
+          PY
+          done
       - name: Capturar HTML de la revisión independiente de referencia
         run: |
           set -euo pipefail
@@ -76,7 +128,11 @@ jobs:
         run: |
           mkdir -p evidencia
           set -o pipefail
-          python -m pytest tests -q -rs --junitxml=evidencia/regresion.xml | tee evidencia/regresion.txt
+          python -m pytest tests -q -rs --junitxml=evidencia/regresion.xml \
+            --deselect=tests/test_pdf_paralelo.py::test_la_huella_mide_los_numeros_con_la_fuente_efectiva \
+            --deselect=tests/test_pdf_paralelo.py::test_un_hijo_sin_inter_no_se_usa \
+            --deselect=tests/test_pdf_paralelo.py::test_con_inter_de_la_app_el_hijo_la_registra \
+            --deselect=tests/test_pdf_paralelo.py::test_hijo_con_el_interprete_base | tee evidencia/regresion.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
