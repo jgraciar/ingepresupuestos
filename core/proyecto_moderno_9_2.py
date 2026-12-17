@@ -134,12 +134,19 @@ class VistaPrevia92:
     conceptos_residuales: int
     ausencias_presupuesto: int
     alcance: str='presupuesto_pie_y_acu_parciales_sin_certificaciones_ni_mediciones'
+    bc3_contraste: bytes | None = None
+    sha256_bc3: str | None = None
+    ausencias_proyectadas: tuple = ()
 
 
-def _modelo(datos,raiz):
+def _modelo(datos,raiz,bc3_contraste=None):
     j=proyectar_revision_9_2(datos,raiz=raiz)
     p=j.presupuesto
-    grupos=leer_acus_revision_9_2(datos,raiz=raiz)
+    fuente=leer_acus_revision_9_2(datos,raiz=raiz)
+    grupos=fuente;ausencias=()
+    if bc3_contraste is not None:
+        from core.contraste_ausencias_92 import proyectar_ausencias_con_bc3
+        grupos,ausencias=proyectar_ausencias_con_bc3(j,fuente,bc3_contraste)
     cs={c.codigo:c for c in leer_campos_conceptos(datos)}
     pie=leer_pie_nativo(datos)
     calcular_pie_nativo(p.declarado,pie)
@@ -150,15 +157,18 @@ def _modelo(datos,raiz):
     v=VistaPrevia92(datos,hashlib.sha256(datos).hexdigest(),raiz,j.familia,j.revision,p.declarado,pie,
         sum(f.titulo for f in p.filas),sum(not f.titulo for f in p.filas),
         activos,auxiliares,compartidos,archivados,len(p.conceptos_fuera_de_raiz),
-        sum(f.cantidad_nativa is None or f.precio_nativo is None for f in p.filas))
-    return v,j,grupos,cs
+        sum(f.cantidad_nativa is None or f.precio_nativo is None for f in p.filas),
+        bc3_contraste=bc3_contraste,sha256_bc3=None if bc3_contraste is None else hashlib.sha256(bc3_contraste).hexdigest(),
+        ausencias_proyectadas=ausencias)
+    return v,j,grupos,cs,fuente
 
 
-def preparar_proyecto_92(datos,*,raiz):
-    return _modelo(datos,raiz)[0]
+def preparar_proyecto_92(datos,*,raiz,bc3_contraste=None):
+    return _modelo(datos,raiz,bc3_contraste)[0]
 
 
-def importar_proyecto_92(conn,v,*,moneda,confirmar=False,aceptar_acu_parciales=False):
+def importar_proyecto_92(conn,v,*,moneda,confirmar=False,aceptar_acu_parciales=False,
+                         aceptar_ausencias_proyectadas=False):
     from core import database as db
     from core.config import MONEDAS
     if confirmar is not True or aceptar_acu_parciales is not True:
@@ -167,8 +177,10 @@ def importar_proyecto_92(conn,v,*,moneda,confirmar=False,aceptar_acu_parciales=F
     if (db.get_decimales_ppto()!=2 or db.get_decimales_metrado()!=3 or
             any(db.get_decimales_cant_acu(t)!=3 for t in ('MO','EQ','MAT','SC'))):
         raise ValueError('Precisión activa incompatible.')
-    nuevo,j,grupos,cs=_modelo(v.original,v.raiz)
+    nuevo,j,grupos,cs,fuente=_modelo(v.original,v.raiz,v.bc3_contraste)
     if nuevo!=v:raise ValueError('Vista previa alterada.')
+    if v.ausencias_proyectadas and aceptar_ausencias_proyectadas is not True:
+        raise ValueError('Confirme los ceros de intercambio proyectados: los datos nativos siguen ausentes.')
     p=j.presupuesto;editables=set(v.acu_editables)
     def txt(x):return x.decode('cp1252') if isinstance(x,bytes) else x or ''
     def r2(x):return red(D(str(x)),2)
@@ -263,7 +275,15 @@ def importar_proyecto_92(conn,v,*,moneda,confirmar=False,aceptar_acu_parciales=F
             'acus_archivados':_jsonable(v.acu_archivados),
             'auxiliares_editables':{k.hex():subids[k] for k in v.auxiliares_editables},
             'auxiliares_compartidos':{k.hex():subids[k] for k in v.auxiliares_compartidos},
-            'acus_fuente':[_jsonable(asdict(g)) for g in grupos]}
+            'acus_fuente':[_jsonable(asdict(g)) for g in fuente],
+            'sha256_bc3_contraste':v.sha256_bc3,
+            'ausencias_proyectadas':_jsonable(v.ausencias_proyectadas)}
+        if v.bc3_contraste is not None:
+            conn.execute('''CREATE TABLE IF NOT EXISTS proyectos_nativos_contrastes (
+                proyecto_id INTEGER PRIMARY KEY REFERENCES proyectos(id) ON DELETE CASCADE,
+                bc3 BLOB NOT NULL, sha256 TEXT NOT NULL)''')
+            conn.execute('INSERT INTO proyectos_nativos_contrastes VALUES (?,?,?)',
+                (pid,v.bc3_contraste,v.sha256_bc3))
         conn.execute('INSERT INTO proyectos_nativos_modernos VALUES (?,?,?,?)',
             (pid,v.original,v.sha256,json.dumps(modelo,ensure_ascii=True,sort_keys=True)))
         from core.proyecto_moderno_simple import recuperar_fuente_moderno
@@ -274,7 +294,8 @@ def importar_proyecto_92(conn,v,*,moneda,confirmar=False,aceptar_acu_parciales=F
             'partidas':v.partidas,'acu_editables':len(v.acu_editables),'acu_archivados':len(v.acu_archivados),
             'acu_ocurrencias_editables':len(acu_map)-len(subids),
             'auxiliares_editables':len(v.auxiliares_editables),
-            'auxiliares_compartidos':len(v.auxiliares_compartidos),'alcance':v.alcance}
+            'auxiliares_compartidos':len(v.auxiliares_compartidos),
+            'acus_con_ausencias_proyectadas':len(v.ausencias_proyectadas),'alcance':v.alcance}
     except BaseException:
         conn.execute('ROLLBACK TO importar_92')
         conn.execute('RELEASE importar_92')
