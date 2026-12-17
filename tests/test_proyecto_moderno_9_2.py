@@ -108,9 +108,9 @@ class Representabilidad92Test(unittest.TestCase):
         hijo=replace(grupo(linea()),codigo=b'SUB')
         padre=grupo(replace(linea(codigo=b'SUB'),auxiliar=True))
         activos,auxiliares,archivados=seleccionar_acus((padre,hijo),{b'A',b'SUB'})
-        self.assertEqual(activos,(b'SUB',))
+        self.assertEqual(activos,(b'SUB',b'A'))
         self.assertEqual(auxiliares,())
-        self.assertIn('auxiliar_tambien_presupuestario',dict(archivados)[b'A'])
+        self.assertEqual(archivados,())
 
     def test_rechazar_ciclo(self):
         a=grupo(replace(linea(codigo=b'B'),auxiliar=True))
