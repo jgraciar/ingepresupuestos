@@ -1,0 +1,98 @@
+name: Descarga instalador libre histórico y enlaces de bases públicas
+on:
+  push:
+    branches: [diagnostico-descarga-obras-oficiales]
+    paths: ['.github/workflows/muestras-menfis-historico.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  descarga:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Descargar e inspeccionar originales de fuentes publicas
+        shell: bash
+        run: |
+          python - <<'PY'
+          import concurrent.futures, hashlib, io, json, pathlib, urllib.request, zipfile, re
+          root=pathlib.Path('evidencia'); root.mkdir(exist_ok=True)
+          sources=json.loads("[[\"instalador-libre\",\"https://ingra.es/exe/Menfis_5.6.0e_libre.exe\",\"https://ingra.es/ingra.productos.htm\",\"Menfis_5.6.0e_libre.exe\"],[\"manual-menfis6\",\"https://ayuda9.ingra.es/ingra.docs/Menfis6.%20Manual.pdf\",\"https://ingra.es/ingra.productos.htm\",\"Menfis6-Manual.pdf\"],[\"manual-control\",\"https://ayuda9.ingra.es/ingra.docs/Menfis6C.%20Manual.pdf\",\"https://ingra.es/ingra.productos.htm\",\"Menfis6C-Manual.pdf\"]]")
+          limit=128*1024*1024
+          def inspect(data,name,depth=0):
+              row={'name':name,'size':len(data),'sha256':hashlib.sha256(data).hexdigest(),'header':data[:64].hex()}
+              ext=pathlib.Path(name).suffix.lower()
+              if ext=='.bc3':
+                  row['bc3_header']=data[:512].decode('cp1252','replace').splitlines()[0] if data else ''
+              if depth<2 and zipfile.is_zipfile(io.BytesIO(data)):
+                  row['members']=[]
+                  with zipfile.ZipFile(io.BytesIO(data)) as z:
+                      total=0
+                      for i in z.infolist():
+                          if i.is_dir(): continue
+                          total+=i.file_size
+                          if i.file_size>limit or total>2*limit:
+                              row['members'].append({'name':i.filename,'size':i.file_size,'skipped':'limit'});continue
+                          try: row['members'].append(inspect(z.read(i),i.filename,depth+1))
+                          except Exception as e: row['members'].append({'name':i.filename,'error':str(e)})
+              return row
+          def fetch(item):
+              key,url,source,name=item
+              row={'id':key,'url':url,'source':source}
+              try:
+                  req=urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0','Referer':source,'Accept':'*/*'})
+                  with urllib.request.urlopen(req,timeout=50) as r:
+                      data=r.read(limit+1); row.update(final_url=r.geturl(),http=r.status,content_type=r.headers.get('Content-Type'),content_disposition=r.headers.get('Content-Disposition'))
+                  if len(data)>limit: raise ValueError('size limit')
+                  info=inspect(data,name)
+                  if data.lstrip().lower().startswith((b'<!doctype html',b'<html')) or ('text/html' in (row.get('content_type') or '').lower() and 'members' not in info and not data.startswith(b'%PDF')):
+                      row.update(error='HTML instead of file',response=info);return row
+                  if name.lower().endswith('.zip') and 'members' not in info:
+                      row.update(error='Not a valid ZIP',response=info);return row
+                  if name.lower().endswith('.pdf') and not data.startswith(b'%PDF'):
+                      row.update(error='Not a valid PDF',response=info);return row
+                  folder=root/key;folder.mkdir()
+                  (folder/name).write_bytes(data);row['download']=info
+              except Exception as e: row['error']=str(e)
+              return row
+          from html.parser import HTMLParser
+          from urllib.parse import urljoin,urlparse
+          class Links(HTMLParser):
+              def __init__(self):super().__init__();self.a=None;self.links=[]
+              def handle_starttag(self,tag,attrs):
+                  if tag=='a':self.a=[dict(attrs).get('href',''),'']
+              def handle_data(self,d):
+                  if self.a:self.a[1]+=d
+              def handle_endtag(self,tag):
+                  if tag=='a' and self.a:self.links.append(self.a);self.a=None
+          pages=['https://www.juntadeandalucia.es/organismos/aopja/areas/transferencia-difusion/documentacion-tecnica/paginas/banco-precios.html','https://prosoft.es/productos/menfis/demoV10','https://prosoft.es/productos/menfis8/reader']
+          candidates=[]
+          for page in pages:
+              try:
+                  req=urllib.request.Request(page,headers={'User-Agent':'Mozilla/5.0'})
+                  with urllib.request.urlopen(req,timeout=25) as r:
+                      html=r.read(8*1024*1024).decode('utf-8','replace')
+                      final=r.geturl()
+                  parser=Links();parser.feed(html)
+                  for href,label in parser.links:
+                      url=urljoin(final,href)
+                      ext=pathlib.Path(urlparse(url).path).suffix.lower()
+                      if ext in ('.men','.mez','.zip','.exe','.bc3','.7z','.rar') and urlparse(url).scheme in ('http','https'):
+                          candidates.append({'url':url,'label':label.strip(),'source':page})
+                          if ext!='.exe' and ('menfis' in (url+' '+label).lower() or ext in ('.men','.mez','.bc3') or 'bbdd' in (url+' '+label).lower()):
+                              name=pathlib.Path(urlparse(url).path).name
+                              sources.append(['publico-'+str(len(candidates)),url,page,name])
+              except Exception as e:print('PAGE ERROR',page,str(e))
+          print('PUBLIC LINKS',json.dumps(candidates,ensure_ascii=False))
+          (root/'enlaces-publicos.json').write_text(json.dumps(candidates,ensure_ascii=False,indent=2))
+          with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
+              rows=list(pool.map(fetch,sources))
+          (root/'inventario.json').write_text(json.dumps(rows,ensure_ascii=False,indent=2))
+          print(json.dumps(rows,ensure_ascii=False,indent=2),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: muestras-menfis-historico
+          path: evidencia/
+          retention-days: 7
