@@ -83,18 +83,7 @@ jobs:
           print('Discovered links',json.dumps(found,ensure_ascii=False))
           for i,link in enumerate(found):
               url=link['url'];name=urllib.parse.unquote(urllib.parse.urlparse(url).path.rsplit('/',1)[-1])
-              if not name or not re.search(r'\.(zip|cyp|rar|7z|pdf|exe)(max_workers=5) as pool:
-              rows=list(pool.map(fetch,sources))
-          (root/'inventario.json').write_text(json.dumps(rows,ensure_ascii=False,indent=2))
-          print(json.dumps(rows,ensure_ascii=False,indent=2),flush=True)
-          PY
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: muestras-arquimedes-ejemplos
-          path: evidencia/
-          retention-days: 7
-,name,re.I): name=f'elementos-{i}.zip'
+              if not name or pathlib.Path(name).suffix.lower() not in ('.zip','.cyp','.rar','.7z','.pdf','.exe'): name=f'elementos-{i}.zip'
               if not name.lower().endswith('.exe'):
                   sources.append([f'obra-practica-{i}',url,page,name])
           with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
