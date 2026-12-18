@@ -3,7 +3,7 @@
 
 La variante observada usa tablas fijas de conceptos/relaciones, listas de
 huecos y bloques indexados. Los campos opacos, las referencias especiales
-y los bloques comprimidos se preservan sin darles una semántica supuesta.
+y los bloques originales se preservan sin darles una semántica supuesta.
 """
 from collections import defaultdict
 from dataclasses import dataclass
@@ -11,6 +11,7 @@ from decimal import Decimal, ROUND_HALF_UP, localcontext
 import math
 import struct
 from core.contenedor_cfb import leer_cfb, CFBInvalido
+from core.compresion_men import descomprimir_men
 
 
 @dataclass(frozen=True)
@@ -129,7 +130,7 @@ def _bloques(s, nombre):
 def leer_men(datos):
     """Recupera originales y verifica identidad, huecos e índice de hijos.
 
-    No decodifica aún el contenido de mediciones ni la cabecera comprimida.
+    La decodificación del contenido se realiza por separado.
     Las referencias de concepto especiales se devuelven marcadas como no
     resueltas; nunca se sustituyen por un concepto inventado.
     """
@@ -180,13 +181,21 @@ def leer_men(datos):
                       textos,mediciones,cab)
 
 
+def contenido_men(bloque):
+    """Devuelve el contenido lógico sin modificar el bloque original."""
+    if bloque.comprimido:
+        return descomprimir_men(bloque.contenido, bloque.longitud_original)
+    return bloque.contenido
+
+
 def texto_men(bloque):
-    """Texto simple en página de códigos 1252; comprimidos quedan opacos."""
-    if bloque.comprimido or any(x<32 and x not in (9,10,13) for x in bloque.contenido):
-        return None
+    """Texto simple, también comprimido, en página de códigos 1252."""
     try:
-        return bloque.contenido.decode('cp1252')
-    except UnicodeDecodeError:
+        b = contenido_men(bloque)
+        if any(x<32 and x not in (9,10,13) for x in b):
+            return None
+        return b.decode('cp1252')
+    except (UnicodeDecodeError, CFBInvalido):
         return None
 
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Lectura conservadora de tablas MEN 41000 sin compresión.
+"""Lectura conservadora de tablas MEN 41000, comprimidas o no.
 
 Se conservan los ceros originales, las columnas ausentes, los indicadores y
 los comentarios. El cálculo es independiente y no altera los datos leídos.
@@ -10,7 +10,7 @@ import ast
 import math
 import struct
 from core.contenedor_cfb import CFBInvalido
-from core.lectura_men import BloqueMEN, LecturaMEN
+from core.lectura_men import BloqueMEN, LecturaMEN, contenido_men
 
 
 @dataclass(frozen=True)
@@ -41,8 +41,10 @@ def numero(b, off):
 
 
 def leer_medicion_men(bloque: BloqueMEN):
-    exigir(not bloque.comprimido, 'Medición MEN comprimida no contrastada.')
-    b = bloque.contenido
+    return _leer_medicion(bloque.id, contenido_men(bloque))
+
+
+def _leer_medicion(id_, b):
     exigir(len(b) >= 32 and b[:3] == b'\x01\x02\x03'
             and b[8:24] == bytes(16), 'Cabecera de medición MEN no contrastada.')
     m = b[3]
@@ -62,7 +64,7 @@ def leer_medicion_men(bloque: BloqueMEN):
         for j, c in enumerate(cols):
             v[c] = numero(b, 32+n+8*(j*n+i))
         resultado.append(LineaMedicionMEN(flag, tuple(v), textos[i]))
-    return MedicionMEN(bloque.id, m, numero(b, 24), tuple(resultado), b[:32])
+    return MedicionMEN(id_, m, numero(b, 24), tuple(resultado), b[:32])
 
 
 def _centimos(v):
@@ -159,11 +161,16 @@ def auditar_mediciones_men(lectura: LecturaMEN):
     salida = []
     for b in lectura.bloques_medicion:
         if b.comprimido:
-            salida.append({'relacion': b.id, 'estado': 'comprimida_pendiente',
-                           'cantidad_relacion': relaciones[b.id].cantidad})
-            continue
+            try:
+                datos = contenido_men(b)
+            except CFBInvalido as exc:
+                salida.append({'relacion': b.id, 'estado': 'comprimida_pendiente',
+                               'motivo': str(exc), 'cantidad_relacion': relaciones[b.id].cantidad})
+                continue
+        else:
+            datos = contenido_men(b)
         try:
-            m = leer_medicion_men(b)
+            m = _leer_medicion(b.id, datos)
             total, parciales = calcular_medicion_men(m)
             rel = relaciones[b.id].cantidad
             d1 = total-_centimos(m.cantidad_declarada)
