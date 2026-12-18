@@ -92,6 +92,14 @@ jobs:
                   with urllib.request.urlopen(req,timeout=25,context=ctx) as response:
                       html=response.read(5*1024*1024).decode('utf-8','replace')
                   parser=Links();parser.feed(html)
+                  for match in re.finditer(r'(?i)elementos.{0,30}exemplo|arquimedes.{0,70}\.zip|\.cyp|\.rar|\.7z',html):
+                      print('HTML excerpt',html[max(0,match.start()-220):match.end()+220].replace('\n',' ')[:550])
+                  for tag in re.findall(r'(?is)<(?:a|button|form|input|script)\b[^>]*>',html):
+                      if any(v in tag.lower() for v in ('download','descarreg','manual','arquim','onclick','file','zip','action=')): print('HTML tag',tag[:500])
+                  (root/'pagina-distribuidor.html').write_text(html,encoding='utf-8')
+                  for candidate in re.findall(r'(?i)(?:https?://[^\s"<>]+|/[a-z0-9_./%\-]+)[.]zip',html):
+                      url=urllib.parse.urljoin(landing,candidate)
+                      if 'arquim' in url.lower() and not any(x['url']==url for x in found): found.append({'url':url,'label':'ZIP publicado en HTML'})
                   for href,label in parser.links:
                       url=urllib.parse.urljoin(landing,href)
                       path=urllib.parse.urlparse(url).path
