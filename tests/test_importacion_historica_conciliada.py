@@ -88,4 +88,44 @@ class IntercambioConciliadoTest(unittest.TestCase):
         with self.assertRaises(ValueError):preparar_proyecto_bc3_conciliado(b,raiz=b'R')
 
 
+class InterfazHistoricaTest(unittest.TestCase):
+    def test_revision_y_confirmacion_bc3(self):
+        try:
+            from PySide6.QtWidgets import QApplication
+            from PySide6.QtTest import QTest
+        except ImportError:
+            self.skipTest('Dependencia gráfica no instalada.')
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from contextlib import closing
+        from time import monotonic
+        from core import database as db
+        from views.importar_historico_dialog import DialogoImportarHistorico
+        app=QApplication.instance() or QApplication([])
+        def esperar(d):
+            limite=monotonic()+15
+            while d._trabajo is not None and monotonic()<limite:
+                QTest.qWait(25)
+            self.assertIsNone(d._trabajo)
+        with TemporaryDirectory() as tmp,patch.object(db,'DB_PATH',Path(tmp)/'ui.sqlite'),patch.object(db,'al_guardar',None),patch.object(db,'_DECIMALES_PPTO',2),patch.object(db,'_DECIMALES_METRADO',2),patch.dict(db._DECIMALES_CANT_ACU,{t:3 for t in ('MO','EQ','MAT','SC')}):
+            db.init_db();db.set_decimales_ppto(2);db.set_decimales_metrado(2);db.set_decimales_cant_acu(3)
+            archivo=Path(tmp)/'obra.bc3';archivo.write_bytes(IntercambioConciliadoTest().muestra())
+            d=DialogoImportarHistorico()
+            try:
+                d.modo.setCurrentIndex(d.modo.findData('BC3'));d.ruta.setText(str(archivo))
+                self.assertTrue(d.revisar.isEnabled());self.assertFalse(d.importar.isEnabled())
+                d.revisar.click();esperar(d)
+                self.assertIsNotNone(d.vista,d.estado.text());self.assertEqual(d.vista.pem,D(20))
+                self.assertFalse(d.importar.isEnabled())
+                d.riesgo.setChecked(True);self.assertTrue(d.importar.isEnabled())
+                d.importar.click();esperar(d)
+                self.assertIsNotNone(d.resultado,d.estado.text())
+                with closing(db.get_db()) as c:
+                    self.assertEqual(db.calcular_totales(d.resultado['proyecto_id'],conn=c)[1]['cd'],20)
+            finally:
+                if d._trabajo is not None:d._trabajo.wait()
+                d.close()
+
+
 if __name__=='__main__':unittest.main()
