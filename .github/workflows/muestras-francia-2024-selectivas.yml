@@ -1,0 +1,87 @@
+name: Descarga selectiva de conjuntos nativos de archivo grande
+on:
+  push:
+    branches: [diagnostico-descarga-obras-oficiales]
+    paths: ['.github/workflows/muestras-francia-2024-selectivas.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  descarga:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Descargar e inspeccionar originales de fuentes publicas
+        shell: bash
+        run: |
+          python - <<'PY'
+          import io, urllib.request, zipfile, re, pathlib, hashlib, json
+          root=pathlib.Path('evidencia');root.mkdir()
+          url='https://sti.eduscol.education.fr/sites/eduscol.education.fr.sti/files/ressources/pedagogiques/17359/17359-cypeproject-2024-2-sur-2.zip'
+          source='https://sti.eduscol.education.fr/ressources_pedagogiques/quantification-et-estimation-des-ouvrages-tout-corps-detat-avec-cype-project'
+          def req(start,end):
+              r=urllib.request.urlopen(urllib.request.Request(url,headers={'Range':f'bytes={start}-{end}','User-Agent':'Mozilla/5.0','Referer':source,'Accept-Encoding':'identity'}),timeout=45)
+              cr=r.headers.get('Content-Range','')
+              if r.status!=206 or not cr.startswith(f'bytes {start}-'):r.close();raise ValueError(f'Range not supported: {r.status} {cr}')
+              return r,cr
+          rows=[]
+          try:
+              with req(0,0)[0] as r:
+                  total=int(r.headers['Content-Range'].split('/')[-1]);r.read(1)
+              class Remote:
+                  def __init__(self):self.pos=0
+                  def seek(self,offset,whence=0):
+                      self.pos=offset if whence==0 else self.pos+offset if whence==1 else total+offset
+                      if self.pos<0:raise ValueError('negative seek')
+                      return self.pos
+                  def tell(self):return self.pos
+                  def seekable(self):return True
+                  def read(self,n=-1):
+                      if n<0:n=total-self.pos
+                      n=min(n,total-self.pos)
+                      if n<=0:return b''
+                      if n>128*1024*1024:raise ValueError('range read limit')
+                      start=self.pos;end=start+n-1
+                      with req(start,end)[0] as r:b=r.read(n+1)
+                      if len(b)!=n:raise ValueError('short range')
+                      self.pos+=n;return b
+              with zipfile.ZipFile(Remote()) as z:
+                  files=z.infolist()
+                  print('Archive bytes:',total,'Members:',len(files))
+                  candidates=[i for i in files if pathlib.PurePosixPath(i.filename).suffix.lower() in ('.dbd','.dat','.idx','.dbz','.bc3','.pdf')]
+                  groups={}
+                  for i in candidates:
+                      p=pathlib.PurePosixPath(i.filename);ext=p.suffix.lower()
+                      if ext in ('.dbd','.dat','.idx','.dbz','.bc3'):
+                          groups.setdefault(str(p.with_suffix('')),[]).append(i)
+                  selected=[];bytes_budget=160*1024*1024
+                  for key,items in sorted(groups.items(),key=lambda kv:(sum(i.compress_size for i in kv[1] if not i.filename.lower().endswith('.dbz')),kv[0])):
+                      exts={pathlib.PurePosixPath(i.filename).suffix.lower() for i in items}
+                      if not {'.dbd','.dat','.idx'}.issubset(exts):continue
+                      required=[i for i in items if not i.filename.lower().endswith('.dbz')]
+                      size=sum(i.compress_size for i in required)
+                      if size>bytes_budget or len(selected)>=40:continue
+                      selected.extend(required);bytes_budget-=size
+                  for i in candidates:
+                      if i.filename.lower().endswith('.pdf') and i.compress_size<3*1024*1024 and 'CORRECTION' in i.filename.upper() and bytes_budget>i.compress_size:
+                          selected.append(i);bytes_budget-=i.compress_size
+                  for ix,i in enumerate(selected):
+                      print('Extracting',i.filename,i.file_size,flush=True)
+                      try:
+                          b=z.read(i);p=pathlib.PurePosixPath(i.filename)
+                          if p.is_absolute() or '..' in p.parts:continue
+                          target=root/'nativos'/pathlib.Path(*p.parts);target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(b)
+                          row={'name':i.filename,'size':len(b),'sha256':hashlib.sha256(b).hexdigest(),'header':b[:32].hex()}
+                          if p.suffix.lower()=='.dbd':row['descriptor']=b[:350].decode('cp1252','replace')
+                          rows.append(row)
+                      except Exception as e:rows.append({'name':i.filename,'error':str(e)})
+          except Exception as e:rows.append({'error':str(e)})
+          (root/'inventario.json').write_text(json.dumps({'source':source,'url':url,'files':rows},ensure_ascii=False,indent=2))
+          print('INVENTARIO SELECTIVO',json.dumps(rows,ensure_ascii=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: muestras-francia-2024-selectivas
+          path: evidencia/
+          retention-days: 7
