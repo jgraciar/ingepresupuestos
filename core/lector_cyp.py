@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Lectura estructural, de solo lectura, de contenedores CYP v2 y v3.
+"""Lectura estructural, de solo lectura, de contenedores CYP v2 y v3, y auditoría de v1.
 
 No interpreta importes ni modifica la base de datos de una obra. Los registros
 se conservan como bytes hasta disponer de una interpretación contrastada.
@@ -43,6 +43,18 @@ class _Lector:
         except UnicodeError as e:
             raise FormatoCYPInvalido("Cadena UTF-16 no válida.") from e
 
+    def cadena8(self, n):
+        """Cadena histórica de un byte; no se usa como ruta de extracción."""
+        if not 1 <= n <= 65536:
+            raise FormatoCYPInvalido("Longitud de cadena histórica no válida.")
+        bruto = bytes(self.leer(n))
+        if b"\0" in bruto:
+            raise FormatoCYPInvalido("Cadena histórica con NUL.")
+        try:
+            return bruto.decode("cp1252")
+        except UnicodeError as e:
+            raise FormatoCYPInvalido("Cadena histórica no válida.") from e
+
     def fin(self):
         if self.pos != len(self.datos):
             raise FormatoCYPInvalido("Datos finales no interpretados.")
@@ -83,12 +95,13 @@ def _descomprimir(fuente, limite):
     return datos
 
 
-def _contenedor(datos):
+def _contenedor(datos, *, auditar_v1=False):
     l = _Lector(datos)
     version = l.entero()
-    if version not in (2, 3) or l.entero() != 1:
+    if version not in ((1,) if auditar_v1 else (2, 3)) or l.entero() != 1:
         raise FormatoCYPInvalido("Versión de contenedor no reconocida.")
-    l.cadena16(l.entero())  # Metadato de origen; no se publica.
+    cadena = l.cadena8 if version == 1 else l.cadena16
+    cadena(l.entero())  # Metadato de origen; no se publica.
     l.entero()  # Campo reservado de semántica pendiente.
     cantidad = l.entero()
     if not 3 <= cantidad <= 256:
@@ -97,7 +110,7 @@ def _contenedor(datos):
     tallos = set()
     for _ in range(cantidad):
         tam = l.entero(8 if version == 3 else 4)
-        nombre = PureWindowsPath(l.cadena16(l.entero()))
+        nombre = PureWindowsPath(cadena(l.entero()))
         tipo = nombre.suffix.lower()
         bloque = l.leer(tam)
         if tipo in (".dbd", ".idx", ".dat"):
@@ -112,7 +125,7 @@ def _contenedor(datos):
     return version, partes
 
 
-def _indexar(idx, datos, *, directo=False, auditar_huecos=False):
+def _indexar(idx, datos, *, directo=False, auditar_huecos=False, historico_v1=False):
     l = _Lector(idx)
     cabecera = bytes(l.leer(6))
     versiones = {b"\xff\xff\x04\x00\xff\xff": 4}
@@ -173,6 +186,18 @@ def _indexar(idx, datos, *, directo=False, auditar_huecos=False):
         metadatos = bytes(l.leer(len(idx) - l.pos))
         if len(metadatos)<4:
             raise FormatoCYPInvalido("Metadatos de índice truncados.")
+    elif historico_v1:
+        # El índice v4 de la primera generación comprimida tiene un
+        # bloque opcional precedido por 1, nombre de longitud u16 y 22
+        # bytes aún opacos. No confundirlos con bloques DAT ni publicarlos.
+        p = l.pos
+        marca = l.entero()
+        if marca == 1:
+            l.cadena8(l.entero(2))
+            l.leer(22)
+            metadatos = bytes(idx[p:l.pos])
+        elif marca != 0:
+            raise FormatoCYPInvalido("Terminador histórico no reconocido.")
     elif l.entero() != 0:
         raise FormatoCYPInvalido("Terminador de índice no reconocido.")
     l.fin()
@@ -198,6 +223,20 @@ def leer_cyp(fuente, *, limite=MAX_DESCOMPRIMIDO):
     version, partes = _contenedor(_descomprimir(fuente, limite))
     datos = partes[".dat"]
     registros, libres, bytes_libres, vi, meta, _ = _indexar(partes[".idx"], datos)
+    return BaseCYP(version, bytes(partes[".dbd"]), registros, len(datos),
+                   libres, bytes_libres, vi, meta)
+
+
+def auditar_cyp_v1(fuente, *, limite=MAX_DESCOMPRIMIDO):
+    """Auditoría explícita de v1: valida componentes y cobertura del índice.
+
+    Conserva el descriptor y metadatos opacos; no habilita importación
+    económica ni interpreta los registros de concepto o certificación.
+    """
+    version, partes = _contenedor(_descomprimir(fuente, limite), auditar_v1=True)
+    datos = partes[".dat"]
+    registros, libres, bytes_libres, vi, meta, _ = _indexar(
+        partes[".idx"], datos, historico_v1=True)
     return BaseCYP(version, bytes(partes[".dbd"]), registros, len(datos),
                    libres, bytes_libres, vi, meta)
 

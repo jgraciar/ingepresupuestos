@@ -3,7 +3,7 @@
 import gzip
 import struct
 import unittest
-from core.lector_cyp import leer_cyp, FormatoCYPInvalido
+from core.lector_cyp import leer_cyp, auditar_cyp_v1, FormatoCYPInvalido
 
 
 def u(n, ancho=4):
@@ -21,10 +21,11 @@ def indice(datos, entradas, libres=(), cola=0):
 
 
 def contenedor(version, partes, extra=b""):
-    autor="Prueba".encode("utf-16-le")
+    codificacion = "cp1252" if version == 1 else "utf-16-le"
+    autor="Prueba".encode(codificacion)
     b=u(version)+u(1)+u(len(autor))+autor+u(0)+u(len(partes))
     for nombre, datos in partes:
-        n=nombre.encode("utf-16-le")
+        n=nombre.encode(codificacion)
         b+=u(len(datos),8 if version==3 else 4)+u(len(n))+n+datos
     return gzip.compress(b+extra)
 
@@ -51,6 +52,31 @@ class LecturaCYPTest(unittest.TestCase):
             self.assertEqual(bytes(r.secundario),b"DEF")
             with self.assertRaises(TypeError):
                 b.registros[b"otro"]=r
+
+    def test_auditoria_v1_aislada(self):
+        dat = b"ABCxyDEF"
+        cola = u(1) + u(5, 2) + b"Autor" + bytes(22)
+        idx = indice(dat, [entrada(b"IC01", 0, 3, 3, 5)], [(3, 2)])[:-4] + cola
+        b = auditar_cyp_v1(ejemplo(1, idx))
+        self.assertEqual((b.version, b.version_indice, len(b.registros)), (1, 4, 1))
+        self.assertEqual(b.metadatos_indice, cola)
+        self.assertEqual(bytes(b.registros[b"IC01"].secundario), b"DEF")
+        self.assertEqual(auditar_cyp_v1(ejemplo(1)).metadatos_indice, b"")
+        with self.assertRaises(FormatoCYPInvalido):
+            leer_cyp(ejemplo(1, idx))
+
+    def test_auditoria_v1_rechaza_corrupcion(self):
+        dat = b"ABCxyDEF"
+        idx = indice(dat, [entrada(b"IC01", 0, 3, 3, 5)], [(3, 2)])[:-4]
+        cola = u(1) + u(5, 2) + b"Autor" + bytes(22)
+        casos = [ejemplo(1, idx + cola[:-1]), ejemplo(1, idx + cola + b"x"),
+                 ejemplo(1, idx + u(2)), ejemplo(1, idx + u(1) + u(0, 2) + bytes(22)),
+                 ejemplo(1, extra=b"x"), ejemplo(2),
+                 contenedor(1, [("a.dbd", b"a"), ("b.idx", b"b"), ("a.dat", b"c")]),
+                 contenedor(1, [("a.dbd", b"a"), ("a.idx", b"b"), ("a.dat", b"c"), ("a.dat", b"c")])]
+        for datos in casos:
+            with self.subTest(datos=datos[:10]), self.assertRaises(FormatoCYPInvalido):
+                auditar_cyp_v1(datos)
 
     def test_rechazar_huecos_solapamientos_y_limites(self):
         dat=b"ABCxyDEF"
