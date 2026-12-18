@@ -44,6 +44,21 @@ class MedicionPZH:
         return math.prod(v if v is not None else Decimal(1) for v in dimensiones)
 
 
+@dataclass(frozen=True)
+class MedicionPZHAuditada:
+    medicion: MedicionPZH
+    marca: int
+
+
+def auditar_mediciones_pzh(datos):
+    """Recupera marcas 0 y 1 con sus dimensiones, sin habilitar importación.
+
+    La marca se conserva aparte para no alterar el modelo histórico ni su
+    representación persistida. No determina una exclusión económica.
+    """
+    return _leer_tabla(datos,386,False,auditoria=True)
+
+
 def _error(mensaje):
     raise FormatoCYPInvalido(mensaje)
 
@@ -77,7 +92,7 @@ def leer_certificaciones_pzh(datos):
     return _leer_tabla(datos,474,True)
 
 
-def _leer_tabla(datos,directorio,certificacion):
+def _leer_tabla(datos,directorio,certificacion,*,auditoria=False):
     validar_cabecera_pzh(datos)
     n, inicio, fin, segundo = struct.unpack_from("<IIII", datos, directorio)
     if n==0 and datos[directorio:directorio+88]==bytes(88):
@@ -111,6 +126,7 @@ def _leer_tabla(datos,directorio,certificacion):
              and fin_indice+33*cantidad_seleccion == siguiente <= len(datos))):
         _error("Final de la tabla de mediciones no corroborado.")
     registros = {}
+    marcas = {}
     identificadores = set()
     secundarios = set()
     off = inicio
@@ -127,7 +143,7 @@ def _leer_tabla(datos,directorio,certificacion):
         identificadores.add(ident)
         secundarios.add(copia)
         r = datos[off+12:limite]
-        if r[0] != 0 or (not certificacion and r[29] != 1) or (certificacion and r[29] == 0):
+        if r[0] not in ((0,1) if auditoria and not certificacion else (0,)) or (not certificacion and r[29] != 1) or (certificacion and r[29] == 0):
             _error("Variante de registro de medición no contrastada.")
         padre,hijo = _clave(r[1:29])
         valores = {}
@@ -164,6 +180,7 @@ def _leer_tabla(datos,directorio,certificacion):
         registros[off] = MedicionPZH(padre,hijo,ident,valores.get(4,b""),
                                      *(valores.get(t) for t in range(12,16)),
                                      r[29],valores.get(1),valores.get(2),valores.get(16),valores.get(3),copia)
+        marcas[off] = r[0]
         off = limite
     if len(registros) != n or off != fin:
         _error("Número de mediciones no corroborado.")
@@ -205,4 +222,6 @@ def _leer_tabla(datos,directorio,certificacion):
             return grupos
         if agrupar(ordenes[0]) != agrupar(ordenes[1]):
             _error("Orden intrafase no corroborado por ambos índices.")
+    if auditoria:
+        return tuple(MedicionPZHAuditada(registros[ptr],marcas[ptr]) for ptr in ordenes[0])
     return tuple(registros[ptr] for ptr in ordenes[0])

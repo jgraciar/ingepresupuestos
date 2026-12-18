@@ -28,7 +28,22 @@ class RelacionPZH:
         return self.campos.get(14)
 
 
+@dataclass(frozen=True)
+class RelacionPZHAuditada:
+    relacion: RelacionPZH
+    sufijo_opaco: bytes
+
+
+def auditar_relaciones_pzh(datos):
+    """Admite el sufijo terminal 29 observado, sin asignarle semántica."""
+    return _leer_relaciones_pzh(datos,auditoria=True)
+
+
 def leer_relaciones_pzh(datos):
+    return _leer_relaciones_pzh(datos)
+
+
+def _leer_relaciones_pzh(datos,*,auditoria=False):
     validar_cabecera_pzh(datos)
     n, inicio, fin, segundo, tercero = struct.unpack_from("<5I", datos, 122)
     if not (n <= 1_000_000 and 570 <= inicio <= fin <= segundo <= tercero <= len(datos)
@@ -45,6 +60,7 @@ def leer_relaciones_pzh(datos):
     if limite > len(datos) or (siguientes and limite != min(siguientes)):
         raise FormatoCYPInvalido("Final de relaciones no corroborado.")
     registros = {}
+    opacos = {}
     ident = set()
     ordenes = set()
     secundarios = {}
@@ -63,12 +79,19 @@ def leer_relaciones_pzh(datos):
         if not all(k and all(x>=32 and x!=127 for x in k) for k in (padre,hijo)):
             raise FormatoCYPInvalido("Código de relación no válido.")
         campos = {}
+        opaco = b""
         q=28
         while q<len(r):
             tag=r[q]
             q+=1
             if tag in campos:
                 raise FormatoCYPInvalido("Campo de relación repetido.")
+            if auditoria and tag==29 and len(r)-q==2:
+                # Dos bytes de un sufijo terminal; no se proyectan como
+                # precio, cantidad ni indicador de certificación.
+                opaco=r[q-1:]
+                q=len(r)
+                continue
             ancho=2 if tag in (1,2,3) else 8 if 14<=tag<=18 else 0
             if not ancho or q+ancho>len(r):
                 raise FormatoCYPInvalido("Campo de relación no interpretado o truncado.")
@@ -80,6 +103,7 @@ def leer_relaciones_pzh(datos):
             campos[tag]=v
             q+=ancho
         registros[pos]=(padre,hijo,i,orden,secundario,MappingProxyType(campos))
+        opacos[pos]=opaco
         ident.add(i)
         ordenes.add(orden)
         secundarios[secundario]=pos
@@ -109,4 +133,6 @@ def leer_relaciones_pzh(datos):
         if ptr is None or ptr in seleccion or clave(e[:28],32,2)!=registros[ptr][:2]:
             raise FormatoCYPInvalido("Selección de relación incoherente.")
         seleccion.add(ptr)
+    if auditoria:
+        return tuple(RelacionPZHAuditada(RelacionPZH(*registros[p],p in seleccion),opacos[p]) for p in orden_final)
     return tuple(RelacionPZH(*registros[p],p in seleccion) for p in orden_final)

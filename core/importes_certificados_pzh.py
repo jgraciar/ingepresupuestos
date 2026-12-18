@@ -26,7 +26,7 @@ class ConceptoEconomicoPZH:
     campos_previos: tuple[tuple[int, bytes], ...]
 
 
-def _prefijo_economico_pzh(r,identidad):
+def _prefijo_economico_pzh(r,identidad,*,auditoria=False):
     j=13
     precio=None
     campos={}
@@ -53,6 +53,14 @@ def _prefijo_economico_pzh(r,identidad):
             j+=2
         elif t in (2,14,15,16,17,18):
             j+=1
+        elif auditoria and t in (42,43):
+            # Par de campos de ocho bytes observado en conceptos sin
+            # campo de precio 9. Se conservan, jamás se usan como precio.
+            if t==42 and (j+17>len(r) or r[j+8]!=43):
+                raise FormatoCYPInvalido("Par de campos opacos no contrastado.")
+            if t==43 and 42 not in campos:
+                raise FormatoCYPInvalido("Campo opaco sin su pareja.")
+            j+=8
         elif t in (10,12,26,32,33,37,38,52,53,55,66):
             j+=8
         elif t==58:
@@ -80,11 +88,20 @@ def leer_conceptos_economicos_pzh(datos):
     Los campos adicionales observados se conservan como bytes. Los
     registros sin precio mantienen None. No autoriza relaciones ambiguas.
     """
+    return _leer_conceptos_economicos_pzh(datos)
+
+
+def auditar_conceptos_economicos_pzh(datos):
+    """Amplía solo la lectura de campos opacos conocidos, sin importarlos."""
+    return _leer_conceptos_economicos_pzh(datos,auditoria=True)
+
+
+def _leer_conceptos_economicos_pzh(datos,*,auditoria=False):
     from core.auditoria_estructura_pzh import leer_identidades_pzh
     conceptos=[]
     for c in leer_identidades_pzh(datos):
         longitud=struct.unpack_from("<I",datos,c.offset)[0]
-        conceptos.append(_prefijo_economico_pzh(datos[c.offset+8:c.offset+8+longitud],c))
+        conceptos.append(_prefijo_economico_pzh(datos[c.offset+8:c.offset+8+longitud],c,auditoria=auditoria))
     return tuple(conceptos)
 
 
