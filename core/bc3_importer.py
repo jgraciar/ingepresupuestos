@@ -91,6 +91,9 @@ _SIMBOLO_DIVISA = {'EUR': '€', 'USD': 'US$', 'PEN': 'S/'}
 # Decimales de la línea de medición (DSP del ~K; el defecto de la spec).
 _DSP = 2
 
+_CAMPOS_K = ('ci', 'gg', 'bi', 'baja', 'iva')
+_ETIQUETAS_K = {'ci': 'CI', 'gg': 'GG', 'bi': 'BI', 'baja': 'baja', 'iva': 'IVA'}
+
 # Tope del nivel de título: el que la app sabe pintar (theme.NIVEL_MAX).
 _NIVEL_MAX = 9
 
@@ -199,11 +202,27 @@ def _sub(campo: str) -> list[str]:
     return [s.strip(' \t\r\n') for s in campo.split('\\')]
 
 
+def _porcentaje_k(texto: str | None) -> dict:
+    """Distingue omisión, campo vacío, valor inválido y cero explícito.
+
+    Un porcentaje BC3 es un número decimal sin agrupación de miles. Se
+    tolera la coma decimal, como en la lectura histórica. No se convierte
+    texto parcialmente numérico ni valores no finitos en porcentajes.
+    """
+    valor = None
+    if texto and re.fullmatch(r'[+-]?(?:[0-9]+(?:[.,][0-9]*)?|[.,][0-9]+)', texto):
+        n = float(texto.replace(',', '.'))
+        if math.isfinite(n):
+            valor = n
+    return {'texto': texto, 'valor': valor}
+
+
 def leer_bc3(ruta: str) -> dict:
     """Lee el archivo y devuelve su modelo en memoria:
 
     ``{'nombre_archivo', 'codificacion', 'version', 'programa', 'divisa',
-       'k': {'ci','gg','bi','baja','iva'}, 'conceptos': {cod: {...}},
+       'k': {'ci','gg','bi','baja','iva'}, 'k_origen': {campo: {'texto', 'valor'}},
+       'conceptos': {cod: {...}},
        'descomp': {cod: [(hijo, factor, rend, [cods_pct])...]},
        'textos': {cod: str}, 'mediciones': [ {...} ], 'raiz': cod|None,
        'capitulos': set}``
@@ -221,7 +240,8 @@ def leer_bc3(ruta: str) -> dict:
     bc3 = {
         'nombre_archivo': nombre, 'codificacion': enc, 'version': '',
         'programa': '', 'divisa': '', 'tipo_info': '',
-        'k': {'ci': 0.0, 'gg': 0.0, 'bi': 0.0, 'baja': 0.0, 'iva': 0.0},
+        'k': dict.fromkeys(_CAMPOS_K, 0.0),
+        'k_origen': {k: _porcentaje_k(None) for k in _CAMPOS_K},
         'conceptos': {}, 'descomp': {}, 'textos': {}, 'mediciones': [],
         'decimales_medicion': 2, 'decimales_linea_medicion': 2,
         'rendimientos_vacios_exportador': 0,
@@ -275,9 +295,14 @@ def leer_bc3(ruta: str) -> dict:
             bc3['decimales_medicion'] = ds
             bc3['decimales_linea_medicion'] = dsp
             if len(f) > 1:
-                pct = _sub(f[1]) + [''] * 5
-                for i, k in enumerate(('ci', 'gg', 'bi', 'baja', 'iva')):
-                    bc3['k'][k] = _num(pct[i])
+                pct = _sub(f[1])
+                for i, k in enumerate(_CAMPOS_K):
+                    origen = _porcentaje_k(pct[i] if i < len(pct) else None)
+                    bc3['k_origen'][k] = origen
+                    # Mantener el cero operativo y el pie inactivo para
+                    # fuentes sin valor; la procedencia evita confundirlo
+                    # con un cero declarado por el archivo.
+                    bc3['k'][k] = origen['valor'] if origen['valor'] is not None else 0.0
         elif letra == 'C':
             codigos = [c for c in _sub(f[0]) if c] if f else []
             if not codigos:
@@ -850,6 +875,19 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
     c, d, caps = bc3['conceptos'], bc3['descomp'], bc3['capitulos']
     raiz = bc3['raiz']
     avisos: list[str] = []
+    origen_k = bc3.get('k_origen', {})
+    if origen_k:
+        sin_declarar = [_ETIQUETAS_K[k] for k in ('gg', 'bi', 'iva')
+                        if origen_k[k]['texto'] in ('', None)]
+        invalidos = [_ETIQUETAS_K[k] for k in _CAMPOS_K
+                     if origen_k[k]['texto'] not in ('', None)
+                     and origen_k[k]['valor'] is None]
+        if sin_declarar:
+            avisos.append('Porcentajes no declarados en ~K: ' + ', '.join(sin_declarar)
+                          + '. El pie permanece inactivo; contrastar con el documento contractual.')
+        if invalidos:
+            avisos.append('Porcentajes inválidos en ~K: ' + ', '.join(invalidos)
+                          + '. No se interpretan como valores declarados.')
 
     if raiz:
         tops = [(h, fa, re_) for h, fa, re_, _p in d.get(raiz, [])]
@@ -1143,6 +1181,7 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
         'moneda': _DIVISAS.get(bc3['divisa'] or ''),
         'bc3_especificaciones': specs,
         'bc3_avisos': avisos,
+        'bc3_k_origen': origen_k,
         'bc3_precio_raiz': float(raiz_c.get('precio') or 0) if raiz else None,
         'bc3_metrados_desglosados': n_med_ok,
         'bc3_auxiliares': auxiliares,
@@ -1554,3 +1593,4 @@ def resumen_biblioteca(r: dict) -> str:
                    "coinciden con su propia descomposición: se usó la "
                    "descomposición, como indica el formato FIEBDC."]
     return '\n'.join(lineas)
+
