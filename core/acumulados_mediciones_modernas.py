@@ -21,7 +21,7 @@ class AcumuladoMedicion:
     fin_interpretado: int
 
 
-def _leer_campos(datos, m, familia):
+def _leer_campos(datos, m, familia, *, auditoria_12_11=False):
     p=m.fin_interpretado
     fin=m.fin_registro
     if not 0<=p<fin<=len(datos) or familia not in (10,12):
@@ -49,7 +49,14 @@ def _leer_campos(datos, m, familia):
             if not math.isfinite(d) or abs(d)>10**15:raise ValueError('Cantidad no válida.')
             x=Decimal(str(d))
         valores[t,k]=x
-    if (20,0) not in valores:raise ValueError('Indicador principal ausente.')
+    if (20,0) not in valores:
+        # Variante observada en 12/11: un acumulado principal y, en
+        # algunos casos, un parcial sin indicador explícito. No sustituir
+        # el indicador ausente por cero ni inferir su inclusión.
+        permitidos={(23,0),(26,0)}
+        if not (auditoria_12_11 and familia==12 and (23,0) in valores
+                and set(valores)<=permitidos and p<fin and datos[p] in (27,44)):
+            raise ValueError('Indicador principal ausente.')
     def recoger(t):return tuple(sorted((k,v) for (a,k),v in valores.items() if a==t))
     return AcumuladoMedicion(m,recoger(20),recoger(21),recoger(tag_acumulado),valores.get((26,0)),valores.get((22,0)),p)
 

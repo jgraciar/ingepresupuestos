@@ -6,7 +6,9 @@ from dataclasses import dataclass
 from decimal import Decimal, ROUND_HALF_UP, localcontext
 from math import prod
 import re
-from core.acumulados_mediciones_modernas import leer_acumulados_modernos
+import struct
+from core.acumulados_mediciones_modernas import leer_acumulados_modernos, _leer_campos
+from core.mediciones_modernas import leer_mediciones_modernas
 
 D = Decimal
 _NUM = re.compile(rb'[+-]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)')
@@ -21,20 +23,22 @@ class SufijoMedicion:
     fin_interpretado: int
 
 
-def _leer_sufijo(datos, r):
+def _leer_sufijo(datos, r, *, variante_12_11=False):
     p, fin = r.fin_interpretado, r.medicion.fin_registro
     if not 0 <= p <= fin <= len(datos):
         raise ValueError('Límites de sufijo incoherentes.')
-    campos = {}; ultimo = 0
+    campos = {}; ultimo = 0; terminado = False
+    anchos = {27:1,28:1,29:1,44:8,48:1,67:1} if variante_12_11 else {27:10,48:1,67:1}
     while p < fin:
         t = datos[p]; p += 1
         if t == 0:
             if p != fin: raise ValueError('Terminador anticipado.')
+            terminado = True
             break
         if t <= ultimo: raise ValueError('Orden de sufijo incoherente.')
         ultimo = t
-        if t in (27, 48, 67):
-            n = 10 if t == 27 else 1
+        if t in anchos:
+            n = anchos[t]
             if p+n >= fin: raise ValueError('Campo de sufijo truncado.')
             campos[t] = datos[p:p+n]; p += n
         elif t in (49, 57, 69):
@@ -44,6 +48,8 @@ def _leer_sufijo(datos, r):
             campos[t] = datos[p+1:z]; p = z+1
         else:
             p -= 1; break
+    if variante_12_11 and (not terminado or p != fin or not {44,49}<=campos.keys()):
+        raise ValueError('Sufijo 12/11 no contrastado.')
     expresion = campos.get(57); factor = None
     if expresion is not None and campos.get(67) == b'\x01' and len(expresion) <= 64 and _NUM.fullmatch(expresion):
         v = D(expresion.decode('ascii'))
@@ -53,6 +59,20 @@ def _leer_sufijo(datos, r):
 
 def leer_formulas_mediciones(datos):
     return tuple(_leer_sufijo(datos, r) for r in leer_acumulados_modernos(datos))
+
+
+def auditar_formulas_mediciones_12_11(datos):
+    """Lectura estructural exclusiva de la cabecera observada 12/11.
+
+    Conserva el indicador ausente y los campos de sufijo sin atribuirles
+    semántica. No modifica la admisión del importador ni las revisiones
+    anteriores. Cualquier estructura distinta debe contrastarse aparte.
+    """
+    if len(datos)<4 or struct.unpack_from('<HH',datos)!=(12,11):
+        raise ValueError('Se requiere una cabecera 12/11.')
+    return tuple(_leer_sufijo(datos,_leer_campos(datos,m,12,auditoria_12_11=True),
+                              variante_12_11=True)
+                 for m in leer_mediciones_modernas(datos))
 
 
 def reglas_parcial(s):
