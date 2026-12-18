@@ -93,6 +93,7 @@ class InterfazHistoricaTest(unittest.TestCase):
         try:
             from PySide6.QtWidgets import QApplication
             from PySide6.QtTest import QTest
+            from PySide6.QtCore import QCoreApplication,QEvent
         except ImportError:
             self.skipTest('Dependencia gráfica no instalada.')
         from pathlib import Path
@@ -102,7 +103,10 @@ class InterfazHistoricaTest(unittest.TestCase):
         from time import monotonic
         from core import database as db
         from views.importar_historico_dialog import DialogoImportarHistorico
-        app=QApplication.instance() or QApplication([])
+        # Mantener QApplication viva mientras pytest limpia referencias Qt.
+        global _app_historica
+        _app_historica=QApplication.instance() or QApplication([])
+        app=_app_historica
         def esperar(d):
             limite=monotonic()+15
             while d._trabajo is not None and monotonic()<limite:
@@ -126,6 +130,9 @@ class InterfazHistoricaTest(unittest.TestCase):
             finally:
                 if d._trabajo is not None:d._trabajo.wait()
                 d.close()
+                d.deleteLater()
+                QCoreApplication.sendPostedEvents(None,QEvent.Type.DeferredDelete)
+                app.processEvents()
 
 
 if __name__=='__main__':unittest.main()

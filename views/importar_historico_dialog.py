@@ -132,7 +132,12 @@ class DialogoImportarHistorico(QDialog):
         self._iniciar('importar',guardar)
 
     def _terminado(self):
-        t=self._trabajo;self._trabajo=None;t.deleteLater()
+        t=self._trabajo
+        # finished puede emitirse antes de que Qt termine la limpieza del
+        # hilo. Esperar antes de destruir su QObject y habilitar el diálogo.
+        t.wait()
+        self._trabajo=None
+        t.deleteLater()
         if t.error:self.estado.setText(t.error)
         elif self._fase=='revision':
             self.vista=v=t.resultado
