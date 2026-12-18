@@ -1,0 +1,110 @@
+name: Extraer datos nativos de muestras historicas
+on:
+  push:
+    branches: [diagnostico-descarga-obras-oficiales]
+    paths: ['.github/workflows/muestras-menfis-nativas.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  descarga:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Descargar e inspeccionar originales de fuentes publicas
+        shell: bash
+        run: |
+          python - <<'PY'
+          import concurrent.futures, hashlib, io, json, pathlib, urllib.request, zipfile, re
+          root=pathlib.Path('evidencia'); root.mkdir(exist_ok=True)
+          sources=json.loads("[[\"instalador-libre\",\"https://ingra.es/exe/Menfis_5.6.0e_libre.exe\",\"https://ingra.es/ingra.productos.htm\",\"Menfis_5.6.0e_libre.exe\"],[\"publico-2\",\"https://www.juntadeandalucia.es/sites/default/files/inline-files/2025/02/MenfisReader_1.zip\",\"https://www.juntadeandalucia.es/organismos/aopja/areas/transferencia-difusion/documentacion-tecnica/paginas/banco-precios.html\",\"MenfisReader_1.zip\"]]")
+          limit=128*1024*1024
+          def inspect(data,name,depth=0):
+              row={'name':name,'size':len(data),'sha256':hashlib.sha256(data).hexdigest(),'header':data[:64].hex()}
+              ext=pathlib.Path(name).suffix.lower()
+              if ext=='.bc3':
+                  row['bc3_header']=data[:512].decode('cp1252','replace').splitlines()[0] if data else ''
+              if depth<2 and zipfile.is_zipfile(io.BytesIO(data)):
+                  row['members']=[]
+                  with zipfile.ZipFile(io.BytesIO(data)) as z:
+                      total=0
+                      for i in z.infolist():
+                          if i.is_dir(): continue
+                          total+=i.file_size
+                          if i.file_size>limit or total>2*limit:
+                              row['members'].append({'name':i.filename,'size':i.file_size,'skipped':'limit'});continue
+                          try: row['members'].append(inspect(z.read(i),i.filename,depth+1))
+                          except Exception as e: row['members'].append({'name':i.filename,'error':str(e)})
+              return row
+          def fetch(item):
+              key,url,source,name=item
+              row={'id':key,'url':url,'source':source}
+              try:
+                  req=urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0','Referer':source,'Accept':'*/*'})
+                  with urllib.request.urlopen(req,timeout=50) as r:
+                      data=r.read(limit+1); row.update(final_url=r.geturl(),http=r.status,content_type=r.headers.get('Content-Type'),content_disposition=r.headers.get('Content-Disposition'))
+                  if len(data)>limit: raise ValueError('size limit')
+                  info=inspect(data,name)
+                  if data.lstrip().lower().startswith((b'<!doctype html',b'<html')) or ('text/html' in (row.get('content_type') or '').lower() and 'members' not in info and not data.startswith(b'%PDF')):
+                      row.update(error='HTML instead of file',response=info);return row
+                  if name.lower().endswith('.zip') and 'members' not in info:
+                      row.update(error='Not a valid ZIP',response=info);return row
+                  if name.lower().endswith('.pdf') and not data.startswith(b'%PDF'):
+                      row.update(error='Not a valid PDF',response=info);return row
+                  folder=root/key;folder.mkdir()
+                  (folder/name).write_bytes(data);row['download']=info
+              except Exception as e: row['error']=str(e)
+              return row
+          with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
+              rows=list(pool.map(fetch,sources))
+          import struct
+          magic=bytes.fromhex('d0cf11e0a1b11ae1')
+          def cfb_dirs(data):
+              if not data.startswith(magic):return []
+              ss=1<<struct.unpack_from('<H',data,30)[0]
+              if ss not in (512,4096):return []
+              count=struct.unpack_from('<I',data,44)[0]
+              first=struct.unpack_from('<I',data,48)[0]
+              ids=[x for x in struct.unpack_from('<109I',data,76) if x<0xfffffffa][:count]
+              def sector(i):return data[(i+1)*ss:(i+2)*ss]
+              fat=[]
+              for i in ids:
+                  buf=sector(i)
+                  if len(buf)!=ss:break
+                  fat.extend(struct.unpack('<'+str(ss//4)+'I',buf))
+              chain=[];seen=set();i=first
+              while i<len(fat) and i not in seen and len(chain)<10000:
+                  seen.add(i);chain.append(sector(i));i=fat[i]
+              raw=b''.join(chain);dirs=[]
+              for off in range(0,len(raw)-127,128):
+                  entry=raw[off:off+128];n=struct.unpack_from('<H',entry,64)[0];typ=entry[66]
+                  if typ in (1,2,5) and 2<=n<=64:
+                      dirs.append({'name':entry[:n-2].decode('utf-16le','replace'),'type':typ,'size':struct.unpack_from('<Q',entry,120)[0]})
+              return dirs
+          inventory=[]
+          for row in rows:
+              if 'download' not in row:continue
+              path=root/row['id']/row['download']['name']
+              with zipfile.ZipFile(path) as z:
+                  folder=root/'nativos'/row['id'];folder.mkdir(parents=True,exist_ok=True)
+                  for item in z.infolist():
+                      if not item.filename.lower().endswith(('.men','.mez')):continue
+                      data=z.read(item)
+                      if not (data.startswith(magic) or data.startswith(b'\x00\x01\x00\x00Standard Jet DB')):continue
+                      name=pathlib.PurePosixPath(item.filename).name
+                      (folder/name).write_bytes(data)
+                      result={'original_path':item.filename,'source':row['url'],'size':len(data),'sha256':hashlib.sha256(data).hexdigest(),
+                       'container':'CFB/OLE' if data.startswith(magic) else 'Jet DB','streams':cfb_dirs(data)}
+                      inventory.append(result)
+              path.unlink()
+          (root/'inventario-nativos.json').write_text(json.dumps(inventory,ensure_ascii=False,indent=2))
+          print('MENFIS NATIVE INVENTORY',json.dumps(inventory,ensure_ascii=False))
+          (root/'inventario.json').write_text(json.dumps(rows,ensure_ascii=False,indent=2))
+          print(json.dumps(rows,ensure_ascii=False,indent=2),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: muestras-menfis-nativas
+          path: evidencia/
+          retention-days: 7
