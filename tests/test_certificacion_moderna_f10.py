@@ -45,5 +45,15 @@ class CertificacionModernaTest(unittest.TestCase):
         c=bytearray(b);c[-1]=1
         with self.assertRaises(ValueError):list(_registros(bytes(c),t,(16,10,9)))
 
+    def test_fecha_con_campo_adicional_opaco(self):
+        num=b'\x01\0';clase=b'\x05';fecha=b'20110131'
+        valor=struct.pack('<d',7.4)
+        payload=b'\x01'+fecha+b'\x02'+num+b'\x03'+clase+b'\x0c\x01'+valor+b'\0'
+        b,t=tabla(payload,(fecha,num,clase))
+        with patch('core.certificacion_moderna_f10._tablas',return_value={3:t}):
+            with self.assertRaises(ValueError):leer_fechas_f10(b)
+            f=leer_fechas_f10(b,ampliar_f10=True)[0]
+            self.assertEqual(dict(f.campos)[12,1],valor)
+
 
 if __name__=='__main__':unittest.main()

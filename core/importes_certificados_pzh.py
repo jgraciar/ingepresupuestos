@@ -7,78 +7,93 @@ medición. El importe del periodo se obtiene por diferencia de acumulados.
 No se reconstruyen precios históricos ni se interpreta el pie contractual.
 """
 from collections import defaultdict
+from dataclasses import dataclass
 from decimal import Decimal as D, ROUND_HALF_UP, localcontext
 import struct
 import math
 from types import MappingProxyType
 from core.lector_cyp import FormatoCYPInvalido
-from core.mediciones_pzh import leer_certificaciones_pzh, validar_cabecera_pzh
+from core.mediciones_pzh import leer_certificaciones_pzh
+
+
+@dataclass(frozen=True)
+class ConceptoEconomicoPZH:
+    identificador: int
+    codigo: bytes
+    unidad: bytes | None
+    resumen: bytes | None
+    precio: D | None
+    campos_previos: tuple[tuple[int, bytes], ...]
+
+
+def _prefijo_economico_pzh(r,identidad):
+    j=13
+    precio=None
+    campos={}
+    while j<len(r):
+        t=r[j];j+=1
+        if t in campos:
+            raise FormatoCYPInvalido("Campo anterior al precio duplicado.")
+        inicio=j
+        if t==9:
+            if j+8>len(r):
+                raise FormatoCYPInvalido("Precio truncado.")
+            v=struct.unpack_from("<d",r,j)[0]
+            if not math.isfinite(v) or abs(v)>1e15:
+                raise FormatoCYPInvalido("Precio no finito o fuera de alcance.")
+            precio=D(str(v))
+            break
+        if t in (3,4,5,6,7):
+            z=r.find(b"\x00",j)
+            if z<0:
+                raise FormatoCYPInvalido("Campo textual truncado.")
+            campos[t]=r[j:z];j=z+1
+            continue
+        if t in (1,8):
+            j+=2
+        elif t in (2,14,15,16,17,18):
+            j+=1
+        elif t in (10,12,26,32,33,37,38,52,53,55,66):
+            j+=8
+        elif t==58:
+            if j>=len(r):
+                raise FormatoCYPInvalido("Indicador final truncado.")
+            campos[t]=r[j:]
+            break
+        elif t==61 and r[j:]==b"\x02":
+            # Patrón terminal observado en conceptos sin precio. Conservar
+            # los bytes y la ausencia, nunca sustituir por precio cero.
+            campos[t]=r[j:]
+            break
+        else:
+            raise FormatoCYPInvalido("Campo anterior al precio no interpretado.")
+        if j>len(r):
+            raise FormatoCYPInvalido("Campo de concepto truncado.")
+        campos[t]=r[inicio:j]
+    return ConceptoEconomicoPZH(identidad.identificador,identidad.codigo,
+        campos.get(5),campos.get(6),precio,tuple(campos.items()))
+
+
+def leer_conceptos_economicos_pzh(datos):
+    """Lee por identidad física; los códigos truncados pueden repetirse.
+
+    Los campos adicionales observados se conservan como bytes. Los
+    registros sin precio mantienen None. No autoriza relaciones ambiguas.
+    """
+    from core.auditoria_estructura_pzh import leer_identidades_pzh
+    conceptos=[]
+    for c in leer_identidades_pzh(datos):
+        longitud=struct.unpack_from("<I",datos,c.offset)[0]
+        conceptos.append(_prefijo_economico_pzh(datos[c.offset+8:c.offset+8+longitud],c))
+    return tuple(conceptos)
 
 
 def leer_precios_pzh(datos):
-    validar_cabecera_pzh(datos)
-    n,inicio,fin,_=struct.unpack_from("<IIII",datos,34)
-    siguiente=struct.unpack_from("<I",datos,126)[0]
-    if not 570<=inicio<=fin<=siguiente<=len(datos) or siguiente!=fin+17*n or n>1000000:
-        raise FormatoCYPInvalido("Directorio de conceptos incoherente.")
     precios={}
-    referencias={}
-    pos=inicio
-    for i in range(n):
-        if pos+8>fin:
-            raise FormatoCYPInvalido("Registro de concepto truncado.")
-        longitud,ident=struct.unpack_from("<II",datos,pos)
-        limite=pos+8+longitud
-        if not 13<=longitud<=65536 or limite>fin or ident!=i:
-            raise FormatoCYPInvalido("Longitud o identidad de concepto incoherente.")
-        r=datos[pos+8:limite]
-        k=r[:13].rstrip(b" ")
-        if not k or any(x<32 or x==127 for x in k) or k in precios:
-            raise FormatoCYPInvalido("Código de concepto no contrastado.")
-        j=13
-        precio=None
-        while j<len(r):
-            t=r[j]
-            j+=1
-            if t==9:
-                if j+8>len(r):
-                    raise FormatoCYPInvalido("Precio truncado.")
-                v=struct.unpack_from("<d",r,j)[0]
-                if not math.isfinite(v) or abs(v)>1e15:
-                    raise FormatoCYPInvalido("Precio no finito o fuera de alcance.")
-                precio=D(str(v))
-                break
-            if t in (4,5,6,7):
-                z=r.find(b"\x00",j)
-                if z<0:
-                    raise FormatoCYPInvalido("Campo textual truncado.")
-                j=z+1
-            elif t in (1,8):
-                j+=2
-            elif t in (2,14,15,16,17,18):
-                j+=1
-            elif t in (10,12,32,33,37,38,52,53,55,66):
-                j+=8
-            elif t==58:
-                if j>=len(r):
-                    raise FormatoCYPInvalido("Indicador final truncado.")
-                break
-            else:
-                raise FormatoCYPInvalido("Campo anterior al precio no interpretado.")
-            if j>len(r):
-                raise FormatoCYPInvalido("Campo de concepto truncado.")
-        precios[k]=precio
-        referencias[pos]=k
-        pos=limite
-    if pos!=fin:
-        raise FormatoCYPInvalido("Extensión de conceptos no corroborada.")
-    vistos=set()
-    for i in range(n):
-        r=datos[fin+17*i:fin+17*(i+1)]
-        ptr=struct.unpack_from("<I",r,13)[0]
-        if ptr in vistos or referencias.get(ptr)!=r[:13].rstrip(b" "):
-            raise FormatoCYPInvalido("Índice de precios incoherente.")
-        vistos.add(ptr)
+    for i,c in enumerate(leer_conceptos_economicos_pzh(datos)):
+        if c.identificador!=i or c.codigo in precios:
+            raise FormatoCYPInvalido("Código o identidad de concepto no contrastado.")
+        precios[c.codigo]=c.precio
     return MappingProxyType(precios)
 
 

@@ -48,9 +48,12 @@ def _texto(r,p,pref):
     return r[p:z],z+1
 
 
-def leer_pie_nativo(datos):
+def leer_pie_nativo(datos, *, ampliar_f10=False):
     i=leer_indice_conceptos(datos);fam=i.familia
-    if (fam,i.revision) not in ((10,2),(12,0),(12,9),(12,10),(12,11)):raise ValueError('Variante no contrastada.')
+    if ampliar_f10 and (fam,i.revision) not in ((10,0),(10,2)):
+        raise ValueError('Variante histórica ampliada no contrastada.')
+    if (fam,i.revision) not in ((10,2),(12,0),(12,9),(12,10),(12,11)) and not ampliar_f10:
+        raise ValueError('Variante no contrastada.')
     ts=_tablas(datos); encontrados={}
     def guardar(nombre,v):
         if nombre in encontrados:raise ValueError('Variable económica duplicada.')
@@ -63,6 +66,7 @@ def leer_pie_nativo(datos):
             v=None
             if r[p]==2:
                 s,p=_texto(r,p,b'\x02')
+                if ampliar_f10:s=s.rstrip(b' ')
                 if not re.fullmatch(rb'[0-9]+(?:[.,][0-9]+)?',s):raise ValueError('Porcentaje textual inválido.')
                 v=D(s.decode('ascii').replace(',','.'))
             _,p=_texto(r,p,b'\x03')

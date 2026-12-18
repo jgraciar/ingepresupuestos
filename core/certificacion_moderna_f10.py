@@ -26,9 +26,9 @@ class RelacionFase:
     campos: tuple
 
 
-def _tablas(datos):
+def _tablas(datos, *, ampliar_f10=False):
     ind=leer_indice_conceptos(datos)
-    if (ind.familia,ind.revision)!=(10,2):
+    if (ind.familia,ind.revision) not in (((10,0),(10,2)) if ampliar_f10 else ((10,2),)):
         raise ValueError('Variante de fases no contrastada.')
     d=struct.unpack_from('<I',datos,4)[0];fin=struct.unpack_from('<Q',datos,d+3)[0]
     tablas={}
@@ -94,12 +94,16 @@ def _campos(b,p,anchos,textos=(),indexados=(),numeros=()):
     raise ValueError('Falta terminador.')
 
 
-def leer_fechas_f10(datos):
-    tabla=_tablas(datos).get(3)
+def leer_fechas_f10(datos, *, ampliar_f10=False):
+    tabla=_tablas(datos,ampliar_f10=ampliar_f10).get(3)
     if tabla is None:return ()
     resultado=[]
     for b,keys in _registros(datos,tabla,(16,10,9)):
-        v=_campos(b,0,{1:8,2:2,3:1,4:4,5:1,8:9,36:1,41:9},(6,),(8,41),(8,41))
+        anchos={1:8,2:2,3:1,4:4,5:1,8:9,36:1,41:9}
+        # Un campo indexado adicional se conserva como bytes sin atribuirle
+        # significado de importe certificado o de calendario.
+        if ampliar_f10:anchos[12]=9
+        v=_campos(b,0,anchos,(6,),(8,12,41) if ampliar_f10 else (8,41),(8,41))
         f=v.get((1,0),b' '*8);c=v.get((3,0));num=v.get((2,0),b'\0\0')
         if c is None or keys!=(f,num,c):raise ValueError('Clave de fecha incoherente.')
         f=f.rstrip(b' ');n=int.from_bytes(num,'little') or None
@@ -110,8 +114,8 @@ def leer_fechas_f10(datos):
     return tuple(resultado)
 
 
-def leer_relaciones_fase_f10(datos):
-    tabla=_tablas(datos).get(8)
+def leer_relaciones_fase_f10(datos, *, ampliar_f10=False):
+    tabla=_tablas(datos,ampliar_f10=ampliar_f10).get(8)
     if tabla is None:return ()
     resultado=[];vistos=set()
     for b,keys in _registros(datos,tabla,(47,44,11)):

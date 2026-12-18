@@ -80,6 +80,13 @@ def leer_certificaciones_pzh(datos):
 def _leer_tabla(datos,directorio,certificacion):
     validar_cabecera_pzh(datos)
     n, inicio, fin, segundo = struct.unpack_from("<IIII", datos, directorio)
+    if n==0 and datos[directorio:directorio+88]==bytes(88):
+        # En otra revisión la tabla ausente tiene descriptor entero a cero.
+        # No confundir un archivo vacío o truncado con una obra sin líneas.
+        from core.auditoria_estructura_pzh import leer_identidades_pzh
+        if not leer_identidades_pzh(datos):
+            _error("Directorio vacío sin conceptos corroborados.")
+        return ()
     if n > _MAX_LINEAS or not 570 <= inicio <= fin <= segundo <= len(datos):
         _error("Límites de la tabla de mediciones incoherentes.")
     if segundo != fin + 32*n or segundo+33*n > len(datos):
@@ -88,6 +95,17 @@ def _leer_tabla(datos,directorio,certificacion):
     siguiente = struct.unpack_from("<I", datos, directorio+92)[0]
     fin_indice=segundo+33*n
     seleccion, cantidad_seleccion = struct.unpack_from("<II",datos,directorio+48)
+    if siguiente==0 and not certificacion and not seleccion and not cantidad_seleccion:
+        # Variante con tabla de líneas certificadas ausente y un directorio
+        # extendido: el descriptor 1618 apunta a la siguiente tabla física.
+        # Exigir un índice de conceptos válido y los límites declarados.
+        inicio_conceptos=struct.unpack_from("<I",datos,38)[0]
+        if 1706<=inicio_conceptos<=len(datos):
+            from core.auditoria_estructura_pzh import leer_identidades_pzh
+            n2,s2,f2,i2=struct.unpack_from("<IIII",datos,1618)
+            if (0<n2<=_MAX_LINEAS and fin_indice==s2<f2<i2<=len(datos)
+                    and leer_identidades_pzh(datos)):
+                siguiente=s2
     if not (fin_indice == siguiente or
             (certificacion and seleccion == 1 and cantidad_seleccion <= n
              and fin_indice+33*cantidad_seleccion == siguiente <= len(datos))):

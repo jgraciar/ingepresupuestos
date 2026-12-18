@@ -48,8 +48,10 @@ class GrupoACU:
         return 'conciliado'
 
 
-def proyectar_acus(conceptos,relaciones,*,raiz,familia,revision):
-    if (familia,revision) not in ((12,9),(10,2)):
+def proyectar_acus(conceptos,relaciones,*,raiz,familia,revision,ampliar_f10=False):
+    if ampliar_f10 and (familia,revision) not in ((10,0),(10,2)):
+        raise ValueError('Variante histórica ampliada no contrastada.')
+    if (familia,revision) not in ((12,9),(10,2)) and not ampliar_f10:
         raise ValueError('Variante no contrastada.')
     cs={c.codigo:c for c in conceptos}
     if len(cs)!=len(conceptos) or raiz not in cs or cs[raiz].clase is not None:
@@ -125,3 +127,10 @@ def contrastar_bc3(grupos,precios,relaciones):
                 if q not in tasas:raise ValueError('Tasa BC3 diferente: '+repr((g.codigo,h)))
             elif q!=red(x.cantidad_nativa or D(0),3):
                 raise ValueError('Cantidad BC3 diferente: '+repr((g.codigo,h)))
+
+
+def leer_acus_f10_ampliado(datos,*,raiz):
+    """Auditoría de descompuestos: conserva discrepancias; no los convierte."""
+    i=leer_indice_conceptos(datos)
+    return proyectar_acus(leer_campos_conceptos(datos),leer_relaciones_modernas(datos,revision=True),
+        raiz=raiz,familia=i.familia,revision=i.revision,ampliar_f10=True)

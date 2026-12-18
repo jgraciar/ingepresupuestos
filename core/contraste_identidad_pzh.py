@@ -37,7 +37,7 @@ def _textos(datos, identidad):
     while q < len(r):
         t = r[q]
         q += 1
-        if t in (4,5,6,7):
+        if t in (3,4,5,6,7):
             z = r.find(b"\x00", q)
             if z < 0:
                 raise FormatoCYPInvalido("Texto de concepto truncado.")
@@ -49,7 +49,7 @@ def _textos(datos, identidad):
             q += 2
         elif t in (2,14,15,16,17,18):
             q += 1
-        elif t in (9,10,12,32,33,37,38,52,53,55,66):
+        elif t in (9,10,12,26,32,33,37,38,52,53,55,66):
             q += 8
         elif t == 58:
             break

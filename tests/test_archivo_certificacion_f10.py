@@ -62,4 +62,16 @@ class ArchivoCertificacionTest(unittest.TestCase):
             c.execute('UPDATE archivos_certificacion_f10 SET modelo_json=? WHERE id=?',(b'{}',i))
             with self.assertRaises(ValueError): recuperar_certificacion_f10(c,i)
 
+    def test_archivo_ampliado_raiz_explicita_y_version(self):
+        from types import SimpleNamespace as N
+        from core.archivo_certificacion_f10 import preparar_archivo_f10_ampliado
+        with patch('core.indice_conceptos_moderno.leer_indice_conceptos',return_value=N(familia=10,revision=0)),              patch('core.archivo_certificacion_f10.leer_campos_conceptos',return_value=(N(codigo=b'R',clase=None),)):
+            a=preparar_archivo_f10_ampliado(b'original de prueba',raiz=b'R')
+            m=leer_archivo_f10(a)
+            self.assertEqual((m['version'],m['formato'],m['raiz']),(2,'10/0','52'))
+            with closing(sqlite3.connect(':memory:')) as c:
+                i=archivar_certificacion_f10(c,a,confirmar=True)
+                self.assertEqual(recuperar_certificacion_f10(c,i),a)
+            with self.assertRaises(ValueError):preparar_archivo_f10_ampliado(b'original de prueba',raiz=b'X')
+
 if __name__=='__main__':unittest.main()

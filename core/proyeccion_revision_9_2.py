@@ -47,8 +47,12 @@ def ordenar_grupo(ls):
     return sorted(ls,key=lambda r:(r.posicion not in ords,ords.get(r.posicion,0),r.posicion)),ords
 
 
-def proyectar_jerarquia(conceptos,relaciones,*,raiz,familia,revision):
-    if (familia,revision) not in ((12,9),(10,2)):
+def proyectar_jerarquia(conceptos,relaciones,*,raiz,familia,revision,ampliar_f10=False):
+    # La modalidad ampliada es exclusivamente para contrastar la lectura.
+    # No modifica el alcance de los importadores existentes.
+    if ampliar_f10 and (familia,revision) not in ((10,0),(10,2)):
+        raise ValueError('Variante histórica ampliada no contrastada.')
+    if (familia,revision) not in ((12,9),(10,2)) and not ampliar_f10:
         raise ValueError('Variante no contrastada.')
     cs={c.codigo:c for c in conceptos}
     if len(cs)!=len(conceptos) or raiz not in cs or cs[raiz].clase is not None or cs[raiz].precio_0 is None:
@@ -73,6 +77,9 @@ def proyectar_jerarquia(conceptos,relaciones,*,raiz,familia,revision):
             if familia==12:
                 if set(valores)-({0,1,2,3,4} if es else {0}) or (es and any(v!=1 for v in valores.values())):
                     raise ValueError('Índice económico no contrastado.')
+            elif ampliar_f10 and es:
+                if set(valores)-{0,1,2,3,4} or any(v!=1 for v in valores.values()):
+                    raise ValueError('Índice económico de capítulo no contrastado.')
             elif set(valores)-({0} if es else {0,1}):
                 raise ValueError('Índice económico no contrastado.')
             if es:
@@ -81,7 +88,8 @@ def proyectar_jerarquia(conceptos,relaciones,*,raiz,familia,revision):
                 capitulos.add(h)
                 cq=D(1)
             else:
-                if c.clase!=5 and not (familia==12 and c.clase==8):
+                if c.clase!=5 and not (familia==12 and c.clase==8) and not (
+                        ampliar_f10 and revision==0 and c.clase==6 and not grupos[h]):
                     raise ValueError('Clase de partida no contrastada.')
                 cq=red(q,3) if q is not None else D(0)
                 if grupos[h]:descompuestos.add(h)
@@ -115,3 +123,17 @@ def proyectar_revision_9_2(datos,*,raiz):
     i=leer_indice_conceptos(datos)
     return proyectar_jerarquia(leer_campos_conceptos(datos),
         leer_relaciones_modernas(datos,revision=True),raiz=raiz,familia=i.familia,revision=i.revision)
+
+
+def proyectar_lectura_f10(datos,*,raiz):
+    """Auditoría económica de 10/0 y 10/2, conservando las ausencias.
+
+    Los índices adicionales de precio y relación no se proyectan como
+    certificaciones. Una conciliación exacta no habilita la edición ni la
+    importación general. Los precios sin valor mantienen su ausencia en
+    FilaSimple, aunque su aportación al presupuesto conciliado sea cero.
+    """
+    i=leer_indice_conceptos(datos)
+    return proyectar_jerarquia(leer_campos_conceptos(datos),
+        leer_relaciones_modernas(datos,revision=True),raiz=raiz,
+        familia=i.familia,revision=i.revision,ampliar_f10=True)

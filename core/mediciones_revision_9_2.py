@@ -29,8 +29,10 @@ class Mediciones92:
     archivados: tuple
 
 
-def proyectar_mediciones_92(j, registros):
-    if (j.familia,j.revision) not in ((12,9),(10,2)):
+def proyectar_mediciones_92(j, registros, *, ampliar_f10=False):
+    if ampliar_f10 and (j.familia,j.revision) not in ((10,0),(10,2)):
+        raise ValueError('Variante histórica ampliada no contrastada.')
+    if (j.familia,j.revision) not in ((12,9),(10,2)) and not ampliar_f10:
         raise ValueError('Variante de mediciones no contrastada.')
     p=j.presupuesto
     fs={(f.padre,f.codigo):f for f in p.filas if not f.titulo}
@@ -53,6 +55,12 @@ def proyectar_mediciones_92(j, registros):
         if any(o<=0 for o in ords) or len(set(ords))!=len(ords):
             arch.extend((s.registro.medicion.identificador,'orden_ambiguo') for s in ls);continue
         ls=sorted(ls,key=lambda s:(s.registro.medicion.ordinal is None,s.registro.medicion.ordinal or 0,s.registro.medicion.posicion))
+        # Algunas revisiones antiguas no almacenan parciales ni acumulados.
+        # Admitir solo grupos completos, con cantidad declarada y sin otros
+        # campos económicos; nunca completar un acumulado parcialmente ausente.
+        sin_acumulados=(ampliar_f10 and fs[k].cantidad_nativa is not None
+            and all(not s.registro.acumulados and s.registro.parcial is None
+                    and not s.registro.subtotales and s.expresion is None for s in ls))
         lineas=[];total=D(0);subs=[];motivo=None
         with localcontext() as ctx:
             ctx.prec=64
@@ -71,7 +79,7 @@ def proyectar_mediciones_92(j, registros):
                     motivo='parcial_no_conciliado';break
                 total+=parcial
                 acum=dict(r.acumulados).get(0)
-                if (acum is not None and red(acum,2)!=total) or (parcial!=0 and acum is None):
+                if (acum is not None and red(acum,2)!=total) or (parcial!=0 and acum is None and not sin_acumulados):
                     motivo='acumulado_no_conciliado';break
                 subs.extend(red(v,2) for i,v in r.subtotales)
                 comentario=m.comentario.decode('cp1252') if isinstance(m.comentario,bytes) else m.comentario
@@ -89,3 +97,8 @@ def proyectar_mediciones_92(j, registros):
 
 def leer_mediciones_92(datos,j):
     return proyectar_mediciones_92(j,leer_formulas_mediciones(datos))
+
+
+def leer_mediciones_f10_ampliado(datos,j):
+    """Contraste de mediciones sin activar importación ni inventar acumulados."""
+    return proyectar_mediciones_92(j,leer_formulas_mediciones(datos),ampliar_f10=True)

@@ -25,6 +25,8 @@ class CamposConcepto:
     fin_prefijo: int
     fin_registro: int
     fin_anexo: int
+    # Índices adicionales leídos sin asignarles un significado económico.
+    precios_adicionales: tuple[tuple[int, Decimal], ...] = ()
 
 
 def _prefijo(datos, c, familia):
@@ -76,7 +78,7 @@ def _prefijo(datos, c, familia):
         clave = t
         if t == precio_tag:
             i = tomar(1)[0]
-            if i not in (0, 1):
+            if i not in ((0, 1, 3) if familia == 10 else (0, 1)):
                 raise ValueError('Índice de precio no contrastado.')
             clave = (t,i)
             n = struct.unpack('<d', tomar(8))[0]
@@ -101,7 +103,8 @@ def _prefijo(datos, c, familia):
     u, s = (6,7) if familia == 10 else (5,6)
     return CamposConcepto(c.identificador,c.codigo,v.get(2),v.get(u),v.get(s),
                           v.get(8),v.get((precio_tag,0)),v.get((precio_tag,1)),
-                          p,fin,c.fin_anexo)
+                          p,fin,c.fin_anexo,
+                          tuple((i,v[(precio_tag,i)]) for i in (3,) if (precio_tag,i) in v))
 
 
 def leer_campos_conceptos(datos):
