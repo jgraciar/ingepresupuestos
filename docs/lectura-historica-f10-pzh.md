@@ -40,9 +40,61 @@ Ambos originales se persistieron en SQLite temporal, se reabrieron y se
 recuperaron byte a byte; se verificó la operación idempotente. El archivo
 versión 1 mantiene su estructura y comportamiento. No se crean periodos activos.
 
-Pendiente: discrepancias de los descompuestos y precios de intercambio,
-certificaciones conciliadas con precios e importes previos, transformación
-editable con trazabilidad y regresión multiplataforma. Las nuevas modalidades
-son explícitas de auditoría: la ruta de importación existente no se amplía de
-forma automática. Los originales/documentos de contraste no se incorporan al
-repositorio.
+La auditoría inicial no autorizaba transformar los datos. La modalidad
+editable posterior se describe a continuación y conserva el alcance de revisión.
+Los originales/documentos de contraste no se incorporan al repositorio.
+
+## Importación conciliada y editable
+
+La entrada «Importar obra conciliada» ofrece tres modalidades explícitas:
+binario 10/0 y 10/2, PZH con BC3 acompañante y BC3 con precios declarados.
+Se exige revisión previa y confirmación; no cambia el importador BC3 habitual.
+La precisión de destino es de dos decimales para presupuesto y mediciones
+y tres para las cantidades de ACU. No se toca la configuración global.
+
+| Muestra | PEM | Capítulos | Partidas | Textos | Mediciones | ACU activos (incl. auxiliares) | ACU archivados |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 10/0 | 4744415.45 | 44 | 286 | 279 | 8 | 37 | 27 |
+| 10/2 | 598197.48 | 3 | 28 | 28 | 30 | 0 | 2 |
+| PZH con contraste | 4744415.45 | 44 | 286 | 279 | 8 | 37 | 27 |
+| BC3 estricto | 4744415.45 | 44 | 286 | 279 | 8 | 37 | 27 |
+
+Se verifican todos los importes de partida y capítulo en SQLite, no
+solamente el PEM. Los 27 grupos discrepantes de la primera obra (25 con
+campos ausentes y 2 con descomposición presente pero PU incompatible)
+y los dos de la segunda conservan su precio declarado editable. El mapa
+de origen incluye cada línea, las ausencias y la diferencia provisional.
+No se crean recursos de ajuste. Los capítulos de intercambio con cantidad
+cero se mantienen sólo cuando precio y cálculo del capítulo son cero.
+
+En PZH las 424 identidades se resuelven sin sustituir el precio o el orden
+nativo. Los 279 textos RTF tienen índice físico verificado y correspondencia
+única con el texto de intercambio; las ocho mediciones se contrastan por
+dimensión, comentario y cantidad. Se archivan el original, el intercambio
+y sus huellas, la resolución de códigos y los campos de relaciones.
+
+## Acumulado histórico conciliado
+
+En 10/0, el producto de las 32 cantidades de ejecución (índice 1) por el
+precio presupuestado (índice 0 redondeado a dos decimales), redondeando cada
+importe, suma 206614.92 y coincide con raíz y ocho capítulos/subcapítulos.
+Los precios de índice 1 se conservan sin atribuirles naturaleza de precio
+histórico. El calendario de fases no concilia con este acumulado y no se
+transforma en períodos activos. La otra obra no tiene un acumulado conciliado.
+
+El saldo se incorpora únicamente después de confirmar fecha de corte y
+último número de certificación; se impide activarlo con períodos ya creados.
+Se ensayó la reapertura del saldo y la creación de una certificación posterior
+en una base aislada: el importe anterior y a origen coincidieron al céntimo.
+Las variables nominales del pie quedan archivadas sin aplicarse por defecto;
+su aplicación requiere elección expresa y concordancia de los tipos fiscales.
+
+## Prueba reproducible
+
+`python scripts/validar_importacion_historica.py ARCHIVO RAIZ PEM`
+comprueba persistencia, rollback, modificación de precio, recuperación exacta
+del binario e integración del saldo. Para PZH se añade `--contraste BC3` y para
+intercambio autónomo, `--intercambio`. Las muestras y sus documentos
+independientes no se publican. Las cuatro pruebas privadas se superaron;
+la certificación detallada seguirá sin reconstruirse cuando el calendario
+no identifica los importes por período o el archivo omite campos necesarios.

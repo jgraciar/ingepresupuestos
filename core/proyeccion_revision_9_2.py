@@ -47,7 +47,7 @@ def ordenar_grupo(ls):
     return sorted(ls,key=lambda r:(r.posicion not in ords,ords.get(r.posicion,0),r.posicion)),ords
 
 
-def proyectar_jerarquia(conceptos,relaciones,*,raiz,familia,revision,ampliar_f10=False):
+def proyectar_jerarquia(conceptos,relaciones,*,raiz,familia,revision,ampliar_f10=False,capitulo_cero=False):
     # La modalidad ampliada es exclusivamente para contrastar la lectura.
     # No modifica el alcance de los importadores existentes.
     if ampliar_f10 and (familia,revision) not in ((10,0),(10,2)):
@@ -78,12 +78,12 @@ def proyectar_jerarquia(conceptos,relaciones,*,raiz,familia,revision,ampliar_f10
                 if set(valores)-({0,1,2,3,4} if es else {0}) or (es and any(v!=1 for v in valores.values())):
                     raise ValueError('Índice económico no contrastado.')
             elif ampliar_f10 and es:
-                if set(valores)-{0,1,2,3,4} or any(v!=1 for v in valores.values()):
+                if set(valores)-{0,1,2,3,4} or any(v!=1 and not (capitulo_cero and i==0 and v==0 and p==0) for i,v in valores.items()):
                     raise ValueError('Índice económico de capítulo no contrastado.')
             elif set(valores)-({0} if es else {0,1}):
                 raise ValueError('Índice económico no contrastado.')
             if es:
-                if h in capitulos or q not in (D(1),None) or (q is None and familia!=10):
+                if h in capitulos or (q not in (D(1),None) and not (capitulo_cero and q==0 and p==0)) or (q is None and familia!=10):
                     raise ValueError('Capítulo no contrastado.')
                 capitulos.add(h)
                 cq=D(1)

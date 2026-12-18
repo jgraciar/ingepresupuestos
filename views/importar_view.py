@@ -825,6 +825,9 @@ class ImportarView(QWidget):
         btn_dbd = QPushButton(tr("Importar obra DBD"))
         btn_dbd.clicked.connect(self._importar_dbd)
         actions.addWidget(btn_dbd)
+        btn_historico = QPushButton(tr("Importar obra conciliada"))
+        btn_historico.clicked.connect(self._importar_historico)
+        actions.addWidget(btn_historico)
         actions.addStretch(1)
         self.btn_importar = QPushButton(tr("Importar"))
         self.btn_importar.setIcon(icon("guardar"))
@@ -1283,6 +1286,15 @@ class ImportarView(QWidget):
         self._worker.finished_multi.connect(self._on_ok_multi)
         self._worker.failed.connect(self._on_fail)
         self._worker.start()
+
+    def _importar_historico(self):
+        if self._worker is not None:
+            return
+        from views.importar_historico_dialog import DialogoImportarHistorico
+        dlg=DialogoImportarHistorico(self)
+        if dlg.exec() and dlg.resultado:
+            r=dlg.resultado
+            self._on_ok(r["proyecto_id"],tr("PEM declarado: {n}").format(n=r["pem"]))
 
     def _importar_dbd(self):
         if self._worker is not None:
