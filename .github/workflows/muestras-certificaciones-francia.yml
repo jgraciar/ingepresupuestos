@@ -1,0 +1,68 @@
+name: Descarga muestras de certificaciones y presupuestos franceses
+on:
+  push:
+    branches: [diagnostico-descarga-obras-oficiales]
+    paths: ['.github/workflows/muestras-certificaciones-francia.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  descarga:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Descargar e inspeccionar originales de fuentes publicas
+        shell: bash
+        run: |
+          python - <<'PY'
+          import concurrent.futures, hashlib, io, json, pathlib, urllib.request, zipfile, re
+          root=pathlib.Path('evidencia'); root.mkdir(exist_ok=True)
+          sources=json.loads("[[\"14423-fichiers-initiaux-cype\",\"https://sti.eduscol.education.fr/sites/eduscol.education.fr.sti/files/ressources/pedagogiques/14423/14423-fichiers-initiaux-cype.zip\",\"https://sti.eduscol.education.fr/ressources_pedagogiques/initiation-cypeproject-pour-les-situations-de-travaux\",\"14423-fichiers-initiaux-cype.zip\"],[\"14423-corriges\",\"https://sti.eduscol.education.fr/sites/eduscol.education.fr.sti/files/ressources/pedagogiques/14423/14423-corriges.zip\",\"https://sti.eduscol.education.fr/ressources_pedagogiques/initiation-cypeproject-pour-les-situations-de-travaux\",\"14423-corriges.zip\"],[\"14423-initiation-cypeproject-situation-de-travaux\",\"https://sti.eduscol.education.fr/sites/eduscol.education.fr.sti/files/ressources/pedagogiques/14423/14423-initiation-cypeproject-situation-de-travaux.pdf\",\"https://sti.eduscol.education.fr/ressources_pedagogiques/initiation-cypeproject-pour-les-situations-de-travaux\",\"14423-initiation-cypeproject-situation-de-travaux.pdf\"],[\"14423-exercice-situation-de-travaux\",\"https://sti.eduscol.education.fr/sites/eduscol.education.fr.sti/files/ressources/pedagogiques/14423/14423-exercice-situation-de-travaux.pdf\",\"https://sti.eduscol.education.fr/ressources_pedagogiques/initiation-cypeproject-pour-les-situations-de-travaux\",\"14423-exercice-situation-de-travaux.pdf\"],[\"13536-cype-lot-plafonds-suspendus\",\"https://sti.eduscol.education.fr/sites/eduscol.education.fr.sti/files/ressources/pedagogiques/13536/13536-cype-lot-plafonds-suspendus.zip\",\"https://sti.eduscol.education.fr/ressources_pedagogiques/cypeproject-etude-dun-lot-plafonds-suspendus\",\"13536-cype-lot-plafonds-suspendus.zip\"],[\"13507-dossier-eleve\",\"https://sti.eduscol.education.fr/sites/eduscol.education.fr.sti/files/ressources/pedagogiques/13507/13507-dossier-eleve.zip\",\"https://sti.eduscol.education.fr/ressources_pedagogiques/etude-dun-lot-etancheite-dans-cypeproject\",\"13507-dossier-eleve.zip\"],[\"13507-dossier-prof\",\"https://sti.eduscol.education.fr/sites/eduscol.education.fr.sti/files/ressources/pedagogiques/13507/13507-dossier-prof.zip\",\"https://sti.eduscol.education.fr/ressources_pedagogiques/etude-dun-lot-etancheite-dans-cypeproject\",\"13507-dossier-prof.zip\"],[\"13012-05-diagramme-gantt-amenagement-atelier\",\"https://sti.eduscol.education.fr/sites/eduscol.education.fr.sti/files/ressources/pedagogiques/13012/13012-05-diagramme-gantt-amenagement-atelier.zip\",\"https://sti.eduscol.education.fr/ressources_pedagogiques/initiation-cypeproject-pour-le-metre-et-letude-de-prix\",\"13012-05-diagramme-gantt-amenagement-atelier.zip\"],[\"13012-corriges-initiation-cypeproject\",\"https://sti.eduscol.education.fr/sites/eduscol.education.fr.sti/files/ressources/pedagogiques/13012/13012-corriges-initiation-cypeproject.zip\",\"https://sti.eduscol.education.fr/ressources_pedagogiques/initiation-cypeproject-pour-le-metre-et-letude-de-prix\",\"13012-corriges-initiation-cypeproject.zip\"],[\"13012-01-construction-dune-ecole\",\"https://sti.eduscol.education.fr/sites/eduscol.education.fr.sti/files/ressources/pedagogiques/13012/13012-01-construction-dune-ecole.zip\",\"https://sti.eduscol.education.fr/ressources_pedagogiques/initiation-cypeproject-pour-le-metre-et-letude-de-prix\",\"13012-01-construction-dune-ecole.zip\"],[\"13012-02-toilettes-publiques\",\"https://sti.eduscol.education.fr/sites/eduscol.education.fr.sti/files/ressources/pedagogiques/13012/13012-02-toilettes-publiques.zip\",\"https://sti.eduscol.education.fr/ressources_pedagogiques/initiation-cypeproject-pour-le-metre-et-letude-de-prix\",\"13012-02-toilettes-publiques.zip\"]]")
+          limit=128*1024*1024
+          def inspect(data,name,depth=0):
+              row={'name':name,'size':len(data),'sha256':hashlib.sha256(data).hexdigest(),'header':data[:64].hex()}
+              ext=pathlib.Path(name).suffix.lower()
+              if ext=='.bc3':
+                  row['bc3_header']=data[:512].decode('cp1252','replace').splitlines()[0] if data else ''
+              if depth<2 and zipfile.is_zipfile(io.BytesIO(data)):
+                  row['members']=[]
+                  with zipfile.ZipFile(io.BytesIO(data)) as z:
+                      total=0
+                      for i in z.infolist():
+                          if i.is_dir(): continue
+                          total+=i.file_size
+                          if i.file_size>limit or total>2*limit:
+                              row['members'].append({'name':i.filename,'size':i.file_size,'skipped':'limit'});continue
+                          try: row['members'].append(inspect(z.read(i),i.filename,depth+1))
+                          except Exception as e: row['members'].append({'name':i.filename,'error':str(e)})
+              return row
+          def fetch(item):
+              key,url,source,name=item
+              row={'id':key,'url':url,'source':source}
+              try:
+                  req=urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0','Referer':source,'Accept':'*/*'})
+                  with urllib.request.urlopen(req,timeout=50) as r:
+                      data=r.read(limit+1); row.update(final_url=r.geturl(),http=r.status,content_type=r.headers.get('Content-Type'),content_disposition=r.headers.get('Content-Disposition'))
+                  if len(data)>limit: raise ValueError('size limit')
+                  info=inspect(data,name)
+                  if data.lstrip().lower().startswith((b'<!doctype html',b'<html')) or ('text/html' in (row.get('content_type') or '').lower() and 'members' not in info and not data.startswith(b'%PDF')):
+                      row.update(error='HTML instead of file',response=info);return row
+                  if name.lower().endswith('.zip') and 'members' not in info:
+                      row.update(error='Not a valid ZIP',response=info);return row
+                  if name.lower().endswith('.pdf') and not data.startswith(b'%PDF'):
+                      row.update(error='Not a valid PDF',response=info);return row
+                  folder=root/key;folder.mkdir()
+                  (folder/name).write_bytes(data);row['download']=info
+              except Exception as e: row['error']=str(e)
+              return row
+          with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
+              rows=list(pool.map(fetch,sources))
+          (root/'inventario.json').write_text(json.dumps(rows,ensure_ascii=False,indent=2))
+          print(json.dumps(rows,ensure_ascii=False,indent=2),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: muestras-certificaciones-francia
+          path: evidencia/
+          retention-days: 7
