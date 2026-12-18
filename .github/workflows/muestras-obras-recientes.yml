@@ -45,7 +45,7 @@ jobs:
                       data=r.read(limit+1); row.update(final_url=r.geturl(),http=r.status,content_type=r.headers.get('Content-Type'),content_disposition=r.headers.get('Content-Disposition'))
                   if len(data)>limit: raise ValueError('size limit')
                   info=inspect(data,name)
-                  if data.lstrip().lower().startswith((b'<!doctype html',b'<html')) or ('text/html' in (row.get('content_type') or '').lower()):
+                  if data.lstrip().lower().startswith((b'<!doctype html',b'<html')) or ('text/html' in (row.get('content_type') or '').lower() and 'members' not in info and not data.startswith(b'%PDF')):
                       row.update(error='HTML instead of file',response=info);return row
                   if name.lower().endswith('.zip') and 'members' not in info:
                       row.update(error='Not a valid ZIP',response=info);return row
