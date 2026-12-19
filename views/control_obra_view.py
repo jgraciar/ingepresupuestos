@@ -452,6 +452,9 @@ class _ValorizacionesPanel(QWidget):
 
         self.btn_nueva = _btn(N_("+ Nueva valorización"), self._nueva, primary=True)
         tb.addWidget(self.btn_nueva)
+        self.btn_nativas = _btn(N_("Incorporar certificaciones de origen…"), self._incorporar_nativas)
+        self.btn_nativas.hide()
+        tb.addWidget(self.btn_nativas)
         self.btn_cerrar = _btn(N_("Cerrar"), self._cerrar_reabrir)
         tb.addWidget(self.btn_cerrar)
         self.btn_elim = _btn(N_("Eliminar"), self._eliminar)
@@ -576,10 +579,14 @@ class _ValorizacionesPanel(QWidget):
         self.cmb.blockSignals(True)
         self.cmb.clear()
         vals = V.listar_valorizaciones(self.pid)
+        self.btn_nativas.setVisible(not vals and _co_editable(self._proy) and self._hay_origen_nativo())
         for vrow in vals:
             # El período va aparte (enlace editable); aquí solo el número + estado.
             cerr = "  🔒" if vrow['estado'] == 'cerrada' else ""
-            self.cmb.addItem(tr("Valorización N°{numero}{cerr}").format(numero=vrow['numero'], cerr=cerr), vrow['id'])
+            etiqueta=tr("Valorización N°{numero}{cerr}").format(numero=vrow['numero'], cerr=cerr)
+            if vrow.get('nativa_ic_documento'):
+                etiqueta += " · " + tr("Origen IC")
+            self.cmb.addItem(etiqueta, vrow['id'])
         self.cmb.blockSignals(False)
         if not vals:
             self._val_id = None
@@ -611,6 +618,8 @@ class _ValorizacionesPanel(QWidget):
                  f"{_fmt_fecha(v.get('periodo_hasta'))}"
                  if (v.get('periodo_desde') or v.get('periodo_hasta'))
                  else tr("sin período"))
+        if v.get('nativa_ic_documento'):
+            rango=tr("Fecha original: {fecha} (inicio no acreditado)").format(fecha=_fmt_fecha(v.get('periodo_hasta')))
         if cerrada:   # cerrada / solo lectura: solo texto, no editable
             self.lbl_periodo.setText(
                 f'<span style="color:{SLATE_500}">📅 {rango}</span>')
@@ -662,7 +671,7 @@ class _ValorizacionesPanel(QWidget):
         filas = self._expandir_subs(filas)
         # Editable solo si la valorización está abierta Y la obra «En ejecución».
         abierta = (resumen.get('estado') == 'abierta') and _co_editable(self._proy)
-        dm = get_decimales_metrado()
+        dm, self._precision_pu, self._precision_monto = self._precision_valor()
         moneda = self._proy.get('moneda', 'Soles')
 
         # Profundidad jerárquica = puntos del ítem relativos al más superficial
@@ -729,7 +738,7 @@ class _ValorizacionesPanel(QWidget):
         over_val = _excede(f['acu_val'], f['base_val'])
         over_metr = (not es_tit) and _excede(f['acu_metr'], f['base_metr'])
         def money(v):
-            return fmt_num(v, moneda)
+            return fmt_num(v, moneda, getattr(self,"_precision_monto",2))
         self._set(r, COL_ITEM, f['item'], pid_part=f['id'], es_tit=es_tit,
                   nivel=niv, left=True)
         self._set(r, COL_DESC, f['descripcion'], es_tit=es_tit, nivel=niv,
@@ -751,7 +760,7 @@ class _ValorizacionesPanel(QWidget):
             return
         self._set(r, COL_UND, f['unidad'] or "", num=True)
         self._set(r, COL_B_METR, _m(f['base_metr'], dm, self._proy.get('moneda', '')), num=True)
-        self._set(r, COL_B_PU, money(f['precio_unitario']), num=True)
+        self._set(r, COL_B_PU, '—' if f.get('origen')=='sin_dato_nativo' else fmt_num(f['precio_unitario'],moneda,getattr(self,'_precision_pu',2)), num=True)
         self._set(r, COL_B_PARC, money(f['base_val']), num=True)
         self._set(r, COL_A_METR, _m(f['ant_metr'], dm, self._proy.get('moneda', '')), num=True)
         self._set(r, COL_A_VAL, money(f['ant_val']), num=True)
@@ -759,14 +768,15 @@ class _ValorizacionesPanel(QWidget):
         # Grupo «Actual» resaltado en banana; el metrado (editable) más fuerte.
         # Si lo alimenta el parte diario, queda de solo lectura y en azul.
         es_diario = (f.get('origen') == 'diario')
-        self._set(r, COL_C_METR, _m(f['act_metr'], dm, self._proy.get('moneda', '')), num=True,
+        sin_dato = f.get('origen') == 'sin_dato_nativo'
+        self._set(r, COL_C_METR, '—' if sin_dato else _m(f['act_metr'], dm, self._proy.get('moneda', '')), num=True,
                   editable=(abierta and not es_diario),
                   bg=(DIARIO_BG if es_diario else BANANA_100),
                   tip=(tr("Metrado calculado desde el parte diario (cuaderno de "
                        "obra). Para cambiarlo, edita los partes del período.")
                        if es_diario else None))
-        self._set(r, COL_C_VAL, money(f['act_val']), num=True, bg=BANANA_SOFT)
-        self._set(r, COL_C_PCT, _pp(f['act_val'], base), num=True, bg=BANANA_SOFT)
+        self._set(r, COL_C_VAL, '—' if sin_dato else money(f['act_val']), num=True, bg=BANANA_SOFT)
+        self._set(r, COL_C_PCT, '—' if sin_dato else _pp(f['act_val'], base), num=True, bg=BANANA_SOFT)
         self._set(r, COL_K_METR, _m(f['acu_metr'], dm, self._proy.get('moneda', '')), num=True, danger=over_metr)
         self._set(r, COL_K_VAL, money(f['acu_val']), num=True, danger=over_val)
         self._set(r, COL_K_PCT, _pp(f['acu_val'], base), num=True, danger=over_val)
@@ -778,7 +788,7 @@ class _ValorizacionesPanel(QWidget):
         """Rellena la fila TOTAL congelada (tabla aparte, siempre visible)."""
         base = resumen.get('base_val', 0) or 0
         def money(v):
-            return fmt_num(v, moneda)
+            return fmt_num(v, moneda, getattr(self,"_precision_monto",2))
         vals = {
             COL_DESC: (tr("TOTAL"), Qt.AlignLeft | Qt.AlignVCenter),
             COL_B_PARC: (money(base), None),
@@ -918,10 +928,10 @@ class _ValorizacionesPanel(QWidget):
         # MISMA expansión que _refrescar_tabla: aquí el índice `r` tiene que
         # seguir apuntando a la misma fila de la tabla.
         filas = self._expandir_subs(filas)
-        dm = get_decimales_metrado()
+        dm, self._precision_pu, self._precision_monto = self._precision_valor()
         moneda = self._proy.get('moneda', 'Soles')
         def money(v):
-            return fmt_num(v, moneda)
+            return fmt_num(v, moneda, getattr(self,"_precision_monto",2))
         self.tbl.blockSignals(True)
         # Solo cambian Actual, Acumulado y Saldo (Anterior/Base son fijos).
         for r, f in enumerate(filas):
@@ -978,18 +988,67 @@ class _ValorizacionesPanel(QWidget):
         cerrada = (estado == 'cerrada')
         co = _co_editable(self._proy)
         self.btn_cerrar.setText(tr("Reabrir") if cerrada else tr("Cerrar"))
-        self.btn_cerrar.setEnabled(estado is not None and co)
+        v = V.get_valorizacion(self._val_id) if self._val_id and estado is not None else None
+        nativa=bool(v and v.get('nativa_ic_documento'))
+        self.btn_cerrar.setEnabled(estado is not None and co and not nativa)
         self.btn_elim.setEnabled(estado == 'abierta' and co)
         if estado is None:
             self.lbl_estado.setText("")
         elif cerrada:
-            self.lbl_estado.setText(tr("🔒 CERRADA"))
+            self.lbl_estado.setText(tr("ORIGEN IC · CONGELADA") if nativa else tr("🔒 CERRADA"))
             self.lbl_estado.setStyleSheet("background:transparent; border:none;"
                 f" font-size:11px; font-weight:700; color:{RED_700};")
         else:
             self.lbl_estado.setText(tr("● ABIERTA"))
             self.lbl_estado.setStyleSheet("background:transparent; border:none;"
                 f" font-size:11px; font-weight:700; color:{GREEN_700};")
+
+    def _precision_valor(self):
+        from core.precision_proyecto import leer_precision
+        from core.database import get_decimales_pu, get_decimales_ppto
+        conn=get_db()
+        try:
+            p=leer_precision(conn,self.pid)
+            return (p.metrado,p.pu,p.monto) if p else (get_decimales_metrado(),get_decimales_pu(),get_decimales_ppto())
+        finally:
+            conn.close()
+
+    def _hay_origen_nativo(self):
+        from utils.auth import usuario_actual
+        usuario=usuario_actual()
+        conn=get_db()
+        try:
+            if not conn.execute("SELECT 1 FROM sqlite_master WHERE name='nativa_ic_proyectos'").fetchone():
+                return False
+            return conn.execute("SELECT 1 FROM nativa_ic_proyectos WHERE proyecto_id=? AND propietario_id=?",
+                                (self.pid,getattr(usuario,'id',None))).fetchone() is not None
+        finally:
+            conn.close()
+
+    def _incorporar_nativas(self):
+        from utils.auth import usuario_actual
+        from core.historial_nativo_ic import consultar_historial_nativo
+        from core.valorizaciones_nativas_ic import incorporar_certificaciones_nativas
+        conn=get_db()
+        try:
+            h=consultar_historial_nativo(conn,self.pid)
+            periodos=h['certificaciones']['periodos'] if h else None
+            if not periodos or not h['certificaciones'].get('conciliada'):
+                QMessageBox.information(self,tr("Certificaciones de origen"),
+                    tr("No hay una serie completa y conciliada en el archivo original."))
+                return
+            if QMessageBox.question(self,tr("Certificaciones de origen"),
+                tr("Incorporar {n} períodos históricos como registros congelados, sin presumir aprobación ni pago. No podrán reabrirse. ¿Continuar?").format(n=len(periodos)))!=QMessageBox.Yes:
+                return
+            incorporar_certificaciones_nativas(conn,self.pid,propietario_id=getattr(usuario_actual(),'id',None))
+            conn.commit()
+        except Exception as exc:
+            conn.rollback()
+            QMessageBox.warning(self,tr("Certificaciones de origen"),str(exc))
+            return
+        finally:
+            conn.close()
+        self._recargar_lista()
 
     def _nueva(self):
         dlg = _PeriodoDialog(self)
@@ -1037,6 +1096,8 @@ class _ValorizacionesPanel(QWidget):
         if not self._val_id:
             return
         v = V.get_valorizacion(self._val_id)
+        if v.get('nativa_ic_documento'):
+            return
         if v['estado'] == 'cerrada':
             V.reabrir_valorizacion(self._val_id)
         else:

@@ -906,6 +906,10 @@ def init_db():
         # PU de la partida al cerrar la valorización: lo cerrado no cambia
         # aunque después se reajuste el presupuesto. NULL = abierta.
         ('vd_pu_cerrado', "ALTER TABLE valorizacion_detalle ADD COLUMN pu_cerrado REAL"),
+        ('val_nativa_ic_doc', "ALTER TABLE valorizaciones ADD COLUMN nativa_ic_documento TEXT"),
+        ('val_nativa_ic_huella', "ALTER TABLE valorizaciones ADD COLUMN nativa_ic_huella TEXT"),
+        ('vd_importe_nativo', "ALTER TABLE valorizacion_detalle ADD COLUMN importe_nativo TEXT"),
+        ('proy_nativa_ic_ejecucion', "ALTER TABLE proyectos ADD COLUMN nativa_ic_ejecucion_huella TEXT"),
         # Repartir el valorizado por días laborables (1) o calendario (0).
         ('reparto_laborable', "ALTER TABLE proyectos ADD COLUMN reparto_laborable INTEGER DEFAULT 0"),
     ]:
@@ -1134,6 +1138,8 @@ def init_db():
 
     crear_tabla_precision(conn)
     crear_vistas_subpartidas(conn)
+    from core.valorizaciones_nativas_ic import instalar_protecciones
+    instalar_protecciones(conn)
 
     # ── Trigger: actualizar modificado_en automáticamente ────────────────
     for trg in [

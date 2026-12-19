@@ -219,6 +219,9 @@ def _certificacion_conn(conn, pid, proy, numero):
                      (pid, numero)).fetchone()
     if v is None:
         raise api.ErrorComplemento("Certificación no encontrada en este proyecto.")
+    if conn.execute("""SELECT 1 FROM valorizaciones WHERE proyecto_id=? AND numero<=?
+            AND nativa_ic_documento IS NOT NULL""",(pid,numero)).fetchone():
+        raise api.ErrorComplemento("La serie incluye certificaciones nativas congeladas. La certificación económica requiere conciliación documental del histórico.")
     subs = {None: proy.get('sub_presupuesto') or ''}
     subs.update((r['id'], r['nombre']) for r in conn.execute(
         'SELECT id, nombre FROM sub_presupuestos WHERE proyecto_id=?', (pid,)))

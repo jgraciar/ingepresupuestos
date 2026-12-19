@@ -27,7 +27,7 @@ def _sin_ids(h):
                 for p in h['certificaciones']['periodos'])}}
 
 
-def comprobar(indice,artefactos):
+def comprobar(indice,artefactos,*,incorporar=False):
     inicial=d.DB_PATH;cuenta=Counter();series=set();archivos={}
     try:
         with tempfile.TemporaryDirectory() as td:
@@ -62,12 +62,32 @@ def comprobar(indice,artefactos):
                     src.commit();pid=z['proyecto_id'];h=consultar_historial_nativo(src,pid)
                     assert len(h['certificaciones']['periodos'])==n
                     cuenta['estados_consultados']+=1
+                    if incorporar and n:
+                        from core.valorizaciones_nativas_ic import incorporar_certificaciones_nativas
+                        src.execute("UPDATE proyectos SET estado='ejecutado' WHERE id=?",(pid,))
+                        ids=incorporar_certificaciones_nativas(src,pid,propietario_id=u)
+                        assert len(ids)==n
+                        src.commit()
+                        cuenta['estados_con_certificacion_incorporada']+=1
                     exportar_proyecto_db(pid,str(p))
                     d.DB_PATH=b;nuevo=importar_proyecto_db_directo(str(p),pid,propietario_id=du)
                     otro=consultar_historial_nativo(dst,nuevo)
                     assert _sin_ids(h)==_sin_ids(otro)
                     assert not dst.execute('PRAGMA foreign_key_check').fetchall()
-                    assert dst.execute('SELECT COUNT(*) FROM valorizaciones WHERE proyecto_id=?',(nuevo,)).fetchone()[0]==0
+                    vals=dst.execute('SELECT id FROM valorizaciones WHERE proyecto_id=? ORDER BY numero',(nuevo,)).fetchall()
+                    assert len(vals)==(n if incorporar else 0)
+                    if incorporar and n:
+                        from core.valorizacion import get_valorizacion_detalle
+                        from decimal import Decimal as D
+                        for vid,periodo in zip(vals,otro['certificaciones']['periodos']):
+                            filas,res=get_valorizacion_detalle(vid[0],conn=dst,incluir_reajuste=False)
+                            assert D(str(res['act_val']))==periodo['incremento_nativo']
+                            assert D(str(res['acu_val']))==periodo['acumulado_nativo']
+                            por_id={f['id']:f for f in filas}
+                            for f in periodo['partidas']:
+                                assert D(str(por_id[f['partida_id']]['act_val']))==f['incremento_importe']
+                                assert D(str(por_id[f['partida_id']]['acu_val']))==f['importe_acumulado']
+                            cuenta['periodos_operativos_conciliados']+=1
                     cuenta['estados_conciliados_tras_traslado']+=1
                     for f in otro['mediciones']:cuenta['puestos_tabla_'+f['estado_vinculo']]+=1
                     final=rev is None or rev==len(archivos[fuente])-1
@@ -91,5 +111,6 @@ if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--indice',type=Path,required=True)
     p.add_argument('--artefactos',type=Path,required=True)
+    p.add_argument('--incorporar',action='store_true')
     a=p.parse_args()
-    print(json.dumps(comprobar(a.indice,a.artefactos),indent=2,ensure_ascii=False,sort_keys=True))
+    print(json.dumps(comprobar(a.indice,a.artefactos,incorporar=a.incorporar),indent=2,ensure_ascii=False,sort_keys=True))

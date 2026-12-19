@@ -67,6 +67,13 @@ def periodo_que_choca(proyecto_id: int, periodo_desde: str, periodo_hasta: str,
 
 def _validar_periodo(proyecto_id, desde, hasta, excluir_id=None, conn=None):
     from utils.i18n import tr
+    # La fecha de inicio de una certificación histórica no se inventa.
+    # Toda nueva ejecución debe comenzar después del último cierre original.
+    if conn is not None:
+        ultima=conn.execute("""SELECT MAX(periodo_hasta) FROM valorizaciones
+            WHERE proyecto_id=? AND nativa_ic_documento IS NOT NULL""",(proyecto_id,)).fetchone()[0]
+        if ultima is not None and (not desde or not hasta or desde<=ultima):
+            raise PeriodoInvalido(tr("El nuevo período debe empezar después de la última certificación nativa y tener ambas fechas."))
     if desde and hasta and desde > hasta:
         raise PeriodoInvalido(tr("La fecha de inicio es posterior a la de fin."))
     otra = periodo_que_choca(proyecto_id, desde, hasta, excluir_id, conn)
@@ -134,6 +141,9 @@ def _fijar_pu_cerrado(val_id: int, congelar: bool):
 def cerrar_valorizacion(val_id: int):
     """Congela la valorización: no se edita su metrado y su valor queda con el
     PU que tenía cada partida al cerrar, aunque después cambie el presupuesto."""
+    v=get_valorizacion(val_id)
+    if v and v.get('nativa_ic_documento') is not None:
+        raise PeriodoInvalido('La certificación nativa ya está congelada.')
     obra_crud.set_estado('valorizaciones', val_id, abierto=False)
     _fijar_pu_cerrado(val_id, True)
 
@@ -142,6 +152,9 @@ def reabrir_valorizacion(val_id: int):
     """Reabre la valorización y recoge lo que el cuaderno registró en su
     período mientras estuvo cerrada (cerrada no se sincroniza). Vuelve a
     valorizarse con el PU vigente hasta que se cierre otra vez."""
+    v=get_valorizacion(val_id)
+    if v and v.get('nativa_ic_documento') is not None:
+        raise PeriodoInvalido('No se puede reabrir una certificación nativa congelada.')
     obra_crud.set_estado('valorizaciones', val_id, abierto=True)
     _fijar_pu_cerrado(val_id, False)
     from core import parte_diario
@@ -241,6 +254,8 @@ def get_valorizacion_detalle(val_id: int, *, incluir_reajuste=True, conn=None) -
             return [], {}
         pid = val['proyecto_id']
         numero = val['numero']
+        from core.valorizaciones_nativas_ic import verificar_valorizaciones_nativas
+        historicas=verificar_valorizaciones_nativas(conn,pid)
         partidas = conn.execute(
             "SELECT * FROM partidas_ppto p WHERE proyecto_id=? ORDER BY "
             + ORDEN_POR_SUB, (pid,)
@@ -249,7 +264,7 @@ def get_valorizacion_detalle(val_id: int, *, incluir_reajuste=True, conn=None) -
         # valorización (para separar «anterior» de «actual»).
         ejec = conn.execute(
             "SELECT vd.partida_id, v.numero AS num, vd.metrado_periodo AS m, "
-            "vd.pu_cerrado AS pu "
+            "vd.pu_cerrado AS pu, vd.importe_nativo AS importe_nativo "
             "FROM valorizacion_detalle vd "
             "JOIN valorizaciones v ON v.id = vd.valorizacion_id "
             "WHERE v.proyecto_id=? AND v.numero <= ?", (pid, numero)
@@ -264,23 +279,26 @@ def get_valorizacion_detalle(val_id: int, *, incluir_reajuste=True, conn=None) -
         # consulta de sus períodos usa la misma precisión que el presupuesto.
         with usar_precision_proyecto(conn,pid) as precision:
             redondeo = _r2 if precision is None else lambda n: _rn(n,precision.monto)
-            return _calcular_detalle(val,pid,numero,partidas,ejec,orig,redondeo,incluir_reajuste)
+            return _calcular_detalle(val,pid,numero,partidas,ejec,orig,redondeo,incluir_reajuste,historicas)
     finally:
         if propia:
             conn.close()
 
 
-def _calcular_detalle(val,pid,numero,partidas,ejec,orig,redondeo,incluir_reajuste):
+def _calcular_detalle(val,pid,numero,partidas,ejec,orig,redondeo,incluir_reajuste,historicas):
     origen_map = {r['partida_id']: (r['origen'] or 'manual') for r in orig}
 
     # partida_id -> {numero: metrado_periodo}; y el PU con que se cerró cada
     # período (None = abierto, se valoriza con el PU vigente).
     por_partida: dict[int, dict[int, float]] = {}
     pu_cerrado: dict[tuple, float] = {}
+    importes_nativos = {}
     for r in ejec:
         por_partida.setdefault(r['partida_id'], {})[r['num']] = r['m'] or 0
         if r['pu'] is not None:
             pu_cerrado[(r['partida_id'], r['num'])] = r['pu']
+        if r['importe_nativo'] is not None:
+            importes_nativos[(r['partida_id'],r['num'])]=float(r['importe_nativo'])
 
     # 1) Calcular las partidas reales (no títulos).
     calc: dict[int, dict] = {}
@@ -294,11 +312,14 @@ def _calcular_detalle(val,pid,numero,partidas,ejec,orig,redondeo,incluir_reajust
 
         def _pu(n, _id=p['id'], _pu=pu):
             return pu_cerrado.get((_id, n), _pu)
+        def _importe(n,m,_id=p['id']):
+            k=(_id,n)
+            return importes_nativos[k] if k in importes_nativos else parcial_wysiwyg(m,_pu(n))
         ant_metr = sum(m for n, m in periodos.items() if n < numero)
-        ant_val = redondeo(sum(parcial_wysiwyg(m, _pu(n))
+        ant_val = redondeo(sum(_importe(n,m)
                           for n, m in periodos.items() if n < numero))
         act_metr = periodos.get(numero, 0)
-        act_val = parcial_wysiwyg(act_metr, _pu(numero))
+        act_val = _importe(numero,act_metr)
         acu_metr = ant_metr + act_metr
         acu_val = redondeo(ant_val + act_val)
         calc[p['id']] = {
@@ -338,7 +359,8 @@ def _calcular_detalle(val,pid,numero,partidas,ejec,orig,redondeo,incluir_reajust
             # El PU con que se valoriza este período (el congelado si cerró).
             'precio_unitario': pu_cerrado.get((p['id'], numero),
                                               p['precio_unitario'] or 0),
-            'origen': origen_map.get(p['id'], 'manual'),
+            'origen': origen_map.get(p['id'], 'sin_dato_nativo' if val['id'] in historicas else 'manual'),
+            'importe_nativo': importes_nativos.get((p['id'],numero)),
             # Para que la grilla pueda separar por sub-presupuesto (proyectos
             # importados de PowerCost con varios). None = Principal.
             'sub_presupuesto_id': p['sub_presupuesto_id'],
@@ -381,7 +403,13 @@ def _calcular_detalle(val,pid,numero,partidas,ejec,orig,redondeo,incluir_reajust
             continue
         por_sub[f['sub_presupuesto_id']] = (
             por_sub.get(f['sub_presupuesto_id'], 0.0) + (f['act_val'] or 0))
-    if incluir_reajuste:
+    if val['id'] in historicas:
+        resumen['origen_nativo']='IC'
+        resumen['impuesto_original']=historicas[val['id']]['impuesto_periodo']
+        if incluir_reajuste:
+            resumen['reajuste']={'aplica':False,'k':None,'monto':resumen['act_val'],
+                'reajuste':0.0,'motivo':'Certificación nativa congelada; pago y revisión no acreditados.'}
+    elif incluir_reajuste:
         resumen['reajuste'] = _reajuste_del_periodo(
             pid, val['periodo_hasta'], resumen['act_val'], por_sub)
     return filas, resumen

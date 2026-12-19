@@ -2573,9 +2573,13 @@ def exportar_valorizacion(val_id):
     conn = get_db()
     proyecto = conn.execute("SELECT * FROM proyectos WHERE id=?",
                             (val['proyecto_id'],)).fetchone()
+    from core.precision_proyecto import leer_precision
+    precision=leer_precision(conn,val['proyecto_id'])
     conn.close()
     filas, resumen = _val.get_valorizacion_detalle(val_id)
-    dm = get_decimales_metrado(); dp = get_decimales_ppto()
+    dm=precision.metrado if precision else get_decimales_metrado()
+    dp=precision.monto if precision else get_decimales_ppto()
+    dpu=precision.pu if precision else get_decimales_pu()
     C_SLATE_700 = '2E3C52'; C_HEAD = '273445'; C_TOTAL = 'F0F1F2'
     from core.pdf_reports import colores_titulos as _colores_titulos
     C_TIT = {k: v.lstrip('#') for k, v in _colores_titulos().items()}
@@ -2601,7 +2605,9 @@ def exportar_valorizacion(val_id):
         return f"{p[2]}/{p[1]}/{p[0]}" if (len(p) == 3 and len(p[0]) == 4) else str(iso or '')
 
     sub = []
-    if val.get('periodo_desde') or val.get('periodo_hasta'):
+    if resumen.get('origen_nativo'):
+        sub.append(f"Origen IC · Fecha: {_fch(val['periodo_hasta'])} · inicio, aprobación y pago no acreditados")
+    elif val.get('periodo_desde') or val.get('periodo_hasta'):
         sub.append(f"Período: {_fch(val['periodo_desde'])} al {_fch(val['periodo_hasta'])}")
     sub.append(f"Avance físico acumulado: {fmt_pct(resumen.get('pct_fisico', 0), 2)}")
     scell = ws.cell(r, 1, "   ·   ".join(sub))
@@ -2668,15 +2674,16 @@ def exportar_valorizacion(val_id):
             return ((v or 0) / base * 100) if base else 0
 
         blank = (es_tit or tot)
+        ausente = f.get('origen') == 'sin_dato_nativo'
         vals = [
             f.get('item') or '', f.get('descripcion') or '',
             '' if blank else (f.get('unidad') or ''),
             None if blank else _m(f.get('base_metr')),
-            None if blank else _d(f.get('precio_unitario')), _d(f.get('base_val')),
+            None if blank or ausente else round(f['precio_unitario'],dpu), _d(f.get('base_val')),
             None if blank else _m(f.get('ant_metr')), _d(f.get('ant_val')),
             _pv(f.get('ant_val')),
-            None if blank else _m(f.get('act_metr')), _d(f.get('act_val')),
-            _pv(f.get('act_val')),
+            None if blank or ausente else _m(f.get('act_metr')), None if ausente else _d(f.get('act_val')),
+            None if ausente else _pv(f.get('act_val')),
             None if blank else _m(f.get('acu_metr')), _d(f.get('acu_val')),
             (f.get('pct') or 0),
             None if blank else _m(f.get('sal_metr')), _d(f.get('sal_val')),
@@ -2693,7 +2700,7 @@ def exportar_valorizacion(val_id):
             else:
                 cell.value = v
                 if v is not None and (c in METR or c in PU or c in VAL):
-                    nd = dp if (c in PU or c in VAL) else dm
+                    nd = dpu if c in PU else dp if c in VAL else dm
                     cell.number_format = f'#,##0.{"0"*nd}'
             if es_tit:
                 fcol = niv_col if c in (1, 2) else '1F2A38'
@@ -3810,6 +3817,8 @@ def exportar_proyecto_db(proyecto_id: int, dest_path: str) -> str:
             raise ValueError(f"Proyecto {proyecto_id} no existe")
 
         nativo=procedencia_proyecto(conn_src,proyecto_id) is not None
+        from core.valorizaciones_nativas_ic import verificar_valorizaciones_nativas
+        verificar_valorizaciones_nativas(conn_src,proyecto_id,contra_archivo=True)
         precision=leer_precision(conn_src,proyecto_id)
         if nativo and precision is None:
             raise ValueError('Proyecto nativo sin precisión archivada.')

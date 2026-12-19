@@ -107,6 +107,9 @@ def simular_periodo(pid, val_id, usuario, condiciones, *, precios_proyecto_confi
                          (pid, val_id)).fetchone()
         if v is None:
             raise CertificacionInvalida("Período no disponible en este proyecto.")
+        if conn.execute("""SELECT 1 FROM valorizaciones WHERE proyecto_id=? AND numero<=?
+            AND nativa_ic_documento IS NOT NULL""",(pid,v['numero'])).fetchone():
+            raise CertificacionInvalida("La serie incluye certificaciones nativas congeladas; no se pueden aplicar condiciones económicas al histórico sin conciliación documental.")
         periodos = conn.execute("SELECT id,numero,estado FROM valorizaciones WHERE proyecto_id=? AND numero<=? ORDER BY numero",
                                (pid, v["numero"])).fetchall()
         importes = []

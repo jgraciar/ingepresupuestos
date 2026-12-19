@@ -7754,8 +7754,16 @@ def _html_valorizacion(val: dict, proy: dict, filas: list, resumen: dict) -> str
     Reusa las clases CSS de `table.data` (mismo look que el resto de reportes).
     """
     sym = _moneda_simbolo(proy.get('moneda') or 'Soles')
-    dm = get_decimales_metrado()
-    dp = get_decimales_ppto()
+    from core.precision_proyecto import leer_precision
+    conn=get_db()
+    try:
+        precision=leer_precision(conn,val['proyecto_id'])
+    finally:
+        conn.close()
+    dm=precision.metrado if precision else get_decimales_metrado()
+    dp=precision.monto if precision else get_decimales_ppto()
+    from core.database import get_decimales_pu
+    dpu=precision.pu if precision else get_decimales_pu()
     _o, _od, _os = _brand_colors()
 
     def m(v):
@@ -7783,7 +7791,9 @@ def _html_valorizacion(val: dict, proy: dict, filas: list, resumen: dict) -> str
     parts.append(f'<h2 align="center" style="text-align:center">'
                  f'Valorización N° {val["numero"]}</h2>')
     sub = []
-    if val.get('periodo_desde') or val.get('periodo_hasta'):
+    if resumen.get('origen_nativo'):
+        sub.append(f'Origen IC · Fecha: {escape(_fch(val["periodo_hasta"]))} · inicio, aprobación y pago no acreditados')
+    elif val.get('periodo_desde') or val.get('periodo_hasta'):
         sub.append(f'Período: {escape(_fch(val["periodo_desde"]))} '
                    f'al {escape(_fch(val["periodo_hasta"]))}')
     sub.append(f'Avance físico acumulado: <b>{fmt_pct(resumen.get("pct_fisico", 0), 2)}</b>')
@@ -7815,6 +7825,8 @@ def _html_valorizacion(val: dict, proy: dict, filas: list, resumen: dict) -> str
     SEP_TD = '<td width="2" style="background:#94A3B8;padding:0;font-size:1px"></td>'
 
     def _valor(f, grp, fld, es_tit):
+        if not es_tit and f.get('origen')=='sin_dato_nativo' and (grp=='act' or grp=='base' and fld=='pu'):
+            return ''
         if es_tit and fld in ('metr', 'pu'):
             return ''
         base = f.get('base_val') or 0
@@ -7823,7 +7835,7 @@ def _html_valorizacion(val: dict, proy: dict, filas: list, resumen: dict) -> str
             return fmt_pct((v or 0) / base * 100 if base else 0, 2)
 
         if grp == 'base':
-            return {'metr': m(f['base_metr']), 'pu': d(f['precio_unitario']),
+            return {'metr': m(f['base_metr']), 'pu': _fmt(f['precio_unitario'],dpu) if f['precio_unitario'] is not None else '',
                     'parc': d(f['base_val'])}[fld]
         if grp == 'ant':
             return {'metr': m(f['ant_metr']), 'val': d(f['ant_val']),
