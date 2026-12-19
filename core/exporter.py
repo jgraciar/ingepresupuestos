@@ -3791,6 +3791,7 @@ def exportar_proyecto_db(proyecto_id: int, dest_path: str) -> str:
     from pathlib import Path
     from core import database as motor
     from core.precision_proyecto import leer_precision, guardar_precision
+    from core.portabilidad_ejecucion import recursos_de_ejecucion, copiar_ejecucion, verificar_certificacion_archivada
     from core.portabilidad_nativa_ic import (
         procedencia_proyecto, recursos_de_procedencia, ddl_procedencia_portatil, copiar_procedencia,
     )
@@ -3829,10 +3830,9 @@ def exportar_proyecto_db(proyecto_id: int, dest_path: str) -> str:
                     if row['name'].startswith('nativa_ic_') or row['name']=='precision_proyectos':
                         raise
             conn_dst.commit()
-            if nativo or precision is not None:
-                conn_dst.execute('PRAGMA foreign_keys=ON')
-                conn_dst.execute('BEGIN')
-                conn_dst.execute('PRAGMA defer_foreign_keys=ON')
+            conn_dst.execute('PRAGMA foreign_keys=ON')
+            conn_dst.execute('BEGIN')
+            conn_dst.execute('PRAGMA defer_foreign_keys=ON')
 
             def _insert(table_row):
                 ph = ','.join(['?'] * len(table_row))
@@ -3926,6 +3926,7 @@ def exportar_proyecto_db(proyecto_id: int, dest_path: str) -> str:
             for row in conn_src.execute(
                     "SELECT * FROM complementos_certificaciones WHERE proyecto_id=?",
                     (proyecto_id,)):
+                verificar_certificacion_archivada(row['contenido'],row['huella'])
                 tup, ph = _insert(row)
                 conn_dst.execute(f"INSERT INTO complementos_certificaciones VALUES ({ph})", tup)
             # Categorías con FSR y cuadrillas (#76): mismas ids, y sus
@@ -3955,6 +3956,18 @@ def exportar_proyecto_db(proyecto_id: int, dest_path: str) -> str:
                     "SELECT e.modelo_id, e.global_id, e.datos FROM bim_elementos e "
                     "JOIN bim_modelos m ON m.id=e.modelo_id WHERE m.proyecto_id=? "
                     "ORDER BY e.rowid", (proyecto_id,)).fetchall())
+
+            # Los documentos de ejecución pueden referenciar recursos que
+            # no estén en ningún ACU (consumos, requerimientos o almacén).
+            for rid in sorted(recursos_de_ejecucion(conn_src,proyecto_id)-set(map_recurso)):
+                row=conn_src.execute("SELECT * FROM recursos WHERE id=?",(rid,)).fetchone()
+                if row is None:
+                    raise ValueError('Recurso de ejecución inexistente en la base original.')
+                tup,ph=_insert(row)
+                conn_dst.execute(f"INSERT OR IGNORE INTO recursos VALUES ({ph})",tup)
+                map_recurso[rid]=rid
+            copiar_ejecucion(conn_src,conn_dst,proyecto_id,proyecto_id,
+                map_partida=map_partida,map_recurso=map_recurso,conservar_ids=True)
 
             if nativo:
                 # También pueden quedar recursos de procedencia sin una línea

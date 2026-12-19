@@ -26,6 +26,7 @@ from typing import Optional
 from core.database import _siguiente_codigo_inei, get_db, _rn
 from core.precision_proyecto import leer_precision, guardar_precision
 from core.portabilidad_nativa_ic import procedencia_proyecto, recursos_de_procedencia, copiar_procedencia
+from core.portabilidad_ejecucion import recursos_de_ejecucion, copiar_ejecucion, verificar_certificacion_archivada
 
 
 def listar_proyectos_db(filepath: str) -> list[dict]:
@@ -311,7 +312,8 @@ def _do_import(conn: sqlite3.Connection, pid_origen: int, *, propietario_id=None
     from core import cuadrillas as _cuadrillas
     derivados = _cuadrillas.recursos_derivados(conn, pid_origen, 'src')
     presentes = {r['id'] for r in recursos_referenciados}
-    adicionales = derivados | recursos_de_procedencia(conn, pid_origen, esquema='src')
+    ejecucion = recursos_de_ejecucion(conn, pid_origen, esquema='src')
+    adicionales = derivados | ejecucion | recursos_de_procedencia(conn, pid_origen, esquema='src')
     for rid in sorted(adicionales - presentes):
         rec = conn.execute('SELECT * FROM src.recursos WHERE id=?', (rid,)).fetchone()
         if rec is None:
@@ -320,7 +322,7 @@ def _do_import(conn: sqlite3.Connection, pid_origen: int, *, propietario_id=None
     for r in recursos_referenciados:
         d = dict(zip(src_cols_rec, r))
         rec_orig_id = d['id']
-        if nativo or rec_orig_id in derivados:
+        if nativo or rec_orig_id in derivados or rec_orig_id in ejecucion:
             codigo = d.get('codigo') or ''
             if rec_orig_id in derivados or not codigo or conn.execute(
                     'SELECT 1 FROM recursos WHERE codigo=?', (codigo,)).fetchone():
@@ -523,10 +525,14 @@ def _do_import(conn: sqlite3.Connection, pid_origen: int, *, propietario_id=None
                 "SELECT complemento, numero, contenido, huella "
                 "FROM src.complementos_certificaciones WHERE proyecto_id=?",
                 (pid_origen,)).fetchall():
+            verificar_certificacion_archivada(r['contenido'],r['huella'])
             conn.execute(
                 "INSERT INTO complementos_certificaciones "
                 "(proyecto_id, complemento, numero, contenido, huella) VALUES (?,?,?,?,?)",
                 (pid_dst, *r))
+
+    copiar_ejecucion(conn,conn,pid_origen,pid_dst,map_partida=map_partida,
+                    map_recurso=map_recurso,esquema='src')
 
     if nativo:
         copiar_procedencia(conn, conn, pid_origen, pid_dst, propietario_id=usuario_dst,

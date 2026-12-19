@@ -21,7 +21,8 @@ Modelo (núcleo común AD/Contrata):
 Ver `[[project_modulo_ejecucion_obra]]`.
 """
 
-from core.database import get_db, parcial_wysiwyg, _r2
+from core.database import get_db, parcial_wysiwyg, _r2, _rn
+from core.precision_proyecto import usar_precision_proyecto
 from core import obra_crud
 
 # Orden de las filas: por sub-presupuesto (el Principal primero, luego en el
@@ -259,9 +260,17 @@ def get_valorizacion_detalle(val_id: int, *, incluir_reajuste=True, conn=None) -
             "SELECT partida_id, origen FROM valorizacion_detalle "
             "WHERE valorizacion_id=?", (val_id,)
         ).fetchall()
+        # La obra puede tener una precisión distinta de la instalación. La
+        # consulta de sus períodos usa la misma precisión que el presupuesto.
+        with usar_precision_proyecto(conn,pid) as precision:
+            redondeo = _r2 if precision is None else lambda n: _rn(n,precision.monto)
+            return _calcular_detalle(val,pid,numero,partidas,ejec,orig,redondeo,incluir_reajuste)
     finally:
         if propia:
             conn.close()
+
+
+def _calcular_detalle(val,pid,numero,partidas,ejec,orig,redondeo,incluir_reajuste):
     origen_map = {r['partida_id']: (r['origen'] or 'manual') for r in orig}
 
     # partida_id -> {numero: metrado_periodo}; y el PU con que se cerró cada
@@ -286,19 +295,19 @@ def get_valorizacion_detalle(val_id: int, *, incluir_reajuste=True, conn=None) -
         def _pu(n, _id=p['id'], _pu=pu):
             return pu_cerrado.get((_id, n), _pu)
         ant_metr = sum(m for n, m in periodos.items() if n < numero)
-        ant_val = _r2(sum(parcial_wysiwyg(m, _pu(n))
+        ant_val = redondeo(sum(parcial_wysiwyg(m, _pu(n))
                           for n, m in periodos.items() if n < numero))
         act_metr = periodos.get(numero, 0)
         act_val = parcial_wysiwyg(act_metr, _pu(numero))
         acu_metr = ant_metr + act_metr
-        acu_val = _r2(ant_val + act_val)
+        acu_val = redondeo(ant_val + act_val)
         calc[p['id']] = {
             'base_metr': base_metr, 'base_val': base_val,
             'ant_metr': ant_metr, 'ant_val': ant_val,
             'act_metr': act_metr, 'act_val': act_val,
             'acu_metr': acu_metr, 'acu_val': acu_val,
             'sal_metr': base_metr - acu_metr,
-            'sal_val': _r2(base_val - acu_val),
+            'sal_val': redondeo(base_val - acu_val),
             'pct': (acu_val / base_val * 100) if base_val else 0.0,
         }
 
@@ -343,7 +352,7 @@ def get_valorizacion_detalle(val_id: int, *, incluir_reajuste=True, conn=None) -
                 'ant_metr': None, 'ant_val': st['ant_val'],
                 'act_metr': None, 'act_val': st['act_val'],
                 'acu_metr': None, 'acu_val': acu_val,
-                'sal_metr': None, 'sal_val': _r2(base_val - acu_val),
+                'sal_metr': None, 'sal_val': redondeo(base_val - acu_val),
                 'pct': (acu_val / base_val * 100) if base_val else 0.0,
             })
         else:
@@ -352,16 +361,16 @@ def get_valorizacion_detalle(val_id: int, *, incluir_reajuste=True, conn=None) -
 
     # 3) Resumen global.
     base_tot = sum(c['base_val'] for c in calc.values())
-    acu_tot = _r2(sum(c['acu_val'] for c in calc.values()))
+    acu_tot = redondeo(sum(c['acu_val'] for c in calc.values()))
     resumen = {
         'numero': numero,
         'periodo_desde': val['periodo_desde'], 'periodo_hasta': val['periodo_hasta'],
         'estado': val['estado'],
-        'base_val': _r2(base_tot),
-        'ant_val': _r2(sum(c['ant_val'] for c in calc.values())),
-        'act_val': _r2(sum(c['act_val'] for c in calc.values())),
+        'base_val': redondeo(base_tot),
+        'ant_val': redondeo(sum(c['ant_val'] for c in calc.values())),
+        'act_val': redondeo(sum(c['act_val'] for c in calc.values())),
         'acu_val': acu_tot,
-        'sal_val': _r2(base_tot - acu_tot),
+        'sal_val': redondeo(base_tot - acu_tot),
         'pct_fisico': (acu_tot / base_tot * 100) if base_tot else 0.0,
     }
     # Lo valorizado en el período, repartido por subpresupuesto: con varias
