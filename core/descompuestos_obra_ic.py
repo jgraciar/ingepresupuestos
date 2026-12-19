@@ -188,7 +188,15 @@ def _contrastar(registros,presupuesto,bc3):
             dif=tuple(c.precios[j]-sumas[j] for j in range(3))
             dif_final=tuple(c.precios[j]-centimos(brutas[j]) for j in range(3))
             if dif[0]:diferencias.append(k)
-            descompuestos[k]={'precios_originales':c.precios,'calculados_por_linea':tuple(sumas),
+            estados=[]
+            for j in range(3):
+                tiene_rendimiento=any(r.rendimientos[j]!=0 for r in c.relaciones)
+                if not tiene_rendimiento:
+                    estado='precio_sin_rendimientos' if c.precios[j]!=0 else 'sin_magnitud'
+                else:
+                    estado='diferencia' if dif[j] or any(x[0]==k and x[2]==j for x in diferencias_bases) else 'conciliado'
+                estados.append(estado)
+            descompuestos[k]={'estado_estructuras':tuple(estados),'precios_originales':c.precios,'calculados_por_linea':tuple(sumas),
                               'calculados_redondeo_final':tuple(centimos(x) for x in brutas),
                               'diferencias':dif,'diferencias_redondeo_final':dif_final,
                               'filas':tuple(filas),'complementos':c.complementos}

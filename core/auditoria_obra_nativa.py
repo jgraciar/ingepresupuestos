@@ -15,6 +15,8 @@ from core.contraste_presupuesto_ic17 import contrastar_presupuesto_ic17
 from core.presupuesto_historico_mixto import contrastar_presupuesto_historico
 from core.catalogo_ic17 import leer_catalogo_ic17
 from core.descompuestos_obra_ic import contrastar_descompuestos_obra
+from core.indice_relaciones_ic import auditar_indice_relaciones_ic
+from core.estructuras_alternativas_ic17 import contrastar_estructuras_alternativas_ic17
 from core.proyeccion_certificaciones_nativas import (
     proyectar_certificaciones_historicas, proyectar_certificaciones_revisiones,
 )
@@ -71,6 +73,17 @@ def auditar_estado_nativo(registros, *, decimales, bc3=None):
             descompuestos=contrastar_descompuestos_obra(primarios,presupuesto=presupuesto,bc3=bc3)
         except VarianteNoContrastada as exc:
             descompuestos={'estado':'pendiente','motivo':str(exc)}
+    try:
+        indice_relaciones=auditar_indice_relaciones_ic(registros,presupuesto=presupuesto,
+                                                     descompuestos=descompuestos,catalogo=catalogo)
+    except VarianteNoContrastada as exc:
+        indice_relaciones={'estado':'pendiente','motivo':str(exc)}
+    alternativas={'estado':'no_aplica'}
+    if presupuesto.get('filas') and not presupuesto.get('version_mixta'):
+        try:
+            alternativas=contrastar_estructuras_alternativas_ic17(primarios,presupuesto=presupuesto)
+        except VarianteNoContrastada as exc:
+            alternativas={'estado':'pendiente','motivo':str(exc)}
     tablas=auditar_tablas_medicion(registros,decimales=decimales)
     vinculos=auditar_vinculos_medicion_ic17(registros)
     if bc3 is not None:
@@ -112,6 +125,7 @@ def auditar_estado_nativo(registros, *, decimales, bc3=None):
         except VarianteNoContrastada as exc:
             cert['proyeccion']={'estado':'pendiente','motivo':str(exc)}
     return {'economia':economia,'presupuesto':presupuesto,'catalogo':catalogo,'descompuestos_obra':descompuestos,
+            'indice_relaciones_ic':indice_relaciones,'estructuras_alternativas_ic17':alternativas,
             'tablas':tablas,'vinculos':vinculos,
             'certificaciones':cert,'decimales_medicion':decimales,
             'importacion_autorizada':False}

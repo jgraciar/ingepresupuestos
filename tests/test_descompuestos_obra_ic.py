@@ -65,6 +65,7 @@ class TestDescompuestosObraIC(unittest.TestCase):
                 self.assertEqual(d['calculados_por_linea'][0],D('2.06'))
                 self.assertEqual(d['calculados_redondeo_final'][0],D('2.05'))
                 self.assertEqual(d['complementos'],(b'ICopA',))
+                self.assertEqual(d['estado_estructuras'],('conciliado','sin_magnitud','sin_magnitud'))
                 self.assertEqual(d['filas'][2]['bases_porcentaje'][0],D('2.02'))
                 self.assertEqual(x['diferencias_bases'],())
                 self.assertFalse(x['importacion_autorizada'])
@@ -84,6 +85,8 @@ class TestDescompuestosObraIC(unittest.TestCase):
         x=contrastar_descompuestos_obra(registros(p=(2.06,99,0)),presupuesto=P)
         self.assertEqual(x['estado'],'conciliado_principal')
         self.assertEqual(x['descompuestos'][b'ICPART']['diferencias'],(0,99,0))
+        self.assertEqual(x['descompuestos'][b'ICPART']['estado_estructuras'],
+                         ('conciliado','precio_sin_rendimientos','sin_magnitud'))
 
     def test_hijo_ausente_ciclo_y_complemento(self):
         for r in (registros(hijo=b'FALTA'),registros(hijo=b'PART'),registros(aux=b'auNO')):
