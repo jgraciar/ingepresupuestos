@@ -14,6 +14,7 @@ from core.lectura_dbz import leer_dbz, _registros
 from core.contraste_presupuesto_ic17 import contrastar_presupuesto_ic17
 from core.presupuesto_historico_mixto import contrastar_presupuesto_historico
 from core.catalogo_ic17 import leer_catalogo_ic17
+from core.descompuestos_obra_ic import contrastar_descompuestos_obra
 from core.proyeccion_certificaciones_nativas import (
     proyectar_certificaciones_historicas, proyectar_certificaciones_revisiones,
 )
@@ -64,6 +65,12 @@ def auditar_estado_nativo(registros, *, decimales, bc3=None):
                             'motivo':'Sin catálogo BC3 homónimo contrastado.'}
                 except VarianteNoContrastada as error_catalogo:
                     catalogo={'estado':'pendiente','motivo':str(error_catalogo)}
+    descompuestos={'estado':'no_aplica'}
+    if presupuesto.get('filas') and presupuesto.get('capitulos'):
+        try:
+            descompuestos=contrastar_descompuestos_obra(primarios,presupuesto=presupuesto,bc3=bc3)
+        except VarianteNoContrastada as exc:
+            descompuestos={'estado':'pendiente','motivo':str(exc)}
     tablas=auditar_tablas_medicion(registros,decimales=decimales)
     vinculos=auditar_vinculos_medicion_ic17(registros)
     if bc3 is not None:
@@ -104,7 +111,8 @@ def auditar_estado_nativo(registros, *, decimales, bc3=None):
             cert['proyeccion']=proyectar_certificaciones_historicas(registros)
         except VarianteNoContrastada as exc:
             cert['proyeccion']={'estado':'pendiente','motivo':str(exc)}
-    return {'economia':economia,'presupuesto':presupuesto,'catalogo':catalogo,'tablas':tablas,'vinculos':vinculos,
+    return {'economia':economia,'presupuesto':presupuesto,'catalogo':catalogo,'descompuestos_obra':descompuestos,
+            'tablas':tablas,'vinculos':vinculos,
             'certificaciones':cert,'decimales_medicion':decimales,
             'importacion_autorizada':False}
 
