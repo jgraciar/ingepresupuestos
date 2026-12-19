@@ -12,6 +12,7 @@ from core.vinculos_medicion_ic17 import (
 )
 from core.lectura_dbz import leer_dbz, _registros
 from core.contraste_presupuesto_ic17 import contrastar_presupuesto_ic17
+from core.presupuesto_historico_mixto import contrastar_presupuesto_historico
 from core.proyeccion_certificaciones_nativas import (
     proyectar_certificaciones_historicas, proyectar_certificaciones_revisiones,
 )
@@ -42,8 +43,14 @@ def auditar_estado_nativo(registros, *, decimales, bc3=None):
     presupuesto={'estado':'sin_raiz_o_configuracion'}
     if b'IC\x01' in registros and b'DG_DATOSBDARQ' in registros:
         try:
-            presupuesto=contrastar_presupuesto_ic17(
-                {k:bytes(v[0]) for k,v in registros.items()},bc3=bc3)
+            primarios={k:bytes(v[0]) for k,v in registros.items()}
+            if any(re.fullmatch(rb'MEDCER[ 0-9]{8}',k) for k in primarios):
+                presupuesto=contrastar_presupuesto_historico(primarios)
+                if bc3 is not None:
+                    presupuesto['contraste_bc3']={'estado':'pendiente',
+                        'motivo':'Sin par histórico BC3 contrastado para esta variante.'}
+            else:
+                presupuesto=contrastar_presupuesto_ic17(primarios,bc3=bc3)
         except VarianteNoContrastada as exc:
             presupuesto={'estado':'pendiente','motivo':str(exc)}
     tablas=auditar_tablas_medicion(registros,decimales=decimales)
