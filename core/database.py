@@ -343,8 +343,8 @@ class _Conexion(sqlite3.Connection):
         return r
 
 
-def get_db():
-    conn = sqlite3.connect(str(DB_PATH), factory=_Conexion)
+def get_db(*, uri=False):
+    conn = sqlite3.connect(str(DB_PATH), factory=_Conexion, uri=uri)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     # Función escalar para ordenar mano de obra por jerarquía en SQL.

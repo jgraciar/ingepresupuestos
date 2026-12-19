@@ -3787,40 +3787,72 @@ def exportar_proyecto_db(proyecto_id: int, dest_path: str) -> str:
     Espejo de la ruta ``/proyecto/<pid>/exportar/proyecto-db`` del Flask.
     """
     import sqlite3
+    import tempfile
+    from pathlib import Path
+    from core import database as motor
+    from core.precision_proyecto import leer_precision, guardar_precision
+    from core.portabilidad_nativa_ic import (
+        procedencia_proyecto, recursos_de_procedencia, ddl_procedencia_portatil, copiar_procedencia,
+    )
+    destino=Path(dest_path).resolve()
+    activa=Path(motor.DB_PATH).resolve()
+    if destino==activa or (destino.exists() and activa.exists() and os.path.samefile(destino,activa)):
+        raise ValueError('El destino no puede ser la base de datos activa.')
     conn_src = get_db()
+    temporal=None
     try:
+        conn_src.execute('BEGIN')
         proy = conn_src.execute(
             "SELECT * FROM proyectos WHERE id=?", (proyecto_id,)
         ).fetchone()
         if not proy:
             raise ValueError(f"Proyecto {proyecto_id} no existe")
 
-        # Eliminar archivo destino si existe (sqlite3.connect crea o abre)
-        try:
-            os.remove(dest_path)
-        except FileNotFoundError:
-            pass
-
-        conn_dst = sqlite3.connect(dest_path)
+        nativo=procedencia_proyecto(conn_src,proyecto_id) is not None
+        precision=leer_precision(conn_src,proyecto_id)
+        if nativo and precision is None:
+            raise ValueError('Proyecto nativo sin precisión archivada.')
+        # Escribir en un hermano temporal; un fallo no destruye una exportación anterior.
+        fd,temporal=tempfile.mkstemp(prefix='.'+destino.name+'.',suffix='.tmp',dir=destino.parent)
+        os.close(fd)
+        conn_dst = sqlite3.connect(temporal)
         conn_dst.row_factory = sqlite3.Row
         try:
             # Replicar esquema completo desde origen
             for row in conn_src.execute(
-                "SELECT sql FROM sqlite_master "
-                "WHERE type='table' AND sql IS NOT NULL"
+                "SELECT name,sql FROM sqlite_master "
+                "WHERE type='table' AND sql IS NOT NULL AND name NOT LIKE 'sqlite_%'"
             ).fetchall():
                 try:
-                    conn_dst.execute(row['sql'])
-                except Exception:
-                    pass
+                    conn_dst.execute(ddl_procedencia_portatil(row['sql']))
+                except sqlite3.OperationalError:
+                    if row['name'].startswith('nativa_ic_') or row['name']=='precision_proyectos':
+                        raise
             conn_dst.commit()
+            if nativo or precision is not None:
+                conn_dst.execute('PRAGMA foreign_keys=ON')
+                conn_dst.execute('BEGIN')
+                conn_dst.execute('PRAGMA defer_foreign_keys=ON')
 
             def _insert(table_row):
                 ph = ','.join(['?'] * len(table_row))
                 return tuple(table_row), ph
 
-            tup, ph = _insert(proy)
-            conn_dst.execute(f"INSERT INTO proyectos VALUES ({ph})", tup)
+            # Nunca exportar cuentas, contraseñas ni identificadores locales
+            # de propietario. El portafolio sí forma parte de la clasificación.
+            valores=dict(proy)
+            if 'usuario_id' in valores:valores['usuario_id']=None
+            if valores.get('portafolio_id'):
+                pf=conn_src.execute('SELECT * FROM portafolios WHERE id=?',(valores['portafolio_id'],)).fetchone()
+                if pf is not None:
+                    tup,ph=_insert(pf)
+                    conn_dst.execute(f'INSERT INTO portafolios VALUES ({ph})',tup)
+                else:
+                    valores['portafolio_id']=None
+            conn_dst.execute(f"INSERT INTO proyectos ({','.join(valores)}) VALUES ({','.join('?' for _ in valores)})",
+                             tuple(valores.values()))
+            if precision is not None:guardar_precision(conn_dst,proyecto_id,precision)
+            map_partida={};map_recurso={};map_acu={}
 
             # sub-partidas: incluidas (no es un listado del presupuesto).
             partidas = conn_src.execute(
@@ -3830,7 +3862,7 @@ def exportar_proyecto_db(proyecto_id: int, dest_path: str) -> str:
             for row in partidas:
                 tup, ph = _insert(row)
                 conn_dst.execute(f"INSERT INTO partidas VALUES ({ph})", tup)
-                part_ids.append(row['id'])
+                part_ids.append(row['id']);map_partida[row['id']]=row['id']
 
             if part_ids:
                 marcs = ','.join(['?'] * len(part_ids))
@@ -3839,10 +3871,11 @@ def exportar_proyecto_db(proyecto_id: int, dest_path: str) -> str:
                     f"SELECT * FROM acu_items WHERE partida_id IN ({marcs})",
                     part_ids
                 ).fetchall()
-                recurso_ids = list({r['recurso_id'] for r in acu_items})
+                recurso_ids = sorted({r['recurso_id'] for r in acu_items} | recursos_de_procedencia(conn_src,proyecto_id))
                 for row in acu_items:
                     tup, ph = _insert(row)
                     conn_dst.execute(f"INSERT INTO acu_items VALUES ({ph})", tup)
+                    map_acu[row['id']]=row['id']
 
                 if recurso_ids:
                     rmarcs = ','.join(['?'] * len(recurso_ids))
@@ -3854,6 +3887,7 @@ def exportar_proyecto_db(proyecto_id: int, dest_path: str) -> str:
                         conn_dst.execute(
                             f"INSERT OR IGNORE INTO recursos VALUES ({ph})", tup
                         )
+                        map_recurso[row['id']]=row['id']
 
                 # Tablas opcionales (saltar silenciosamente si no existen)
                 for tabla in ("metrados_detalle", "acero_detalle",
@@ -3872,7 +3906,7 @@ def exportar_proyecto_db(proyecto_id: int, dest_path: str) -> str:
                         pass
 
             for tabla in ("gastos_generales", "pie_rubros", "sub_presupuestos",
-                          "formula_monomios", "formula_periodos",
+                          "formulas", "formula_monomios", "formula_monomio_iu", "formula_periodos",
                           "pie_presupuesto", "bim_modelos"):
                 try:
                     for row in conn_src.execute(
@@ -3883,6 +3917,11 @@ def exportar_proyecto_db(proyecto_id: int, dest_path: str) -> str:
                         conn_dst.execute(f"INSERT INTO {tabla} VALUES ({ph})", tup)
                 except sqlite3.OperationalError:
                     pass
+            for row in conn_src.execute(
+                    "SELECT fs.* FROM formula_subpresupuestos fs JOIN formulas f ON f.id=fs.formula_id "
+                    "WHERE f.proyecto_id=?", (proyecto_id,)):
+                tup,ph=_insert(row)
+                conn_dst.execute(f"INSERT INTO formula_subpresupuestos VALUES ({ph})",tup)
             # Instantáneas de certificación: sin dependencias de partidas vivas.
             for row in conn_src.execute(
                     "SELECT * FROM complementos_certificaciones WHERE proyecto_id=?",
@@ -3917,9 +3956,26 @@ def exportar_proyecto_db(proyecto_id: int, dest_path: str) -> str:
                     "JOIN bim_modelos m ON m.id=e.modelo_id WHERE m.proyecto_id=? "
                     "ORDER BY e.rowid", (proyecto_id,)).fetchall())
 
+            if nativo:
+                # También pueden quedar recursos de procedencia sin una línea
+                # operativa (p. ej. después de editar o borrar un ACU).
+                for rid in recursos_de_procedencia(conn_src,proyecto_id)-set(map_recurso):
+                    row=conn_src.execute("SELECT * FROM recursos WHERE id=?",(rid,)).fetchone()
+                    if row is None:raise ValueError('Recurso nativo inexistente.')
+                    tup,ph=_insert(row)
+                    conn_dst.execute(f"INSERT OR IGNORE INTO recursos VALUES ({ph})",tup)
+                    map_recurso[rid]=rid
+                copiar_procedencia(conn_src,conn_dst,proyecto_id,proyecto_id,propietario_id=None,
+                    map_partida=map_partida,map_recurso=map_recurso,map_acu=map_acu,portatil=True)
+                if conn_dst.execute('PRAGMA foreign_key_check').fetchall():
+                    raise ValueError('El proyecto exportado contiene referencias incoherentes.')
             conn_dst.commit()
         finally:
             conn_dst.close()
+        os.replace(temporal,destino)
+        temporal=None
     finally:
         conn_src.close()
+        if temporal is not None:
+            os.unlink(temporal)
     return dest_path

@@ -12175,7 +12175,7 @@ class ProyectoView(QWidget):
 
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
-            pid = importar_proyecto_db_directo(ruta, elegido['id_ppto'])
+            pid = importar_proyecto_db_directo(ruta, elegido['id_ppto'], propietario_id=getattr(self.usuario, 'id', None))
         except Exception as e:
             QApplication.restoreOverrideCursor()
             QMessageBox.warning(self, tr("Abrir desde .db"),

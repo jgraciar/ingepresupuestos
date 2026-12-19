@@ -274,28 +274,29 @@ def archivar_revisiones_nativas(conn,dbz,*,origen,decimales):
     return tuple(ids)
 
 
-def _leer(conn,iid,*,verificar_fuentes):
-    e=conn.execute("""SELECT identidad,version,origen,revision,tipo_fuente,decimales,
+def _leer(conn,iid,*,verificar_fuentes,esquema='main'):
+    exigir(esquema in ('main','src'),'Esquema de procedencia IC inválido.')
+    e=conn.execute(f"""SELECT identidad,version,origen,revision,tipo_fuente,decimales,
         huella_registros,numero_registros,metadatos,contraste_bc3,huella_bc3,auditoria,
         huella_auditoria,estado_presupuesto,estado_catalogo,estado_certificaciones,
-        importacion_autorizada FROM nativa_ic_instantaneas WHERE id=?""",(iid,)).fetchone()
+        importacion_autorizada FROM {esquema}.nativa_ic_instantaneas WHERE id=?""",(iid,)).fetchone()
     exigir(e is not None,'Instantánea IC archivada no existe.')
     (ident,version,origen,revision,tipo,decimales,h,n,meta,contraste,hbc,aud,ha,ep,ec,es,aut)=e
     exigir(version==_VERSION and not aut,'Versión o autorización de archivo IC inválida.')
     exigir(_sha(contraste)==hbc,'Contraste BC3 archivado alterado.')
     raw_aud=_descomprimir(aud);exigir(_sha(raw_aud)==ha,'Auditoría IC archivada alterada.')
     r={}
-    for k,hp,hs,p,s in conn.execute("""SELECT r.clave,r.primario,r.secundario,a.contenido,b.contenido
-           FROM nativa_ic_registros r
-           LEFT JOIN nativa_ic_blobs a ON a.huella=r.primario
-           LEFT JOIN nativa_ic_blobs b ON b.huella=r.secundario
+    for k,hp,hs,p,s in conn.execute(f"""SELECT r.clave,r.primario,r.secundario,a.contenido,b.contenido
+           FROM {esquema}.nativa_ic_registros r
+           LEFT JOIN {esquema}.nativa_ic_blobs a ON a.huella=r.primario
+           LEFT JOIN {esquema}.nativa_ic_blobs b ON b.huella=r.secundario
            WHERE r.instantanea_id=? ORDER BY r.clave""",(iid,)):
         exigir(isinstance(p,bytes) and isinstance(s,bytes) and _sha(p)==hp and _sha(s)==hs,
                'Registro IC archivado incompleto o alterado.')
         r[k]=(p,s)
     r=_normalizar(r)
     exigir(len(r)==n and _huella_registros(r)==h,'Manifiesto de registros IC alterado.')
-    fuentes_h=dict(conn.execute('SELECT clase,huella FROM nativa_ic_fuentes WHERE instantanea_id=?',(iid,)).fetchall())
+    fuentes_h=dict(conn.execute(f'SELECT clase,huella FROM {esquema}.nativa_ic_fuentes WHERE instantanea_id=?',(iid,)).fetchall())
     esperado={'registros':set(),'componentes':{'idx','dat'},'dbz':{'dbz'}}[tipo]
     exigir(set(fuentes_h)==esperado or tipo=='componentes' and set(fuentes_h)==esperado|{'dbd'},
            'Manifiesto de fuentes IC incoherente.')
@@ -304,7 +305,7 @@ def _leer(conn,iid,*,verificar_fuentes):
     fuentes={}
     if verificar_fuentes:
         for k,fh in fuentes_h.items():
-            b=conn.execute('SELECT contenido FROM nativa_ic_blobs WHERE huella=?',(fh,)).fetchone()
+            b=conn.execute(f'SELECT contenido FROM {esquema}.nativa_ic_blobs WHERE huella=?',(fh,)).fetchone()
             exigir(b is not None and isinstance(b[0],bytes) and _sha(b[0])==fh,
                    'Fuente original archivada incompleta o alterada.')
             fuentes[k]=b[0]
@@ -315,9 +316,9 @@ def _leer(conn,iid,*,verificar_fuentes):
             'estados_guardados':(ep,ec,es),'importacion_autorizada':False}
 
 
-def releer_estado_nativo(conn,iid,*,incluir_fuentes=True):
+def releer_estado_nativo(conn,iid,*,incluir_fuentes=True,esquema='main'):
     """Verifica el archivo, reconstruye la auditoría desde los bytes y compara."""
-    x=_leer(conn,iid,verificar_fuentes=incluir_fuentes)
+    x=_leer(conn,iid,verificar_fuentes=incluir_fuentes,esquema=esquema)
     a=auditar_estado_nativo(x['registros'],decimales=x['decimales'],bc3=x['bc3'])
     x['auditoria']=a
     x['coincide_auditoria_archivada']=(_serializar(a)==x['auditoria_serializada'] and

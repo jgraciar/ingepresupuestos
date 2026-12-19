@@ -55,12 +55,14 @@ def crear_tabla_precision(conn):
         conn.execute('UPDATE precision_proyectos SET otro=mat')
 
 
-def leer_precision(conn,proyecto_id):
+def leer_precision(conn,proyecto_id,*,esquema='main'):
     """None para proyectos de bases anteriores o que heredan las preferencias."""
-    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='precision_proyectos'").fetchone() is None:
+    if esquema not in ('main','src'):
+        raise ValueError('Esquema de precisión inválido.')
+    if conn.execute(f"SELECT 1 FROM {esquema}.sqlite_master WHERE type='table' AND name='precision_proyectos'").fetchone() is None:
         return None
-    columna='otro' if 'otro' in {r[1] for r in conn.execute('PRAGMA table_info(precision_proyectos)')} else 'mat'
-    r=conn.execute(f"""SELECT monto,pu,metrado,mo,mat,eq,sc,{columna} FROM precision_proyectos
+    columna='otro' if 'otro' in {r[1] for r in conn.execute(f'PRAGMA {esquema}.table_info(precision_proyectos)')} else 'mat'
+    r=conn.execute(f"""SELECT monto,pu,metrado,mo,mat,eq,sc,{columna} FROM {esquema}.precision_proyectos
                       WHERE proyecto_id=?""",(proyecto_id,)).fetchone()
     return None if r is None else PrecisionProyecto(*r)
 

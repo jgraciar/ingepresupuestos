@@ -19,9 +19,13 @@ API pública:
 """
 import os
 import sqlite3
+from decimal import Decimal
+from pathlib import Path
 from typing import Optional
 
-from core.database import _siguiente_codigo_inei, get_db
+from core.database import _siguiente_codigo_inei, get_db, _rn
+from core.precision_proyecto import leer_precision, guardar_precision
+from core.portabilidad_nativa_ic import procedencia_proyecto, recursos_de_procedencia, copiar_procedencia
 
 
 def listar_proyectos_db(filepath: str) -> list[dict]:
@@ -29,7 +33,7 @@ def listar_proyectos_db(filepath: str) -> list[dict]:
     elija. Retorna lista de dicts ordenada por nombre."""
     if not os.path.isfile(filepath):
         raise FileNotFoundError(f"No existe: {filepath}")
-    src = sqlite3.connect(filepath)
+    src = sqlite3.connect(Path(filepath).resolve().as_uri() + "?mode=ro", uri=True)
     src.row_factory = sqlite3.Row
     try:
         tablas = {r['name'] for r in src.execute(
@@ -58,7 +62,7 @@ def listar_proyectos_db(filepath: str) -> list[dict]:
             "LEFT JOIN portafolios pf ON pf.id = p.portafolio_id "
             "ORDER BY p.nombre"
         ).fetchall()
-        return [
+        resultado = [
             {
                 'id_ppto':   r['id_ppto'],
                 'nombre':    r['nombre'] or '',
@@ -73,6 +77,15 @@ def listar_proyectos_db(filepath: str) -> list[dict]:
             }
             for r in rows
         ]
+        for p in resultado:
+            precision = leer_precision(src, p['id_ppto'])
+            if precision is not None:
+                montos = (_rn(_rn(r[0], precision.metrado) * (r[1] or 0), precision.monto)
+                          for r in src.execute(
+                              "SELECT metrado,precio_unitario FROM partidas WHERE proyecto_id=? "
+                              f"AND es_titulo=0{sin_subs}", (p['id_ppto'],)))
+                p['cd'] = p['ct'] = float(sum(Decimal(str(m)) for m in montos))
+        return resultado
     finally:
         src.close()
 
@@ -107,27 +120,34 @@ def _tabla_existe(conn: sqlite3.Connection, src_db: str, tabla: str) -> bool:
 
 # ── Importador principal ────────────────────────────────────────────────────
 
-def importar_proyecto_db_directo(filepath: str, pid_origen: int) -> int:
+def importar_proyecto_db_directo(filepath: str, pid_origen: int, *, propietario_id=None) -> int:
     """Copia un proyecto completo desde otra BD .db a la BD activa.
 
     Preserva: partidas con descripciones, especificaciones técnicas, ACUs con
     cuadrillas/cantidades/precios, metrados detallados, metrados de acero,
     cronograma, imágenes de specs, pie de presupuesto, gastos generales,
     sub-presupuestos, fórmula polinómica. Los recursos se mergean en el
-    catálogo por código (no se duplican) y los portafolios por nombre.
+    catálogo en proyectos históricos, pero se mantienen separados en proyectos
+    nativos con procedencia. Estos requieren un propietario local activo.
 
     Devuelve el `id` del nuevo proyecto en la BD destino.
     """
     if not os.path.isfile(filepath):
         raise FileNotFoundError(f"No existe: {filepath}")
 
-    conn = get_db()
+    from core import database as motor
+    fuente = Path(filepath).resolve()
+    activa = Path(motor.DB_PATH).resolve()
+    if fuente == activa or (activa.exists() and os.path.samefile(fuente, activa)):
+        raise ValueError('El origen no puede ser la base de datos activa.')
+    conn = get_db(uri=True)
     conn.execute("PRAGMA foreign_keys = ON")
     try:
         # ATTACH del archivo origen como 'src'
-        conn.execute(f"ATTACH DATABASE ? AS src", (filepath,))
+        conn.execute("ATTACH DATABASE ? AS src", (fuente.as_uri() + "?mode=ro",))
         try:
-            pid_dst = _do_import(conn, pid_origen)
+            conn.execute("BEGIN")
+            pid_dst = _do_import(conn, pid_origen, propietario_id=propietario_id)
             conn.commit()
             return pid_dst
         except BaseException:
@@ -143,7 +163,7 @@ def importar_proyecto_db_directo(filepath: str, pid_origen: int) -> int:
         conn.close()
 
 
-def _do_import(conn: sqlite3.Connection, pid_origen: int) -> int:
+def _do_import(conn: sqlite3.Connection, pid_origen: int, *, propietario_id=None) -> int:
     # ── 1. PROYECTO ────────────────────────────────────────────────────
     proy_src = conn.execute(
         "SELECT * FROM src.proyectos WHERE id=?", (pid_origen,)
@@ -155,6 +175,16 @@ def _do_import(conn: sqlite3.Connection, pid_origen: int) -> int:
                               "SELECT * FROM src.proyectos WHERE 1=0"
                           ).description],
                           proy_src))
+
+    nativo = procedencia_proyecto(conn, pid_origen, esquema='src') is not None
+    precision = leer_precision(conn, pid_origen, esquema='src')
+    if nativo and precision is None:
+        raise ValueError('Proyecto nativo sin precisión archivada.')
+    if (nativo or propietario_id is not None) and (
+            type(propietario_id) is not int or not conn.execute(
+                'SELECT 1 FROM usuarios WHERE id=? AND activo=1',
+                (propietario_id,)).fetchone()):
+        raise ValueError('Se requiere un propietario local activo.')
 
     # Resolver portafolio_id: si el proyecto venía con uno, buscar/crear
     # por nombre en destino.
@@ -181,14 +211,8 @@ def _do_import(conn: sqlite3.Connection, pid_origen: int) -> int:
                 )
                 new_portafolio_id = cur_pf.lastrowid
 
-    # usuario_id pertenece a la BD ORIGEN: si ese usuario no existe en la
-    # destino la FK falla (típico al compartir un .db entre instalaciones).
-    # Se conserva solo si el id existe acá; si no → NULL.
-    usuario_dst = None
-    if proy_src.get('usuario_id'):
-        if conn.execute("SELECT 1 FROM usuarios WHERE id=?",
-                        (proy_src['usuario_id'],)).fetchone():
-            usuario_dst = proy_src['usuario_id']
+    # Los identificadores de usuarios son locales; no se heredan del archivo.
+    usuario_dst = propietario_id
 
     # Inserción de proyecto con todas las columnas comunes
     cols_proy = _cols_comunes(conn, 'src', 'proyectos', excluir={'id'})
@@ -207,6 +231,8 @@ def _do_import(conn: sqlite3.Connection, pid_origen: int) -> int:
         valores
     )
     pid_dst = cur.lastrowid
+    if precision is not None:
+        guardar_precision(conn, pid_dst, precision)
 
     # ── 2. SUB-PRESUPUESTOS (mapeo id_orig → id_dst) ──────────────────
     map_subppto: dict[int, int] = {}
@@ -248,6 +274,8 @@ def _do_import(conn: sqlite3.Connection, pid_origen: int) -> int:
         cols_insert = list(cols_part) + ['proyecto_id']
         vals.append(pid_dst)
         if tiene_subppto_col:
+            if nativo and d.get('sub_presupuesto_id') and d['sub_presupuesto_id'] not in map_subppto:
+                raise ValueError('Partida nativa sin subpresupuesto correspondiente.')
             cols_insert.append('sub_presupuesto_id')
             vals.append(map_subppto.get(d.get('sub_presupuesto_id')))
         ph = ",".join("?" * len(cols_insert))
@@ -272,7 +300,7 @@ def _do_import(conn: sqlite3.Connection, pid_origen: int) -> int:
         "SELECT DISTINCT r.* FROM src.acu_items ai "
         "JOIN src.recursos r ON r.id=ai.recurso_id "
         "JOIN src.partidas p ON p.id=ai.partida_id "
-        "WHERE p.proyecto_id=?", (pid_origen,)
+        "WHERE p.proyecto_id=? ORDER BY r.id", (pid_origen,)
     ).fetchall()
     src_cols_rec = [c[0] for c in conn.execute(
         "SELECT * FROM src.recursos WHERE 1=0"
@@ -282,11 +310,24 @@ def _do_import(conn: sqlite3.Connection, pid_origen: int) -> int:
     # mezcla con el catálogo (recalcular uno movería al otro).
     from core import cuadrillas as _cuadrillas
     derivados = _cuadrillas.recursos_derivados(conn, pid_origen, 'src')
+    presentes = {r['id'] for r in recursos_referenciados}
+    adicionales = derivados | recursos_de_procedencia(conn, pid_origen, esquema='src')
+    for rid in sorted(adicionales - presentes):
+        rec = conn.execute('SELECT * FROM src.recursos WHERE id=?', (rid,)).fetchone()
+        if rec is None:
+            raise ValueError('Recurso de procedencia o cuadrilla inexistente.')
+        recursos_referenciados.append(rec)
     for r in recursos_referenciados:
         d = dict(zip(src_cols_rec, r))
         rec_orig_id = d['id']
-        if rec_orig_id in derivados:
-            d['codigo'] = _siguiente_codigo_inei(conn, d.get('indice_inei') or '47')
+        if nativo or rec_orig_id in derivados:
+            codigo = d.get('codigo') or ''
+            if rec_orig_id in derivados or not codigo or conn.execute(
+                    'SELECT 1 FROM recursos WHERE codigo=?', (codigo,)).fetchone():
+                prefijo = d.get('indice_inei') or codigo[:2]
+                if not (len(prefijo) == 2 and prefijo.isdigit()):
+                    prefijo = '47'
+                d['codigo'] = _siguiente_codigo_inei(conn, prefijo)
             vals = [d.get(c) for c in cols_rec_comunes]
             map_recurso[rec_orig_id] = conn.execute(
                 f"INSERT INTO recursos ({','.join(cols_rec_comunes)}) "
@@ -343,6 +384,7 @@ def _do_import(conn: sqlite3.Connection, pid_origen: int) -> int:
             scope_rec[skey] = map_recurso[rec_orig_id]
 
     # ── 5. ACU_ITEMS ──────────────────────────────────────────────────
+    map_acu = {}
     cols_acu = _cols_comunes(conn, 'src', 'acu_items',
                               excluir={'id', 'partida_id', 'recurso_id',
                                       'sub_partida_id'})
@@ -352,26 +394,30 @@ def _do_import(conn: sqlite3.Connection, pid_origen: int) -> int:
     for r in conn.execute(
         "SELECT ai.* FROM src.acu_items ai "
         "JOIN src.partidas p ON p.id=ai.partida_id "
-        "WHERE p.proyecto_id=?", (pid_origen,)
+        "WHERE p.proyecto_id=? ORDER BY ai.id", (pid_origen,)
     ).fetchall():
         d = dict(zip(src_cols_acu, r))
         new_part_id = map_partida.get(d['partida_id'])
         new_rec_id = map_recurso.get(d['recurso_id'])
         if not new_part_id or not new_rec_id:
+            if nativo:
+                raise ValueError('Línea nativa sin partida o recurso.')
             continue
+        if nativo and d.get('sub_partida_id') and d['sub_partida_id'] not in map_partida:
+            raise ValueError('Subpartida nativa sin correspondencia.')
         cols_insert = list(cols_acu) + ['partida_id', 'recurso_id',
                                         'sub_partida_id']
         # La sub-partida viaja como una partida más: se apunta a la copia.
         vals = [d.get(c) for c in cols_acu] + [
             new_part_id, new_rec_id, map_partida.get(d.get('sub_partida_id'))]
         ph = ",".join("?" * len(cols_insert))
-        conn.execute(
+        map_acu[d['id']] = conn.execute(
             f"INSERT INTO acu_items ({','.join(cols_insert)}) VALUES ({ph})",
             vals
-        )
+        ).lastrowid
 
-    _cuadrillas.copiar(conn, pid_origen, pid_dst, esquema='src',
-                       map_recurso=map_recurso, adoptar=True)
+    map_recurso.update(_cuadrillas.copiar(conn, pid_origen, pid_dst, esquema='src',
+                       map_recurso=map_recurso, adoptar=True))
 
     # ── 6. TABLAS DEPENDIENTES DE PARTIDA ─────────────────────────────
     map_metrado: dict[int, int] = {}     # para rehacer los vínculos BIM
@@ -406,20 +452,42 @@ def _do_import(conn: sqlite3.Connection, pid_origen: int) -> int:
                     map_metrado[d['id']] = cur.lastrowid
             except sqlite3.IntegrityError:
                 # cronograma_partidas tiene UNIQUE(partida_id) — saltar duplicado
+                if nativo:
+                    raise
                 pass
 
     from core.bim_modelo import copiar_proyecto
     copiar_proyecto(conn, pid_origen, pid_dst, map_partida, map_metrado, 'src')
 
     # ── 7. TABLAS DEPENDIENTES DE PROYECTO ────────────────────────────
-    for tabla in ('pie_rubros', 'gastos_generales', 'formula_monomios',
-                   'formula_periodos'):
+    map_formula = {}
+    if _tabla_existe(conn, 'src', 'formulas'):
+        columnas = _cols_comunes(conn, 'src', 'formulas', excluir={'id','proyecto_id'})
+        for r in conn.execute('SELECT * FROM src.formulas WHERE proyecto_id=? ORDER BY id',
+                              (pid_origen,)).fetchall():
+            cols = columnas + ['proyecto_id']
+            map_formula[r['id']] = conn.execute(
+                f"INSERT INTO formulas ({','.join(cols)}) VALUES ({','.join('?' for _ in cols)})",
+                [r[c] for c in columnas] + [pid_dst]).lastrowid
+    if _tabla_existe(conn, 'src', 'formula_subpresupuestos') and map_formula:
+        for r in conn.execute(
+            'SELECT fs.* FROM src.formula_subpresupuestos fs JOIN src.formulas f '
+            'ON f.id=fs.formula_id WHERE f.proyecto_id=?', (pid_origen,)).fetchall():
+            sub = r['sub_presupuesto_id']
+            if sub is not None and sub not in map_subppto:
+                if nativo:
+                    raise ValueError('Fórmula con subpresupuesto sin correspondencia.')
+                continue
+            conn.execute('INSERT INTO formula_subpresupuestos VALUES (?,?)',
+                         (map_formula[r['formula_id']], map_subppto.get(sub)))
+    for tabla in ('pie_rubros', 'gastos_generales', 'pie_presupuesto',
+                   'formula_monomios', 'formula_monomio_iu', 'formula_periodos'):
         if not _tabla_existe(conn, 'src', tabla):
             continue
         # formula_periodos tiene proyecto_id como PK → INSERT OR REPLACE
         is_pk_proy = (tabla == 'formula_periodos')
         cols_t = _cols_comunes(conn, 'src', tabla,
-                                excluir={'id', 'proyecto_id'})
+                                excluir={'id', 'proyecto_id', 'formula_id'})
         src_cols_t = [c[0] for c in conn.execute(
             f"SELECT * FROM src.{tabla} WHERE 1=0"
         ).description]
@@ -431,6 +499,12 @@ def _do_import(conn: sqlite3.Connection, pid_origen: int) -> int:
             d = dict(zip(src_cols_t, r))
             cols_insert = list(cols_t) + ['proyecto_id']
             vals = [d.get(c) for c in cols_t] + [pid_dst]
+            if 'formula_id' in src_cols_t and 'formula_id' in _cols(conn, tabla):
+                fid = d.get('formula_id')
+                if nativo and fid is not None and fid not in map_formula:
+                    raise ValueError('Monomio con fórmula sin correspondencia.')
+                cols_insert.append('formula_id')
+                vals.append(map_formula.get(fid))
             ph = ",".join("?" * len(cols_insert))
             verb = "INSERT OR REPLACE INTO" if is_pk_proy else "INSERT INTO"
             try:
@@ -439,6 +513,8 @@ def _do_import(conn: sqlite3.Connection, pid_origen: int) -> int:
                     vals
                 )
             except sqlite3.IntegrityError:
+                if nativo:
+                    raise
                 pass
 
     # Archivos históricos independientes de los ids de partidas remapeados.
@@ -451,6 +527,13 @@ def _do_import(conn: sqlite3.Connection, pid_origen: int) -> int:
                 "INSERT INTO complementos_certificaciones "
                 "(proyecto_id, complemento, numero, contenido, huella) VALUES (?,?,?,?,?)",
                 (pid_dst, *r))
+
+    if nativo:
+        copiar_procedencia(conn, conn, pid_origen, pid_dst, propietario_id=usuario_dst,
+                            map_partida=map_partida, map_recurso=map_recurso,
+                            map_acu=map_acu, esquema='src')
+        # Mantener estos recursos exclusivos, sin enriquecer la biblioteca.
+        return pid_dst
 
     # ── 8. ENRIQUECER BIBLIOTECA CU ───────────────────────────────────
     # Para cada partida-hoja con ACU que NO esté ya en biblioteca, agregar
