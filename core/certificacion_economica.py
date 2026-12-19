@@ -92,8 +92,6 @@ class Simulacion:
 def simular_periodo(pid, val_id, usuario, condiciones, *, precios_proyecto_confirmados=False):
     if usuario is None or not precios_proyecto_confirmados:
         raise CertificacionInvalida("Confirme que los precios de las unidades son precios de proyecto sin coeficiente de adjudicación.")
-    if get_decimales_ppto() != 2:
-        raise CertificacionInvalida("La valorización actual usa totales a dos decimales; configure dos decimales monetarios antes de simular.")
     conn = get_db()
     try:
         conn.execute("BEGIN")
@@ -101,6 +99,11 @@ def simular_periodo(pid, val_id, usuario, condiciones, *, precios_proyecto_confi
             p = Operaciones(usuario)._proyecto(conn, pid)
         except ErrorMCP as e:
             raise CertificacionInvalida(str(e)) from None
+        from core.precision_proyecto import leer_precision
+        precision = leer_precision(conn,pid)
+        decimales = precision.monto if precision else get_decimales_ppto()
+        if decimales != 2:
+            raise CertificacionInvalida("Esta simulación está contrastada a dos decimales monetarios.")
         if p.get("moneda") != "Euros":
             raise CertificacionInvalida("Este modelo de simulación está limitado a proyectos en euros.")
         v = conn.execute("SELECT * FROM valorizaciones WHERE proyecto_id=? AND id=?",
@@ -119,7 +122,7 @@ def simular_periodo(pid, val_id, usuario, condiciones, *, precios_proyecto_confi
             _, res = get_valorizacion_detalle(x["id"], incluir_reajuste=False, conn=conn)
             if not res:
                 raise CertificacionInvalida("No se pudo leer un período.")
-            importes.append(calcular_importes(res["act_val"], condiciones, get_decimales_ppto()))
+            importes.append(calcular_importes(res["act_val"], condiciones, decimales))
             if x["estado"] != "cerrada":
                 avisos.append(f"Período {x['numero']} abierto: importe provisional.")
         return Simulacion(v["numero"], v["periodo_desde"] or "", v["periodo_hasta"] or "",

@@ -2734,6 +2734,35 @@ def exportar_valorizacion(val_id):
     # Inmovilizar las filas del encabezado (quedan fijas al hacer scroll).
     ws.freeze_panes = ws.cell(row=data_start, column=1)
     _setup_impresion(ws, n_filas_encabezado=_filas_hdr(ws, 8), n_cols=N, proyecto=proyecto)
+    if resumen.get('origen_nativo'):
+        from core.conciliacion_economica_ic import verificar_evidencias_economicas, filas_evidencia
+        from decimal import Decimal
+        c=get_db()
+        try:
+            evidencias=verificar_evidencias_economicas(c,val['proyecto_id']).get(val_id,[])
+        finally:c.close()
+        econ=wb.create_sheet('Contraste económico IC')
+        econ.column_dimensions['A'].width=58
+        econ.column_dimensions['B'].width=72
+        econ.append(['Economía histórica · no acredita aprobación ni pago', None])
+        econ['A1'].font=Font(bold=True,size=12)
+        econ.append(['Fecha de corte',val['periodo_hasta']])
+        econ.append(['Importe del período nativo',resumen['act_val']])
+        econ.append(['Acumulado nativo',resumen['acu_val']])
+        econ.append(['Impuesto declarado en el período (%)',float(resumen['impuesto_original'])])
+        econ.append(['Evidencias documentales',len(evidencias)])
+        for ev in evidencias:
+            econ.append(['Contraste documental conciliado',None])
+            for etiqueta,valor in filas_evidencia(ev):
+                econ.append([etiqueta,float(valor) if isinstance(valor,Decimal) else valor])
+        for row in econ.iter_rows():
+            for cell in row:
+                if isinstance(cell.value,str):
+                    # El nombre suministrado por el usuario no es fórmula.
+                    cell.data_type='s'
+                elif isinstance(cell.value,float):
+                    cell.number_format='#,##0.00####'
+        econ.freeze_panes='A2'
     buf = io.BytesIO(); _guardar_libro(wb, buf); buf.seek(0)
     return buf
 
@@ -3819,6 +3848,8 @@ def exportar_proyecto_db(proyecto_id: int, dest_path: str) -> str:
         nativo=procedencia_proyecto(conn_src,proyecto_id) is not None
         from core.valorizaciones_nativas_ic import verificar_valorizaciones_nativas
         verificar_valorizaciones_nativas(conn_src,proyecto_id,contra_archivo=True)
+        from core.conciliacion_economica_ic import verificar_evidencias_economicas
+        verificar_evidencias_economicas(conn_src,proyecto_id)
         precision=leer_precision(conn_src,proyecto_id)
         if nativo and precision is None:
             raise ValueError('Proyecto nativo sin precisión archivada.')

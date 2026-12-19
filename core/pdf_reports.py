@@ -7950,6 +7950,24 @@ def _html_valorizacion(val: dict, proy: dict, filas: list, resumen: dict) -> str
         '<table border="0" cellspacing="0" cellpadding="0" width="100%">'
         f'<thead><tr>{"".join(gh)}</tr><tr>{"".join(sh)}</tr></thead>'
         f'<tbody>{"".join(rows)}</tbody></table>')
+    if resumen.get('origen_nativo'):
+        from core.conciliacion_economica_ic import verificar_evidencias_economicas, filas_evidencia
+        from decimal import Decimal
+        c=get_db()
+        try:
+            evidencias=verificar_evidencias_economicas(c,val['proyecto_id']).get(val['id'],[])
+        finally:c.close()
+        parts.append(f'<p>Impuesto declarado en el período: {escape(str(resumen["impuesto_original"]))} %. '
+                     'No se presume una base tributaria ni se aplica el pie del presupuesto.</p>')
+        for ev in evidencias:
+            parts.append('<h3>Contraste económico documental IC</h3>')
+            parts.append('<p>Conciliado con las partidas y el pie del PDF original. '
+                         'No acredita aprobación ni pago. La reconstrucción del anterior es hipotética.</p>')
+            tramos=[]
+            for etiqueta,valor in filas_evidencia(ev):
+                txt='' if valor is None else str(valor)
+                tramos.append(f'<tr><td>{escape(etiqueta)}</td><td>{escape(txt)}</td></tr>')
+            parts.append('<table class="data" width="100%">'+''.join(tramos)+'</table>')
     return "\n".join(parts)
 
 

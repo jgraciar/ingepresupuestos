@@ -1140,6 +1140,8 @@ def init_db():
     crear_vistas_subpartidas(conn)
     from core.valorizaciones_nativas_ic import instalar_protecciones
     instalar_protecciones(conn)
+    from core.conciliacion_economica_ic import crear_tabla_evidencias
+    crear_tabla_evidencias(conn)
 
     # ── Trigger: actualizar modificado_en automáticamente ────────────────
     for trg in [

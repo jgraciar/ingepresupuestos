@@ -540,11 +540,15 @@ def _do_import(conn: sqlite3.Connection, pid_origen: int, *, propietario_id=None
                             map_acu=map_acu, esquema='src')
         from core.valorizaciones_nativas_ic import verificar_valorizaciones_nativas
         verificar_valorizaciones_nativas(conn,pid_dst,contra_archivo=True)
+        from core.conciliacion_economica_ic import verificar_evidencias_economicas
+        verificar_evidencias_economicas(conn,pid_dst)
         # Mantener estos recursos exclusivos, sin enriquecer la biblioteca.
         return pid_dst
 
     from core.valorizaciones_nativas_ic import verificar_valorizaciones_nativas
     verificar_valorizaciones_nativas(conn,pid_dst,contra_archivo=True)
+    from core.conciliacion_economica_ic import verificar_evidencias_economicas
+    verificar_evidencias_economicas(conn,pid_dst)
 
     # ── 8. ENRIQUECER BIBLIOTECA CU ───────────────────────────────────
     # Para cada partida-hoja con ACU que NO esté ya en biblioteca, agregar

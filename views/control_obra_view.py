@@ -465,7 +465,7 @@ class _ValorizacionesPanel(QWidget):
         _rm.addAction("Excel (.xlsx)", lambda: self._reporte('xlsx'))
         _rm.addAction("LibreOffice (.ods)", lambda: self._reporte('ods'))
         _rm.addSeparator()
-        _rm.addAction(tr("Simular certificación económica…"), self._simular_certificacion)
+        _rm.addAction(tr("Economía de certificación…"), self._simular_certificacion)
         self.btn_reporte.setMenu(_rm)
         tb.addWidget(self.btn_reporte)
         tb.addStretch()
@@ -661,8 +661,13 @@ class _ValorizacionesPanel(QWidget):
         if not self._val_id:
             return
         from utils.auth import usuario_actual
-        from views.certificacion_economica_dialog import CertificacionEconomicaDialog
-        CertificacionEconomicaDialog(self.pid, self._val_id, usuario_actual(), self).exec()
+        v = V.get_valorizacion(self._val_id)
+        if v and v.get('nativa_ic_documento'):
+            from views.conciliacion_economica_ic_dialog import ConciliacionEconomicaICDialog
+            ConciliacionEconomicaICDialog(self.pid,self._val_id,usuario_actual(),self).exec()
+        else:
+            from views.certificacion_economica_dialog import CertificacionEconomicaDialog
+            CertificacionEconomicaDialog(self.pid, self._val_id, usuario_actual(), self).exec()
 
     def _refrescar_tabla(self):
         if not self._val_id:

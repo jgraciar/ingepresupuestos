@@ -2361,6 +2361,7 @@ class Operaciones:
                 "number": v['numero'], "from": v['periodo_desde'],
                 "to": v['periodo_hasta'], "state": v['estado'],
                 "native_origin": res.get("origen_nativo"),
+                "native_tax_pct": res.get("impuesto_original"),
                 **self._resumen_val(res), "adjustment": _plano(res['reajuste']),
                 "total": len(filas),
                 "items": [{"item_id": f['id'], "item": f['item'],

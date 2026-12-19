@@ -19,6 +19,7 @@ def verificar_certificacion_archivada(contenido, huella):
 _CABECERAS = ('valorizaciones', 'parte_diario', 'requerimientos')
 _HIJAS = (
     ('valorizacion_detalle', 'valorizaciones', 'valorizacion_id', True, False),
+    ('nativa_ic_evidencias_economicas', 'valorizaciones', 'valorizacion_id', False, False),
     ('parte_diario_metrado', 'parte_diario', 'parte_id', True, False),
     ('parte_diario_metrado_detalle', 'parte_diario', 'parte_id', True, False),
     ('parte_diario_recurso', 'parte_diario', 'parte_id', False, True),
