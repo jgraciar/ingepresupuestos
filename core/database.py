@@ -25,7 +25,7 @@ def _rn(val, n: int = 2):
 #   _DECIMALES_CANT_ACU → cantidad de insumo en el ACU, POR TIPO (def 4)
 _DECIMALES_PPTO: int = 2
 _DECIMALES_METRADO: int = 2
-_DECIMALES_CANT_ACU: dict[str, int] = {'MO': 4, 'MAT': 4, 'EQ': 4, 'SC': 4}
+_DECIMALES_CANT_ACU: dict[str, int] = {'MO': 4, 'MAT': 4, 'EQ': 4, 'SC': 4, 'OTRO': 4}
 
 
 def parcial_wysiwyg(metrado, pu, n: int | None = None) -> float:
@@ -68,14 +68,14 @@ def _tipo_cant(tipo) -> str:
     return tipo if tipo in _DECIMALES_CANT_ACU else 'MAT'
 
 def get_decimales_cant_acu(tipo: str | None = None) -> int:
-    """Decimales de la cantidad del ACU para `tipo` (MO/MAT/EQ/SC). Cada tipo
+    """Decimales de la cantidad del ACU para `tipo` (MO/MAT/EQ/SC/OTRO). Cada tipo
     tiene su propio ajuste en Configuración (issue #2: S10 redondea la MO y
     el equipo derivados de la cuadrilla a 2 decimales y los materiales a 4)."""
     p=precision_activa()
     return _DECIMALES_CANT_ACU[_tipo_cant(tipo)] if p is None else p.cantidad(tipo)
 
 def set_decimales_cant_acu(n: int, tipo: str | None = None):
-    """Con `tipo` fija ese; sin él, los cuatro."""
+    """Con `tipo` fija ese; sin él, todos."""
     n = max(0, min(6, int(n)))
     for t in ((_tipo_cant(tipo),) if tipo else tuple(_DECIMALES_CANT_ACU)):
         _DECIMALES_CANT_ACU[t] = n
@@ -123,8 +123,8 @@ def nota_desperdicio(desperdicio) -> str:
 
 def admite_desperdicio(tipo, unidad, sub_partida_id=None) -> bool:
     """¿Puede llevar % de desperdicio esta línea del ACU? MAT y SC con
-    cantidad propia; no MO ni EQ, ni un %, ni una sub-partida."""
-    return (tipo not in ('MO', 'EQ')
+    cantidad propia; no MO, EQ u OTRO, ni un %, ni una sub-partida."""
+    return (tipo not in ('MO', 'EQ', 'OTRO')
             and not (unidad or '').strip().startswith('%')
             and not sub_partida_id)
 
@@ -259,7 +259,7 @@ def partida_usa_acero(tiene_acero, tiene_met, flag, descripcion, unidad) -> bool
 # todas sus líneas y sale exactamente como antes. Lo usan get_acu_items y
 # los dos reportes con SQL propio de exporter.
 ORDEN_ACU_SQL = """CASE r.tipo WHEN 'MO' THEN 1 WHEN 'MAT' THEN 2
-                                WHEN 'EQ' THEN 3 ELSE 4 END,
+                                WHEN 'EQ' THEN 3 WHEN 'SC' THEN 4 WHEN 'OTRO' THEN 5 ELSE 6 END,
                     ai.orden IS NULL, ai.orden,
                     CASE WHEN r.tipo='MO' THEN mo_rank(r.descripcion) ELSE 0 END,
                     r.descripcion, ai.id"""
@@ -267,7 +267,7 @@ ORDEN_ACU_SQL = """CASE r.tipo WHEN 'MO' THEN 1 WHEN 'MAT' THEN 2
 
 def _grupo_acu(tipo) -> int:
     """El grupo de ORDEN_ACU_SQL, en Python."""
-    return {'MO': 1, 'MAT': 2, 'EQ': 3}.get(tipo, 4)
+    return {'MO': 1, 'MAT': 2, 'EQ': 3, 'SC': 4, 'OTRO': 5}.get(tipo, 6)
 
 
 def mover_insumo_acu(conn, part_id: int, acu_item_id: int, paso: int) -> bool:
@@ -1109,6 +1109,10 @@ def init_db():
                 """INSERT OR IGNORE INTO configuracion (clave, valor)
                    SELECT ?, valor FROM configuracion WHERE clave='decimales_cantidad_acu'""",
                 (f'decimales_cantidad_{_t}',))
+        conn.execute(
+            """INSERT OR IGNORE INTO configuracion (clave, valor)
+               SELECT 'decimales_cantidad_otro', valor FROM configuracion WHERE clave='decimales_cantidad_mat'"""
+        )
         conn.commit()
     except Exception:
         pass
@@ -1119,7 +1123,8 @@ def init_db():
                           ('decimales_cantidad_mo',  lambda n: set_decimales_cant_acu(n, 'MO')),
                           ('decimales_cantidad_mat', lambda n: set_decimales_cant_acu(n, 'MAT')),
                           ('decimales_cantidad_eq',  lambda n: set_decimales_cant_acu(n, 'EQ')),
-                          ('decimales_cantidad_sc',  lambda n: set_decimales_cant_acu(n, 'SC'))):
+                          ('decimales_cantidad_sc',  lambda n: set_decimales_cant_acu(n, 'SC')),
+                          ('decimales_cantidad_otro', lambda n: set_decimales_cant_acu(n, 'OTRO'))):
         try:
             row = conn.execute("SELECT valor FROM configuracion WHERE clave=?", (clave,)).fetchone()
             if row:
@@ -1605,7 +1610,7 @@ def porcentajes_encadenados(items, base_bruta):
     Recibe los parciales normales calculados, devuelve las bases/parciales
     en las mismas filas. La tabla puede mostrarse agrupada sin cambiar el PU.
     """
-    base_tipo = {'MO': 0.0, 'MAT': 0.0, 'EQ': 0.0, 'SC': 0.0}
+    base_tipo = {'MO': 0.0, 'MAT': 0.0, 'EQ': 0.0, 'SC': 0.0, 'OTRO': 0.0}
     for it in items:
         if not (it['unidad'] or '').startswith('%'):
             tipo = it['tipo'] if it['tipo'] in base_tipo else 'MAT'
@@ -1640,7 +1645,7 @@ def _pu_desde_items(items) -> float:
                 base_bruta += bruto
                 it['parcial'] = _rn(bruto,get_decimales_ppto())
         return porcentajes_encadenados(items,base_bruta)
-    totales_tipo = {'MO': 0.0, 'MAT': 0.0, 'EQ': 0.0, 'SC': 0.0}
+    totales_tipo = {'MO': 0.0, 'MAT': 0.0, 'EQ': 0.0, 'SC': 0.0, 'OTRO': 0.0}
     pct_pending = []
     base_bruta = 0.0
     for it in items:
@@ -1824,7 +1829,7 @@ def guardar_filas_metrado(conn, partida_id: int, filas: list) -> list[int]:
 def get_acu_items(conn, part_id: int) -> list[dict]:
     """Devuelve los ACU items de una partida con parciales calculados (incluyendo overhead %).
 
-    `totales_tipo` trae las CUATRO claves MO/MAT/EQ/SC. Hasta la 3.0.10 no
+    `totales_tipo` trae MO/MAT/EQ/SC y OTRO si hay líneas de esa naturaleza. Hasta la 3.0.10 no
     existía la de SC: un subcontrato se sumaba como material, el chip «SC»
     de la pantalla marcaba siempre 0 y el PDF del ACU lo llamaba
     «Materiales» (reporte de David Ramos, 15 sep 2026). EQ y SC también
@@ -1850,6 +1855,8 @@ def get_acu_items(conn, part_id: int) -> list[dict]:
 
     result = [dict(i) for i in items]
     totales_tipo = {'MO': 0.0, 'MAT': 0.0, 'EQ': 0.0, 'SC': 0.0}
+    if any(i['tipo']=='OTRO' for i in result):
+        totales_tipo['OTRO']=0.0
     pct_pending = []
     base_bruta = 0.0
 
@@ -2030,10 +2037,10 @@ def get_insumos_para_partidas(conn, partida_ids: list[int],
     # del ACU y de los reportes de insumos (PDF y Excel); hasta el 16 sep
     # 2026 solo conocía MO y EQ, y en la pestaña Insumos los subcontratos
     # salían mezclados con los materiales (David Ramos).
-    tipo_orden = {'MO': 1, 'MAT': 2, 'EQ': 3, 'SC': 4}
+    tipo_orden = {'MO': 1, 'MAT': 2, 'EQ': 3, 'SC': 4, 'OTRO': 5}
     return sorted(
         insumos.values(),
-        key=lambda r: (tipo_orden.get(r['tipo'], 5),
+        key=lambda r: (tipo_orden.get(r['tipo'], 6),
                        _orden_mo(r['descripcion']) if r['tipo'] == 'MO' else 0,
                        (r['descripcion'] or '').lower()),
     )

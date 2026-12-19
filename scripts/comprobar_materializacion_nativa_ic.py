@@ -58,7 +58,7 @@ def _originales(indice,artefactos):
 def comprobar(indice,artefactos):
     c=Counter();esperados={}
     inicial=(d.DB_PATH,d.get_decimales_metrado(),d.get_decimales_ppto(),
-             {t:d.get_decimales_cant_acu(t) for t in ('MO','MAT','EQ','SC')})
+             {t:d.get_decimales_cant_acu(t) for t in ('MO','MAT','EQ','SC','OTRO')})
     precision=PrecisionProyecto(metrado=3,pu=3)
     try:
         with tempfile.TemporaryDirectory() as td:
@@ -102,7 +102,17 @@ def comprobar(indice,artefactos):
                     parts=conn.execute("""SELECT DISTINCT p.id, p.es_subanalisis
                         FROM partidas p JOIN acu_items ai ON ai.partida_id=p.id
                         WHERE p.proyecto_id=? ORDER BY p.es_subanalisis DESC,p.id""",(pid,)).fetchall()
-                    for part in parts:d._recalcular_pu(conn,part['id'])
+                    for part in parts:
+                        d._recalcular_pu(conn,part['id'])
+                        items,totales=d.get_acu_items(conn,part['id'])
+                        otros=[i for i in items if i['tipo']=='OTRO']
+                        if otros:
+                            if D(str(totales['OTRO']))!=sum(D(str(i['parcial'])) for i in otros):
+                                raise AssertionError(('subtotal Otros incorrecto',part['id']))
+                            if any(i['indice_inei'] for i in otros):
+                                raise AssertionError('Otros no debe tener índice oficial supuesto.')
+                            c['lineas_otros_recalculadas']+=len(otros)
+                            c['acus_con_otros']+=1
                     filas,tot=d.calcular_totales(pid,conn);_comprobar(filas,tot,x)
                     c['recalculos_conciliados']+=1;c['acu_recalculados']+=len(parts)
                     if d.get_decimales_metrado()!=2 or d.get_decimales_cant_acu('MO')!=2:

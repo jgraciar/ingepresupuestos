@@ -19,6 +19,7 @@ class PrecisionProyecto:
     mat: int = 4
     eq: int = 4
     sc: int = 4
+    otro: int = 4
 
     def __post_init__(self):
         if any(type(n) is not int or not 0 <= n <= 6 for n in self.valores):
@@ -26,10 +27,10 @@ class PrecisionProyecto:
 
     @property
     def valores(self):
-        return (self.monto,self.pu,self.metrado,self.mo,self.mat,self.eq,self.sc)
+        return (self.monto,self.pu,self.metrado,self.mo,self.mat,self.eq,self.sc,self.otro)
 
     def cantidad(self,tipo):
-        return {'MO':self.mo,'MAT':self.mat,'EQ':self.eq,'SC':self.sc}.get(tipo,self.mat)
+        return {'MO':self.mo,'MAT':self.mat,'EQ':self.eq,'SC':self.sc,'OTRO':self.otro}.get(tipo,self.mat)
 
 
 _ACTIVA=ContextVar('precision_proyecto_actual',default=None)
@@ -42,19 +43,24 @@ _DDL="""CREATE TABLE IF NOT EXISTS precision_proyectos (
     mo INTEGER NOT NULL CHECK(typeof(mo)='integer' AND mo BETWEEN 0 AND 6),
     mat INTEGER NOT NULL CHECK(typeof(mat)='integer' AND mat BETWEEN 0 AND 6),
     eq INTEGER NOT NULL CHECK(typeof(eq)='integer' AND eq BETWEEN 0 AND 6),
-    sc INTEGER NOT NULL CHECK(typeof(sc)='integer' AND sc BETWEEN 0 AND 6)
+    sc INTEGER NOT NULL CHECK(typeof(sc)='integer' AND sc BETWEEN 0 AND 6),
+    otro INTEGER NOT NULL DEFAULT 4 CHECK(typeof(otro)='integer' AND otro BETWEEN 0 AND 6)
 )"""
 
 
 def crear_tabla_precision(conn):
     conn.execute(_DDL)
+    if 'otro' not in {r[1] for r in conn.execute('PRAGMA table_info(precision_proyectos)')}:
+        conn.execute("ALTER TABLE precision_proyectos ADD COLUMN otro INTEGER NOT NULL DEFAULT 4 CHECK(typeof(otro)='integer' AND otro BETWEEN 0 AND 6)")
+        conn.execute('UPDATE precision_proyectos SET otro=mat')
 
 
 def leer_precision(conn,proyecto_id):
     """None para proyectos de bases anteriores o que heredan las preferencias."""
     if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='precision_proyectos'").fetchone() is None:
         return None
-    r=conn.execute("""SELECT monto,pu,metrado,mo,mat,eq,sc FROM precision_proyectos
+    columna='otro' if 'otro' in {r[1] for r in conn.execute('PRAGMA table_info(precision_proyectos)')} else 'mat'
+    r=conn.execute(f"""SELECT monto,pu,metrado,mo,mat,eq,sc,{columna} FROM precision_proyectos
                       WHERE proyecto_id=?""",(proyecto_id,)).fetchone()
     return None if r is None else PrecisionProyecto(*r)
 
@@ -72,8 +78,8 @@ def guardar_precision(conn,proyecto_id,precision):
     if conn.execute("SELECT 1 FROM proyectos WHERE id=?",(proyecto_id,)).fetchone() is None:
         raise ValueError('Proyecto inexistente.')
     crear_tabla_precision(conn)
-    conn.execute("""INSERT INTO precision_proyectos(proyecto_id,monto,pu,metrado,mo,mat,eq,sc)
-                    VALUES (?,?,?,?,?,?,?,?)""",(proyecto_id,*precision.valores))
+    conn.execute("""INSERT INTO precision_proyectos(proyecto_id,monto,pu,metrado,mo,mat,eq,sc,otro)
+                    VALUES (?,?,?,?,?,?,?,?,?)""",(proyecto_id,*precision.valores))
 
 
 def precision_activa():

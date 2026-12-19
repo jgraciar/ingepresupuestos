@@ -1047,7 +1047,8 @@ class ConfiguracionView(QWidget):
         for tipo, etiqueta in (('MO', N_("Cantidades de mano de obra (MO):")),
                                ('MAT', N_("Cantidades de materiales (MAT):")),
                                ('EQ', N_("Cantidades de equipos (EQ):")),
-                               ('SC', N_("Cantidades de subcontratos (SC):"))):
+                               ('SC', N_("Cantidades de subcontratos (SC):")),
+                               ('OTRO', N_("Cantidades de otros recursos:"))):
             sp = QSpinBox()
             sp.setRange(0, 6)
             sp.setValue(get_decimales_cant_acu(tipo))

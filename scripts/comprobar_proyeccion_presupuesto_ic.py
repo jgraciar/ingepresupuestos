@@ -21,7 +21,7 @@ def comprobar(indice,artefactos,motor=None,*,decisiones=False):
     c=Counter();estados=Counter();problemas=Counter();por_precision=Counter();elecciones=Counter()
     outer=inner=None;prev_base=prev_arc=prev_src=None
     inicial=None if motor is None else (motor.get_decimales_metrado(),motor.get_decimales_ppto(),
-                {t:motor.get_decimales_cant_acu(t) for t in ('MO','MAT','EQ','SC')})
+                {t:motor.get_decimales_cant_acu(t) for t in ('MO','MAT','EQ','SC','OTRO')})
     try:
         for s in arr:
             fuente=s['source'].split('#')[0];base,rest=fuente.split('/',1)
@@ -96,7 +96,7 @@ def comprobar(indice,artefactos,motor=None,*,decisiones=False):
                 if z['importacion_autorizada']:raise AssertionError('Autorización inesperada.')
             for dm,da in ((2,4),(3,4),(3,6),(6,6)):
                 y=proyectar_presupuesto_nativo(r,a,decimales_metrado=dm,
-                              decimales_acu=dict.fromkeys(('MO','MAT','EQ','SC'),da))
+                              decimales_acu=dict.fromkeys(('MO','MAT','EQ','SC','OTRO'),da))
                 if y['total_declarado']!=x['total_declarado'] or not y['partidas'] or y['importacion_autorizada']:
                     raise AssertionError((s['source'],dm,da,'Proyección incoherente.'))
                 k=f'metrado_{dm}_acu_{da}'

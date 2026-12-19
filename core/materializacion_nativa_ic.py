@@ -54,7 +54,7 @@ _DDL=(
        parcial_original TEXT NOT NULL
     )""",
 )
-_PREFIJOS={'MO':'01','MAT':'02','EQ':'03','SC':'04'}
+_PREFIJOS={'MO':'01','MAT':'02','EQ':'03','SC':'04','OTRO':'05'}
 _CI=b'\0CI'
 _CENT=D('.01')
 

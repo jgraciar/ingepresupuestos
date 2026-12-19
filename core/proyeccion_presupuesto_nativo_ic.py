@@ -63,8 +63,10 @@ def proyectar_presupuesto_nativo(registros,auditoria,*,decimales_metrado=2,
     pu=decimales_monto if decimales_pu is None else decimales_pu
     exigir(escenario_economico in (None,'directo','con_coste_candidato','directo_exportado_bc3'),
            'Escenario de edición no reconocido.')
-    ac={'MO':4,'MAT':4,'EQ':4,'SC':4} if decimales_acu is None else dict(decimales_acu)
-    exigir(set(ac)=={'MO','MAT','EQ','SC'} and
+    ac={'MO':4,'MAT':4,'EQ':4,'SC':4,'OTRO':4} if decimales_acu is None else dict(decimales_acu)
+    if set(ac)=={'MO','MAT','EQ','SC'}:
+        ac['OTRO']=ac['MAT']
+    exigir(set(ac)=={'MO','MAT','EQ','SC','OTRO'} and
            all(type(x) is int and 0<=x<=6 for x in
                (decimales_metrado,decimales_monto,pu,*ac.values())),
            'Configuración de precisión de edición no válida.')
@@ -162,7 +164,8 @@ def _proyectar(r,a,dm,ac,dp,dpu,eleccion):
                 # a material ni subcontrata. En otros contextos se conserva
                 # el tipo desconocido sin extender esta correspondencia.
                 if ch.tipo==0 and rel.tipo==2:
-                    naturaleza='OTRO'
+                    naturaleza=tipo='OTRO'
+                    insumo['tipo']='OTRO'
                     insumo['naturaleza_nativa']='OTRO'
                     insumo['procedencia_naturaleza']='tipo_0_en_relacion_2'
             if ch.tipo==64:
@@ -173,8 +176,7 @@ def _proyectar(r,a,dm,ac,dp,dpu,eleccion):
             else:
                 cantidad=q
                 if tipo is None:
-                    problema('categoria_otro_no_soportada' if naturaleza=='OTRO' else
-                             'tipo_recurso_sin_equivalencia',k,linea=i,hijo=h,tipo_nativo=ch.tipo)
+                    problema('tipo_recurso_sin_equivalencia',k,linea=i,hijo=h,tipo_nativo=ch.tipo)
                 q_visible=_red(q,ac.get(tipo,ac['MAT']))
                 if not _equiv(q,q_visible):
                     problema('precision_cantidad_acu',k,linea=i,hijo=h,origen=q,edicion=q_visible)
@@ -289,7 +291,7 @@ def contrastar_motor_edicion(proyeccion,motor):
            motor.get_decimales_ppto()==conf['monto'] and
            all(motor.get_decimales_cant_acu(t)==n for t,n in conf['acu'].items()),
            'La precisión activa cambió después de la proyección.')
-    problemas=[];precios={};lineas={};otros=[]
+    problemas=[];precios={};lineas={}
     def diferencia(codigo,clase,origen,calculado,**datos):
         if origen!=calculado:
             problemas.append({'codigo':codigo,'clase':clase,'origen':origen,
@@ -304,14 +306,7 @@ def contrastar_motor_edicion(proyeccion,motor):
             # motor de ese ACU, y por dependencia la de los padres.
             tipo=l['tipo']
             if tipo is None:
-                if l.get('naturaleza_nativa')!='OTRO':
-                    precios[k]=None;return None
-                # Solo cálculo de importes: el motor trata los tipos no
-                # clasificados con la precisión de MAT. En esta proyección
-                # las bases porcentuales son siempre encadenadas, no por
-                # categoría; no se autoriza el alta del recurso como MAT.
-                tipo='OTRO'
-                otros.append((k,l['hijo'],l['orden']))
+                precios[k]=None;return None
             pu=l['precio']
             if l['subanalisis'] is not None:
                 pu=calcular_acu(l['subanalisis'])
@@ -343,9 +338,8 @@ def contrastar_motor_edicion(proyeccion,motor):
     if total_comprobado:
         diferencia(_RAIZ,'motor_total_presupuesto',x['total_declarado'],total)
     return {'estado':('incompleto_tipo_nativo' if not total_comprobado else
-                      'diferencia' if problemas else
-                      'conciliado_con_otros_no_persistibles' if otros else 'conciliado'),
-            'otros_no_persistibles':tuple(otros),
+                      'diferencia' if problemas else 'conciliado'),
+            'otros_no_persistibles':(),
             'partidas_comprobadas':n,'acus_comprobados':sum(v is not None for v in precios.values()),
             'total':total if total_comprobado else None,'problemas':tuple(problemas),
             'importacion_autorizada':False}
@@ -359,7 +353,7 @@ def proyectar_presupuesto_archivado_en_aplicacion(iid,*,escenario_economico=None
         x=proyectar_presupuesto_archivado(conn,iid,
             decimales_metrado=motor.get_decimales_metrado(),
             decimales_monto=motor.get_decimales_ppto(),escenario_economico=escenario_economico,
-            decimales_acu={t:motor.get_decimales_cant_acu(t) for t in ('MO','MAT','EQ','SC')})
+            decimales_acu={t:motor.get_decimales_cant_acu(t) for t in ('MO','MAT','EQ','SC','OTRO')})
         if 'partidas' in x:x['contraste_motor']=contrastar_motor_edicion(x,motor)
         return x
     finally:

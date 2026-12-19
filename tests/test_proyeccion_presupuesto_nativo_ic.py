@@ -88,7 +88,7 @@ class TestProyeccionPresupuestoNativoIC(unittest.TestCase):
         r=muestra()
         r[b'ICR2']=(recurso(0,(2.01,0,0)),b'')
         x=p(r)
-        self.assertIsNone(x['recursos'][b'ICR2']['tipo'])
+        self.assertIsNone(x["recursos"][b"ICR2"]["tipo"])
         self.assertIn('tipo_recurso_sin_equivalencia',{z['clase'] for z in x['problemas']})
 
     def test_ocurrencias_repetidas_capitulo_vacio(self):
@@ -224,8 +224,9 @@ class TestProyeccionPresupuestoNativoIC(unittest.TestCase):
         r[b'ICR2']=(recurso(0,(2.01,0,0)),b'')
         x=p(r)
         self.assertEqual(x['recursos'][b'ICR2']['naturaleza_nativa'],'OTRO')
-        self.assertIsNone(x['recursos'][b'ICR2']['tipo'])
-        self.assertEqual({z['clase'] for z in x['problemas']},{'categoria_otro_no_soportada'})
+        self.assertEqual(x['recursos'][b'ICR2']['tipo'],'OTRO')
+        self.assertEqual(x['estado'],'proyeccion_conciliada')
+        self.assertFalse(x['problemas'])
         tipos=[]
         def calcular(items):
             tipos.extend(it['tipo'] for it in items)
@@ -235,9 +236,9 @@ class TestProyeccionPresupuestoNativoIC(unittest.TestCase):
                     parcial_wysiwyg=lambda m,pu:2.06)
         y=contrastar_motor_edicion(x,motor)
         self.assertIn('OTRO',tipos)
-        self.assertEqual(y['estado'],'conciliado_con_otros_no_persistibles')
+        self.assertEqual(y['estado'],'conciliado')
         self.assertEqual(y['total'],D('2.06'))
-        self.assertEqual(y['otros_no_persistibles'],((b'ICPART',b'ICR2',1),))
+        self.assertEqual(y['otros_no_persistibles'],())
         self.assertFalse(y['importacion_autorizada'])
 
     def test_no_proyecta_presupuesto_ni_descompuestos_no_conciliados(self):

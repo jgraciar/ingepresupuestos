@@ -21,7 +21,7 @@ class TestMaterializacionNativaIC(unittest.TestCase):
     def setUp(self):
         self.temporal=tempfile.TemporaryDirectory()
         self.path=d.DB_PATH;self.dm=d.get_decimales_metrado();self.dp=d.get_decimales_ppto()
-        self.ac={t:d.get_decimales_cant_acu(t) for t in ('MO','MAT','EQ','SC')}
+        self.ac={t:d.get_decimales_cant_acu(t) for t in ('MO','MAT','EQ','SC','OTRO')}
         d.DB_PATH=Path(self.temporal.name)/'base.sqlite';d.init_db()
         self.c=d.get_db()
         self.u=self.c.execute("""INSERT INTO usuarios(nombre,email,password_hash)
@@ -114,9 +114,33 @@ class TestMaterializacionNativaIC(unittest.TestCase):
         d._recalcular_pu(self.c,first)
         self.assertEqual(d.calcular_totales(pid,self.c)[1]['total'],7.71)
 
-    def test_no_importa_otro_ni_ambiguedad_sin_eleccion(self):
+    def test_importa_otro_en_grupo_independiente(self):
         r=muestra();r[b'ICPART']=(compuesto().replace(linea(b'R2',(.5,0,0)),linea(b'R2',(.5,0,0),t=2),1),b'')
         r[b'ICR2']=(recurso(0,(2.01,0,0)),b'')
+        z=self.materializar(r)
+        f=self.c.execute('SELECT id FROM partidas WHERE proyecto_id=? AND es_titulo=0',(z['proyecto_id'],)).fetchone()[0]
+        self.c.commit();self.c.close();self.c=d.get_db()
+        items,tot=d.get_acu_items(self.c,f)
+        otros=[i for i in items if i['tipo']=='OTRO']
+        self.assertEqual(len(otros),1)
+        self.assertEqual(otros[0]['parcial'],1.01)
+        self.assertEqual(tot['OTRO'],1.01)
+        self.assertEqual(tot['MAT'],0)
+        self.assertEqual(otros[0]['indice_inei'],'')
+        self.assertEqual(d._recalcular_pu(self.c,f),2.06)
+        self.assertEqual(d.calcular_totales(z['proyecto_id'],self.c)[1]['total'],2.06)
+
+    def test_otros_no_forma_parte_de_base_materiales(self):
+        items=[{'tipo':'MAT','unidad':'u','cantidad':2,'precio':10},
+               {'tipo':'OTRO','unidad':'u','cantidad':1,'precio':30},
+               {'tipo':'EQ','unidad':'%mat','cantidad':10,'precio':0},
+               {'tipo':'EQ','unidad':'%prev','cantidad':10,'precio':0}]
+        self.assertEqual(d._pu_desde_items(items),57.2)
+        self.assertEqual(d._pu_desde_items(items[:-1]),52)
+        self.assertFalse(d.admite_desperdicio('OTRO','u'))
+
+    def test_no_importa_tipo_desconocido_ni_ambiguedad_sin_eleccion(self):
+        r=muestra();r[b'ICR2']=(recurso(0,(2.01,0,0)),b'')
         for s in (r,muestra(q=0,importe=0,ci=10)):
             with self.assertRaises(VarianteNoContrastada):self.materializar(s)
         self.assertEqual(self.c.execute('SELECT COUNT(*) FROM proyectos').fetchone()[0],0)
@@ -143,6 +167,17 @@ class TestMaterializacionNativaIC(unittest.TestCase):
         z=materializar_presupuesto_archivado(self.c,iid,propietario_id=self.u,precision=self.precision)
         self.assertEqual(self.c.execute("SELECT precio FROM recursos WHERE codigo='0100001'").fetchone()[0],123)
         self.assertEqual(self.c.execute('SELECT usuario_id FROM proyectos WHERE id=?',(z['proyecto_id'],)).fetchone()[0],self.u)
+
+    def test_migracion_precision_hereda_materiales(self):
+        from core.precision_proyecto import crear_tabla_precision
+        pid=self.c.execute("INSERT INTO proyectos(nombre) VALUES ('Anterior')").lastrowid
+        self.c.execute('DROP TABLE precision_proyectos')
+        self.c.execute('CREATE TABLE precision_proyectos(proyecto_id INTEGER PRIMARY KEY,monto INTEGER,pu INTEGER,metrado INTEGER,mo INTEGER,mat INTEGER,eq INTEGER,sc INTEGER)')
+        self.c.execute('INSERT INTO precision_proyectos VALUES (?,?,?,?,?,?,?,?)',(pid,2,2,3,2,5,2,4))
+        self.assertEqual(leer_precision(self.c,pid).otro,5)
+        crear_tabla_precision(self.c)
+        self.assertEqual(leer_precision(self.c,pid).otro,5)
+        self.assertEqual(self.c.execute('SELECT otro FROM precision_proyectos').fetchone()[0],5)
 
     def test_precision_invalida_y_restauracion_por_excepcion(self):
         with self.assertRaises(ValueError):PrecisionProyecto(metrado=7)
