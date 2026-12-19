@@ -62,7 +62,7 @@ def _cabecera(b):
     return c, flags[1]
 
 
-def leer_capitulo_v17(b):
+def leer_capitulo_v17(b, *, variantes_presupuesto=False):
     c, tipo = _cabecera(b)
     exigir(tipo in (3, 7), 'Concepto IC v17 no es capítulo.')
     h = c.leer(52)
@@ -70,12 +70,16 @@ def leer_capitulo_v17(b):
     exigir(n <= 100000 and n <= (len(b)-c.p)//57,
             'Número de relaciones IC v17 no contrastado.')
     rs = []
+    tipos = (b'\x29\0',b'\x23\0',b'\x20\0')
+    if variantes_presupuesto:
+        # Tablas modernas contrastadas también con exportaciones de presupuesto.
+        tipos += (b'\x21\0',b'\x22\0',b'\x2b\0')
     for _ in range(n):
         exigir(c.entero(1) == 1, 'Indicador de hijo IC v17 no contrastado.')
         hijo = c.texto()
         exigir(hijo and b'\0' not in hijo, 'Código de hijo IC v17 inválido.')
         fijo = c.leer(53)
-        exigir(fijo[2:4] in (b'\x29\0',b'\x23\0',b'\x20\0'),
+        exigir(fijo[2:4] in tipos,
                 'Tipo de relación IC v17 no contrastado.')
         factor, q, q_alt = (numero(fijo,i) for i in (6,14,22))
         flag = c.entero(1)
@@ -86,7 +90,8 @@ def leer_capitulo_v17(b):
                     'Referencia MEDIC v17 inválida.')
         else:
             exigir(flag == 0, 'Indicador de medición IC v17 no contrastado.')
-        exigir(c.leer(2) == bytes(2), 'Extensión de relación IC v17 no contrastada.')
+        extension = 4 if variantes_presupuesto and flag==0 and fijo[2:4] in (b'\x21\0',b'\x22\0',b'\x23\0') else 2
+        exigir(c.leer(extension) == bytes(extension), 'Extensión de relación IC v17 no contrastada.')
         rs.append(RelacionV17(b'IC'+hijo,factor,q,q_alt,ref,fijo))
     cola = c.leer(len(b)-c.p)
     exigir(cola == bytes(8) or (len(cola)==20 and cola[:8]==b'\0\0\0\1\1\0\0\0'

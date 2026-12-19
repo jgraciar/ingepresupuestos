@@ -11,6 +11,7 @@ from core.vinculos_medicion_ic17 import (
     auditar_vinculos_medicion_ic17, contrastar_vinculos_ic17_bc3,
 )
 from core.lectura_dbz import leer_dbz, _registros
+from core.contraste_presupuesto_ic17 import contrastar_presupuesto_ic17
 from core.proyeccion_certificaciones_nativas import (
     proyectar_certificaciones_historicas, proyectar_certificaciones_revisiones,
 )
@@ -38,6 +39,13 @@ def auditar_estado_nativo(registros, *, decimales, bc3=None):
                     economia['contraste_bc3']={'estado':'pendiente','motivo':str(exc)}
         except VarianteNoContrastada as exc:
             economia={'estado':'pendiente','motivo':str(exc)}
+    presupuesto={'estado':'sin_raiz_o_configuracion'}
+    if b'IC\x01' in registros and b'DG_DATOSBDARQ' in registros:
+        try:
+            presupuesto=contrastar_presupuesto_ic17(
+                {k:bytes(v[0]) for k,v in registros.items()},bc3=bc3)
+        except VarianteNoContrastada as exc:
+            presupuesto={'estado':'pendiente','motivo':str(exc)}
     tablas=auditar_tablas_medicion(registros,decimales=decimales)
     vinculos=auditar_vinculos_medicion_ic17(registros)
     if bc3 is not None:
@@ -78,7 +86,7 @@ def auditar_estado_nativo(registros, *, decimales, bc3=None):
             cert['proyeccion']=proyectar_certificaciones_historicas(registros)
         except VarianteNoContrastada as exc:
             cert['proyeccion']={'estado':'pendiente','motivo':str(exc)}
-    return {'economia':economia,'tablas':tablas,'vinculos':vinculos,
+    return {'economia':economia,'presupuesto':presupuesto,'tablas':tablas,'vinculos':vinculos,
             'certificaciones':cert,'decimales_medicion':decimales,
             'importacion_autorizada':False}
 
