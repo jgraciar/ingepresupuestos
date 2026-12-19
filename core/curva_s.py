@@ -24,8 +24,10 @@ import json
 from calendar import monthrange
 from datetime import date
 
-from core.database import get_db, parcial_wysiwyg
-from core.cronograma import get_cronograma_map, cpm
+from core.database import get_db, parcial_wysiwyg, get_decimales_ppto, _rn
+from core.precision_proyecto import usar_precision_proyecto
+from decimal import Decimal
+from core.cronograma import get_cronograma_map, cpm, dias_no_laborables
 
 _MESES_ABR = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun',
               'Jul', 'Ago', 'Set', 'Oct', 'Nov', 'Dic']
@@ -171,44 +173,90 @@ def _interp_pts(pts: list, x: float) -> float:
     return pts[-1][1]
 
 
+def marcas_porcentaje(d, vis=None):
+    """Eje Y común a los gráficos, incluidos los excesos y rectificaciones."""
+    import math
+    vis = vis or {}
+    valores = [0.0, 100.0]
+    for clave in ('prog', 'reprog', 'real'):
+        if vis.get(clave, True):
+            valores.extend(v for _, v in d.get(clave + '_pts', []))
+    mn, mx = min(valores), max(valores)
+    paso = max(25, 25 * math.ceil((mx - mn) / 150))
+    return list(range(paso * math.floor(mn/paso), paso * math.ceil(mx/paso) + 1, paso))
+
+
+def etiqueta_informe(f):
+    """Etiqueta de tabla con fechas acreditadas (sin sustituir el período)."""
+    fechas = f.get('fechas_ic') or []
+    return f['label'] + (' · IC ' + ', '.join(fechas) if fechas else '')
+
+
 def curva_s_comparada(proyecto_id: int, base: str = 'mes') -> dict:
     """Curva programada vs reprogramada vs real sobre una línea de tiempo común.
     Devuelve: unidad/labels, n_periods, prog_pts/reprog_pts ([(x,%)]), reales
     ([{numero, desde, hasta, pct_real, pct_prog, x, desviacion}]), filas (por
     período para la tabla) y total_general."""
-    from core.valorizacion import listar_valorizaciones, get_valorizacion_detalle
+    from core.valorizacion import get_valorizacion_detalle, ORDEN_POR_SUB
 
     conn = get_db()
     try:
-        proy = conn.execute("SELECT * FROM proyectos WHERE id=?",
-                            (proyecto_id,)).fetchone()
+        # Una misma instantánea de lectura para el presupuesto y sus períodos.
+        conn.execute("BEGIN")
+        proy = dict(conn.execute("SELECT * FROM proyectos WHERE id=?",
+                                 (proyecto_id,)).fetchone() or {})
         partidas = [dict(p) for p in conn.execute(
-            "SELECT * FROM partidas_ppto WHERE proyecto_id=? ORDER BY item",
+            "SELECT * FROM partidas_ppto p WHERE proyecto_id=? ORDER BY " + ORDEN_POR_SUB,
             (proyecto_id,)).fetchall()]
         cmap = get_cronograma_map(conn, proyecto_id)
+        from core.valorizaciones_nativas_ic import verificar_valorizaciones_nativas
+        verificar_valorizaciones_nativas(conn, proyecto_id)
+        detalles = []
+        for v in conn.execute("SELECT * FROM valorizaciones WHERE proyecto_id=? "
+                              "ORDER BY numero", (proyecto_id,)):
+            _, res = get_valorizacion_detalle(v['id'], incluir_reajuste=False, conn=conn)
+            if res:
+                detalles.append((dict(v), res))
+        with usar_precision_proyecto(conn, proyecto_id):
+            decimales = get_decimales_ppto()
+            parciales = {p['id']: parcial_wysiwyg(p['metrado'], p['precio_unitario'])
+                         for p in partidas if not p['es_titulo']}
+        overrides = _leer_overrides(conn, proyecto_id, base)
     finally:
         conn.close()
-    proy = dict(proy) if proy else {}
-    fecha_inicio = proy.get('fecha_inicio') or proy.get('costo_al') or ''
+    nativa = bool(proy.get('nativa_ic_ejecucion_huella')) or any(res.get('origen_nativo') for _, res in detalles)
+    # La fecha de precios no acredita el comienzo de una obra importada.
+    fecha_inicio = proy.get('fecha_inicio') or ('' if nativa else proy.get('costo_al') or '')
     fi = _parse_iso(fecha_inicio)
     plazo = (proy.get('plazo') or 0)
     tasks = cpm(cmap, partidas, plazo)
     max_ef = max((t['EF'] for t in tasks.values() if t['EF'] > 0), default=plazo)
-
-    # Valorizaciones (para el origen real y los puntos reales).
-    detalles, fechas = [], []
-    for v in listar_valorizaciones(proyecto_id):
-        _, res = get_valorizacion_detalle(v['id'])
-        if not res:
-            continue
-        detalles.append((v, res))
-        d = _parse_iso(res.get('periodo_desde'))
-        if d:
-            fechas.append(d)
-
-    candidatos = [d for d in ([fi] + fechas) if d]
+    fechas = [_parse_iso(res.get(c)) for _, res in detalles
+              for c in ('periodo_desde', 'periodo_hasta')]
+    # Mismo calendario que Gantt, ampliado si las dependencias desplazan
+    # tareas fuera del horizonte previsto. Sin fecha no se usa el día de hoy.
+    no_laborables = set()
+    if fi and cmap:
+        horizonte = max(max_ef, plazo, 1) + 365
+        while True:
+            no_laborables = dias_no_laborables(proy, horizonte)
+            tasks = cpm(cmap, partidas, plazo, no_laborables)
+            max_ef = max((t['EF'] for t in tasks.values() if t['EF'] > 0), default=plazo)
+            if max_ef <= horizonte:
+                break
+            horizonte = max_ef + 365
+    candidatos = [d for d in [fi, *fechas] if d]
     origen = min(candidatos) if candidatos else None
-    n_dias = max(max_ef, plazo, 1)
+    desplazamiento = (fi - origen).days if fi and origen else 0
+    no_laborables = {d + desplazamiento for d in no_laborables}
+    # Si falta el inicio del cronograma importado, no se puede comparar la
+    # programación relativa con unas fechas de certificación absolutas.
+    hay_plan = (not nativa or bool(fi and any(
+        p.get('duracion', 0) or p.get('segmentos') for p in cmap.values())))
+    ultimo_dia = max(((d-origen).days + 1 for d in fechas if d and origen), default=1)
+    n_dias = max(max_ef + desplazamiento, plazo + desplazamiento, ultimo_dia, 1)
+    if nativa and not hay_plan:
+        n_dias = ultimo_dia  # no extender con el plazo predeterminado de la aplicación
     ventanas, labels = _ventanas(base, origen, n_dias)
     unidad = 'Sem' if base == 'semana' else 'Mes'
 
@@ -225,11 +273,13 @@ def curva_s_comparada(proyecto_id: int, base: str = 'mes') -> dict:
         cd = cmap.get(p['id'], {})
         ini = tasks.get(p['id'], {}).get('ES', cd.get('inicio_dia', 1) or 1)
         dur = cd.get('duracion', 0) or 0
-        parcial = parcial_wysiwyg(p['metrado'], p['precio_unitario'])
+        parcial = parciales[p['id']]
         total_general += parcial
-        for i, val in enumerate(_distribuir_ventanas(
-                cd.get('segmentos', '') or '', ini, dur, parcial, ventanas)):
-            total_per[i] += val
+        if hay_plan:
+            for i, val in enumerate(_distribuir_ventanas(
+                    cd.get('segmentos', '') or '', ini + desplazamiento, dur, parcial, ventanas, no_laborables)):
+                total_per[i] += val
+    total_general = _rn(total_general, decimales)
     acum, run = [], 0.0
     for v in total_per:
         run += v
@@ -239,29 +289,42 @@ def curva_s_comparada(proyecto_id: int, base: str = 'mes') -> dict:
     # Puntos reales (por fecha) + bucket por período (el pct_prog se completa luego
     # con la curva efectiva, que puede tener overrides).
     reales, real_por_periodo, val_por_periodo = [], {}, {}
-    for v, res in detalles:
+    ultimo_corte = {}
+    origen_por_periodo = {}
+    acumulado_real = Decimal(0)
+    for v, res in sorted(detalles, key=lambda vr:
+            (_parse_iso(vr[1].get('periodo_hasta')) or date.max, vr[0]['numero'])):
         dh = _parse_iso(res.get('periodo_hasta'))
         if dh and origen:
             dia = (dh - origen).days + 1
             x = _x_de_dia(dia, ventanas); idx = _idx_de_dia(dia, ventanas)
         else:
             x = float(v['numero']); idx = v['numero']
-        pct_real = res.get('pct_fisico', 0.0)
-        acu_val = res.get('acu_val', 0.0)
-        reales.append({'numero': v['numero'],
-                       'desde': res.get('periodo_desde') or '',
-                       'hasta': res.get('periodo_hasta') or '',
-                       'pct_real': pct_real, 'x': x, 'acu_val': acu_val})
-        # Si dos valorizaciones caen en el mismo período, gana la de mayor
-        # acumulado (la más reciente).
+        # La cronología puede diferir de los números asignados a períodos
+        # posteriores. Acumular sus incrementos exactos en orden de fecha.
+        acumulado_real += Decimal(str(res['act_val']))
+        acu_val = _rn(float(acumulado_real), decimales)
+        pct_real = acu_val / total_general * 100 if total_general else (None if nativa else 0.0)
+        real = {'numero': v['numero'], 'desde': res.get('periodo_desde') or '',
+                'hasta': res.get('periodo_hasta') or '', 'pct_real': pct_real,
+                'x': x, 'acu_val': acu_val, 'act_val': res['act_val'],
+                'origen_nativo': res.get('origen_nativo')}
+        reales.append(real)
+        # La última fecha documental manda aunque una rectificación reduzca
+        # el acumulado. Los importes de varias certificaciones se suman por
+        # diferencia de acumulados; nunca se descarta la de menor importe.
         k = max(1, idx)
-        if pct_real >= real_por_periodo.get(k, float('-inf')):
-            real_por_periodo[k] = pct_real
-            val_por_periodo[k] = acu_val
+        real_por_periodo[k] = pct_real
+        val_por_periodo[k] = acu_val
+        ultimo_corte[k] = real['hasta']
+        if real['origen_nativo']:
+            origen_por_periodo.setdefault(k, []).append(real['hasta'])
 
     # Overrides manuales POR PERÍODO (etiqueta · % ejecución programado · %
     # ejecución reprogramado). El % acumulado y los montos se DERIVAN.
-    overrides = get_overrides(proyecto_id, base)
+    if nativa:
+        overrides = {i: o for i, o in overrides.items()
+                     if any(o.get(k) is not None for k in ('label', 'prog', 'reprog'))}
     n_tabla = max([len(ventanas)] + list(overrides) + list(real_por_periodo) + [1])
     while len(labels) < n_tabla:
         i = len(labels) + 1
@@ -278,7 +341,7 @@ def curva_s_comparada(proyecto_id: int, base: str = 'mes') -> dict:
         ov = overrides.get(i, {})
         label = ov['label'] if ov.get('label') else labels[i - 1]
         # Programado: % de ejecución del período (override o derivado del cronograma).
-        if i <= len(acum_pct):
+        if hay_plan and i <= len(acum_pct):
             derived_eje = acum_pct[i - 1] - (acum_pct[i - 2] if i >= 2 else 0.0)
         else:
             derived_eje = None
@@ -302,20 +365,20 @@ def curva_s_comparada(proyecto_id: int, base: str = 'mes') -> dict:
             r_eje = r_acu = r_mon = None
         # Real: del bucket de valorizaciones, o override manual (% ejec del período).
         derived_acu = real_por_periodo.get(i)
-        if ov.get('real') is not None:
+        if not nativa and ov.get('real') is not None:
             x_eje = ov['real']
             x_prev += x_eje
             x_acu = x_prev
             x_mon = x_eje / 100.0 * total_general
             val_prev += x_mon   # mantener coherente el valorizado corrido
-        elif derived_acu is not None:
-            x_eje = derived_acu - x_prev
-            x_prev = derived_acu
+        elif i in val_por_periodo:
+            x_eje = derived_acu - x_prev if derived_acu is not None else None
+            if derived_acu is not None:
+                x_prev = derived_acu
             x_acu = derived_acu
-            val = val_por_periodo.get(i)
-            x_mon = (val - val_prev) if val is not None else x_eje / 100.0 * total_general
-            if val is not None:
-                val_prev = val
+            val = val_por_periodo[i]
+            x_mon = _rn(float(Decimal(str(val)) - Decimal(str(val_prev))), decimales)
+            val_prev = val
         else:
             x_eje = x_acu = x_mon = None
         objetivo = r_acu if reprog_activo else p_acu
@@ -329,17 +392,26 @@ def curva_s_comparada(proyecto_id: int, base: str = 'mes') -> dict:
             # alias para compat (resumen/chart interpolación):
             'pct_prog': p_acu, 'pct_reprog': r_acu, 'pct_real': x_acu,
             'desviacion': desv,
+            'fechas_ic': origen_por_periodo.get(i, []),
+            'ultimo_corte_real': ultimo_corte.get(i),
+            'real_bloqueado': nativa,
         })
 
     # Completar pct_prog/desviación de los puntos reales con la curva efectiva.
     for r in reales:
-        pp = _interp_pts(prog_pts, r['x'])
+        pp = _interp_pts(prog_pts, r['x']) if len(prog_pts) > 1 else None
         r['pct_prog'] = pp
-        r['desviacion'] = r['pct_real'] - pp
+        r['desviacion'] = (r['pct_real'] - pp if pp is not None
+                           and r['pct_real'] is not None else None)
 
     # Curva real por período (incluye overrides manuales) para el gráfico.
-    real_pts = [(0.0, 0.0)] + [(float(f['idx']), f['x_acu'])
-                               for f in filas if f['x_acu'] is not None]
+    if nativa:
+        # Puntos en los cortes realmente documentados, sin inventar comienzo
+        # del período ni avance cero previo al primer registro.
+        real_pts = [(r['x'], r['pct_real']) for r in reales if r['pct_real'] is not None]
+    else:
+        real_pts = [(0.0, 0.0)] + [(float(f['idx']), f['x_acu'])
+                                   for f in filas if f['x_acu'] is not None]
 
     max_x = max([p[0] for p in prog_pts] + [p[0] for p in real_pts]
                 + [p[0] for p in reprog_pts] + [1.0])
@@ -349,7 +421,14 @@ def curva_s_comparada(proyecto_id: int, base: str = 'mes') -> dict:
         'base': base, 'unidad': unidad, 'labels': labels,
         'n_periods': max(1, int(max_x + 0.999)),
         'total_general': total_general,
-        'fecha_inicio': fecha_inicio,
+        'fecha_inicio': fecha_inicio, 'origen_eje': origen.isoformat() if origen else '',
+        'origen_nativo': 'IC' if nativa else None, 'decimales_monto': decimales,
+        'nota_origen': ('Origen IC: importes históricos congelados; los puntos se sitúan en las fechas '
+                        'de corte acreditadas. Porcentajes sobre el presupuesto vigente.'
+                        + (' Presupuesto cero: porcentajes reales no definidos.' if not total_general else '')
+                        + (' Inicio de obra no acreditado.' if not fi else '')
+                        + (' Sin cronograma fechado comparable.' if not hay_plan else '')
+                        if nativa else ''),
         'prog_pts': prog_pts, 'reprog_pts': reprog_pts, 'real_pts': real_pts,
         'reales': reales, 'filas': filas,
     }
@@ -357,19 +436,22 @@ def curva_s_comparada(proyecto_id: int, base: str = 'mes') -> dict:
 
 # ── Reprogramación: % acumulado meta por período ─────────────────────────────
 
+def _leer_overrides(conn, proyecto_id, base):
+    rows = conn.execute(
+        "SELECT periodo_idx, pct, pct_prog, pct_real, label "
+        "FROM curva_reprogramada "
+        "WHERE proyecto_id=? AND period_days=? ORDER BY periodo_idx",
+        (proyecto_id, _clave_base(base))).fetchall()
+    return {r['periodo_idx']: {'reprog': r['pct'], 'prog': r['pct_prog'],
+                               'real': r['pct_real'], 'label': r['label']}
+            for r in rows}
+
+
 def get_overrides(proyecto_id: int, base: str) -> dict:
-    """{periodo_idx: {reprog, prog, label}} con los overrides manuales (None = usar
-    el derivado del cronograma)."""
+    """Overrides manuales por período (None = usar el dato derivado)."""
     conn = get_db()
     try:
-        rows = conn.execute(
-            "SELECT periodo_idx, pct, pct_prog, pct_real, label "
-            "FROM curva_reprogramada "
-            "WHERE proyecto_id=? AND period_days=? ORDER BY periodo_idx",
-            (proyecto_id, _clave_base(base))).fetchall()
-        return {r['periodo_idx']: {'reprog': r['pct'], 'prog': r['pct_prog'],
-                                   'real': r['pct_real'], 'label': r['label']}
-                for r in rows}
+        return _leer_overrides(conn, proyecto_id, base)
     finally:
         conn.close()
 
@@ -394,6 +476,12 @@ def set_override(proyecto_id: int, base: str, periodo_idx: int, campo: str,
     vals[col] = v   # NULL explícito en las otras (la columna pct trae DEFAULT 0)
     conn = get_db()
     try:
+        # En una obra con historial IC el real procede únicamente de las
+        # certificaciones; se permite borrar un override anterior, no crearlo.
+        if campo == 'real' and v is not None and conn.execute(
+                "SELECT 1 FROM proyectos WHERE id=? AND nativa_ic_ejecucion_huella IS NOT NULL",
+                (proyecto_id,)).fetchone():
+            return False
         conn.execute(
             "INSERT INTO curva_reprogramada (proyecto_id, period_days, "
             "periodo_idx, pct, pct_prog, pct_real, label) VALUES (?,?,?,?,?,?,?) "
@@ -433,3 +521,4 @@ def limpiar_reprogramacion(proyecto_id: int, base: str = None) -> bool:
         return True
     finally:
         conn.close()
+

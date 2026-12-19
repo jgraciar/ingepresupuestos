@@ -88,6 +88,23 @@ def comprobar(indice,artefactos,*,incorporar=False):
                                 assert D(str(por_id[f['partida_id']]['act_val']))==f['incremento_importe']
                                 assert D(str(por_id[f['partida_id']]['acu_val']))==f['importe_acumulado']
                             cuenta['periodos_operativos_conciliados']+=1
+                    if incorporar and n:
+                        from core.curva_s import curva_s_comparada
+                        for base in ('semana','mes','mes_cal'):
+                            curva=curva_s_comparada(nuevo,base)
+                            periodos=otro['certificaciones']['periodos']
+                            assert len(curva['reales'])==len(periodos)
+                            for real,periodo in zip(curva['reales'],periodos):
+                                assert real['origen_nativo']=='IC'
+                                assert real['hasta']==periodo['fecha'].isoformat()
+                                assert D(str(real['act_val']))==periodo['incremento_nativo']
+                                assert D(str(real['acu_val']))==periodo['acumulado_nativo']
+                            total=sum((D(str(f['x_mon'])) for f in curva['filas'] if f['x_mon'] is not None),D(0))
+                            assert total==periodos[-1]['acumulado_nativo']
+                            assert all(b['x']>a['x'] for a,b in zip(curva['reales'],curva['reales'][1:]))
+                            assert all(f['real_bloqueado'] for f in curva['filas'])
+                            cuenta['curvas_operativas_conciliadas']+=1
+                            cuenta['cortes_curva_conciliados']+=n
                     cuenta['estados_conciliados_tras_traslado']+=1
                     for f in otro['mediciones']:cuenta['puestos_tabla_'+f['estado_vinculo']]+=1
                     final=rev is None or rev==len(archivos[fuente])-1

@@ -4106,7 +4106,7 @@ class _CurvaSChart(QWidget):
         p.setPen(QPen(QColor(col), ancho, _CS_LINEAS.get(e['linea'], Qt.SolidLine)))
         p.setBrush(Qt.NoBrush)
         p.drawPolyline(QPolygonF(pts_px))
-        for pt in pts_px[1:]:
+        for pt in pts_px[(0 if key == "real" and self._d.get("origen_nativo") else 1):]:
             self._marca(p, pt, e['marca'], marca_s, col)
 
     def _etiquetas(self, p, pares, color, dy):
@@ -4138,7 +4138,7 @@ class _CurvaSChart(QWidget):
         # El eje Y es % (0–100), no depende del monto: basta con tener alguna
         # serie con datos (programado con presupuesto, o real/reprogramado).
         hay_serie = d and (d['total_general'] > 0
-                           or len(d.get('real_pts', [])) > 1
+                           or len(d.get('real_pts', [])) > (0 if d.get('origen_nativo') else 1)
                            or len(d.get('reprog_pts', [])) > 1)
         if not d or n <= 0 or not hay_serie:
             p.setPen(QColor(SLATE_300))
@@ -4150,13 +4150,16 @@ class _CurvaSChart(QWidget):
         def px(x):   # x en períodos [0..n] → píxel
             return x0 + (x / n) * (x1 - x0)
 
-        def py(pct):  # % [0..100] → píxel
-            return y0 - (pct / 100.0) * (y0 - y1)
+        marcas = CS.marcas_porcentaje(d, self._show)
+        minimo, maximo = marcas[0], marcas[-1]
 
-        # Grilla horizontal 0/25/50/75/100 + ejes.
+        def py(pct):
+            return y0 - ((pct - minimo) / (maximo - minimo)) * (y0 - y1)
+
+        # Grilla horizontal y ejes; admite correcciones y exceso de ejecución.
         p.setPen(QPen(QColor(SILVER_300), 1, Qt.DashLine))
         f = QFont(); f.setPointSize(7); p.setFont(f)
-        for g in (0, 25, 50, 75, 100):
+        for g in marcas:
             yy = py(g)
             p.setPen(QPen(QColor(SILVER_300), 1, Qt.DashLine))
             p.drawLine(int(x0), int(yy), int(x1), int(yy))
@@ -4167,7 +4170,8 @@ class _CurvaSChart(QWidget):
         p.drawLine(int(x0), int(y0), int(x1), int(y0))
         # Ticks X (1..n) con las etiquetas de período (Mes1 / Jun 26 / Sem1).
         labels = d.get('labels', [])
-        for i in range(1, n + 1):
+        salto = max(1, (n * 52 + max(1, x1-x0)-1) // max(1, x1-x0))
+        for i in sorted(set(range(1, n + 1, salto)) | {n}):
             xx = px(i)
             p.setPen(QColor(SLATE_300))
             p.drawLine(int(xx), int(y0), int(xx), int(y0) + 3)
@@ -4182,12 +4186,13 @@ class _CurvaSChart(QWidget):
                   ('real', d.get('real_pts', []), 2.4, 3.0, 4)]
         presentes = {}   # key → True si se dibujó (tiene datos y está visible)
         for key, data, ancho, ms, dy in series:
-            presentes[key] = len(data) > 1 and self._show[key]
+            inicio = 0 if key == "real" and d.get("origen_nativo") else 1
+            presentes[key] = len(data) > inicio and self._show[key]
             if not presentes[key]:
                 continue
             pts = [QPointF(px(x), py(v)) for x, v in data]
             self._dibujar_serie(p, key, pts, ancho, ms)
-            self._etiquetas(p, [(QPointF(px(x), py(v)), v) for x, v in data[1:]],
+            self._etiquetas(p, [(QPointF(px(x), py(v)), v) for x, v in data[inicio:]],
                             self._estilos[key]['color'], dy)
 
         self._dibujar_leyenda(p, x0, y1, presentes)
@@ -4332,6 +4337,10 @@ class _CurvaSRealPanel(QWidget):
             f" font-size:11px; font-weight:700; color:{SLATE_700};")
         cab.addWidget(self.lbl_resumen)
         v.addLayout(cab)
+        self.lbl_origen = QLabel("")
+        self.lbl_origen.setWordWrap(True)
+        self.lbl_origen.hide()
+        v.addWidget(self.lbl_origen)
 
         self._split = QSplitter(Qt.Vertical)
         self._split.setChildrenCollapsible(False)
@@ -4533,6 +4542,11 @@ class _CurvaSRealPanel(QWidget):
         self.chart.set_data(d)
         filas = d.get('filas', [])
         self._total_general = d['total_general']
+        self._decimales_monto = d['decimales_monto']
+        self._real_bloqueado = bool(d.get('origen_nativo'))
+        nota = d.get('nota_origen') or ''
+        self.lbl_origen.setText(nota)
+        self.lbl_origen.setVisible(bool(nota))
         hay = (d['total_general'] > 0 or d.get('reales')
                or any(f['r_acu'] is not None for f in filas))
         self._loading = True
@@ -4564,7 +4578,7 @@ class _CurvaSRealPanel(QWidget):
                     tr("Real {real:.1f}% vs {ref} {obj:.1f}%  "
                     "({dv:+.1f}% · {estado})").format(real=u['pct_real'], ref=ref, obj=obj, dv=dv, estado=estado))
             else:
-                self.lbl_resumen.setText("")
+                self.lbl_resumen.setText(tr('Real {real:.1f}%').format(real=u['pct_real']))
         else:
             self.lbl_resumen.setText("")
 
@@ -4572,7 +4586,7 @@ class _CurvaSRealPanel(QWidget):
         return f"{v:.1f}%" if v is not None else ""
 
     def _mon(self, v):
-        return fmt_num(v, self._proy.get('moneda', 'Soles')) if v is not None else ""
+        return fmt_num(v, self._proy.get('moneda', 'Soles'), getattr(self, '_decimales_monto', 2)) if v is not None else ""
 
     def _fila_curva(self, r, idx=None):
         row = self.tbl.rowCount()
@@ -4599,8 +4613,12 @@ class _CurvaSRealPanel(QWidget):
         # Editables: Monto y % Ejec de Programado, Reprogramado y Real (+ etiqueta).
         editables = {CC_PER, CC_P_MON, CC_P_EJE, CC_R_MON, CC_R_EJE,
                      CC_X_MON, CC_X_EJE}
+        if getattr(self, '_real_bloqueado', False):
+            editables -= {CC_X_MON, CC_X_EJE}
         for c, txt in cells:
             it = QTableWidgetItem(txt)
+            if not nuevo and r.get('fechas_ic') and c in (CC_PER, CC_X_MON, CC_X_EJE, CC_X_ACU):
+                it.setToolTip(tr('Origen IC · cortes: ') + ', '.join(r['fechas_ic']))
             if c >= CC_P_MON:
                 it.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
             base_flags = Qt.ItemIsSelectable | Qt.ItemIsEnabled

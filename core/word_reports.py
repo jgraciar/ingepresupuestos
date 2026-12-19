@@ -1509,7 +1509,7 @@ def generar_word_curva_s(pid: int, archivo: str, *, base: str = 'mes_cal',
     if not proy:
         raise ValueError(f"Proyecto {pid} no encontrado")
     d = CS.curva_s_comparada(pid, base)
-    dp = get_decimales_ppto()
+    dp = d.get('decimales_monto', get_decimales_ppto())
 
     def mo(v):
         return _fmt(v, dp) if v is not None else ""
@@ -1529,6 +1529,9 @@ def generar_word_curva_s(pid: int, archivo: str, *, base: str = 'mes_cal',
     tp0 = doc.add_paragraph(); tp0.alignment = WD_ALIGN_PARAGRAPH.CENTER
     tr0 = tp0.add_run("Curva S — programado vs reprogramado vs real")
     tr0.bold = True; tr0.font.size = Pt(13); tr0.font.color.rgb = _accent_od_rgb()
+
+    if d.get('nota_origen'):
+        doc.add_paragraph(d['nota_origen'])
 
     # Gráfico (PNG) — respeta los toggles.
     png = base64.b64decode(_png_curva_s_real_b64(d, vis=vis))
@@ -1567,7 +1570,7 @@ def generar_word_curva_s(pid: int, archivo: str, *, base: str = 'mes_cal',
         for k in ult:
             if f.get(k) is not None:
                 ult[k] = f[k]
-        _set_cell_text(r[0], f['label'], size=8)
+        _set_cell_text(r[0], CS.etiqueta_informe(f), size=8)
         col = 1
         for _k, _glbl, keys in active:
             km, ke, ka = keys
@@ -1587,6 +1590,8 @@ def generar_word_curva_s(pid: int, archivo: str, *, base: str = 'mes_cal',
     for _k, _glbl, keys in active:
         km, ke, ka = keys
         tmon = {'p_mon': tp['p_mon'], 'r_mon': tp['r_mon'], 'x_mon': tp['x_mon']}[km]
+        if not any(f[km] is not None for f in d.get('filas', [])):
+            tmon = None
         tacu = {'p_acu': ult['p_acu'], 'r_acu': ult['r_acu'], 'x_acu': ult['x_acu']}[ka]
         for i, txt in enumerate((mo(tmon), "", pc(tacu))):
             _set_cell_text(r[col + i], txt, size=8, bold=True, color=_SLATE_900)

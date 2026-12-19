@@ -8223,12 +8223,16 @@ def _png_curva_s_real_b64(d: dict, *, width: int = 720, height: int = 300,
     def px(x):
         return pl + (x / n) * (pr - pl)
 
+    from core.curva_s import marcas_porcentaje
+    marcas = marcas_porcentaje(d, vis)
+    minimo, maximo = marcas[0], marcas[-1]
+
     def py(v):
-        return pb - (v / 100.0) * (pb - pt)
+        return pb - ((v - minimo) / (maximo - minimo)) * (pb - pt)
 
     p.setPen(QPen(QColor("#E2E8F0"), 1, Qt.DashLine))
     f = QFont('Inter', 15); p.setFont(f)
-    for g in (0, 25, 50, 75, 100):
+    for g in marcas:
         y = py(g)
         p.setPen(QPen(QColor("#E2E8F0"), 1, Qt.DashLine))
         p.drawLine(int(pl), int(y), int(pr), int(y))
@@ -8238,7 +8242,8 @@ def _png_curva_s_real_b64(d: dict, *, width: int = 720, height: int = 300,
     p.setPen(QPen(QColor("#475569"), 2))
     p.drawLine(int(pl), int(pb), int(pr), int(pb))
     labels = d.get('labels', [])
-    for i in range(1, n + 1):
+    salto = max(1, (n * 110 + max(1, pr-pl)-1) // max(1, pr-pl))
+    for i in sorted(set(range(1, n + 1, salto)) | {n}):
         x = px(i)
         p.setPen(QColor("#94A3B8"))
         lab = labels[i - 1] if i <= len(labels) else str(i)
@@ -8252,20 +8257,21 @@ def _png_curva_s_real_b64(d: dict, *, width: int = 720, height: int = 300,
         if not vis.get(vkey, True):
             continue   # serie oculta por el toggle del panel
         pts = d.get(key, [])
-        if len(pts) <= 1:
+        inicio = 0 if key == "real_pts" and d.get("origen_nativo") else 1
+        if len(pts) <= inicio:
             continue
         leyenda.append((col, estilo, lbl))
         poly = QPolygonF([QPointF(px(x), py(v)) for x, v in pts])
         p.setPen(QPen(QColor(col), 4, estilo)); p.setBrush(Qt.NoBrush)
         p.drawPolyline(poly)
         p.setBrush(QColor(col)); p.setPen(QColor(col))
-        for x, v in pts[1:]:
+        for x, v in pts[inicio:]:
             p.drawEllipse(QPointF(px(x), py(v)), 5, 5)
         # Etiquetas de % por punto (chip blanco, borde del color), si el toggle
         # «Mostrar %» está activo.
         if vis.get('pct', True):
             fl = QFont('Inter', 13); fl.setBold(True); p.setFont(fl)
-            for x, v in pts[1:]:
+            for x, v in pts[inicio:]:
                 txt = f"{v:.0f}%"
                 w = 20 + 11 * len(txt)
                 cx, cy = px(x), py(v)
@@ -8302,7 +8308,7 @@ def _html_curva_s(proy: dict, d: dict, *, vis: dict = None) -> str:
     (espejo de los toggles del panel)."""
     if vis is None:
         vis = {'prog': True, 'reprog': True, 'real': True, 'pct': True}
-    dp = get_decimales_ppto()
+    dp = d.get('decimales_monto', get_decimales_ppto())
     _o, _od, _os = _brand_colors()
 
     def mo(v):
@@ -8316,6 +8322,9 @@ def _html_curva_s(proy: dict, d: dict, *, vis: dict = None) -> str:
              'Curva S — programado vs reprogramado vs real</h2>',
              f'<p style="text-align:center"><img src="data:image/png;base64,'
              f'{img_b64}" width="760"/></p>']
+    from core.curva_s import etiqueta_informe
+    if d.get('nota_origen'):
+        parts.append(f'<p>{escape(d["nota_origen"])}</p>')
     # ── Paleta + separadores (mismo estilo que el reporte de Valorización) ──
     GHBG = "#F1F5F9"; GRID = "#CBD5E1"
     SEP_H = ('<th rowspan="2" width="2" style="background:#94A3B8;padding:0;'
@@ -8377,11 +8386,11 @@ def _html_curva_s(proy: dict, d: dict, *, vis: dict = None) -> str:
         gvals = {'prog': [mo(f["p_mon"]), pc(f["p_eje"]), pc(f["p_acu"])],
                  'reprog': [mo(f["r_mon"]), pc(f["r_eje"]), pc(f["r_acu"])],
                  'real': [mo(f["x_mon"]), pc(f["x_eje"]), pc(f["x_acu"])]}
-        rows.append(_row(escape(f["label"]), gvals, dvs, bg=bg))
+        rows.append(_row(escape(etiqueta_informe(f)), gvals, dvs, bg=bg))
     # Fila TOTAL: negrita en NEGRO con borde superior (sin rojo ni subrayado).
-    gtot = {'prog': [mo(tp["p_mon"]), "", pc(ult["p_acu"])],
-            'reprog': [mo(tp["r_mon"]), "", pc(ult["r_acu"])],
-            'real': [mo(tp["x_mon"]), "", pc(ult["x_acu"])]}
+    gtot = {'prog': [mo(tp["p_mon"] if any(f['p_mon'] is not None for f in d.get('filas', [])) else None), "", pc(ult["p_acu"])],
+            'reprog': [mo(tp["r_mon"] if any(f['r_mon'] is not None for f in d.get('filas', [])) else None), "", pc(ult["r_acu"])],
+            'real': [mo(tp["x_mon"] if any(f['x_mon'] is not None for f in d.get('filas', [])) else None), "", pc(ult["x_acu"])]}
     rows.append(_row("TOTAL", gtot, "",
                      extra=f'font-weight:700;border-top:1.2pt solid {SLATE_700};'))
 

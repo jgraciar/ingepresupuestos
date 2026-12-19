@@ -2087,6 +2087,8 @@ class Operaciones:
                                            'calendar_month': 'mes_cal'}[period])
         return {"period": period, "unit": r['unidad'],
                 "total": r['total_general'], "start_date": r['fecha_inicio'],
+                "axis_origin": r['origen_eje'], "native_origin": r['origen_nativo'],
+                "origin_note": r['nota_origen'],
                 "rows": [{k: round(v, 4) if isinstance(v, float) else v
                           for k, v in {"label": x['label'], "planned_pct": x['p_eje'],
                           "planned_accum_pct": x['p_acu'],
@@ -2094,7 +2096,10 @@ class Operaciones:
                           "replanned_accum_pct": x['r_acu'],
                           "real_pct": x['x_eje'], "real_accum_pct": x['x_acu'],
                           "real_amount": x['x_mon'],
-                          "deviation_pct": x['desviacion']}.items()}
+                          "deviation_pct": x['desviacion'],
+                          "native_cutoff_dates": x['fechas_ic'],
+                          "last_real_cutoff": x['ultimo_corte_real'],
+                          "real_locked": x['real_bloqueado']}.items()}
                          for x in r['filas']]}
 
     # ── Requerimientos (Control de Obra) ─────────────────────────────────
@@ -2336,6 +2341,7 @@ class Operaciones:
                     {"valuation_id": v['id'], "number": v['numero'],
                      "from": v['periodo_desde'], "to": v['periodo_hasta'],
                      "state": v['estado'],
+                     "native_origin": "IC" if v.get("nativa_ic_documento") else None,
                      **self._resumen_val(V.get_valorizacion_detalle(v['id'])[1])}
                     for v in V.listar_valorizaciones(project_id)]}
 
@@ -2350,10 +2356,11 @@ class Operaciones:
             conn.close()
         filas, res = V.get_valorizacion_detalle(valuation_id)
         filas = [f for f in filas if not f['es_titulo']
-                 and (not only_executed or f['acu_metr'])]
+                 and (not only_executed or f['acu_metr'] or f['acu_val'] or f['act_val'])]
         return {"valuation_id": valuation_id, "project_id": v['proyecto_id'],
                 "number": v['numero'], "from": v['periodo_desde'],
                 "to": v['periodo_hasta'], "state": v['estado'],
+                "native_origin": res.get("origen_nativo"),
                 **self._resumen_val(res), "adjustment": _plano(res['reajuste']),
                 "total": len(filas),
                 "items": [{"item_id": f['id'], "item": f['item'],
@@ -2363,6 +2370,8 @@ class Operaciones:
                            "previous_qty": f['ant_metr'],
                            "current_qty": f['act_metr'],
                            "current_amount": f['act_val'],
+                           "native_amount": f['importe_nativo'],
+                           "quantity_origin": f['origen'],
                            "accumulated_qty": f['acu_metr'],
                            "progress_pct": round(f['pct'], 4),
                            "from_daily_report": f['origen'] == 'diario'}
