@@ -45,37 +45,80 @@ def _moneda(registros):
 
 
 def proyectar_presupuesto_nativo(registros,auditoria,*,decimales_metrado=2,
-                                   decimales_acu=None,decimales_monto=2):
+                                   decimales_acu=None,decimales_monto=2,decimales_pu=None,
+                                   escenario_economico=None):
     """Devuelve estructura ordenada, ACU, recursos y diagnóstico de precisión.
 
     Trabaja sobre auditoría previamente contrastada de la MISMA instantánea.
     Para uso desde la aplicación, usar proyectar_presupuesto_archivado, que
     verifica la huella y vuelve a leer los originales. El coste candidato se
-    usa solo cuando todos los capítulos lo exigen; si ambos escenarios
-    coinciden en los totales pero no en los PU, se conserva la ambigüedad.
+    usa cuando todos los capítulos lo exigen o tras elección explícita
+    de un escenario compatible. Si ambos coinciden en totales pero no
+    en PU, la ausencia de elección conserva el bloqueo. Un BC3 no
+    sustituye el estado nativo. `decimales_pu` define la precisión de
+    la previsualización independiente de los importes monetarios.
     """
+    # La precisión del precio unitario no es necesariamente la del importe.
+    # El motor actual sigue usando una sola preferencia para mostrarlos.
+    pu=decimales_monto if decimales_pu is None else decimales_pu
+    exigir(escenario_economico in (None,'directo','con_coste_candidato','directo_exportado_bc3'),
+           'Escenario de edición no reconocido.')
     ac={'MO':4,'MAT':4,'EQ':4,'SC':4} if decimales_acu is None else dict(decimales_acu)
     exigir(set(ac)=={'MO','MAT','EQ','SC'} and
            all(type(x) is int and 0<=x<=6 for x in
-               (decimales_metrado,decimales_monto,*ac.values())),
+               (decimales_metrado,decimales_monto,pu,*ac.values())),
            'Configuración de precisión de edición no válida.')
     with localcontext() as ctx:
         ctx.prec=60
-        return _proyectar(registros,auditoria,decimales_metrado,ac,decimales_monto)
+        return _proyectar(registros,auditoria,decimales_metrado,ac,decimales_monto,pu,escenario_economico)
 
 
-def _proyectar(r,a,dm,ac,dp):
+def _evidencia_bc3(p):
+    # Contraste efectuado por el lector sobre una instantánea identificada.
+    # Un cero del BC3 describe la exportación, no la activación del CI nativo.
+    contraste=p.get('contraste_bc3',{})
+    ci=contraste.get('configuracion',{}).get('porcentajes',{}).get('ci',{})
+    if ('diferencias_estructura_y_precios' in contraste and
+        not contraste['diferencias_estructura_y_precios'] and
+        ci.get('bc3_declarado')==0 and ci.get('texto_bc3') not in (None,'')):
+        return {'estado':'directo_exportado','ci_declarado':D(0),
+                'ci_nativo_configurado':p['coste_candidato'],
+                'aplicacion_nativa_demostrada':False}
+    return {'estado':'sin_evidencia_directa_exportacion','aplicacion_nativa_demostrada':False}
+
+
+def _escenario(p,eleccion):
+    origen=p['estado'];evidencia=_evidencia_bc3(p)
+    usar=origen=='coincide_con_coste_candidato'
+    if origen!='indeterminado_ambos':
+        exigir(eleccion is None or eleccion==('con_coste_candidato' if usar else 'directo'),
+               'La elección contradice los capítulos nativos conciliados.')
+        return usar,'conciliacion_nativa',evidencia
+    if eleccion=='directo_exportado_bc3':
+        exigir(evidencia['estado']=='directo_exportado',
+               'No existe una exportación BC3 directa contrastada de esta instantánea.')
+        return False,'eleccion_exportacion_bc3',evidencia
+    if eleccion=='con_coste_candidato':
+        exigir(all(f['precio_con_coste_candidato'] is not None for f in p['filas']),
+               'El precio candidato no está determinado para todas las partidas.')
+        return True,'eleccion_explicita',evidencia
+    if eleccion=='directo':
+        return False,'eleccion_explicita',evidencia
+    return False,'nativo_indeterminado',evidencia
+
+
+def _proyectar(r,a,dm,ac,dp,dpu,eleccion):
     p=a['presupuesto'];d=a['descompuestos_obra']
     base={'estado_origen':p['estado'],'moneda':_moneda(r),
           'decimales_medicion_origen':a['decimales_medicion'],
-          'precisiones':{'metrado':dm,'acu':ac,'monto':dp},
+          'precisiones':{'metrado':dm,'acu':ac,'monto':dp,'pu':dpu},
           'importacion_autorizada':False}
     if p['estado'] not in ('coincide_directo','indeterminado_ambos','coincide_con_coste_candidato'):
         return {**base,'estado':'sin_presupuesto_conciliado','motivo':p.get('motivo')}
     if d['estado']!='conciliado_principal':
         return {**base,'estado':'sin_descompuestos_conciliados','motivo':d.get('motivo')}
     cs=d['conceptos'];ds=d['descompuestos'];caps={c['codigo']:c for c in p['capitulos']}
-    usar_ci=p['estado']=='coincide_con_coste_candidato'
+    usar_ci,procedencia_escenario,evidencia_bc3=_escenario(p,eleccion)
     problemas=[];filas=[];auxiliares={};recursos={};ocurrencias=defaultdict(list)
     colas=defaultdict(deque)
     for f in p['filas']:colas[(f['padre'],f['partida'],f['referencia'])].append(f)
@@ -96,7 +139,8 @@ def _proyectar(r,a,dm,ac,dp):
         if k not in recursos:
             f=ficha(k)
             recursos[k]={**f,'tipo':_TIPOS.get(cs[k].tipo),'precio':cs[k].precios[0],
-                         'complemento_no_economico':cs[k].tipo in (112,128)}
+                         'complemento_no_economico':cs[k].tipo in (112,128),
+                         'naturaleza_nativa':None}
         return recursos[k]
 
     def acu(k):
@@ -108,11 +152,19 @@ def _proyectar(r,a,dm,ac,dp):
         for i,(l,rel) in enumerate(zip(x['filas'],c.relaciones)):
             h=rel.hijo;ch=cs[h];q=rel.rendimientos[0];pu=ch.precios[0]
             tipo=_TIPOS.get(ch.tipo)
-            sub=None;unidad=_texto(ch.unidad);base_pct=None
+            sub=None;unidad=_texto(ch.unidad);base_pct=None;naturaleza=None
             if ch.tipo==2:
                 acu(h);sub=h;tipo='SC'
             else:
-                recurso(h)
+                insumo=recurso(h)
+                # En la relación 2 con concepto simple tipo 0 se ha
+                # corroborado una línea de naturaleza «otros»; no equivale
+                # a material ni subcontrata. En otros contextos se conserva
+                # el tipo desconocido sin extender esta correspondencia.
+                if ch.tipo==0 and rel.tipo==2:
+                    naturaleza='OTRO'
+                    insumo['naturaleza_nativa']='OTRO'
+                    insumo['procedencia_naturaleza']='tipo_0_en_relacion_2'
             if ch.tipo==64:
                 base_pct=rel.bases_porcentaje[0]
                 tipo='EQ';unidad='%prev';pu=D(0);cantidad=q*100
@@ -121,7 +173,8 @@ def _proyectar(r,a,dm,ac,dp):
             else:
                 cantidad=q
                 if tipo is None:
-                    problema('tipo_recurso_sin_equivalencia',k,linea=i,hijo=h,tipo_nativo=ch.tipo)
+                    problema('categoria_otro_no_soportada' if naturaleza=='OTRO' else
+                             'tipo_recurso_sin_equivalencia',k,linea=i,hijo=h,tipo_nativo=ch.tipo)
                 q_visible=_red(q,ac.get(tipo,ac['MAT']))
                 if not _equiv(q,q_visible):
                     problema('precision_cantidad_acu',k,linea=i,hijo=h,origen=q,edicion=q_visible)
@@ -131,7 +184,7 @@ def _proyectar(r,a,dm,ac,dp):
                 problema('parcial_acu_distinto',k,linea=i,hijo=h,origen=l['importes'][0],edicion=calc)
             s+=l['importes'][0];s_edicion+=calc
             items.append({'orden':i,'hijo':h,'tipo':tipo,'unidad':unidad,'subanalisis':sub,
-                          'cantidad':cantidad,'rendimiento_original':q,'precio':pu,
+                          'cantidad':cantidad,'rendimiento_original':q,'precio':pu,'naturaleza_nativa':naturaleza,
                           'base_porcentaje':base_pct,'parcial':l['importes'][0],
                           'parcial_edicion':calc,'tipo_relacion':rel.tipo})
         for h in x['complementos']:recurso(h)
@@ -161,12 +214,16 @@ def _proyectar(r,a,dm,ac,dp):
             exigir(pu is not None,'No consta el PU del escenario conciliado.')
             m=f['cantidad'];mv=_red(m,dm)
             if not _equiv(m,mv):problema('precision_metrado',h,item=item,origen=m,edicion=mv)
-            if not _equiv(pu,_red(pu,dp)):
-                problema('precision_pu',h,item=item,origen=pu,edicion=_red(pu,dp))
+            if not _equiv(pu,_red(pu,dpu)):
+                problema('precision_pu',h,item=item,origen=pu,edicion=_red(pu,dpu))
             calc=_red(mv*pu,dp)
             if calc!=imp:problema('importe_partida_distinto',h,item=item,origen=imp,edicion=calc)
-            if p['estado']=='indeterminado_ambos' and candidato is not None and candidato!=directa:
-                problema('escenario_pu_ambiguo',h,item=item,directo=directa,candidato=candidato)
+            if p['estado']=='indeterminado_ambos' and candidato is not None and candidato!=directa and eleccion is None:
+                problema('escenario_pu_ambiguo',h,item=item,directo=directa,candidato=candidato,
+                         efecto_en_importe=f['importe_con_coste_candidato']-f['importe_directo'])
+            if (p['estado']=='indeterminado_ambos' and candidato is None and
+                p['coste_candidato'] and eleccion is None):
+                problema('precio_candidato_no_determinado',h,item=item,directo=directa)
             ci=pu-directa
             if cs[h].tipo==2:
                 acu(h)
@@ -201,6 +258,8 @@ def _proyectar(r,a,dm,ac,dp):
     return {**base,'estado':'proyeccion_con_bloqueos' if problemas else 'proyeccion_conciliada',
             'nombre':ficha(_RAIZ)['descripcion'],'raiz':ficha(_RAIZ),
             'escenario':'con_coste_candidato' if usar_ci else 'directo',
+            'procedencia_escenario':procedencia_escenario,'evidencia_bc3':evidencia_bc3,
+            'escenario_nativo_demostrado':p['estado']!='indeterminado_ambos',
             'coste_candidato_pct':p['coste_candidato'],
             'total_declarado':p['total_declarado'],'total_edicion':sum((f['importe_edicion'] for f in hojas),D(0)),
             'total_recalculado':sum((f['importe_recalculado'] for f in hojas),D(0)),
@@ -230,7 +289,7 @@ def contrastar_motor_edicion(proyeccion,motor):
            motor.get_decimales_ppto()==conf['monto'] and
            all(motor.get_decimales_cant_acu(t)==n for t,n in conf['acu'].items()),
            'La precisión activa cambió después de la proyección.')
-    problemas=[];precios={};lineas={}
+    problemas=[];precios={};lineas={};otros=[]
     def diferencia(codigo,clase,origen,calculado,**datos):
         if origen!=calculado:
             problemas.append({'codigo':codigo,'clase':clase,'origen':origen,
@@ -243,13 +302,21 @@ def contrastar_motor_edicion(proyeccion,motor):
         for l in a['items']:
             # No inventar el tipo desconocido; se descarta la prueba del
             # motor de ese ACU, y por dependencia la de los padres.
-            if l['tipo'] is None:
-                precios[k]=None;return None
+            tipo=l['tipo']
+            if tipo is None:
+                if l.get('naturaleza_nativa')!='OTRO':
+                    precios[k]=None;return None
+                # Solo cálculo de importes: el motor trata los tipos no
+                # clasificados con la precisión de MAT. En esta proyección
+                # las bases porcentuales son siempre encadenadas, no por
+                # categoría; no se autoriza el alta del recurso como MAT.
+                tipo='OTRO'
+                otros.append((k,l['hijo'],l['orden']))
             pu=l['precio']
             if l['subanalisis'] is not None:
                 pu=calcular_acu(l['subanalisis'])
                 if pu is None:precios[k]=None;return None
-            src.append({'tipo':l['tipo'],'unidad':l['unidad'],'cantidad':float(l['cantidad']),
+            src.append({'tipo':tipo,'unidad':l['unidad'],'cantidad':float(l['cantidad']),
                         'precio':float(pu),'desperdicio':0})
         lineas[k]=src
         pu=D(str(motor._pu_desde_items(src)))
@@ -276,20 +343,22 @@ def contrastar_motor_edicion(proyeccion,motor):
     if total_comprobado:
         diferencia(_RAIZ,'motor_total_presupuesto',x['total_declarado'],total)
     return {'estado':('incompleto_tipo_nativo' if not total_comprobado else
-                      'diferencia' if problemas else 'conciliado'),
+                      'diferencia' if problemas else
+                      'conciliado_con_otros_no_persistibles' if otros else 'conciliado'),
+            'otros_no_persistibles':tuple(otros),
             'partidas_comprobadas':n,'acus_comprobados':sum(v is not None for v in precios.values()),
             'total':total if total_comprobado else None,'problemas':tuple(problemas),
             'importacion_autorizada':False}
 
 
-def proyectar_presupuesto_archivado_en_aplicacion(iid):
+def proyectar_presupuesto_archivado_en_aplicacion(iid,*,escenario_economico=None):
     """Previsualización de la importación con la precisión activa del programa."""
     from core import database as motor
     conn=motor.get_db()
     try:
         x=proyectar_presupuesto_archivado(conn,iid,
             decimales_metrado=motor.get_decimales_metrado(),
-            decimales_monto=motor.get_decimales_ppto(),
+            decimales_monto=motor.get_decimales_ppto(),escenario_economico=escenario_economico,
             decimales_acu={t:motor.get_decimales_cant_acu(t) for t in ('MO','MAT','EQ','SC')})
         if 'partidas' in x:x['contraste_motor']=contrastar_motor_edicion(x,motor)
         return x
