@@ -21,6 +21,7 @@ Tipos de línea (`pie_rubros.tipo`):
     subtotal  separador: fija la base de los `pct_sub` siguientes
 """
 from __future__ import annotations
+from core.precision_proyecto import con_precision_proyecto
 
 TIPOS_PCT = ('pct_cd', 'pct_sub', 'pct_util')
 CODIGO_IMPUESTO = 'IGV'      # el código no cambia con el país; el nombre sí
@@ -45,6 +46,7 @@ def _valor_rubro(conn, proyecto_id, codigo, pct, cd):
     return cd * pct / 100, False
 
 
+@con_precision_proyecto
 def calcular_pie(conn, proyecto_id: int, cd: float):
     """Líneas del pie para un costo directo `cd`.
 
@@ -153,6 +155,7 @@ def lineas_simples(proyecto, cd: float):
     return [l for l in lineas if l['valor'] or l['tipo'] == 'subtotal'], _rn(sub + igv, dec)
 
 
+@con_precision_proyecto
 def pie_efectivo(conn, proyecto_id: int, cd: float, proyecto=None):
     """El pie que se IMPRIME: el configurado o, si el proyecto nunca lo
     configuró, el simple. Con `calcular_pie` a secas ese proyecto imprimía el
