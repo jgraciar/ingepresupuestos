@@ -16,6 +16,7 @@ from core.presupuesto_historico_mixto import contrastar_presupuesto_historico
 from core.catalogo_ic17 import leer_catalogo_ic17
 from core.descompuestos_obra_ic import contrastar_descompuestos_obra
 from core.indice_relaciones_ic import auditar_indice_relaciones_ic
+from core.documentos_conceptos_ic import auditar_documentos_conceptos_ic
 from core.estructuras_alternativas_ic17 import contrastar_estructuras_alternativas_ic17
 from core.proyeccion_certificaciones_nativas import (
     proyectar_certificaciones_historicas, proyectar_certificaciones_revisiones,
@@ -84,6 +85,7 @@ def auditar_estado_nativo(registros, *, decimales, bc3=None):
             alternativas=contrastar_estructuras_alternativas_ic17(primarios,presupuesto=presupuesto)
         except VarianteNoContrastada as exc:
             alternativas={'estado':'pendiente','motivo':str(exc)}
+    documentos=auditar_documentos_conceptos_ic(descompuestos=descompuestos,catalogo=catalogo,bc3=bc3)
     tablas=auditar_tablas_medicion(registros,decimales=decimales)
     vinculos=auditar_vinculos_medicion_ic17(registros)
     if bc3 is not None:
@@ -126,6 +128,7 @@ def auditar_estado_nativo(registros, *, decimales, bc3=None):
             cert['proyeccion']={'estado':'pendiente','motivo':str(exc)}
     return {'economia':economia,'presupuesto':presupuesto,'catalogo':catalogo,'descompuestos_obra':descompuestos,
             'indice_relaciones_ic':indice_relaciones,'estructuras_alternativas_ic17':alternativas,
+            'documentos_conceptos_ic':documentos,
             'tablas':tablas,'vinculos':vinculos,
             'certificaciones':cert,'decimales_medicion':decimales,
             'importacion_autorizada':False}
