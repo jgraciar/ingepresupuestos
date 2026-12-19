@@ -130,7 +130,11 @@ def auditar_certificaciones_dbz(lectura: LecturaDBZ):
     exigir(len(lectura.revisiones)>=2, 'Serie de certificaciones DBZ incompleta.')
     anterior={}; historial=(); total_prev=Decimal(0); salida=[]
     for i, rev in enumerate(lectura.revisiones):
-        r={k: bytes(v[0]) for k,v in rev.registros.items()}
+        r={k:bytes(v[0]) for k,v in rev.registros.items()
+           if k.startswith((b'MEDIC_',b'MEDCER',b'TBLME')) or
+           k in (b'DG_DATOSBDARQ',b'DG_DATCERTIF')}
+        exigir(not any(k.startswith(b'MEDCER') for k in r),
+               'Familias de certificación simultáneas no contrastadas.')
         exigir(b'DG_DATOSBDARQ' in r, 'Faltan condiciones económicas.')
         a=auditar_v6(r)
         periodos=a['periodos']
@@ -138,7 +142,7 @@ def auditar_certificaciones_dbz(lectura: LecturaDBZ):
                'Secuencia de certificaciones DBZ no contrastada.')
         firmas=tuple((p.fecha,p.impuesto,p.acumulado) for p in periodos)
         exigir(firmas[:len(historial)]==historial,'Periodos históricos DBZ modificados.')
-        actual={k:leer_medicion_v6(b) for k,b in r.items() if k.startswith(b'MEDIC_')}
+        actual={k:leer_medicion_v6(b) for k,b in r.items() if re.fullmatch(rb'MEDIC_[0-9]{8}',k)}
         exigir(i==0 or set(actual)==set(anterior),'Identidad de mediciones DBZ modificada.')
         exigir(i!=0 or all(m.importe is None for m in actual.values()),
                'La revisión inicial ya tiene ejecución.')

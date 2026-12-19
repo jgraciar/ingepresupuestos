@@ -294,6 +294,8 @@ def auditar_tablas_medicion(registros, *, decimales):
             except VarianteNoContrastada as exc:
                 fila.update(estado='pendiente',motivo=str(exc))
             puestos.append(fila)
+    from core.subtotal_bim_tblme import contrastar_subtotales_bim
+    contrastar_subtotales_bim(puestos,tablas,errores,decimales=decimales)
     return {'tablas':tablas,'compartidas':compartidas,'enlaces':enlaces,'errores':errores,
             'puestos':tuple(puestos),'configuraciones_medicion':tuple(configuraciones),
             'importacion_autorizada':False}

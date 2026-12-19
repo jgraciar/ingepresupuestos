@@ -11,6 +11,9 @@ from core.vinculos_medicion_ic17 import (
     auditar_vinculos_medicion_ic17, contrastar_vinculos_ic17_bc3,
 )
 from core.lectura_dbz import leer_dbz, _registros
+from core.proyeccion_certificaciones_nativas import (
+    proyectar_certificaciones_historicas, proyectar_certificaciones_revisiones,
+)
 
 
 def auditar_estado_nativo(registros, *, decimales, bc3=None):
@@ -70,6 +73,11 @@ def auditar_estado_nativo(registros, *, decimales, bc3=None):
             cert={'estado':estado,'version':v,'periodos':a['periodos'],'datos':a}
         except VarianteNoContrastada as exc:
             cert={'estado':'pendiente','version':v,'periodos':None,'motivo':str(exc)}
+    if cert.get('version')==5 and cert['estado'] in ('conciliada','diferencia'):
+        try:
+            cert['proyeccion']=proyectar_certificaciones_historicas(registros)
+        except VarianteNoContrastada as exc:
+            cert['proyeccion']={'estado':'pendiente','motivo':str(exc)}
     return {'economia':economia,'tablas':tablas,'vinculos':vinculos,
             'certificaciones':cert,'decimales_medicion':decimales,
             'importacion_autorizada':False}
@@ -90,4 +98,10 @@ def auditar_revisiones_nativas(dbz, *, decimales):
         salida.append({'revision':rev.indice,'descripcion':rev.descripcion,
                        'reservas_externas':rev.reservas_externas,
                        'auditoria':auditar_estado_nativo(rev.registros,decimales=decimales)})
-    return {'revisiones':tuple(salida),'rvq':l.rvq,'importacion_autorizada':False}
+    resultado={'revisiones':tuple(salida),'rvq':l.rvq,'importacion_autorizada':False}
+    if len(salida)>=2 and any(r['auditoria']['certificaciones'].get('version')==6 for r in salida):
+        try:
+            resultado['serie_certificaciones']=proyectar_certificaciones_revisiones(l)
+        except VarianteNoContrastada as exc:
+            resultado['serie_certificaciones']={'estado':'pendiente','motivo':str(exc)}
+    return resultado

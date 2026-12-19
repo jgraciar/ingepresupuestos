@@ -148,7 +148,7 @@ def auditar_v6(registros):
     periodos = leer_resumen_v6(registros[b'DG_DATCERTIF']) if b'DG_DATCERTIF' in registros else None
     mediciones = []
     for k, b in registros.items():
-        if not k.startswith(b'MEDIC_'):
+        if not k.startswith(b'MEDIC_') or re.fullmatch(rb'MEDIC_[0-9]{8}_CFG',k):
             continue
         exigir(re.fullmatch(rb'MEDIC_[0-9]{8}', k), 'Clave de medición no válida.')
         med = leer_medicion_v6(b)
