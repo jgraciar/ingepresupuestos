@@ -40,7 +40,7 @@ from core.database import (
     get_db, _r2, _rn, _recalcular_pu, calcular_totales,
     get_acu_hojas, get_acu_items, igualar_codigos_hermanos, get_insumos_proyecto, get_insumos_para_partidas,
     _siguiente_codigo_inei,
-    get_decimales_ppto, get_decimales_metrado, get_decimales_cant_acu,
+    get_decimales_ppto, get_decimales_pu, get_decimales_metrado, get_decimales_cant_acu,
     parcial_wysiwyg, admite_desperdicio,
     precios_inconsistentes, unificar_precio_recurso, precio_recurso_en_proyecto,
     precios_desactualizados,
@@ -52,6 +52,7 @@ from core.database import (
     recurso_por_dia as _recurso_por_dia,
     partida_global as _partida_global,
 )
+from core.precision_proyecto import con_precision_vista, usar_precision_por_id
 from models.usuario import Usuario
 from utils.formatting import (con_separadores, fmt, fmt_doc, fmt_num, parse_num,
                               parse_num_opt, texto_para_editar,
@@ -390,18 +391,21 @@ ACU_COLOR = {
     'MO':  QColor("#FFF9C4"),   # ámbar suave
     'MAT': QColor("#E8F5E9"),   # verde suave
     'EQ':  QColor("#ECEFF1"),   # gris-acero suave
+    'OTRO': QColor("#FFF0E5"),
     'SC':  QColor("#F3EAFA"),   # morado suave
 }
 ACU_BADGE = {
     'MO':  ("#F39C12", "#FFFFFF"),   # ámbar
     'MAT': ("#27AE60", "#FFFFFF"),   # verde
     'EQ':  ("#607D8B", "#FFFFFF"),   # gris-acero
+    'OTRO': ("#9A3412", "#FFFFFF"),
     'SC':  ("#7A36B1", "#FFFFFF"),   # morado
 }
 ACU_SECTION = {
     'MO':  ('#FFF9C4', '#7a4900', N_('MANO DE OBRA')),                       # ámbar bg, texto marrón
     'MAT': ('#E8F5E9', '#2d5a27', N_('MATERIALES')),                        # verde bg, texto verde oscuro
     'EQ':  ('#ECEFF1', '#37474F', N_('EQUIPO Y HERRAMIENTA')),                # gris-acero bg, texto oscuro
+    'OTRO': ('#FFF0E5', '#9A3412', N_('OTROS')),
     'SC':  ('#F3EAFA', '#4A1B7A', N_('SUB-CONTRATOS / SERVICIOS')),           # morado bg, texto morado oscuro
 }
 _NEUTRAL_BG = QColor('#F0F2F5')   # fondo neutro para celdas no editables
@@ -707,9 +711,9 @@ class _EditarRecursoDialog(QDialog):
 
         # Tipo
         self._cmb_tipo = QComboBox()
-        self._cmb_tipo.addItems(["MO", "MAT", "EQ", "SC"])
+        self._cmb_tipo.addItems(["MO", "MAT", "EQ", "SC", "OTRO"])
         tipo_actual = recurso.get('tipo', 'MAT')
-        idx = {"MO": 0, "MAT": 1, "EQ": 2, "SC": 3}.get(tipo_actual, 1)
+        idx = {"MO": 0, "MAT": 1, "EQ": 2, "SC": 3, "OTRO": 4}.get(tipo_actual, 1)
         self._cmb_tipo.setCurrentIndex(idx)
         self._cmb_tipo.setMinimumHeight(32)
         form.addRow(tr("Tipo:"), self._cmb_tipo)
@@ -796,18 +800,19 @@ class _AcuBarrasWidget(QWidget):
         ('MAT', N_('Materiales'),       '#27AE60'),
         ('EQ',  N_('Equipos y Herr.'),  '#607D8B'),
         ('SC',  N_('Sub-contratos'),    '#7A36B1'),
+        ('OTRO', N_('Otros'), '#9A3412'),
     ]
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._totales = {'MO': 0.0, 'MAT': 0.0, 'EQ': 0.0, 'SC': 0.0}
+        self._totales = {'MO': 0.0, 'MAT': 0.0, 'EQ': 0.0, 'SC': 0.0, 'OTRO': 0.0}
         self.setMinimumHeight(80)
         self.setMaximumHeight(120)
         self.setStyleSheet("background:white; border:none;")
 
     def actualizar(self, totales: dict):
         self._totales = {k: totales.get(k, 0.0)
-                         for k in ('MO', 'MAT', 'EQ', 'SC')}
+                         for k in ('MO', 'MAT', 'EQ', 'SC', 'OTRO')}
         self.update()
 
     def paintEvent(self, event):
@@ -816,7 +821,8 @@ class _AcuBarrasWidget(QWidget):
 
         total = sum(self._totales.values())
         w = self.width()
-        n = len(self._TIPOS)
+        tipos = [t for t in self._TIPOS if t[0]!='OTRO' or self._totales.get('OTRO')]
+        n = len(tipos)
         row_h = self.height() / n
         lbl_w = 100
         pct_w = 44
@@ -825,7 +831,7 @@ class _AcuBarrasWidget(QWidget):
         bar_h = 10
         radius = 5
 
-        for i, (tipo, label, color) in enumerate(self._TIPOS):
+        for i, (tipo, label, color) in enumerate(tipos):
             y = int(i * row_h)
             cy = int(y + row_h / 2)
             val  = self._totales.get(tipo, 0.0)
@@ -876,7 +882,7 @@ class _TipoItem(QTableWidgetItem):
     """Badge MO/MAT/EQ/SC que al ordenar por la columna Tipo respeta la
     jerarquía MO → MAT → EQ → SC en vez del alfabeto (EQ, MAT, MO, SC).
     Ordenar dentro de un tipo lo deja como estaba (el orden es estable)."""
-    _ORD = {'MO': 1, 'MAT': 2, 'EQ': 3, 'SC': 4}
+    _ORD = {'MO': 1, 'MAT': 2, 'EQ': 3, 'SC': 4, 'OTRO': 5}
 
     def __lt__(self, other):
         return self._ORD.get(self.text(), 9) < self._ORD.get(other.text(), 9)
@@ -889,6 +895,7 @@ class _AcuBadgeDelegate(QStyledItemDelegate):
         'MAT': ('#27AE60', '#FFFFFF'),
         'EQ':  ('#607D8B', '#FFFFFF'),
         'SC':  ('#7A36B1', '#FFFFFF'),
+        'OTRO': ('#9A3412', '#FFFFFF'),
     }
 
     def paint(self, painter, option, index):
@@ -938,7 +945,7 @@ class _InputCellDelegate(QStyledItemDelegate):
     """
 
     _ROW_BG = {'MO': '#FFF9C4', 'MAT': '#E8F5E9', 'EQ': '#ECEFF1',
-               'SC': '#F3EAFA'}
+               'SC': '#F3EAFA', 'OTRO': '#FFF0E5'}
 
     def __init__(self, view, save_col: int):
         super().__init__(view)
@@ -965,16 +972,16 @@ class _InputCellDelegate(QStyledItemDelegate):
         if getattr(view, '_acu_partida_global', False):
             # Partida global (glb/est/serv): sin cuadrilla; cantidad y
             # precio directos en todos los tipos.
-            return col in (4, 5) and tipo in ('MO', 'MAT', 'EQ', 'SC')
+            return col in (4, 5) and tipo in ('MO', 'MAT', 'EQ', 'SC', 'OTRO')
         unidad   = self._unidad(index)
         por_dia  = _recurso_por_dia(tipo, unidad)
         por_hora = por_dia or _recurso_por_hora(tipo, unidad)
         if col == 3:   # Cuadrilla → MO y equipo por hora (hh/hm) o por día
             return por_hora
         if col == 4:   # Cantidad → editable salvo cuando se deriva de la cuadrilla
-            return tipo in ('MAT', 'EQ', 'SC') and not por_hora
+            return tipo in ('MAT', 'EQ', 'SC', 'OTRO') and not por_hora
         if col == 5:   # Precio → todos
-            return tipo in ('MO', 'MAT', 'EQ', 'SC')
+            return tipo in ('MO', 'MAT', 'EQ', 'SC', 'OTRO')
         return False
 
     def paint(self, painter, option, index):
@@ -1033,9 +1040,9 @@ class _InputCellDelegate(QStyledItemDelegate):
         COLS_ED  = [3, 4, _COL_DESP_ACU, 5]    # en el orden en que se ven
         delegate = self
 
-        TIPOS_ED = {3: {'MO'}, 4: {'MAT', 'EQ', 'SC'},
+        TIPOS_ED = {3: {'MO'}, 4: {'MAT', 'EQ', 'SC', 'OTRO'},
                     _COL_DESP_ACU: {'MAT', 'SC'},
-                    5: {'MO', 'MAT', 'EQ', 'SC'}}
+                    5: {'MO', 'MAT', 'EQ', 'SC', 'OTRO'}}
 
         def _tipo_fila(r: int) -> str:
             it = view.tbl_acu.item(r, 0)
@@ -1115,8 +1122,9 @@ class _InputCellDelegate(QStyledItemDelegate):
 
     def setEditorData(self, editor, index):
         completo = index.data(_VALOR_COMPLETO)
-        texto = (_texto_edicion(completo, get_decimales_ppto())
-                 if completo is not None else (index.data() or ''))
+        with usar_precision_por_id(self.parent().pid):
+            texto = (_texto_edicion(completo, get_decimales_pu())
+                     if completo is not None else (index.data() or ''))
         editor.setText(texto)
         editor.setProperty('texto_inicial', texto)
         editor.selectAll()
@@ -2393,6 +2401,7 @@ class ProyectoView(QWidget):
         conn.close()
         return dict(row) if row else {}
 
+    @con_precision_vista
     def _total_proyecto(self, all_subs: bool = False) -> float:
         """Suma de parciales redondeados al mismo número de decimales que se muestra,
         para que el total coincida exactamente con la suma visual del presupuesto.
@@ -3451,7 +3460,8 @@ class ProyectoView(QWidget):
                 ('MO',  "#9A5B00", tr("Mano de obra")),
                 ('MAT', "#1B7A43", tr("Materiales")),
                 ('EQ',  "#4A616D", tr("Equipos")),
-                ('SC',  "#7A36B1", tr("Subcontratos"))):
+                ('SC',  "#7A36B1", tr("Subcontratos")),
+                ('OTRO', '#9A3412', tr("Otros"))):
             self._sub_labels[tipo] = celda(nombre, color, Qt.AlignLeft)
         hl.addStretch()
         self.lbl_pu = celda(tr("Costo unitario"), SLATE_700, Qt.AlignRight)
@@ -3659,7 +3669,7 @@ class ProyectoView(QWidget):
         self._ins_tipo_labels: dict[str, QLabel] = {}
         self._ins_tipo_widgets: list = []   # todos los widgets del bloque tipo
         for tipo, color in [('MO', '#F39C12'), ('MAT', '#27AE60'),
-                            ('EQ', '#607D8B'), ('SC', '#7A36B1')]:
+                            ('EQ', '#607D8B'), ('SC', '#7A36B1'), ('OTRO', '#9A3412')]:
             sep = QFrame(); sep.setFrameShape(QFrame.VLine)
             sep.setStyleSheet(f"border:none; border-left:1px solid {SILVER_300}; margin:4px 8px;")
             sep.setFixedWidth(17)
@@ -4317,6 +4327,7 @@ class ProyectoView(QWidget):
         filas.append((nombre_total(self.pid, tr("PRESUPUESTO TOTAL")), total, BLUE_500, True))
         return filas, total
 
+    @con_precision_vista
     def _build_resumen_card(self, title=N_("RESUMEN DE COSTOS"), all_subs: bool = False):
         """Card de Resumen de Costos basado en pie_rubros activos.
         all_subs=True usa el CD global del proyecto (todos los subpresupuestos)."""
@@ -6103,6 +6114,7 @@ class ProyectoView(QWidget):
         if hasattr(self, '_empty_state'):
             self._empty_state.setVisible(vacio)
 
+    @con_precision_vista
     def recargar_partidas(self):
         # El árbol se reconstruye → los items resaltados quedan obsoletos.
         self._ins_resaltados = []
@@ -6220,7 +6232,7 @@ class ProyectoView(QWidget):
                 tw.setText(3, fmt_doc(met, get_decimales_metrado(), moneda=self._moneda))
                 tw.setData(3, Qt.UserRole, tiene_planilla)   # ✓ en Metrado = planilla
                 tw.setData(3, Qt.UserRole + 1, float(met))   # «Ordenar por metrado»
-                tw.setText(4, fmt_doc(pu, dec, moneda=self._moneda))
+                tw.setText(4, fmt_doc(pu, get_decimales_pu(), moneda=self._moneda))
                 self._marcar_precio(tw, pu, row['id'] in con_acu)
                 parcial = parcial_wysiwyg(met, pu, dec)
                 tw.setText(5, fmt_num(parcial, self._moneda, dec))
@@ -6272,6 +6284,7 @@ class ProyectoView(QWidget):
         # Estado vacío (sin partidas) ↔ árbol: independiente de Tuxia.
         self._toggle_empty_state()
 
+    @con_precision_vista
     def _calcular_totales_titulos(self, parent_item) -> float:
         """Recorre el árbol recursivamente y pone el total en col 5 de cada título."""
         subtotal = 0.0
@@ -6301,6 +6314,7 @@ class ProyectoView(QWidget):
                     subtotal += self._calcular_totales_titulos(child)
         return subtotal
 
+    @con_precision_vista
     def actualizar_total(self):
         cd = self._total_proyecto()
         # CD en el panel ACU (etiqueta "CD:")
@@ -6318,6 +6332,7 @@ class ProyectoView(QWidget):
         if hasattr(self, '_lbl_total_k'):
             self._lbl_total_k.setToolTip(tip)
 
+    @con_precision_vista
     def _tooltip_total(self, totales: dict, total: float) -> str:
         """Qué suma el total de arriba: costo directo de todo el proyecto y
         cada línea activa del pie (issue #75). Así se ve si incluye o no el
@@ -6358,10 +6373,10 @@ class ProyectoView(QWidget):
     # David Ramos, 2 oct 2026). Cada recarga anota con qué decimales pintó y,
     # si al volver a mostrarse cambiaron, se repinta.
 
-    @staticmethod
-    def _huella_decimales() -> tuple:
-        return (get_decimales_ppto(), get_decimales_metrado(),
-                tuple(get_decimales_cant_acu(t) for t in ('MO', 'MAT', 'EQ', 'SC')))
+    @con_precision_vista
+    def _huella_decimales(self) -> tuple:
+        return (get_decimales_ppto(), get_decimales_pu(), get_decimales_metrado(),
+                tuple(get_decimales_cant_acu(t) for t in ('MO', 'MAT', 'EQ', 'SC', 'OTRO')))
 
     def guardar_textos_pendientes(self) -> None:
         """Guarda lo escrito y aún no guardado en la especificación de la
@@ -6565,6 +6580,7 @@ class ProyectoView(QWidget):
             self.lbl_spec_titulo.setText(tr("Especificaciones técnicas"))
             self.lbl_spec_estado.setText("")
 
+    @con_precision_vista
     def cargar_acu(self, part_id: int):
         # Lo escrito en la especificación de la partida a la vista se guarda
         # antes de que el editor se recargue (con esta u otra partida).
@@ -6683,7 +6699,7 @@ class ProyectoView(QWidget):
                                 self._moneda),
                 fmt_doc(cant, get_decimales_cant_acu(tipo), moneda=self._moneda,
                         miles=False),
-                fmt_doc(precio, dec, moneda=self._moneda, miles=False),
+                fmt_doc(precio, get_decimales_pu(), moneda=self._moneda, miles=False),
                 fmt(it['parcial'] or 0, self._moneda, dec),
             ]
             for c, v in enumerate(vals, start=1):
@@ -6733,7 +6749,7 @@ class ProyectoView(QWidget):
         for tipo, lbl in self._sub_labels.items():
             lbl.setText(fmt(totales_tipo.get(tipo, 0), self._moneda, dec))
         pu = partida['precio_unitario'] or 0
-        self.lbl_pu.setText(fmt(pu, self._moneda, dec))
+        self.lbl_pu.setText(fmt(pu, self._moneda, get_decimales_pu()))
 
         # Cargar metrados si el tab es visible
         if self.tabs.currentIndex() == 2 and not es_sub:
@@ -6785,9 +6801,9 @@ class ProyectoView(QWidget):
         return ids
 
     _TECLAS_FILTRO_INS = (('Ctrl+1', 'MO'), ('Ctrl+2', 'MAT'), ('Ctrl+3', 'EQ'),
-                          ('Ctrl+4', None), ('Ctrl+5', 'SC'))
+                          ('Ctrl+4', None), ('Ctrl+5', 'SC'), ('Ctrl+6', 'OTRO'))
     _NOMBRE_TIPO_INS = {'MO': N_("Mano de obra"), 'MAT': N_("Materiales"),
-                        'EQ': N_("Equipos"), 'SC': N_("Subcontratos")}
+                        'EQ': N_("Equipos"), 'SC': N_("Subcontratos"), 'OTRO': N_("Otros")}
 
     def filtrar_insumos_tipo(self, tipo):
         """Muestra solo los insumos de `tipo` (MO/MAT/EQ/SC; None = todos)
@@ -6796,6 +6812,7 @@ class ProyectoView(QWidget):
         self._ins_tipo_filtro = tipo if tipo in self._NOMBRE_TIPO_INS else None
         self.cargar_insumos(self._ins_estado)
 
+    @con_precision_vista
     def cargar_insumos(self, estado: 'int | list[int] | None' = None):
         """
         estado=None       → insumos totales del proyecto
@@ -6860,12 +6877,12 @@ class ProyectoView(QWidget):
             self.lbl_ins_titulo.setText(label)
             self.lbl_ins_titulo.setToolTip(tr(
                 "Ctrl+1 mano de obra · Ctrl+2 materiales · Ctrl+3 equipos ·"
-                " Ctrl+5 subcontratos · Ctrl+4 todos"))
+                " Ctrl+5 subcontratos · Ctrl+6 otros · Ctrl+4 todos"))
 
         tipo_color = {'MO': QColor("#FFF9C4"), 'MAT': QColor("#E8F5E9"),
-                      'EQ': QColor("#ECEFF1"), 'SC': QColor("#F3EAFA")}
+                      'EQ': QColor("#ECEFF1"), 'SC': QColor("#F3EAFA"), 'OTRO': QColor("#FFF0E5")}
         dec = get_decimales_ppto()
-        totales_tipo: dict[str, float] = {'MO': 0.0, 'MAT': 0.0, 'EQ': 0.0, 'SC': 0.0}
+        totales_tipo: dict[str, float] = {'MO': 0.0, 'MAT': 0.0, 'EQ': 0.0, 'SC': 0.0, 'OTRO': 0.0}
 
         # Recargar con el orden apagado (insertar filas con orden activo las
         # va reordenando una a una) y volver a encenderlo al final, que
@@ -6929,7 +6946,7 @@ class ProyectoView(QWidget):
 
             vals = [desc, row['unidad'] or '', fmt_doc(cant, get_decimales_cant_acu(tipo), moneda=self._moneda,
                         miles=False),
-                    fmt(precio, self._moneda, dec), fmt(parcial, self._moneda, dec)]
+                    fmt(precio, self._moneda, get_decimales_pu()), fmt(parcial, self._moneda, dec)]
             nums = {3: cant, 4: precio, 5: parcial}
             for c, v in enumerate(vals, start=1):
                 it = NumItem(str(v), nums[c]) if c in nums else QTableWidgetItem(str(v))
@@ -7593,6 +7610,7 @@ class ProyectoView(QWidget):
             conn.commit()
             conn.close()
 
+    @con_precision_vista
     def cargar_metrados(self, part_id: int):
         self._met_panel_pid = part_id
         self._met_loading = True
@@ -7682,6 +7700,7 @@ class ProyectoView(QWidget):
         n = ids.index(self._sub_ppto_id) + 1 if self._sub_ppto_id in ids else 1
         return n, len(ids)
 
+    @con_precision_vista
     def _distribucion_cd(self, cond_sub: str, par_sub: tuple, cd: float) -> dict:
         """Montos MO/MAT/EQ/SC del costo directo. Se suman por partida con
         `get_acu_items` (así los % —herramientas en %MO— van a su tipo, cosa
@@ -7697,7 +7716,7 @@ class ProyectoView(QWidget):
             "SELECT p.id, p.metrado FROM partidas_ppto p"
             " WHERE p.proyecto_id=? AND p.es_titulo=0" + cond_sub,
             (self.pid, *par_sub)).fetchall()
-        tot = {'MO': 0.0, 'MAT': 0.0, 'EQ': 0.0, 'SC': 0.0}
+        tot = {'MO': 0.0, 'MAT': 0.0, 'EQ': 0.0, 'SC': 0.0, 'OTRO': 0.0}
         cache_sub: dict = {}
         for r in rows:
             # Con las sub-partidas abiertas en sus insumos, como el Resumen
@@ -7720,6 +7739,7 @@ class ProyectoView(QWidget):
         self._resumen_solo_sub = bool(on)
         self.cargar_resumen()
 
+    @con_precision_vista
     def cargar_resumen(self):
 
         # Limpiar layout
@@ -7762,7 +7782,7 @@ class ProyectoView(QWidget):
         conn.close()
 
         mo_val, mat_val = dist['MO'], dist['MAT']
-        eq_val, sc_val = dist['EQ'], dist['SC']
+        eq_val, sc_val, otro_val = dist['EQ'], dist['SC'], dist['OTRO']
 
         # ── Fila top: Resumen izq + Donut der ────────────────────────
         top_row = QWidget()
@@ -7794,7 +7814,7 @@ class ProyectoView(QWidget):
         hl_top.addWidget(card, stretch=3, alignment=Qt.AlignTop)
 
         # Card Gráfico donut
-        if mo_val + mat_val + eq_val + sc_val > 0:
+        if mo_val + mat_val + eq_val + sc_val + otro_val > 0:
             card_chart = QFrame()
             card_chart.setStyleSheet(
                 f"QFrame {{ background:white; border:1px solid {SILVER_300}; border-radius:8px; }}"
@@ -7817,6 +7837,8 @@ class ProyectoView(QWidget):
             ]
             if sc_val > 0:
                 slices.append((tr("Sub-contratos"), sc_val, "#7A36B1"))
+            if otro_val > 0:
+                slices.append((tr("Otros"), otro_val, "#9A3412"))
             self._donut = _DonutChart(slices, moneda=self._moneda)
             vl_c.addWidget(self._donut, stretch=1)
             hl_top.addWidget(card_chart, stretch=2)
@@ -9301,6 +9323,7 @@ class ProyectoView(QWidget):
             self.tree.scrollToItem(dest)
             QTimer.singleShot(0, lambda: self.tree.editItem(dest, 3))
 
+    @con_precision_vista
     def _on_tree_metrado_cambiado(self, item, col):
         """Guarda el metrado editado inline en la BD y refresca el parcial."""
         if col != 3 or item.data(0, Qt.UserRole + 1):
@@ -9630,6 +9653,7 @@ class ProyectoView(QWidget):
         it = self.tbl_acu.item(row, 1)
         it.setText(("▾  " if abierta else "▸  ") + (it.data(Qt.UserRole) or ''))
 
+    @con_precision_vista
     def _filas_desglose_sub(self, conn, sub_id: int):
         """Las hojas de la sub-partida, solo lectura, debajo de su línea: sus
         cantidades son POR UNIDAD de la sub-partida."""
@@ -9697,6 +9721,7 @@ class ProyectoView(QWidget):
             return
         self.tbl_acu.edit(index)
 
+    @con_precision_vista
     def _aplicar_cambio_acu(self, acu_id: int, col: int, valor: float):
         # Bloqueo defensivo: si el presupuesto no es editable, ignorar.
         if not self._ed_presupuesto:
@@ -9927,6 +9952,7 @@ class ProyectoView(QWidget):
         tw.setForeground(4, QBrush(QColor(RED_500 if motivo else SLATE_700)))
         tw.setToolTip(4, motivo_texto(motivo) if motivo else '')
 
+    @con_precision_vista
     def _actualizar_arbol_partida(self, part_id: int):
         """Actualiza P.U. y Parcial del ítem en el árbol después de un cambio en ACU."""
         if part_id not in self._id_to_item:
@@ -9957,7 +9983,7 @@ class ProyectoView(QWidget):
             pu      = p['precio_unitario'] or 0
             met     = p['metrado'] or 0
             parcial = parcial_wysiwyg(met, pu, dec)
-            tw.setText(4, fmt_doc(pu, dec, moneda=self._moneda))
+            tw.setText(4, fmt_doc(pu, get_decimales_pu(), moneda=self._moneda))
             self._marcar_precio(tw, pu, tiene_acu)
             tw.setText(5, fmt(parcial, self._moneda, dec))
             tw.setData(5, Qt.UserRole, float(parcial))
@@ -10486,6 +10512,7 @@ class ProyectoView(QWidget):
     # Rendimiento
     # ══════════════════════════════════════════════════════════════════════════
 
+    @con_precision_vista
     def _guardar_rendimiento(self):
         if self._partida_actual_id is None:
             return
@@ -10609,6 +10636,7 @@ class ProyectoView(QWidget):
                 return True
         return False
 
+    @con_precision_vista
     def _acero_guardar_silencioso(self):
         """Guarda acero en DB y actualiza árbol sin recargar todo."""
         # Escribir a la partida cargada en el panel, NO a la seleccionada en el
@@ -11002,6 +11030,7 @@ class ProyectoView(QWidget):
             return v
         return parse_num_opt(it.text(), self._moneda)
 
+    @con_precision_vista
     def _acero_recalc_fila(self, r: int):
         tbl = self.tbl_acero
 
@@ -11032,6 +11061,7 @@ class ProyectoView(QWidget):
         self._acero_loading = cargando
         self._acero_actualizar_total()
 
+    @con_precision_vista
     def _acero_actualizar_total(self):
         dec   = get_decimales_metrado()
         total = 0.0
@@ -11041,6 +11071,7 @@ class ProyectoView(QWidget):
                 total += parse_num(it.text(), self._moneda, mostrado=True)
         self.lbl_met_total.setText(fmt_doc(total, dec, moneda=self._moneda))
 
+    @con_precision_vista
     def _acero_guardar_impl(self):
         pid = self._met_panel_pid
         if pid is None:
@@ -11362,6 +11393,7 @@ class ProyectoView(QWidget):
         self.lbl_met_total.setText(fmt_doc(total, dec, moneda=self._moneda))
         self._metrado_guardar_silencioso()
 
+    @con_precision_vista
     def _metrado_guardar(self):
         pid = self._met_panel_pid
         if pid is None:
@@ -11437,6 +11469,7 @@ class ProyectoView(QWidget):
                 return True
         return False
 
+    @con_precision_vista
     def _metrado_guardar_silencioso(self):
         """Guarda metrados en DB y actualiza el árbol sin recargar todo."""
         # Escribir a la partida cargada en el panel, NO a la seleccionada en el
@@ -11507,6 +11540,7 @@ class ProyectoView(QWidget):
         self._calcular_totales_titulos(self.tree.invisibleRootItem())
         self.actualizar_total()
 
+    @con_precision_vista
     def _metrado_item_cambiado(self, item):
         if self._met_loading:
             return

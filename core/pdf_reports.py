@@ -38,7 +38,7 @@ from PySide6.QtGui import (
 
 from core.database import (
     calcular_totales, cuadrilla_reporte, es_herramienta_pct, get_acu_items, get_config, get_db,
-    get_decimales_ppto, get_decimales_metrado, get_decimales_cant_acu, get_insumos_proyecto,
+    get_decimales_ppto, get_decimales_pu, get_decimales_metrado, get_decimales_cant_acu, get_insumos_proyecto,
     get_insumos_para_partidas, nota_desperdicio, set_config, _orden_mo, _rn,
 )
 from core.paises import etiqueta_tributaria
@@ -547,6 +547,7 @@ WHITE        = "#FFFFFF"
 MO_COLOR  = "#F39C12"   # ámbar
 MAT_COLOR = "#27AE60"   # verde
 EQ_COLOR  = "#607D8B"   # gris
+OTRO_COLOR = "#9A3412"  # Otros
 SC_COLOR  = "#7A36B1"   # morado (Sub-contratos / Servicios)
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
@@ -884,6 +885,7 @@ def _base_css(formato: dict | None = None) -> str:
   .pill-mat {{ color: {MAT_COLOR}; border: 0.8pt solid {MAT_COLOR}; }}
   .pill-eq  {{ color: {EQ_COLOR};  border: 0.8pt solid {EQ_COLOR}; }}
   .pill-sc  {{ color: {SC_COLOR};  border: 0.8pt solid {SC_COLOR}; }}
+  .pill-otro {{ color: {OTRO_COLOR}; border: 0.8pt solid {OTRO_COLOR}; }}
   .meta {{
     color: {SLATE_500}; font-size: 9pt;
   }}
@@ -1053,7 +1055,7 @@ def _cabecera_item_desc(w_fijo: int, css_celda: str = '') -> str:
 
 
 DESGLOSE_PU = (('MO', 'M. obra'), ('MAT', 'Material'), ('EQ', 'Equipo'),
-               ('SC', 'Subc.'))
+               ('SC', 'Subc.'), ('OTRO', 'Otros'))
 
 
 def desglose_ppto(formato: dict | None = None) -> list[str]:
@@ -1319,14 +1321,14 @@ def _html_presupuesto(pid: int, proy: dict, items: list, totales: dict, *,
             celdas_pu = ''.join(
                 f'<td align="right" style="{row_bg_inline}font-size:8pt;'
                 f'padding-left:2pt;padding-right:5pt">'
-                f'{_fmt(val_pu[t], dec) if val_pu and val_pu[t] else ""}</td>'
+                f'{_fmt(val_pu.get(t), get_decimales_pu()) if val_pu and val_pu.get(t) else ""}</td>'
                 for t in cols_pu)
             celda = {
                 'descripcion': f'<td{sty}>{_item_desc(p, escape(p.get("descripcion") or ""), _depth)}</td>',
                 'unidad': f'<td class="c"{sty}>{escape(p.get("unidad") or "")}</td>',
                 'cantidad': f'<td class="r"{sty}>{_fmt(p.get("metrado"), get_decimales_metrado())}</td>',
                 'desglose': celdas_pu,
-                'precio': f'<td class="r"{sty}>{_fmt((p.get("precio_unitario") or 0) * factor, dec)}</td>',
+                'precio': f'<td class="r"{sty}>{_fmt((p.get("precio_unitario") or 0) * factor, get_decimales_pu())}</td>',
                 'parcial': f'<td class="r"{sty}>{_fmt(total * factor, dec)}</td>',
             }
             rows.append(f'<tr class="{cls}">'
@@ -1520,9 +1522,9 @@ def _html_presupuesto_por_formula(pid: int, proy: dict, items: list) -> str:
 
 
 _ACU_TIPO_LABEL = {'MO': 'Mano de obra', 'MAT': 'Materiales',
-                   'EQ': 'Equipos', 'SC': 'Sub-contratos'}
+                   'EQ': 'Equipos', 'SC': 'Sub-contratos', 'OTRO': 'Otros'}
 _ACU_TIPO_COLOR = {'MO': MO_COLOR, 'MAT': MAT_COLOR,
-                   'EQ': EQ_COLOR, 'SC': SC_COLOR}
+                   'EQ': EQ_COLOR, 'SC': SC_COLOR, 'OTRO': OTRO_COLOR}
 
 
 @con_moneda_del_proyecto
@@ -1568,7 +1570,7 @@ def _html_acus(pid: int, proy: dict, items: list) -> str:
             parts.append('<h2>Análisis de sub-partidas</h2>')
         cnt += 1
         acu_items, totales_tipo = get_acu_items(conn, p['id'])
-        cu = sum(totales_tipo.values())
+        cu = sum(totales_tipo.values()) if acu_items else (p.get('precio_unitario') or 0)
 
         # Encabezado de la partida — dentro del wrap (usar <p> con margins
         # explícitos para evitar colapso de altura en QTextDocument)
@@ -1585,7 +1587,7 @@ def _html_acus(pid: int, proy: dict, items: list) -> str:
             f'<p style="margin:0;font-size:8.5pt;color:{SLATE_500}">'
             f'Unidad: <b>{escape(p.get("unidad") or "—")}</b> &nbsp;·&nbsp; '
             f'{meta_rend}'
-            f'Costo Unit.: <b>{sym} {_fmt(cu, dec)}</b>'
+            f'Costo Unit.: <b>{sym} {_fmt(cu, get_decimales_pu())}</b>'
             f'</p>'
         )
 
@@ -1608,7 +1610,7 @@ def _html_acus(pid: int, proy: dict, items: list) -> str:
         grupos = {}
         for it in acu_items:
             grupos.setdefault(it.get('tipo') or 'MAT', []).append(it)
-        orden = [k for k in ('MO', 'MAT', 'EQ', 'SC') if k in grupos]
+        orden = [k for k in ('MO', 'MAT', 'EQ', 'SC', 'OTRO') if k in grupos]
         orden += [k for k in grupos if k not in orden]
         rows = []
         for g, tipo in enumerate(orden):
@@ -1621,7 +1623,7 @@ def _html_acus(pid: int, proy: dict, items: list) -> str:
                 f'{escape(_ACU_TIPO_LABEL.get(tipo, tipo).upper())}</td></tr>')
             for j, it in enumerate(grupos[tipo]):
                 pill_cls = {'MO': 'pill-mo', 'MAT': 'pill-mat',
-                            'EQ': 'pill-eq', 'SC': 'pill-sc'}.get(tipo, 'pill-mat')
+                            'EQ': 'pill-eq', 'SC': 'pill-sc', 'OTRO': 'pill-otro'}.get(tipo, 'pill-mat')
                 cls = "alt" if (j % 2) else ""
                 oculta = solo_monto and es_herramienta_pct(tipo, it.get('unidad'))
                 nota = nota_desperdicio(it.get('desperdicio'))
@@ -1634,7 +1636,7 @@ def _html_acus(pid: int, proy: dict, items: list) -> str:
                     f'<td class="c">{"" if oculta else escape(it.get("unidad") or "")}</td>'
                     f'<td class="r">{"" if oculta else _fmt_cuadrilla(it)}</td>'
                     f'<td class="r">{"" if oculta else _fmt(it.get("cantidad"), get_decimales_cant_acu(tipo))}</td>'
-                    f'<td class="r">{"" if oculta else _fmt(it.get("precio"), dec)}</td>'
+                    f'<td class="r">{"" if oculta else _fmt(it.get("precio"), get_decimales_pu())}</td>'
                     f'<td class="r">{_fmt(it.get("parcial"), dec)}</td>'
                     f'</tr>'
                 )
@@ -1659,7 +1661,7 @@ def _html_acus(pid: int, proy: dict, items: list) -> str:
             f'COSTO UNITARIO TOTAL</td>'
             f'<td class="r" style="font-weight:700;'
             f' border-top:1.5pt solid {o};border-bottom:1.5pt solid {o}">'
-            f'{_fmt(cu, dec)}</td>'
+            f'{_fmt(cu, get_decimales_pu())}</td>'
             f'</tr>'
         )
 
@@ -3066,7 +3068,7 @@ def _html_cronograma_adquisiciones_v2(pid: int, proy: dict, items: list, *,
                 d['periodos_qty'][k] += distrib_qty[k]
     conn.close()
 
-    orden_tipo = {'MO': 0, 'MAT': 1, 'EQ': 2, 'SC': 3}
+    orden_tipo = {'MO': 0, 'MAT': 1, 'EQ': 2, 'SC': 3, 'OTRO': 4}
     insumos_sorted = sorted(
         insumos.values(),
         key=lambda d: (orden_tipo.get(d['tipo'], 9),
@@ -3195,6 +3197,7 @@ def _html_cronograma_adquisiciones_v2(pid: int, proy: dict, items: list, *,
             'MAT': 'MATERIALES',
             'EQ':  'EQUIPOS Y HERRAMIENTAS',
             'SC':  'SUB-CONTRATOS / SERVICIOS',
+            'OTRO': 'OTROS',
         }
         # 6 (izq) + n_sub períodos + 1 (Total)
         n_cols_full = n_sub + 7
@@ -3202,9 +3205,9 @@ def _html_cronograma_adquisiciones_v2(pid: int, proy: dict, items: list, *,
         # del tipo (igual que el reporte de Insumos). MO naranja/ámbar, MAT
         # verde, EQ gris-acero, SC morado.
         _TIPO_COL  = {'MO': '#F39C12', 'MAT': '#27AE60',
-                      'EQ': '#607D8B', 'SC': '#7A36B1'}
+                      'EQ': '#607D8B', 'SC': '#7A36B1', 'OTRO': OTRO_COLOR}
         _TIPO_SOFT = {'MO': '#FEF3DD', 'MAT': '#E3F4EA',
-                      'EQ': '#ECEEF1', 'SC': '#F1E7F9'}
+                      'EQ': '#ECEEF1', 'SC': '#F1E7F9', 'OTRO': '#FFF0E5'}
         def _title_css(tipo):
             return (f'padding:5pt 8pt;background:{_TIPO_SOFT.get(tipo, "white")};'
                     f'color:{_TIPO_COL.get(tipo, SLATE_900)};font-weight:700;'
@@ -3436,7 +3439,7 @@ def _html_cronograma_adquisiciones_legacy(pid: int, proy: dict, items: list, *,
     for tipo, label_tipo in [('MO', 'Mano de Obra'),
                               ('MAT', 'Materiales'),
                               ('EQ',  'Equipos y Herramientas'),
-                              ('SC',  'Sub-contratos / Servicios')]:
+                              ('SC',  'Sub-contratos / Servicios'), ('OTRO', 'Otros')]:
         recursos_t = [d for d in insumos_data.values() if d['tipo'] == tipo]
         if not recursos_t:
             continue
@@ -3795,7 +3798,7 @@ def _html_insumos_bloque(pid: int, proy: dict, insumos: list) -> str:
         return "\n".join(parts)
 
     # Agrupar por tipo
-    por_tipo = {'MO': [], 'MAT': [], 'EQ': [], 'SC': []}
+    por_tipo = {'MO': [], 'MAT': [], 'EQ': [], 'SC': [], 'OTRO': []}
     for r in insumos:
         t = r.get('tipo') if r.get('tipo') in por_tipo else 'MAT'
         por_tipo[t].append(r)
@@ -3810,16 +3813,16 @@ def _html_insumos_bloque(pid: int, proy: dict, insumos: list) -> str:
     # ── Detalle: UNA tabla única con barras suaves por tipo
     #    (mismas columnas alineadas entre MO/MAT/EQ/SC + diferenciación sutil
     #    como el header de las cards de ACU/Metrados)
-    TIPO_COLOR = {'MO': MO_COLOR, 'MAT': MAT_COLOR, 'EQ': EQ_COLOR, 'SC': SC_COLOR}
+    TIPO_COLOR = {'MO': MO_COLOR, 'MAT': MAT_COLOR, 'EQ': EQ_COLOR, 'SC': SC_COLOR, 'OTRO': OTRO_COLOR}
     TIPO_SOFT  = {'MO': '#FEF3DD',   # ámbar suave
                   'MAT': '#E3F4EA',  # verde suave
                   'EQ': '#ECEEF1',   # slate suave
-                  'SC': '#F1E7F9'}   # morado suave
+                  'SC': '#F1E7F9', 'OTRO': '#FFF0E5'}   # morado suave
     all_rows = []
     primer_tipo = True
     for t, label in [('MO', 'Mano de Obra'), ('MAT', 'Materiales'),
                      ('EQ', 'Equipos y Herramientas'),
-                     ('SC', 'Sub-contratos / Servicios')]:
+                     ('SC', 'Sub-contratos / Servicios'), ('OTRO', 'Otros')]:
         lst = por_tipo.get(t, [])
         if not lst:
             continue
@@ -3851,8 +3854,8 @@ def _html_insumos_bloque(pid: int, proy: dict, insumos: list) -> str:
                 'codigo': f'<td>{escape(r.get("codigo") or "")}</td>',
                 'descripcion': f'<td>{escape(r.get("descripcion") or "")}</td>',
                 'unidad': f'<td class="c">{"" if oculta else escape(r.get("unidad") or "")}</td>',
-                'cantidad': f'<td class="r">{"" if oculta else _fmt(r.get("cantidad_total"), 4)}</td>',
-                'precio': f'<td class="r">{"" if oculta else _fmt(r.get("precio"), dec)}</td>',
+                'cantidad': f'<td class="r">{"" if oculta else _fmt(r.get("cantidad_total"), get_decimales_cant_acu(t))}</td>',
+                'precio': f'<td class="r">{"" if oculta else _fmt(r.get("precio"), get_decimales_pu())}</td>',
                 'parcial': f'<td class="r">{_fmt(r.get("parcial_total"), dec)}</td>',
             }
             all_rows.append(f'<tr class="{cls}">'
@@ -3896,11 +3899,13 @@ def _html_insumos_bloque(pid: int, proy: dict, insumos: list) -> str:
     resumen_rows = []
     for t, label in [('MO', 'Mano de Obra'), ('MAT', 'Materiales'),
                      ('EQ', 'Equipos / Herramientas'),
-                     ('SC', 'Sub-contratos / Servicios')]:
+                     ('SC', 'Sub-contratos / Servicios'), ('OTRO', 'Otros')]:
         v = subtotal_tipo.get(t, 0)
+        if t == 'OTRO' and not v:
+            continue
         pct = (v / total_general * 100) if total_general else 0
         pill_cls = {'MO': 'pill-mo', 'MAT': 'pill-mat',
-                    'EQ': 'pill-eq', 'SC': 'pill-sc'}[t]
+                    'EQ': 'pill-eq', 'SC': 'pill-sc', 'OTRO': 'pill-otro'}[t]
         resumen_rows.append(
             f'<tr>'
             f'<td><span class="pill {pill_cls}">{t}</span> &nbsp;{escape(label)}</td>'
@@ -3998,11 +4003,11 @@ def _html_insumos_por_proveedor(insumos: list, sym: str, dec: int, bg_cab: str,
 
 
 def _png_donut_bytes(mo: float, mat: float, eq: float,
-                     sc: float = 0.0, size: int = 220) -> bytes:
+                     sc: float = 0.0, size: int = 220, *, otro: float = 0.0) -> bytes:
     """Devuelve los bytes PNG del donut (reusable para Word/HTML/etc.)."""
     from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QPointF, QRectF, Qt
     from PySide6.QtGui import QColor, QImage, QPainter, QPen
-    total = (mo or 0) + (mat or 0) + (eq or 0) + (sc or 0)
+    total = (mo or 0) + (mat or 0) + (eq or 0) + (sc or 0) + (otro or 0)
     img = QImage(size * 2, size * 2, QImage.Format_ARGB32)
     img.fill(Qt.transparent)
     painter = QPainter(img)
@@ -4017,7 +4022,7 @@ def _png_donut_bytes(mo: float, mat: float, eq: float,
     else:
         start_angle_deg = 90.0
         for value, color in [(mo, MO_COLOR), (mat, MAT_COLOR),
-                              (eq, EQ_COLOR), (sc, SC_COLOR)]:
+                              (eq, EQ_COLOR), (sc, SC_COLOR), (otro, OTRO_COLOR)]:
             if value <= 0:
                 continue
             span_deg = -(value / total) * 360.0
@@ -4040,14 +4045,14 @@ def _png_donut_bytes(mo: float, mat: float, eq: float,
 
 
 def _png_donut_b64(mo: float, mat: float, eq: float,
-                    sc: float = 0.0, size: int = 220) -> str:
+                    sc: float = 0.0, size: int = 220, *, otro: float = 0.0) -> str:
     """Genera un donut como PNG en base64 (QPainter), embebible en HTML <img>."""
     import base64
     import math
     from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QPointF, QRectF, Qt
     from PySide6.QtGui import QColor, QImage, QPainter, QPen
 
-    total = (mo or 0) + (mat or 0) + (eq or 0) + (sc or 0)
+    total = (mo or 0) + (mat or 0) + (eq or 0) + (sc or 0) + (otro or 0)
     img = QImage(size * 2, size * 2, QImage.Format_ARGB32)  # 2x para nitidez
     img.fill(Qt.transparent)
     painter = QPainter(img)
@@ -4064,7 +4069,7 @@ def _png_donut_b64(mo: float, mat: float, eq: float,
     else:
         start_angle_deg = 90.0   # 12 en punto
         for value, color in [(mo, MO_COLOR), (mat, MAT_COLOR),
-                              (eq, EQ_COLOR), (sc, SC_COLOR)]:
+                              (eq, EQ_COLOR), (sc, SC_COLOR), (otro, OTRO_COLOR)]:
             if value <= 0:
                 continue
             span_deg = -(value / total) * 360.0   # sentido horario
@@ -4314,7 +4319,7 @@ def _html_resumen_ejecutivo(pid: int, proy: dict, items: list, totales: dict) ->
     conn.close()
 
     # Totales por tipo
-    tipo_total = {'MO': 0.0, 'MAT': 0.0, 'EQ': 0.0, 'SC': 0.0}
+    tipo_total = {'MO': 0.0, 'MAT': 0.0, 'EQ': 0.0, 'SC': 0.0, 'OTRO': 0.0}
     for r in insumos:
         t = r.get('tipo') if r.get('tipo') in tipo_total else 'MAT'
         tipo_total[t] += float(r.get('parcial_total') or 0)
@@ -4475,7 +4480,7 @@ def _html_resumen_ejecutivo(pid: int, proy: dict, items: list, totales: dict) ->
     # Distribución MO / MAT / EQ / SC con donut + tabla
     donut = _png_donut_b64(
         tipo_total['MO'], tipo_total['MAT'], tipo_total['EQ'],
-        sc=tipo_total['SC'], size=180,
+        sc=tipo_total['SC'], size=180, otro=tipo_total['OTRO'],
     )
     leyenda_rows = []
     total_cd = sum(tipo_total.values()) or 1
@@ -4486,6 +4491,8 @@ def _html_resumen_ejecutivo(pid: int, proy: dict, items: list, totales: dict) ->
     ]
     if tipo_total['SC'] > 0:
         leyenda_tipos.append(('SC', 'Sub-contratos', SC_COLOR))
+    if tipo_total['OTRO'] > 0:
+        leyenda_tipos.append(('OTRO', 'Otros', OTRO_COLOR))
     for k, label, color in leyenda_tipos:
         v = tipo_total[k]
         pct = v / total_cd * 100

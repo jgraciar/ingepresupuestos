@@ -40,9 +40,9 @@ def _solo_numero(campo: QLineEdit) -> QLineEdit:
 
 
 _TIPO_BG  = {'MO': '#FFF3CD', 'MAT': '#D1E7DD', 'EQ':  '#CCE5FF',
-             'SC': '#E5D6F8'}
+             'SC': '#E5D6F8', 'OTRO': '#FFF0E5'}
 _TIPO_FG  = {'MO': '#856404', 'MAT': '#0F5132', 'EQ':  '#084298',
-             'SC': '#6A36B1'}
+             'SC': '#6A36B1', 'OTRO': '#9A3412'}
 
 
 # La regla vive en core.partidas_ops (también la usa el MCP); acá solo su
@@ -337,7 +337,7 @@ class RecursoSelectorDialog(QDialog):
             self.cmb_n_inei.addItem(lbl, val)
         self.cmb_n_inei.currentIndexChanged.connect(self._on_inei_nuevo)
 
-        lbl_inei = QLabel(tr("Índice INEI *:"))
+        lbl_inei = QLabel(tr("Índice INEI (si procede):"))
         lbl_inei.setStyleSheet("font-weight:600;")
         form.addRow(lbl_inei, self.cmb_n_inei)
 
@@ -357,7 +357,7 @@ class RecursoSelectorDialog(QDialog):
         self.inp_n_codigo.setStyleSheet(
             "QLineEdit { background:#F5F5F5; color:#667885; border-radius:4px; padding:2px 6px; }"
         )
-        form.addRow(tr("Código INEI:"), self.inp_n_codigo)
+        form.addRow(tr("Código interno:"), self.inp_n_codigo)
 
         self.inp_n_unidad = QLineEdit()
         self.inp_n_unidad.setPlaceholderText(tr("hh, m³, kg, glb, …"))
@@ -659,7 +659,8 @@ class RecursoSelectorDialog(QDialog):
             return
 
         inei = self._inei_actual()
-        if not inei or len(inei) != 2:
+        tipo = self.cmb_n_tipo.currentData()
+        if not (tipo=='OTRO' and not inei) and (not inei or len(inei)!=2):
             self.lbl_n_error.setText(tr("El Índice INEI es obligatorio (2 dígitos)."))
             if hasattr(self, 'cmb_n_inei'):
                 self.cmb_n_inei.setFocus()
@@ -672,7 +673,7 @@ class RecursoSelectorDialog(QDialog):
 
         conn = get_db()
         if not codigo:
-            codigo = _siguiente_codigo_inei(conn, inei)
+            codigo = _siguiente_codigo_inei(conn, inei or '05')
 
         cur = conn.execute(
             "INSERT INTO recursos "
@@ -782,11 +783,12 @@ class RecursoSelectorDialog(QDialog):
         if not r:
             conn.close()
             return
-        inei = r['indice_inei'] or (r['codigo'][:2] if r['codigo'] else '39')
+        inei = r['indice_inei'] or ''
+        prefijo = inei or (r['codigo'][:2] if r['codigo'] else '05')
         cur = conn.execute(
             "INSERT INTO recursos (codigo, descripcion, tipo, unidad, precio, indice_inei) "
             "VALUES (?,?,?,?,?,?)",
-            (_siguiente_codigo_inei(conn, inei), r['descripcion'] + " (copia)",
+            (_siguiente_codigo_inei(conn, prefijo), r['descripcion'] + " (copia)",
              r['tipo'], r['unidad'], r['precio'], inei)
         )
         nuevo_id = cur.lastrowid
@@ -863,11 +865,12 @@ class RecursoSelectorDialog(QDialog):
             return
         from core.config import INEI_DEFAULT
         tipo     = self.cmb_n_tipo.currentData()
-        inei_def = INEI_DEFAULT.get(tipo, '39')
+        inei_def = INEI_DEFAULT.get(tipo, '' if tipo=='OTRO' else '39')
         # Buscar en el combo
         for i in range(self.cmb_n_inei.count()):
             if self.cmb_n_inei.itemData(i) == inei_def:
                 self.cmb_n_inei.setCurrentIndex(i)
+                self._auto_codigo_nuevo()
                 return
         # Si no está, seleccionar "Otro" y poner en campo libre
         for i in range(self.cmb_n_inei.count()):
@@ -891,7 +894,7 @@ class RecursoSelectorDialog(QDialog):
 
     def _auto_codigo_nuevo(self):
         inei = self._inei_actual() if hasattr(self, 'cmb_n_inei') else ''
-        if len(inei) == 2:
+        if len(inei)==2 or (not inei and self.cmb_n_tipo.currentData()=='OTRO'):
             conn = get_db()
-            self.inp_n_codigo.setText(_siguiente_codigo_inei(conn, inei))
+            self.inp_n_codigo.setText(_siguiente_codigo_inei(conn, inei or '05'))
             conn.close()

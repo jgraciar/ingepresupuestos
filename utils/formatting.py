@@ -459,7 +459,9 @@ def con_moneda_del_proyecto(fn):
             moneda = _moneda_de_args(args)
         except Exception:
             moneda = None            # sin proyecto a la vista: lo que haya
-        with proyecto_documento(pid if pid is not None else _proyecto_doc.get()):
+        pid = pid if pid is not None else _proyecto_doc.get()
+        from core.precision_proyecto import usar_precision_por_id
+        with proyecto_documento(pid), usar_precision_por_id(pid):
             if moneda is None:
                 return fn(*a, **k)
             with moneda_documento(moneda):
@@ -604,3 +606,4 @@ def monto_en_letras(monto: float, moneda: str = 'Soles') -> str:
     letras = entero_a_letras(int(entero)).upper()
     return (f"{'MENOS ' if neg else ''}{letras} CON {centavos}/100 "
             f"{moneda_plural(moneda)}")
+

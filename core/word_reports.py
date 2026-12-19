@@ -34,7 +34,7 @@ from core.database import (
 from core.pdf_reports import (
     _moneda_simbolo, _fmt, _build_pie_rows, _monto_en_letras,
     _png_donut_bytes, _clean_costo_al, strip_titulo_memoria,
-    MO_COLOR, MAT_COLOR, EQ_COLOR, SC_COLOR,
+    MO_COLOR, MAT_COLOR, EQ_COLOR, SC_COLOR, OTRO_COLOR,
 )
 
 
@@ -838,7 +838,7 @@ def generar_word_resumen_ejecutivo(pid: int, archivo: str, sub=None) -> str:
     else:
         insumos = get_insumos_proyecto(conn, pid)
     conn.close()
-    tipo_total = {'MO': 0.0, 'MAT': 0.0, 'EQ': 0.0, 'SC': 0.0}
+    tipo_total = {'MO': 0.0, 'MAT': 0.0, 'EQ': 0.0, 'SC': 0.0, 'OTRO': 0.0}
     for r_ins in insumos:
         t = r_ins.get('tipo') if r_ins.get('tipo') in tipo_total else 'MAT'
         tipo_total[t] += float(r_ins.get('parcial_total') or 0)
@@ -849,12 +849,14 @@ def generar_word_resumen_ejecutivo(pid: int, archivo: str, sub=None) -> str:
     ]
     if tipo_total['SC'] > 0:
         leyenda.append(('Sub-contratos', tipo_total['SC'], SC_COLOR))
+    if tipo_total['OTRO'] > 0:
+        leyenda.append(('Otros', tipo_total['OTRO'], OTRO_COLOR))
     tot_dist = sum(v for _, v, _ in leyenda) or 1
 
     # Donut centrado arriba
     png_bytes = _png_donut_bytes(
         tipo_total['MO'], tipo_total['MAT'],
-        tipo_total['EQ'], tipo_total['SC'], size=360,
+        tipo_total['EQ'], tipo_total['SC'], size=360, otro=tipo_total['OTRO'],
     )
     p_img = doc.add_paragraph()
     p_img.alignment = WD_ALIGN_PARAGRAPH.CENTER

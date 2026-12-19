@@ -212,7 +212,7 @@ def proyecto_editable(estado: str | None) -> bool:
 
 ROLES_USUARIO = ['admin', 'usuario', 'invitado']
 
-TIPOS_RECURSO = ['MO', 'MAT', 'EQ', 'SC']
+TIPOS_RECURSO = ['MO', 'MAT', 'EQ', 'SC', 'OTRO']
 
 # Nombres largos legibles para UI
 TIPOS_RECURSO_LARGOS = {
@@ -220,6 +220,7 @@ TIPOS_RECURSO_LARGOS = {
     'MAT': 'Materiales',
     'EQ':  'Equipos',
     'SC':  'Sub-contratos / Servicios',
+    'OTRO': 'Otros',
 }
 
 # Índices INEI por tipo de recurso por defecto.

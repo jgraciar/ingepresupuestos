@@ -45,13 +45,14 @@ GREEN_500  = "#68B723"
 RED_500    = C.error
 
 # Tonos para los badges MO/MAT/EQ (canónicos en el tema)
-TIPO_FONDO = {'MO': C.mo_bg, 'MAT': C.mat_bg, 'EQ': C.eq_bg, 'SC': C.sc_bg}
-TIPO_TEXTO = {'MO': C.mo_fg, 'MAT': C.mat_fg, 'EQ': C.eq_fg, 'SC': C.sc_fg}
+TIPO_FONDO = {'MO': C.mo_bg, 'MAT': C.mat_bg, 'EQ': C.eq_bg, 'SC': C.sc_bg, 'OTRO': '#FFF0E5'}
+TIPO_TEXTO = {'MO': C.mo_fg, 'MAT': C.mat_fg, 'EQ': C.eq_fg, 'SC': C.sc_fg, 'OTRO': '#9A3412'}
 TIPO_LARGO = {
     'MO': N_('Mano de Obra'),
     'MAT': N_('Material'),
     'EQ': N_('Equipo / Herram.'),
     'SC': N_('Sub-contrato / Servicio'),
+    'OTRO': N_('Otros'),
 }
 
 
@@ -163,7 +164,7 @@ class RecursoFormDialog(UnidadSuperindiceMixin, QDialog):
             self.cmb_inei.addItem(f"{cod} — {desc}", cod)
         self.cmb_inei.addItem(tr("Otro (ingresar manualmente)"), "OTRO")
         self.cmb_inei.currentIndexChanged.connect(self._on_inei_change)
-        form.addRow(tr("Índice INEI *:"), self.cmb_inei)
+        form.addRow(tr("Índice INEI (si procede):"), self.cmb_inei)
 
         self.inp_inei_libre = QLineEdit()
         self.inp_inei_libre.setPlaceholderText(tr("Código de 2 dígitos, ej: 15"))
@@ -266,10 +267,11 @@ class RecursoFormDialog(UnidadSuperindiceMixin, QDialog):
         if self.es_edicion:
             return  # no auto-modificar al editar
         tipo = self.cmb_tipo.currentData()
-        inei_def = INEI_DEFAULT.get(tipo, '39')
+        inei_def = INEI_DEFAULT.get(tipo, '' if tipo=='OTRO' else '39')
         for i in range(self.cmb_inei.count()):
             if self.cmb_inei.itemData(i) == inei_def:
                 self.cmb_inei.setCurrentIndex(i)
+                self._auto_codigo()
                 return
 
     def _on_inei_change(self):
@@ -291,9 +293,9 @@ class RecursoFormDialog(UnidadSuperindiceMixin, QDialog):
             return
         inei = self._inei_actual()
         from core.indices_inei import es_codigo_iu
-        if es_codigo_iu(inei):
+        if es_codigo_iu(inei) or (not inei and self.cmb_tipo.currentData()=='OTRO'):
             conn = get_db()
-            self.inp_codigo.setText(_siguiente_codigo_inei(conn, inei))
+            self.inp_codigo.setText(_siguiente_codigo_inei(conn, inei or '05'))
             conn.close()
         else:
             if not self.es_edicion:
@@ -305,8 +307,7 @@ class RecursoFormDialog(UnidadSuperindiceMixin, QDialog):
             if self.cmb_tipo.itemData(i) == r.get('tipo'):
                 self.cmb_tipo.setCurrentIndex(i)
                 break
-        ind = (r.get('indice_inei') or
-               (r.get('codigo', '')[:2] if r.get('codigo') and len(r.get('codigo')) >= 2 else ''))
+        ind = (r.get('indice_inei') or '').strip()
         encontrado = False
         for i in range(self.cmb_inei.count()):
             if self.cmb_inei.itemData(i) == ind:
@@ -323,7 +324,7 @@ class RecursoFormDialog(UnidadSuperindiceMixin, QDialog):
         self.inp_desc.setText(r.get('descripcion', '') or '')
         self.inp_unidad.setText(r.get('unidad', '') or '')
         precio = r.get('precio', 0) or 0
-        self.inp_precio.setText(f"{float(precio):.2f}")
+        self.inp_precio.setText(str(float(precio)))
         self.inp_proveedor.setText(r.get('proveedor', '') or '')
 
     def _aceptar(self):
@@ -334,15 +335,15 @@ class RecursoFormDialog(UnidadSuperindiceMixin, QDialog):
             return
 
         inei = self._inei_actual()
+        tipo = self.cmb_tipo.currentData()
         from core.indices_inei import codigo_iu, es_codigo_iu
-        if not es_codigo_iu(inei):
+        sin_indice = not inei and (tipo=='OTRO' or self.es_edicion)
+        if not sin_indice and not es_codigo_iu(inei):
             self.lbl_err.setText(tr("El Índice INEI es obligatorio: dos dígitos, o con su "
                                     "guion como el 47-1."))
             self.cmb_inei.setFocus()
             return
-        inei = codigo_iu(inei)
-
-        tipo = self.cmb_tipo.currentData()
+        inei = '' if sin_indice else codigo_iu(inei)
         unidad = self.inp_unidad.text().strip()
         precio = parse_num(self.inp_precio.text())
         codigo = self.inp_codigo.text().strip()
@@ -350,7 +351,7 @@ class RecursoFormDialog(UnidadSuperindiceMixin, QDialog):
 
         conn = get_db()
         if not codigo:
-            codigo = _siguiente_codigo_inei(conn, inei)
+            codigo = _siguiente_codigo_inei(conn, inei or '05')
 
         # Para overhead (% MO / % MAT / % EQ) el precio debe ser 0
         if unidad.startswith('%'):
@@ -437,10 +438,11 @@ class RecursosView(CatalogoTablaMixin, QWidget):
         self.kpi_mat = self._mk_kpi(tr("Materiales"), "0", TIPO_TEXTO['MAT'])
         self.kpi_eq = self._mk_kpi(tr("Equipos"), "0", TIPO_TEXTO['EQ'])
         self.kpi_sc = self._mk_kpi(tr("Sub-contratos"), "0", TIPO_TEXTO['SC'])
+        self.kpi_otro = self._mk_kpi(tr("Otros"), "0", TIPO_TEXTO['OTRO'])
         from utils.theme import accent_color as _acc
         self.kpi_valor = self._mk_kpi(tr("Valor catálogo"), fmt(0, moneda_defecto()), _acc())
         for k in (self.kpi_total, self.kpi_mo, self.kpi_mat,
-                  self.kpi_eq, self.kpi_sc, self.kpi_valor):
+                  self.kpi_eq, self.kpi_sc, self.kpi_otro, self.kpi_valor):
             pie.addWidget(k)
         pie.addStretch(1)
 
@@ -590,8 +592,8 @@ class RecursosView(CatalogoTablaMixin, QWidget):
             sql += " AND r.tipo = ?"
             params.append(tipo)
         if inei:
-            sql += " AND (r.indice_inei = ? OR (COALESCE(r.indice_inei,'')='' AND SUBSTR(r.codigo,1,2)=?))"
-            params += [inei, inei]
+            sql += " AND r.indice_inei = ?"
+            params.append(inei)
         if uso == 'usados':
             sql += " AND EXISTS (SELECT 1 FROM acu_items ai WHERE ai.recurso_id=r.id)"
         elif uso == 'no_usados':
@@ -702,12 +704,14 @@ class RecursosView(CatalogoTablaMixin, QWidget):
         n_mat = next((r['n'] for r in tot if r['tipo'] == 'MAT'), 0)
         n_eq = next((r['n'] for r in tot if r['tipo'] == 'EQ'), 0)
         n_sc = next((r['n'] for r in tot if r['tipo'] == 'SC'), 0)
+        n_otro = next((r['n'] for r in tot if r['tipo'] == 'OTRO'), 0)
         valor = sum(r['valor'] for r in tot) or 0.0
         self.kpi_total.lbl_valor.setText(str(n_total))
         self.kpi_mo.lbl_valor.setText(str(n_mo))
         self.kpi_mat.lbl_valor.setText(str(n_mat))
         self.kpi_eq.lbl_valor.setText(str(n_eq))
         self.kpi_sc.lbl_valor.setText(str(n_sc))
+        self.kpi_otro.lbl_valor.setText(str(n_otro))
         self.kpi_valor.lbl_valor.setText(fmt(valor, self._moneda))
 
         n_filt = len(rows)
@@ -802,8 +806,9 @@ class RecursosView(CatalogoTablaMixin, QWidget):
         if not r:
             conn.close()
             return
-        inei = r['indice_inei'] or (r['codigo'][:2] if r['codigo'] else '39')
-        nuevo_cod = _siguiente_codigo_inei(conn, inei)
+        inei = r['indice_inei'] or ''
+        prefijo = inei or (r['codigo'][:2] if r['codigo'] else '05')
+        nuevo_cod = _siguiente_codigo_inei(conn, prefijo)
         conn.execute(
             "INSERT INTO recursos (codigo, descripcion, tipo, unidad, precio, indice_inei, "
             "proveedor) VALUES (?,?,?,?,?,?,?)",

@@ -102,6 +102,10 @@ def calcular_desde_acu(proyecto_id: int) -> dict:
         (proyecto_id,)
     ).fetchall()
 
+    if any(r['tipo']=='OTRO' and r['parcial_total'] for r in rows):
+        conn.close()
+        return {'ok': False, 'msg': 'Hay recursos Otros. Use la agrupación por índice asignado.',
+                'monomios': [], 'totales': {}}
     totales = {'MO': 0.0, 'MAT': 0.0, 'EQ': 0.0}
     for r in rows:
         tipo = r['tipo'] if r['tipo'] in totales else 'MAT'
@@ -472,7 +476,7 @@ def desglose_de_iu(proyecto_id: int, codigo: str,
         if not cod or cod == '00':
             # Mismo supuesto que la fórmula: sin índice propio cae en el de su
             # tipo, y hay que poder verlo acá para saber qué se está asumiendo.
-            cod = INEI_DEFAULT.get(ins.get('tipo') or 'MAT', '39')
+            cod = '00' if ins.get('tipo')=='OTRO' else INEI_DEFAULT.get(ins.get('tipo') or 'MAT', '39')
             asignado = False
         else:
             asignado = True
@@ -570,7 +574,7 @@ def incidencias_por_iu(proyecto_id: int, serie: str | None = None,
         cod = indices.get(ins['recurso_id'], '')
         asignado = bool(cod) and cod != '00'
         if not asignado:
-            cod = INEI_DEFAULT.get(tipo, '39')
+            cod = '00' if tipo=='OTRO' else INEI_DEFAULT.get(tipo, '39')
             sin_indice += monto
             sin_asignar.append({'recurso_id': ins['recurso_id'],
                                 'descripcion': ins.get('descripcion') or '',
@@ -618,7 +622,7 @@ def incidencias_por_iu(proyecto_id: int, serie: str | None = None,
         # con qué monomio se agrupa cuando su incidencia no llega al mínimo.
         tipo = max(a['por_tipo'].items(), key=lambda kv: kv[1])[0]
         nombre = ("Gastos generales y utilidad" if tipo == 'GU'
-                  else nombres.get(a['codigo'], f"Índice {a['codigo']}"))
+                  else ('Sin índice asignado' if a['codigo']=='00' else nombres.get(a['codigo'], f"Índice {a['codigo']}")))
         ius.append({
             'codigo': a['codigo'],
             'nombre': nombre,
@@ -688,6 +692,10 @@ def calcular_por_iu(proyecto_id: int, max_monomios: int = MAX_MONOMIOS,
     if not inc['ok']:
         return {'ok': False, 'msg': inc['msg'], 'monomios': [],
                 'cd': 0.0, 'base': 0.0, 'ius': []}
+
+    if any(x.get('supuesto')=='00' for x in inc.get('sin_asignar',[])):
+        return {**inc, 'ok': False, 'monomios': [],
+                'msg': 'Asigne un índice a los recursos Otros antes de generar la fórmula.'}
 
     base = inc['base']
     ius = list(inc['ius'])

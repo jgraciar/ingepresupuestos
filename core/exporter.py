@@ -13,7 +13,7 @@ import os
 import re
 import io
 from core.database import (get_db, calcular_totales, get_acu_items, get_decimales_metrado,
-                           get_decimales_cant_acu, cuadrilla_reporte, ORDEN_ACU_SQL,
+                           get_decimales_cant_acu, get_decimales_ppto, get_decimales_pu, cuadrilla_reporte, ORDEN_ACU_SQL,
                            es_herramienta_pct, factor_desperdicio, nota_desperdicio)
 from utils.formatting import (
     ITEM_TRAMOS_POR_LINEA, con_moneda_del_proyecto, fmt as _fmt_moneda, fmt_doc,
@@ -98,6 +98,10 @@ C_SLATE_100   = 'E2E8F0'
 
 
 # ─── Helper: altura de fila basada en longitud de texto ──────────────────────
+
+def _formato_decimal(dec):
+    return '[$-0409]#,##0' + ('.' + '0' * dec if dec else '')
+
 
 def _alto_fila(texto: str, chars_por_linea: int) -> float:
     """Altura mínima en pt para que un texto envuelto sea visible
@@ -997,7 +1001,8 @@ def exportar_presupuesto(proyecto_id, sub=None):
     r += 1
 
     # ── Loop de items ───────────────────────────────────────────────────────
-    fmt_money = '[$-0409]#,##0.00'
+    fmt_money = _formato_decimal(get_decimales_ppto())
+    fmt_pu = _formato_decimal(get_decimales_pu())
     _dm = get_decimales_metrado()
     fmt_met = ('[$-0409]#,##0.' + '0' * _dm) if _dm else '[$-0409]#,##0'
 
@@ -1160,11 +1165,11 @@ def exportar_presupuesto(proyecto_id, sub=None):
             val_pu = pu_tipo.get(p.get('id')) or {}
             for k, t in enumerate(cols_pu):
                 c_t = ws.cell(r, 6 + k, val_pu.get(t) or None); c_t.font = fh
-                c_t.number_format = fmt_money
+                c_t.number_format = fmt_pu
                 c_t.alignment = Alignment(horizontal='right', vertical='top')
                 celdas_fila.append(c_t)
             c_pu = ws.cell(r, C_PU, p['precio_unitario']); c_pu.font = fh
-            c_pu.number_format = fmt_money
+            c_pu.number_format = fmt_pu
             c_pu.alignment = Alignment(horizontal='right', vertical='top')
             celdas_fila.append(c_pu)
             c_to = ws.cell(r, C_PAR, total); c_to.font = fh
@@ -1290,9 +1295,9 @@ def exportar_acus(proyecto_id, sub=None):
     C_SLATE_500 = '64748B'
     C_SLATE_300 = 'CBD5E1'
     # Colores por tipo de recurso (mirror utils/theme.py)
-    TIPO_FG = {'MO': 'B7791F', 'MAT': '15803D', 'EQ': '475569', 'SC': '6B21A8'}
+    TIPO_FG = {'MO': 'B7791F', 'MAT': '15803D', 'EQ': '475569', 'SC': '6B21A8', 'OTRO': '9A3412'}
     TIPO_LABEL = {'MO': 'Mano de obra', 'MAT': 'Materiales',
-                  'EQ': 'Equipos', 'SC': 'Sub-contratos'}
+                  'EQ': 'Equipos', 'SC': 'Sub-contratos', 'OTRO': 'Otros'}
 
     side_slate_300 = Side(style='thin', color=C_SLATE_300)
 
@@ -1345,7 +1350,8 @@ def exportar_acus(proyecto_id, sub=None):
     except Exception:
         sym = 'S/'
 
-    fmt_money = '[$-0409]#,##0.00'
+    fmt_money = _formato_decimal(get_decimales_ppto())
+    fmt_pu = _formato_decimal(get_decimales_pu())
     fmt_4 = '#,##0.0000'
 
     # Los análisis de las sub-partidas usadas van al final (issue #23).
@@ -1413,7 +1419,7 @@ def exportar_acus(proyecto_id, sub=None):
             bloques += [TextBlock(f_reg, '   ·   Rendimiento: '),
                         TextBlock(f_bold, rend_txt)]
         bloques += [TextBlock(f_reg, '   ·   Costo Unit.: '),
-                    TextBlock(f_bold, _fmt_moneda(cu, proyecto['moneda'] or 'Soles'))]
+                    TextBlock(f_bold, _fmt_moneda(cu, proyecto['moneda'] or 'Soles', get_decimales_pu()))]
         meta_rich = CellRichText(*bloques)
         # PRE-aplicar mismo fill que la fila del item (acu-head card) en todas
         # las cols antes de mergear — sin esto el bg solo queda en col 1 y se
@@ -1451,11 +1457,11 @@ def exportar_acus(proyecto_id, sub=None):
         # subtotales agrupados al final (espejo del PDF). Marco prefiere
         # que los montos de MO/MAT/EQ aparezcan juntos antes del COSTO
         # UNITARIO TOTAL, no interleaved entre cada sección.
-        totales_tipo = {'MO': 0.0, 'MAT': 0.0, 'EQ': 0.0, 'SC': 0.0}
+        totales_tipo = {'MO': 0.0, 'MAT': 0.0, 'EQ': 0.0, 'SC': 0.0, 'OTRO': 0.0}
         # Contador propio para zebra continuo en TODAS las filas de datos del
         # ACU (no se resetea entre tipos MO/MAT/EQ/SC).
         recurso_idx = 0
-        for tipo in ('MO', 'MAT', 'EQ', 'SC'):
+        for tipo in ('MO', 'MAT', 'EQ', 'SC', 'OTRO'):
             tipo_items = [x for x in items_acu if x['tipo'] == tipo]
             if not tipo_items:
                 continue
@@ -1520,7 +1526,7 @@ def exportar_acus(proyecto_id, sub=None):
                 c_ca.number_format = '#,##0' + ('.' + '0' * _dc if _dc else '')
                 c_ca.alignment = Alignment(horizontal='right', vertical='top')
                 c_p = ws.cell(r, 7, None if oculta else precio); c_p.font = num_font
-                c_p.number_format = fmt_money
+                c_p.number_format = fmt_pu
                 c_p.alignment = Alignment(horizontal='right', vertical='top')
                 # Col 8: Parcial
                 c_pa = ws.cell(r, 8, parcial); c_pa.font = num_font
@@ -1542,7 +1548,7 @@ def exportar_acus(proyecto_id, sub=None):
         # ── Subtotales agrupados al final (espejo del PDF) ──────────────────
         # Después de TODAS las filas de datos, listar Mano de obra, Materiales,
         # Equipos, Sub-contratos en bloque antes del COSTO UNITARIO TOTAL.
-        for tipo in ('MO', 'MAT', 'EQ', 'SC'):
+        for tipo in ('MO', 'MAT', 'EQ', 'SC', 'OTRO'):
             if totales_tipo[tipo] <= 0:
                 continue
             ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=7)
@@ -1617,7 +1623,7 @@ def exportar_insumos(proyecto_id, por_sub: bool = False, sub=None):
     else:
         insumos = _get_ins(conn, proyecto_id)
     conn.close()
-    _orden_tipo = {'MO': 0, 'MAT': 1, 'EQ': 2, 'SC': 3}
+    _orden_tipo = {'MO': 0, 'MAT': 1, 'EQ': 2, 'SC': 3, 'OTRO': 4}
     insumos = sorted(insumos, key=lambda r: (_orden_tipo.get(r['tipo'], 99),
                                               r['descripcion'] or ''))
 
@@ -1625,11 +1631,11 @@ def exportar_insumos(proyecto_id, por_sub: bool = False, sub=None):
     C_SLATE_900 = '1F2A38'
     C_SLATE_500 = '64748B'
     # Colores por tipo (mirror utils/theme.py)
-    TIPO_FG   = {'MO': 'B7791F', 'MAT': '15803D', 'EQ': '475569', 'SC': '6B21A8'}
-    TIPO_SOFT = {'MO': 'FEF3DD', 'MAT': 'E3F4EA', 'EQ': 'ECEEF1', 'SC': 'F1E7F9'}
+    TIPO_FG   = {'MO': 'B7791F', 'MAT': '15803D', 'EQ': '475569', 'SC': '6B21A8', 'OTRO': '9A3412'}
+    TIPO_SOFT = {'MO': 'FEF3DD', 'MAT': 'E3F4EA', 'EQ': 'ECEEF1', 'SC': 'F1E7F9', 'OTRO': 'FFF0E5'}
     TIPO_LABEL = {'MO': 'Mano de Obra', 'MAT': 'Materiales',
                   'EQ': 'Equipos y Herramientas',
-                  'SC': 'Sub-contratos / Servicios'}
+                  'SC': 'Sub-contratos / Servicios', 'OTRO': 'Otros'}
 
     # ── Workbook setup ──────────────────────────────────────────────────────
     # ── Bloques a generar: 1 hoja normal, o una hoja por sub-presupuesto ────
@@ -1722,7 +1728,8 @@ def exportar_insumos(proyecto_id, por_sub: bool = False, sub=None):
         ws.row_dimensions[r].height = 22
         r += 1
 
-        fmt_money = '[$-0409]#,##0.00'
+        fmt_money = _formato_decimal(get_decimales_ppto())
+        fmt_pu = _formato_decimal(get_decimales_pu())
         fmt_4     = '#,##0.0000'
         side_slate_300 = Side(style='thin', color='CBD5E1')
 
@@ -1762,12 +1769,12 @@ def exportar_insumos(proyecto_id, por_sub: bool = False, sub=None):
 
         # ── Loop por tipo: barra de sección + items + subtotal ─────────────────
         por_tipo_lista = {}
-        subtotal_tipo  = {'MO': 0.0, 'MAT': 0.0, 'EQ': 0.0, 'SC': 0.0}
+        subtotal_tipo  = {'MO': 0.0, 'MAT': 0.0, 'EQ': 0.0, 'SC': 0.0, 'OTRO': 0.0}
         for ins in insumos:
             por_tipo_lista.setdefault(ins['tipo'], []).append(ins)
 
         primer_tipo = True
-        for tipo in ('MO', 'MAT', 'EQ', 'SC'):
+        for tipo in ('MO', 'MAT', 'EQ', 'SC', 'OTRO'):
             lst = por_tipo_lista.get(tipo)
             if not lst:
                 continue
@@ -1806,10 +1813,10 @@ def exportar_insumos(proyecto_id, por_sub: bool = False, sub=None):
                 c_un = ws.cell(r, 4, '' if oculta else ins['unidad'] or ''); c_un.font = num_font
                 c_un.alignment = Alignment(horizontal='center', vertical='top')
                 c_ct = ws.cell(r, 5, None if oculta else ins['cantidad_total'] or 0); c_ct.font = num_font
-                c_ct.number_format = fmt_4
+                c_ct.number_format = _formato_decimal(get_decimales_cant_acu(tipo))
                 c_ct.alignment = Alignment(horizontal='right', vertical='top')
                 c_pr = ws.cell(r, 6, None if oculta else ins['precio'] or 0); c_pr.font = num_font
-                c_pr.number_format = fmt_money
+                c_pr.number_format = fmt_pu
                 c_pr.alignment = Alignment(horizontal='right', vertical='top')
                 parcial = ins.get('parcial_total') or 0
                 sub += parcial
@@ -1870,8 +1877,10 @@ def exportar_insumos(proyecto_id, por_sub: bool = False, sub=None):
 
         for tipo, label in [('MO', 'Mano de Obra'), ('MAT', 'Materiales'),
                             ('EQ', 'Equipos / Herramientas'),
-                            ('SC', 'Sub-contratos / Servicios')]:
+                            ('SC', 'Sub-contratos / Servicios'), ('OTRO', 'Otros')]:
             v = subtotal_tipo.get(tipo, 0)
+            if tipo == 'OTRO' and not v:
+                continue
             pct = (v / total_general * 100) if total_general else 0
             # Tipo + label en cols 1-5 merged (full-width)
             ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=5)
@@ -2804,8 +2813,8 @@ def exportar_reporte_completo(proyecto_id):
             ws_p.cell(r, 1, p['item']).font = Font(name='Inter', size=11)
             ws_p.cell(r, 2, p['descripcion']).font = Font(name='Inter', size=11)
             ws_p.cell(r, 4, p['unidad']).font = Font(name='Inter', size=11)
-            ws_p.cell(r, 5, p['metrado']).number_format = '[$-0409]#,##0.00'
-            ws_p.cell(r, 6, p['precio_unitario']).number_format = '[$-0409]#,##0.00'
+            ws_p.cell(r, 5, p['metrado']).number_format = _formato_decimal(get_decimales_metrado())
+            ws_p.cell(r, 6, p['precio_unitario']).number_format = _formato_decimal(get_decimales_pu())
             ws_p.cell(r, 7, total).number_format = '[$-0409]#,##0.00'
             for c in range(1, N + 1):
                 ws_p.cell(r, c).border = thin_border()
@@ -2861,16 +2870,7 @@ def exportar_reporte_completo(proyecto_id):
     hdrs_a = ['Código', rotulo(proyecto_id, 'Descripción Insumo'), '', 'Unidad', 'Cuadrilla', rotulo(proyecto_id, 'Cantidad', 'acus'), rotulo(proyecto_id, 'Precio', 'acus'), '', rotulo(proyecto_id, 'Parcial', 'acus'), '']
     for partida in [*partidas_hoja,
                     *usadas_en(conn, [p['id'] for p in partidas_hoja])]:
-        items_acu = conn.execute(
-            """SELECT ai.*, COALESCE(sp.item, r.codigo) AS codigo,
-                      COALESCE(sp.descripcion, r.descripcion) AS rdesc, r.tipo,
-                      COALESCE(sp.unidad, r.unidad) AS unidad,
-                      COALESCE(ai.precio, r.precio, 0) as precio
-               FROM acu_items ai JOIN recursos r ON r.id=ai.recurso_id
-               LEFT JOIN partidas sp ON sp.id = ai.sub_partida_id
-               WHERE ai.partida_id=?
-               ORDER BY """ + ORDEN_ACU_SQL, (partida['id'],)
-        ).fetchall()
+        items_acu, _ = get_acu_items(conn, partida['id'])
         if not items_acu:
             continue
 
@@ -2901,7 +2901,7 @@ def exportar_reporte_completo(proyecto_id):
         ra += 1
 
         for tipo, label in [('MO', 'Mano de Obra'), ('MAT', 'Materiales'),
-                            ('EQ', 'Equipo'), ('SC', 'Sub-contratos')]:
+                            ('EQ', 'Equipo'), ('SC', 'Sub-contratos'), ('OTRO', 'Otros')]:
             tipo_items = [x for x in items_acu if x['tipo'] == tipo]
             if not tipo_items:
                 continue
@@ -2912,18 +2912,18 @@ def exportar_reporte_completo(proyecto_id):
             subtotal = 0
             for it in tipo_items:
                 precio = it['precio'] or 0
-                cant = (it['cantidad'] or 0) * factor_desperdicio(it['desperdicio'])
+                cant = it['cantidad'] or 0
                 oculta = it['id'] in montos_h
-                parcial = montos_h[it['id']] if oculta else precio * cant
+                parcial = it['parcial']
                 subtotal += parcial
                 ws_a.cell(ra, 1, it['codigo']).font = Font(name='Inter', size=11)
                 ws_a.merge_cells(start_row=ra, start_column=2, end_row=ra, end_column=3)
-                ws_a.cell(ra, 2, it['rdesc']).font = Font(name='Inter', size=11)
+                ws_a.cell(ra, 2, it['descripcion']).font = Font(name='Inter', size=11)
                 ws_a.cell(ra, 4, None if oculta else it['unidad']).font = Font(name='Inter', size=11)
                 _cuad = cuadrilla_reporte(tipo, it['unidad'], it['cuadrilla'])
                 ws_a.cell(ra, 5, None if oculta else _cuad).number_format = '[$-0409]#,##0.0000'
-                ws_a.cell(ra, 6, None if oculta else cant).number_format = '[$-0409]#,##0.0000'
-                ws_a.cell(ra, 7, None if oculta else precio).number_format = '[$-0409]#,##0.00'
+                ws_a.cell(ra, 6, None if oculta else cant).number_format = _formato_decimal(get_decimales_cant_acu(tipo))
+                ws_a.cell(ra, 7, None if oculta else precio).number_format = _formato_decimal(get_decimales_pu())
                 ws_a.merge_cells(start_row=ra, start_column=8, end_row=ra, end_column=10)
                 ws_a.cell(ra, 8, parcial).number_format = '[$-0409]#,##0.00'
                 ws_a.cell(ra, 8).alignment = Alignment(horizontal='right')
@@ -2939,7 +2939,7 @@ def exportar_reporte_completo(proyecto_id):
         ws_a.merge_cells(start_row=ra, start_column=1, end_row=ra, end_column=9)
         ws_a.cell(ra, 1, f"Costo Unitario por {partida['unidad'] or 'UND'} :").font = Font(name='Inter',bold=True, size=11)
         ws_a.cell(ra, 1).alignment = Alignment(horizontal='right')
-        ws_a.cell(ra, 10, partida['precio_unitario']).number_format = '[$-0409]#,##0.00'
+        ws_a.cell(ra, 10, partida['precio_unitario']).number_format = _formato_decimal(get_decimales_pu())
         ws_a.cell(ra, 10).font = Font(name='Inter',bold=True, size=11)
         for c in range(1, Na + 1):
             ws_a.cell(ra, c).border = _borde_total()
@@ -2979,7 +2979,7 @@ def exportar_reporte_completo(proyecto_id):
     ri += 1
 
     TIPO_LABEL = {'MAT': 'MATERIALES', 'EQ': 'EQUIPO', 'MO': 'MANO DE OBRA',
-                  'SC': 'SUB-CONTRATOS'}
+                  'SC': 'SUB-CONTRATOS', 'OTRO': 'OTROS'}
     current_tipo_i = None; subtotales_i = {}
     for ins in insumos:
         tipo = ins['tipo']
@@ -3004,7 +3004,7 @@ def exportar_reporte_completo(proyecto_id):
         ri += 1
 
     ri += 1
-    for tipo in ['MAT', 'EQ', 'MO', 'SC']:
+    for tipo in ['MAT', 'EQ', 'MO', 'SC', 'OTRO']:
         if tipo in subtotales_i:
             ws_i.merge_cells(start_row=ri, start_column=1, end_row=ri, end_column=6)
             ws_i.cell(ri, 1, f"Sub Total {TIPO_LABEL[tipo]}").font = Font(name='Inter',bold=True, size=11)
@@ -3242,7 +3242,7 @@ def exportar_pdf(proyecto_id):
         else:
             ppto_data.append([
                 p['item'], p['descripcion'], p['unidad'] or '',
-                _fmt(p['metrado']), _fmt(p['precio_unitario']),
+                _fmt(p['metrado'], get_decimales_metrado()), _fmt(p['precio_unitario'], get_decimales_pu()),
                 _fmt(total), '', ''
             ])
 
@@ -3323,16 +3323,7 @@ def exportar_pdf(proyecto_id):
     solo_monto_h = _herramientas_solo_monto()
     for partida in [*partidas_hoja,
                     *usadas_en(conn, [p['id'] for p in partidas_hoja])]:
-        items_acu = conn.execute(
-            """SELECT ai.*, COALESCE(sp.item, r.codigo) AS codigo,
-                      COALESCE(sp.descripcion, r.descripcion) AS rdesc, r.tipo,
-                      COALESCE(sp.unidad, r.unidad) AS unidad,
-                      COALESCE(ai.precio, r.precio, 0) as precio
-               FROM acu_items ai JOIN recursos r ON r.id=ai.recurso_id
-               LEFT JOIN partidas sp ON sp.id = ai.sub_partida_id
-               WHERE ai.partida_id=?
-               ORDER BY """ + ORDEN_ACU_SQL, (partida['id'],)
-        ).fetchall()
+        items_acu, _ = get_acu_items(conn, partida['id'])
         if not items_acu:
             continue
 
@@ -3352,7 +3343,7 @@ def exportar_pdf(proyecto_id):
         row_subtot = []
 
         for tipo, label in [('MO', 'Mano de Obra'), ('MAT', 'Materiales'),
-                            ('EQ', 'Equipo'), ('SC', 'Sub-contratos')]:
+                            ('EQ', 'Equipo'), ('SC', 'Sub-contratos'), ('OTRO', 'Otros')]:
             tipo_items = [x for x in items_acu if x['tipo'] == tipo]
             if not tipo_items:
                 continue
@@ -3361,22 +3352,22 @@ def exportar_pdf(proyecto_id):
             subtipo = 0
             for it in tipo_items:
                 precio  = it['precio']   or 0
-                cant    = (it['cantidad'] or 0) * factor_desperdicio(it['desperdicio'])
+                cant    = it['cantidad'] or 0
                 oculta = it['id'] in montos_h
-                parcial = montos_h[it['id']] if oculta else precio * cant
+                parcial = it['parcial']
                 subtipo += parcial
                 acu_data.append([
-                    it['codigo'], it['rdesc'], '' if oculta else it['unidad'] or '',
+                    it['codigo'], it['descripcion'], '' if oculta else it['unidad'] or '',
                     '' if oculta else _fmt_cuadrilla(tipo, it['unidad'], it['cuadrilla']),
-                    '' if oculta else _fmt(cant, 4),
-                    '' if oculta else _fmt(precio), _fmt(parcial)
+                    '' if oculta else _fmt(cant, get_decimales_cant_acu(tipo)),
+                    '' if oculta else _fmt(precio, get_decimales_pu()), _fmt(parcial)
                 ])
             row_subtot.append(len(acu_data))
             acu_data.append(['', '', '', '', '', '', _fmt(subtipo)])
 
         row_cu = len(acu_data)
         cu_txt = f"Costo Unitario por {partida['unidad'] or 'UND'} :"
-        acu_data.append(['', '', '', '', '', cu_txt, _fmt(partida['precio_unitario'])])
+        acu_data.append(['', '', '', '', '', cu_txt, _fmt(partida['precio_unitario'], get_decimales_pu())])
 
         t_acu = Table(acu_data, colWidths=col_acu)
         ts_acu = TableStyle([
@@ -3440,7 +3431,7 @@ def exportar_pdf(proyecto_id):
     col_ins = [2.3*cm, 8.2*cm, 1.2*cm, 2.0*cm, 2.0*cm, 2.3*cm]
     ins_data = [['IU  Código', 'Descripción', 'Und', 'Cantidad', 'Precio', 'Parcial']]
     TIPO_LABEL = {'MAT': 'MATERIALES', 'EQ': 'EQUIPO', 'MO': 'MANO DE OBRA',
-                  'SC': 'SUB-CONTRATOS'}
+                  'SC': 'SUB-CONTRATOS', 'OTRO': 'OTROS'}
     current_tipo = None
     tipo_rows    = {}
     subtotales   = {}
@@ -3460,7 +3451,7 @@ def exportar_pdf(proyecto_id):
         ])
         subtotales[tipo] = subtotales.get(tipo, 0) + (ins['parcial'] or 0)
 
-    for tipo in ['MAT', 'EQ', 'MO', 'SC']:
+    for tipo in ['MAT', 'EQ', 'MO', 'SC', 'OTRO']:
         if tipo in subtotales:
             subtot_rows[len(ins_data)] = tipo
             ins_data.append(['', f"Sub Total {TIPO_LABEL[tipo]}", '', '', '', _fmt(subtotales[tipo])])

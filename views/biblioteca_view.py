@@ -48,7 +48,7 @@ RED_500     = C.error
 
 # Tonos para los badges MO/MAT/EQ del panel inferior (canónicos del tema)
 TIPO_FONDO = {'MO': C.mo_bg, 'MAT': C.mat_bg, 'EQ': C.eq_bg}
-TIPO_TEXTO = {'MO': C.mo_fg, 'MAT': C.mat_fg, 'EQ': C.eq_fg, 'SC': C.sc_fg}
+TIPO_TEXTO = {'MO': C.mo_fg, 'MAT': C.mat_fg, 'EQ': C.eq_fg, 'SC': C.sc_fg, 'OTRO': '#9A3412'}
 
 
 # ── Diálogo de edición / creación de CU ──────────────────────────────────────

@@ -120,3 +120,30 @@ def con_precision_proyecto(func):
         with usar_precision_proyecto(conn,pid):
             return func(conn,*args,**kwargs)
     return envolver
+
+@contextmanager
+def usar_precision_por_id(proyecto_id):
+    """Alcance de presentación cuando el llamador no posee una conexión."""
+    if proyecto_id is None:
+        yield precision_activa()
+        return
+    from core.database import get_db
+    conn=get_db()
+    try:
+        p=leer_precision(conn,proyecto_id)
+    finally:
+        conn.close()
+    token=_ACTIVA.set(p)
+    try:
+        yield p
+    finally:
+        _ACTIVA.reset(token)
+
+
+def con_precision_vista(func):
+    """Alcance por proyecto para entradas síncronas de la vista, no global."""
+    @wraps(func)
+    def envolver(self,*args,**kwargs):
+        with usar_precision_por_id(self.pid):
+            return func(self,*args,**kwargs)
+    return envolver
