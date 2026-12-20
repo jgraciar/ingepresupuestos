@@ -1,0 +1,87 @@
+name: Muestra pública HSAA Presto y BC3
+on:
+  push:
+    branches: [diagnostico-descarga-obras-oficiales]
+    paths: ['.github/workflows/muestra-hsaa-presto.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  muestras:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Preparar navegador público
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Obtener anexos publicados y verificar huellas
+        run: |
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright
+          from pathlib import Path
+          import zipfile, hashlib, json, re, collections
+          base = 'https://contractaciopublica.cat/es/detall-publicacio/ea54d0f0-9d88-4cdc-a1e8-d1ed01276f09/'
+          out = Path('evidencia-hsaa')
+          out.mkdir(exist_ok=True)
+          rows = []
+          docs = [
+            ('300090622','04c CSAPG 2024_08 PPT_Annex 3.zip','annex-3-presto.zip','b88eaaac7d5386515624acccf7866fae54f3fe276574b21ddf6197ae1765c34d'),
+            ('300090622','04b CSAPG 2024_08 PPT_Annex 2.zip','annex-2-bc3.zip','097b5760ddd57f628c052fe31b22e27a8f20b0e70eb4597bb865dbeaed71fc47'),
+            ('300090622','04a CSAPG 2024_08 PPT_Annex 1.pdf','annex-1-projecte.pdf','46f8cf41d36159952e3e1c0edf6d80b352fbe4214ca2cee76c4afd7f500de010'),
+            ('300567821','06 CSAPG 2024_08 M1_Lot 1_Addenda modificació contractual_signat.pdf','modificacio-2025.pdf','cf36d2fc189844b5bfed340dc43395a2ca48ceb602c1c24f750f2ddee38e8628'),
+          ]
+          with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            ctx = browser.new_context(accept_downloads=True)
+            page = ctx.new_page()
+            for publication,label,name,expected in docs:
+              row={'publication':base+publication,'label':label,'file':name,'expected_sha256':expected}
+              try:
+                if page.url != base+publication:
+                  page.goto(base+publication,wait_until='domcontentloaded',timeout=60000)
+                if publication=='300567821':
+                  page.get_by_role('heading',name='Actuaciones de ejecución').wait_for(timeout=45000)
+                  panel=page.locator('ngb-accordion-item').filter(has_text='Actuaciones de ejecución')
+                  if not page.get_by_role('button',name=label,exact=True).is_visible():
+                    if panel.count()==1:
+                      panel.get_by_role('button',name='Expandir lote',exact=True).click(timeout=15000)
+                    else:
+                      page.get_by_role('button',name='Expandir lote',exact=True).last.click(timeout=15000)
+                with page.expect_download(timeout=60000) as event:
+                  page.get_by_role('button',name=label,exact=True).click(timeout=60000)
+                f=out/name
+                event.value.save_as(f)
+                b=f.read_bytes()
+                row.update(bytes=len(b),sha256=hashlib.sha256(b).hexdigest())
+                row['hash_matches']=row['sha256']==expected
+                if zipfile.is_zipfile(f):
+                  with zipfile.ZipFile(f) as z:
+                    row['members']=[]
+                    for i in z.infolist():
+                      if i.is_dir(): continue
+                      d=z.read(i)
+                      m={'name':i.filename,'bytes':len(d),'sha256':hashlib.sha256(d).hexdigest(),'header':d[:64].hex()}
+                      if i.filename.lower().endswith('.bc3'):
+                        s=d.decode('cp1252',errors='replace')
+                        m['bc3_v']=s.splitlines()[0]
+                        m['record_counts']=dict(collections.Counter(re.findall(r'(?m)^~([A-Z])\|',s)))
+                      row['members'].append(m)
+                elif not b.startswith(b'%PDF-'):
+                  row['invalid']='not a PDF or ZIP'
+              except Exception as e:
+                row['error']=str(e)
+              rows.append(row)
+              print(json.dumps(row,ensure_ascii=False),flush=True)
+            browser.close()
+          (out/'inventario.json').write_text(json.dumps(rows,ensure_ascii=False,indent=2))
+          if not all(r.get('hash_matches',False) and not r.get('invalid') for r in rows):
+            raise SystemExit('One or more published files could not be retrieved or differ')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: muestra-hsaa-presto-bc3
+          path: evidencia-hsaa/
+          retention-days: 7
+          if-no-files-found: warn
