@@ -1,0 +1,73 @@
+name: Comprobar navegación pública Madrid y Euskadi
+on:
+  push:
+    branches: [diagnostico-descarga-obras-oficiales]
+    paths: ['.github/workflows/muestras-euskadi-madrid-publico.yml']
+permissions:
+  contents: read
+jobs:
+  muestras:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Preparar navegador
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Navegación ordinaria por enlaces oficiales
+        run: |
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright
+          import pathlib,hashlib,zipfile,collections,re,json,urllib.parse
+          out=pathlib.Path('evidencia-publica');out.mkdir()
+          targets=[
+            ('madrid','https://www.madrid.es/portales/munimadrid/es/Inicio/Vivienda-urbanismo-y-obras/Publicaciones/Cuadro-de-Precios-de-los-Proyectos-de-Urbanizacion-y-de-Edificacion/?vgnextchannel=cf6031d3b28fe410VgnVCM1000000b205a0aRCRD&vgnextoid=4527b1a987c0b110VgnVCM1000000b205a0aRCRD',r'Cuadro de Precios.*2026.*presto'),
+            ('euskadi','https://www.contratacion.euskadi.eus/contenidos/anuncio_contratacion/expjaso426350/es_doc/',r'Aurrekontua pzh eta bc3 formatuan\.zip')
+          ]
+          rows=[]
+          with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True)
+            ctx=browser.new_context(accept_downloads=True)
+            for name,url,pattern in targets:
+              page=ctx.new_page();r={'name':name,'page':url}
+              try:
+                res=page.goto(url,wait_until='domcontentloaded',timeout=45000)
+                r['status']=res.status if res else None
+                if r['status'] in (401,403,429):
+                  r['blocked']='access denied';rows.append(r);print(json.dumps(r),flush=True);page.close();continue
+                matches=page.get_by_role('link',name=re.compile(pattern,re.I))
+                try: matches.first.wait_for(timeout=15000)
+                except Exception: pass
+                r['matches']=matches.count()
+                r['zip_links']=page.locator('a').evaluate_all("(els)=>els.map(a=>({text:(a.innerText||'').trim(),href:a.getAttribute('href')})).filter(a=>/\\.zip|\\.rar|presto|pzh|bc3/i.test((a.text||'')+' '+(a.href||''))).slice(0,100)")
+                if matches.count()==0:
+                  r['error']='No public link matching expected file';r['body']=page.locator('body').inner_text()[:10000]
+                else:
+                  link=matches.first;r['href']=link.get_attribute('href')
+                  try:
+                    with page.expect_download(timeout=60000) as event:link.click(timeout=20000)
+                    f=out/(name+'-'+pathlib.Path(event.value.suggested_filename).name);event.value.save_as(f);b=f.read_bytes()
+                    r.update(file=f.name,bytes=len(b),sha256=hashlib.sha256(b).hexdigest(),header=b[:32].hex())
+                    if zipfile.is_zipfile(f):
+                      with zipfile.ZipFile(f) as z:
+                        r['members']=[]
+                        for i in z.infolist():
+                          if i.is_dir() or i.file_size>125*1024*1024:continue
+                          d=z.read(i);m={'name':i.filename,'bytes':len(d),'sha256':hashlib.sha256(d).hexdigest(),'header':d[:64].hex()}
+                          if i.filename.lower().endswith('.bc3'):
+                            s=d.decode('cp1252',errors='replace');m['bc3_v']=next((l for l in s.splitlines() if l.startswith('~V|')),'')[:500];m['records']=dict(collections.Counter(re.findall(r'(?m)^~([A-Z])\|',s)))
+                          r['members'].append(m)
+                    else:r['invalid']='not ZIP';f.unlink()
+                  except Exception as e:r['error']=str(e);r['url_after']=page.url
+              except Exception as e:r['error']=str(e)
+              rows.append(r);print(json.dumps(r,ensure_ascii=False),flush=True);page.close()
+            browser.close()
+          (out/'inventario.json').write_text(json.dumps(rows,ensure_ascii=False,indent=2))
+          if not any(r.get('members') for r in rows):raise SystemExit('No ZIP recovered')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: muestras-publicas-madrid-euskadi
+          path: evidencia-publica/
+          retention-days: 7
