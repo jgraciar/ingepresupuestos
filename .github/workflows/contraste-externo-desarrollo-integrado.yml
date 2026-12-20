@@ -1,7 +1,7 @@
 name: Contraste documental externo del desarrollo integrado
 on:
   push:
-    branches: [desarrollo-principal-integrado]
+    branches: [desarrollo-principal-integrado, fase7a-exportacion-bc3]
     paths:
       - '.github/workflows/contraste-externo-desarrollo-integrado.yml'
       - 'core/**'

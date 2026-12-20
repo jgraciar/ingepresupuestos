@@ -1,7 +1,7 @@
 name: Validación interna del desarrollo integrado
 on:
   push:
-    branches: [desarrollo-principal-integrado]
+    branches: [desarrollo-principal-integrado, fase7a-exportacion-bc3]
     paths-ignore:
       - 'docs/**'
       - '**.md'

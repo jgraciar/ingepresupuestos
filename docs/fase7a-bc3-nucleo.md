@@ -9,3 +9,7 @@ Trabajo candidato basado en desarrollo-principal-integrado, no afecta main. Recu
 - Pendiente para cierre de 7A.5: adaptar el modelo SQLite y la interfaz Qt, persistencia de códigos originales y precisión por proyecto, ida y vuelta de presupuestos reales, tratamiento explícito de pérdida en planillas de acero, factores adicionales y redondeos mixtos. No se afirma que la exportación de proyectos SQLite esté ya disponible. No se incluyen certificaciones históricas en el subconjunto BC3 generado.
 
 Rama temporal de validación: fase7a-exportacion-bc3. Integrar en desarrollo-principal-integrado después de la validación específica y la regresión del núcleo, sin cancelar la regresión de referencia ya iniciada. No fusionar masivamente exportacion-bc3 o candidatos nativos.
+
+## Resultado de la validación específica
+
+La ejecución [50663753698](https://github.com/jgraciar/ingepresupuestos/actions/runs/50663753698) del commit `0381ea515d26ff401a6677f19c35930867a3ea79` ha superado las 10 pruebas en Ubuntu 22.04, Windows y macOS. Se activa la regresión general y el contraste documental en esta rama temporal, sin cancelar los trabajos del candidato financiero. La integración definitiva en la rama principal de desarrollo sigue pendiente hasta comprobar ambos resultados.
