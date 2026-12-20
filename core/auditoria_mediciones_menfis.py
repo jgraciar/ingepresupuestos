@@ -8,6 +8,7 @@ from collections import Counter
 from decimal import Decimal as D
 import io
 import struct
+from core.mediciones_ole_41000 import leer_lineas_41000
 from core.auditoria_menfis_ole import CFB,LIMITE,REQUERIDOS,leer_tablas_menfis,_valor
 
 _MARCA=bytes.fromhex('15cd5b07b168de3a')
@@ -46,6 +47,10 @@ def auditar_flujo_mediciones(b,i,j,relaciones):
             q=_valor(v,24);delta=abs(q-relaciones[rid].campo44)
             fila.update(cantidad_bloque=str(q),diferencia=str(delta),
                         estado='exacto' if delta<D('.00000001') else 'redondeo_2' if delta<=D('.00500001') else 'diferente')
+            try:
+                fila['detalle']=leer_lineas_41000(v)
+            except ValueError as exc:
+                fila['detalle']={'estado':'no_contrastado','motivo':str(exc)}
         else:
             fila['estado']='variante_no_interpretada'
         filas.append(fila)
@@ -53,7 +58,9 @@ def auditar_flujo_mediciones(b,i,j,relaciones):
     if any(sig[0]<ant[1] for ant,sig in zip(rangos,rangos[1:])):
         raise ValueError('Bloques de mediciones Menfis solapados.')
     return {'indice':'i41000' if i is not None else 'j41000','bloques':n,
-            'estados':dict(Counter(f['estado'] for f in filas)),'filas':filas,
+            'estados':dict(Counter(f['estado'] for f in filas)),
+            'estados_detalle':dict(Counter(f.get('detalle', {}).get('estado', 'sin_detalle') for f in filas)),
+            'filas':filas,
             'importacion_autorizada':False}
 
 def auditar_mediciones_menfis(datos):
