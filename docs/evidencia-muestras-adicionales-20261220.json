@@ -1,0 +1,1675 @@
+{
+  "contraste_csv": [
+    {
+      "coincide_csv": true,
+      "copia": "01",
+      "original": "originals/17240203396/14423-corriges/14423-corriges/Corrigés/Logements 11 et 12.dbz",
+      "registros": 1
+    },
+    {
+      "coincide_csv": true,
+      "copia": "02",
+      "original": "originals/17240203396/14423-corriges/14423-corriges/Corrigés/Logements 11 et 12.dbz",
+      "registros": 2
+    },
+    {
+      "coincide_csv": true,
+      "copia": "03",
+      "original": "originals/17240203396/14423-corriges/14423-corriges/Corrigés/Logements 11 et 12.dbz",
+      "registros": 3
+    }
+  ],
+  "cype": {
+    "originals/17193266763/arquimedes-fator-k/_Fator_K/Fator K.cyp": {
+      "estado": "indice_leido",
+      "importacion_autorizada": false,
+      "registros": 42,
+      "sha256": "98609986f394eaba2c12d7c4321a47702b5d3c91bd92c9051c7d93de91264899",
+      "version": 1,
+      "version_indice": 4
+    },
+    "originals/17213498320/emop2023/EMOP2023/EMOP2023.cyp": {
+      "bloques_libres_reales": 22647,
+      "bytes_libres_reales": 11988426,
+      "capacidad": 2116594,
+      "error_estricto": "Bloque fuera del fichero de datos.",
+      "estado": "reserva_final_contrastada",
+      "importacion_autorizada": false,
+      "offset": 38683093,
+      "registros_activos": 30354,
+      "sha256": "61b0f1c656af9efff1794a0d4ad1b0c587b9805d74d62726ce67f01d6cfee87f"
+    },
+    "originals/17213498320/sinapi_ac_01_2024/SINAPI_AC_01_2024/SINAPI_AC_01_2024.cyp": {
+      "estado": "indice_leido",
+      "importacion_autorizada": false,
+      "registros": 15657,
+      "sha256": "ae6c89ef2930afb36b9d11222413dc746410460a2aec36c7d4fbba3f3c18ea27",
+      "version": 3,
+      "version_indice": 4
+    },
+    "originals/17213498320/sinapi_ac_01_2025/SINAPI_AC_01_2025/SINAPI_AC_01_2025.cyp": {
+      "estado": "indice_leido",
+      "importacion_autorizada": false,
+      "registros": 17364,
+      "sha256": "5591030ed5f4b650f0ba79741b9465665af186f70dec6d88d2a568c8f697295e",
+      "version": 3,
+      "version_indice": 4
+    },
+    "originals/17213498320/sinapi_am_01_2024/SINAPI_AM_01_2024/SINAPI_AM_01_2024.cyp": {
+      "estado": "indice_leido",
+      "importacion_autorizada": false,
+      "registros": 15657,
+      "sha256": "0bbf66ff0d297fba4431e9d488238c84f28fdba8a6fcb66d92f20c1eb202d212",
+      "version": 3,
+      "version_indice": 4
+    },
+    "originals/17213498320/sinapi_am_01_2025/SINAPI_AM_01_2025/SINAPI_AM_01_2025.cyp": {
+      "estado": "indice_leido",
+      "importacion_autorizada": false,
+      "registros": 17364,
+      "sha256": "9a691d8b1156582db17d0a727d7f079e82021a1a8bd6e8514e4ee546e68b7d90",
+      "version": 3,
+      "version_indice": 4
+    },
+    "originals/17240203396/14423-corriges/14423-corriges/Corrigés/Logements 11 et 12.dbd": {
+      "componentes_sha256": {
+        ".dat": "dd64a83528e1415c04eade94531ec888633e6863349653599c48561743405b81",
+        ".idx": "a410095a390fa1c6b9600b924c81bed25e8c85f810a4d0256ef925630a08d56f"
+      },
+      "estado": "indice_leido",
+      "importacion_autorizada": false,
+      "registros": 1135,
+      "sha256": "c1a71f0f5c6f88007c45e01d49d77db2ee5e4359ce203d74c7acdc933a4df91c",
+      "version": 0,
+      "version_indice": 4
+    },
+    "originals/17240203396/14423-fichiers-initiaux-cype/14423-fichiers-initiaux-cype/Logements 11 et 12.dbd": {
+      "componentes_sha256": {
+        ".dat": "ce4afc39f6245dd94ff9f8e5d36f75a33253ce1add667622f43fdf365d94f956",
+        ".idx": "628ce983d6367e2fd8406d77766f784d292035aac72045035804373e93af1bf2"
+      },
+      "estado": "indice_leido",
+      "importacion_autorizada": false,
+      "registros": 1131,
+      "sha256": "10f16a0459b23938da4b3b7873ea9a77dfed1c0e60e3781884c3fe5b32eaaa99",
+      "version": 0,
+      "version_indice": 4
+    },
+    "originals/17240902989/curso-2025/18262-cype-partie-i/A DONNER/01 EXEMPLE/DR1_exemple.dbd": {
+      "bloques_libres_reales": 130,
+      "bytes_libres_reales": 332640,
+      "capacidad": 97,
+      "componentes_sha256": {
+        ".dat": "6bf014a8e0422fb2d6d9738e2b004938558ba4db93a4e6ea7e34415e0b74b5be",
+        ".idx": "406c9983452fadfbccaf7a252902ea62a616aae20809fb122960e1c5d98c87b2"
+      },
+      "error_estricto": "Bloque fuera del fichero de datos.",
+      "estado": "reserva_final_contrastada",
+      "importacion_autorizada": false,
+      "offset": 1959766,
+      "registros_activos": 355,
+      "sha256": "799048a16f73c98876136b1aad7a9957d2116966004c7e8d8a92b9c0c255b3b2"
+    },
+    "originals/17240902989/curso-2025/18262-cype-partie-i/A DONNER/02 GARAGE/CYPE_PARA/garagePara.dbd": {
+      "componentes_sha256": {
+        ".dat": "41e32b3b273944324d500a55bdf59eb415893171b693360f22d5d10e21049b8d",
+        ".idx": "9515aee157a1fee26dbaa4dd77babe115ee076942970ecf613d9127b3bf6118f"
+      },
+      "estado": "indice_leido",
+      "importacion_autorizada": false,
+      "registros": 1097,
+      "sha256": "752604b742942bbee7619cc4a47c7e77c95d94c35800f7975a6ff3bc80ba8732",
+      "version": 0,
+      "version_indice": 4
+    },
+    "originals/17240902989/curso-2025/18262-cype-partie-i/A DONNER/03 CORRIGES/BDD X3/BDD- OUVRAGES -SDP.dbd": {
+      "bloques_libres_reales": 34,
+      "bytes_libres_reales": 10447,
+      "capacidad": 766,
+      "componentes_sha256": {
+        ".dat": "a19dd63c334a175d49b34de14dbb85254983faf35a0336a21476bc65dce1de1b",
+        ".idx": "9ce5c1df55f7fd2787e698e1033a0fe55518e2b0ca3495247fd9e00a228e8457"
+      },
+      "error_estricto": "Bloque fuera del fichero de datos.",
+      "estado": "reserva_final_contrastada",
+      "importacion_autorizada": false,
+      "offset": 7136314,
+      "registros_activos": 923,
+      "sha256": "442aa1beb3c26165207f6905f07d5ee9662b263218ec97c56a1eb04cc13150e0"
+    },
+    "originals/17240902989/curso-2025/18262-cype-partie-i/A DONNER/03 CORRIGES/BDD X3/BDD-MATERIAUX.dbd": {
+      "componentes_sha256": {
+        ".dat": "c2142e94b4814c6d09828129d78d3cba32fae3684ca4d3fdf531121e7129890c",
+        ".idx": "7acb35658b0425bcddc57b101b4aa9edbe535931c0ed3f87e9aa441d0e72e9dd"
+      },
+      "estado": "indice_leido",
+      "importacion_autorizada": false,
+      "registros": 20744,
+      "sha256": "5aeb2a4e1e17d10db5cfcff2194789e67182b8649fbf44d2e008a4d8aec76f40",
+      "version": 0,
+      "version_indice": 4
+    },
+    "originals/17240902989/curso-2025/18262-cype-partie-i/A DONNER/03 CORRIGES/BDD X3/BDD-MO.dbd": {
+      "componentes_sha256": {
+        ".dat": "9217786f1dc8ab446ef95a6bd41d557f702e6853e9f84e6917ba503d09aafb28",
+        ".idx": "f0d18b2294222a509ca7e7d8b23c42509c5eac850166687c15eec8e90129f42d"
+      },
+      "estado": "indice_leido",
+      "importacion_autorizada": false,
+      "registros": 17,
+      "sha256": "425a1426b2bea104bcf195589152e2ab2bfe05d0e6e24a0962b90bd78bddb11b",
+      "version": 0,
+      "version_indice": 4
+    },
+    "originals/17240902989/curso-2025/18262-cype-partie-i/A DONNER/03 CORRIGES/CYPE_PARA/garageParaCORREC.dbd": {
+      "componentes_sha256": {
+        ".dat": "0938f9d520438611aff0692b29272bbf65192c1b2583b322751bb9f940402e35",
+        ".idx": "faee5dd20310c1f1126eb388694c0bf4bdfc580da6cd92d6f09bd6ac7be64bd6"
+      },
+      "estado": "indice_leido",
+      "importacion_autorizada": false,
+      "registros": 1099,
+      "sha256": "e56c4de8d65d0b8aeb4c63fe575e4afac605892e8c9ba0bcb9e8faf487e78d1d",
+      "version": 0,
+      "version_indice": 4
+    },
+    "originals/17240902989/curso-2025/18262-cype-partie-i/A DONNER/03 CORRIGES/CYPE_QTES/garageQtesCORREC.dbd": {
+      "componentes_sha256": {
+        ".dat": "039aea0282e8bf29a19d005d0cf1059130bd7ea80a3b29d2220f174b98909082",
+        ".idx": "4c488dfc4250e5bd51d1294d3ef1c7cd2c34c927e258de45a7d74820b766a2ad"
+      },
+      "estado": "indice_leido",
+      "importacion_autorizada": false,
+      "registros": 1087,
+      "sha256": "e56c4de8d65d0b8aeb4c63fe575e4afac605892e8c9ba0bcb9e8faf487e78d1d",
+      "version": 0,
+      "version_indice": 4
+    },
+    "originals/17241122454/13012-01-construction-dune-ecole/01 Construction d'une école/Maquette REVIT.dbd": {
+      "componentes_sha256": {
+        ".dat": "420df8af3f4e8734afa85cf13c22aca0cfe3cdb462b2696fd3eda68b9b287142",
+        ".idx": "0f6dc1af93f5428891c717364f1126a5ae2380d04dea16b85a687a23a399fea4"
+      },
+      "estado": "indice_leido",
+      "importacion_autorizada": false,
+      "registros": 904,
+      "sha256": "02441b8873928fd6aebf1a559eaada67f210ae50782bf9864ca490e7c3765542",
+      "version": 0,
+      "version_indice": 4
+    },
+    "originals/17241122454/13012-02-toilettes-publiques/02 Toilettes publiques/Projet de toilettes.dbd": {
+      "bloques_libres_reales": 22,
+      "bytes_libres_reales": 99729,
+      "capacidad": 64292,
+      "componentes_sha256": {
+        ".dat": "47dacd6dbb0744db3a76abde7563dc0e2be944c6b7888c5a3ca79d576acab4b7",
+        ".idx": "5be4faa7014096ca7cf3cf3a66a88e2036e668adaff93110ebd0e85518d14839"
+      },
+      "error_estricto": "Bloque fuera del fichero de datos.",
+      "estado": "reserva_final_contrastada",
+      "importacion_autorizada": false,
+      "offset": 104973,
+      "registros_activos": 45,
+      "sha256": "2cbcbe441cc4bac6ec6adce2c7bee76ea7c80b3c94aebca3cbd9dc4c22392f5d"
+    },
+    "originals/17241122454/13012-05-diagramme-gantt-amenagement-atelier/05 Diagramme GANTT Aménagement Atelier/Atelier.dbd": {
+      "componentes_sha256": {
+        ".dat": "53cbd85722a25759f82bb8b715da3a74aa9d198d2bdd0ae0e71ec01e17544886",
+        ".idx": "16c963bc6b04cc5841260b2d651199feaa415121799a583bb8cba3a199995696"
+      },
+      "estado": "indice_leido",
+      "importacion_autorizada": false,
+      "registros": 69,
+      "sha256": "df3e82936f57091d59896131e5b88607b9613009be509f9f7813af9872fb469e",
+      "version": 0,
+      "version_indice": 4
+    },
+    "originals/17241122454/13507-dossier-eleve/BdD_MATERIAUX/BdD_MATERIAUX.dbd": {
+      "componentes_sha256": {
+        ".dat": "f2d54495c2bf718759dc80fc6d001ccb997cbc328bba1e0ba38fc59c44966a92",
+        ".idx": "1621a5aa88d9149021d1817c6f4d29ae46dce4332bbe21dfaaf06a66ce11ed20"
+      },
+      "estado": "indice_leido",
+      "importacion_autorizada": false,
+      "registros": 902,
+      "sha256": "824d653ac8149e59c55ba5d533a126389fa64a1c146897ca2e2cfae15bc2a56c",
+      "version": 0,
+      "version_indice": 4
+    },
+    "originals/17241122454/13507-dossier-eleve/BdD_MO/BDD-MO.dbd": {
+      "bloques_libres_reales": 8,
+      "bytes_libres_reales": 232,
+      "capacidad": 119,
+      "componentes_sha256": {
+        ".dat": "0a4201bafeff4bb5cfd1bccd57a0e5afd2a203c6df8eb04fd2f76bf4ca414aa1",
+        ".idx": "09fd49e9c6f1d94b62ce374e36b4359c24c3f0141c96767b794c93f01275517c"
+      },
+      "error_estricto": "Bloque fuera del fichero de datos.",
+      "estado": "reserva_final_contrastada",
+      "importacion_autorizada": false,
+      "offset": 2281,
+      "registros_activos": 17,
+      "sha256": "27a70b1ab720d1c7ad0cb7d94e5800dd6fb6bce1af34c8b5523e19942fdea131"
+    },
+    "originals/17241122454/13507-dossier-prof/CORRECTION/BUDGET_CYPE/DQE LOT ETANCHEITE.dbd": {
+      "componentes_sha256": {
+        ".dat": "79134c34a5ca9a5ee70b5bf3d0fb4f6981d5cd3dcc27b82d15a677e2523676fc",
+        ".idx": "0b31a88f7f8ca5cdd077026586e1eec219aa5794d355677401bcfae7e167e9cd"
+      },
+      "estado": "indice_leido",
+      "importacion_autorizada": false,
+      "registros": 951,
+      "sha256": "cb8f8425068ad8a4d7c3d00f3cf34ea755e86e5b3eac65b48c2b7b5d5d1056d7",
+      "version": 0,
+      "version_indice": 4
+    },
+    "originals/17241122454/13507-dossier-prof/CORRECTION/BdD_MATERIAUX_corrige/BdD_MATERIAUX_corrige.dbd": {
+      "componentes_sha256": {
+        ".dat": "ce1a752da5b8736ff96483edfd63ff964fba8ec4fa48194700ba4e369f134385",
+        ".idx": "12b412b3055939ced830e6fd14427c33378f7e577cc56aae1c53895d248905f5"
+      },
+      "estado": "indice_leido",
+      "importacion_autorizada": false,
+      "registros": 908,
+      "sha256": "824d653ac8149e59c55ba5d533a126389fa64a1c146897ca2e2cfae15bc2a56c",
+      "version": 0,
+      "version_indice": 4
+    },
+    "originals/17241122454/13507-dossier-prof/CORRECTION/BdD_MO_corrige/BDD-MO_corrige.dbd": {
+      "componentes_sha256": {
+        ".dat": "4ee42264cf97a3a89fbad9df293f585c07e939d31827c8389ee255082e9a261a",
+        ".idx": "efa217ef8e3edea943c28afccc2f08c1c5d54c4e954bfb9fa428444a92e1782f"
+      },
+      "estado": "indice_leido",
+      "importacion_autorizada": false,
+      "registros": 19,
+      "sha256": "ff04b4471559142cac9be636b256ef6faecf248cffc9cd49abdba64a9cce479f",
+      "version": 0,
+      "version_indice": 4
+    },
+    "originals/17244025091/nativos/03 CORRECTIONS ACTIVITES/00 BONNES PRATIQUES/Quantification Revêtements de sol CDLM 1/Quantification Revêtements de sol CDLM 1 030724 ok.dbd": {
+      "componentes_sha256": {
+        ".dat": "07f21301a267a38c7104d4b1cd2a4ab03c18911606be95aa5266ef9fbc14a458",
+        ".idx": "f33979f05c3c077e2b377839ae19d1d8a1836e222002a5be9252b2f3a06373c1"
+      },
+      "estado": "indice_leido",
+      "importacion_autorizada": false,
+      "registros": 916,
+      "sha256": "7ff922c248c4e5d2a1a5c726e47e653d80e407e27c50516b369ec1bffde8eb85",
+      "version": 0,
+      "version_indice": 4
+    },
+    "originals/17244025091/nativos/03 CORRECTIONS ACTIVITES/00 BONNES PRATIQUES/Quantification Revêtements de sol CDLM 1/Quantification Revêtements de sol CDLM 1 030724.dbd": {
+      "componentes_sha256": {
+        ".dat": "0be8f711224e8ab1c823496a354d2d9bc9d1cbfd31e37ed47e4da4ff5105357a",
+        ".idx": "93341dd5e08e3283b790a312019ab72ff98046a0829974c018881b24b16c415c"
+      },
+      "estado": "indice_leido",
+      "importacion_autorizada": false,
+      "registros": 916,
+      "sha256": "7ff922c248c4e5d2a1a5c726e47e653d80e407e27c50516b369ec1bffde8eb85",
+      "version": 0,
+      "version_indice": 4
+    },
+    "originals/17244025091/nativos/03 CORRECTIONS ACTIVITES/00 BONNES PRATIQUES/Quantification Revêtements de sol CDLM 1/Quantification Revêtements de sol CDLM 1 montage.dbd": {
+      "componentes_sha256": {
+        ".dat": "d452da83e5c5fc0f48b89618a9dfbc0ba2b1e831cd2b9ed1fe35cc640693d1ae",
+        ".idx": "f33979f05c3c077e2b377839ae19d1d8a1836e222002a5be9252b2f3a06373c1"
+      },
+      "estado": "indice_leido",
+      "importacion_autorizada": false,
+      "registros": 916,
+      "sha256": "7ff922c248c4e5d2a1a5c726e47e653d80e407e27c50516b369ec1bffde8eb85",
+      "version": 0,
+      "version_indice": 4
+    },
+    "originals/17244025091/nativos/03 CORRECTIONS ACTIVITES/00 BONNES PRATIQUES/Quantification Revêtements de sol CDLM 1/Quantification Revêtements de sol CDLM 1.dbd": {
+      "componentes_sha256": {
+        ".dat": "e8448f4236c3e194127308fae7435baa89868bc6121f844060b8a680f7342740",
+        ".idx": "f9a8e499b210eaba4f58719eb27abcf0406439c9244133c63d4dca1581ca681a"
+      },
+      "estado": "indice_leido",
+      "importacion_autorizada": false,
+      "registros": 922,
+      "sha256": "7ff922c248c4e5d2a1a5c726e47e653d80e407e27c50516b369ec1bffde8eb85",
+      "version": 0,
+      "version_indice": 4
+    },
+    "originals/17244025091/nativos/03 CORRECTIONS ACTIVITES/00 BONNES PRATIQUES/Quantification Revêtements de sol CDLM 1/Quantification Revêtements de sol CDLM 3.dbd": {
+      "componentes_sha256": {
+        ".dat": "1278d42818c9105cdaf5e95154a649e749930552f762cd9509a5fd6c647785f6",
+        ".idx": "b5f8ac1acf35c8bce8e7d5b2a897e374a888b9bc344c131658a38d4eb2ba03a2"
+      },
+      "estado": "indice_leido",
+      "importacion_autorizada": false,
+      "registros": 931,
+      "sha256": "7ff922c248c4e5d2a1a5c726e47e653d80e407e27c50516b369ec1bffde8eb85",
+      "version": 0,
+      "version_indice": 4
+    },
+    "originals/17244025091/nativos/03 CORRECTIONS ACTIVITES/00 BONNES PRATIQUES/Quantification Revêtements de sol CDLM 1/Quantification Revêtements de sol CDLM 5.dbd": {
+      "componentes_sha256": {
+        ".dat": "29395a68ec0004778c83adc21316833e6b95d412b87815ab85854b9e150de378",
+        ".idx": null
+      },
+      "error_auditoria": "[Errno 2] No such file or directory: 'originals/17244025091/nativos/03 CORRECTIONS ACTIVITES/00 BONNES PRATIQUES/Quantification Revêtements de sol CDLM 1/Quantification Revêtements de sol CDLM 5.idx'",
+      "error_estricto": "Base directa incompleta.",
+      "estado": "pendiente",
+      "importacion_autorizada": false,
+      "sha256": "91ac55d8ca796e9003ff057bea6e49a9985e5611f9103490d691148101d247b3"
+    },
+    "originals/17244025091/nativos/03 CORRECTIONS ACTIVITES/02 TOURS SUR MARNE - CORRECTION/TOURS SUR MARNE - CORRECTION 1/TOURS SUR MARNE - CORRECTION 1.dbd": {
+      "componentes_sha256": {
+        ".dat": "0487ae3b63c81605ef33da92757c4ffc282827f9b70bbc859c990d7cec676672",
+        ".idx": "542f5d1fc3fef97b86876a677e98938c69567f572c3bfd7be466259f7667152c"
+      },
+      "estado": "indice_leido",
+      "importacion_autorizada": false,
+      "registros": 952,
+      "sha256": "68ead326316fc20487ec5e4d20f251b83f964e665f54fb9a60f6e79992902a34",
+      "version": 0,
+      "version_indice": 4
+    },
+    "originals/17244025091/nativos/03 CORRECTIONS ACTIVITES/04 MAIRIE CENTRE DE LOISIRS - CORRECTION/MAIRIE CDL - CORRECTION 1/MAIRIE CDL - CORRECTION 1.dbd": {
+      "componentes_sha256": {
+        ".dat": "be862d6ed97a1388ddd9173832cfafd75b4b0096952e6b79de383bf60cf49395",
+        ".idx": "3137c535b1aea30785c63cc65f26e4928e07d8a193d45f03af779c1f647a0777"
+      },
+      "estado": "indice_leido",
+      "importacion_autorizada": false,
+      "registros": 942,
+      "sha256": "c40066b7aab6721d676f8de709f56f40202eb6df327fcbe67d4a91eeff64d2c6",
+      "version": 0,
+      "version_indice": 4
+    }
+  },
+  "dbz": {
+    "originals/17240203396/14423-corriges/14423-corriges/Corrigés/Logements 11 et 12.dbz": {
+      "copias": [
+        {
+          "cabecera_resumen": "ffff0600",
+          "certificaciones": [],
+          "copia": "00",
+          "estado": "leida",
+          "registros": 1132,
+          "resumen_presente": true
+        },
+        {
+          "cabecera_resumen": "ffff0600",
+          "certificaciones": [
+            {
+              "acumulado": "2654.39",
+              "fecha": "2020-10-30",
+              "importe_periodo": "2654.39",
+              "iva_pct": "20.0",
+              "ordinal": 1
+            }
+          ],
+          "copia": "01",
+          "estado": "leida",
+          "registros": 1132,
+          "resumen_presente": true
+        },
+        {
+          "cabecera_resumen": "ffff0600",
+          "certificaciones": [
+            {
+              "acumulado": "2654.39",
+              "fecha": "2020-10-30",
+              "importe_periodo": "2654.39",
+              "iva_pct": "20.0",
+              "ordinal": 1
+            },
+            {
+              "acumulado": "18509.97",
+              "fecha": "2020-11-30",
+              "importe_periodo": "15855.58",
+              "iva_pct": "20.0",
+              "ordinal": 2
+            }
+          ],
+          "copia": "02",
+          "estado": "leida",
+          "registros": 1132,
+          "resumen_presente": true
+        },
+        {
+          "cabecera_resumen": "ffff0600",
+          "certificaciones": [
+            {
+              "acumulado": "2654.39",
+              "fecha": "2020-10-30",
+              "importe_periodo": "2654.39",
+              "iva_pct": "20.0",
+              "ordinal": 1
+            },
+            {
+              "acumulado": "18509.97",
+              "fecha": "2020-11-30",
+              "importe_periodo": "15855.58",
+              "iva_pct": "20.0",
+              "ordinal": 2
+            },
+            {
+              "acumulado": "26145.08",
+              "fecha": "2020-12-31",
+              "importe_periodo": "7635.11",
+              "iva_pct": "20.0",
+              "ordinal": 3
+            }
+          ],
+          "copia": "03",
+          "estado": "leida",
+          "registros": 1134,
+          "resumen_presente": true
+        }
+      ],
+      "importacion_autorizada": false,
+      "sha256": "5e5423640b8cc756679a8cca00e9e1b279744755b3a8642e5f1f9af7f772aaa3"
+    },
+    "originals/17240203396/14423-fichiers-initiaux-cype/14423-fichiers-initiaux-cype/Logements 11 et 12.dbz": {
+      "copias": [
+        {
+          "copia": "00",
+          "estado": "leida",
+          "registros": 1131,
+          "resumen_presente": false
+        },
+        {
+          "copia": "01",
+          "estado": "leida",
+          "registros": 1131,
+          "resumen_presente": false
+        }
+      ],
+      "importacion_autorizada": false,
+      "sha256": "bd248107de8e92821c7589d16bc3cba0d9a80c55e035499e556de4b2856e3e9a"
+    },
+    "originals/17240902989/curso-2025/18262-cype-partie-i/A DONNER/01 EXEMPLE/DR1_exemple.dbz": {
+      "copias": [
+        {
+          "copia": "00",
+          "estado": "reserva_final_contrastada",
+          "motivo": "Bloque fuera del fichero de datos.",
+          "reserva": {
+            "bloques_libres_reales": 130,
+            "bytes_libres_reales": 332330,
+            "capacidad": 97,
+            "importacion_autorizada": false,
+            "offset": 1959766,
+            "registros_activos": 355
+          }
+        }
+      ],
+      "importacion_autorizada": false,
+      "sha256": "b617ff5080ebdc424c95e1e8d819a20ad7bb4344b5a92cc9c53301b189a7abf7"
+    },
+    "originals/17240902989/curso-2025/18262-cype-partie-i/A DONNER/03 CORRIGES/BDD X3/BDD- OUVRAGES -SDP.dbz": {
+      "copias": [
+        {
+          "copia": "00",
+          "estado": "reserva_final_contrastada",
+          "motivo": "Bloque fuera del fichero de datos.",
+          "reserva": {
+            "bloques_libres_reales": 35,
+            "bytes_libres_reales": 10508,
+            "capacidad": 766,
+            "importacion_autorizada": false,
+            "offset": 7136314,
+            "registros_activos": 923
+          }
+        }
+      ],
+      "importacion_autorizada": false,
+      "sha256": "6c7654a1c05eb708a24e9326a91715fb50ce95847437c209441d1daa16c64c32"
+    },
+    "originals/17240902989/curso-2025/18262-cype-partie-i/A DONNER/03 CORRIGES/BDD X3/BDD-MATERIAUX.dbz": {
+      "copias": [
+        {
+          "copia": "00",
+          "estado": "reserva_final_contrastada",
+          "motivo": "Bloque fuera del fichero de datos.",
+          "reserva": {
+            "bloques_libres_reales": 9,
+            "bytes_libres_reales": 597,
+            "capacidad": 93,
+            "importacion_autorizada": false,
+            "offset": 2287,
+            "registros_activos": 15
+          }
+        },
+        {
+          "copia": "01",
+          "estado": "leida",
+          "registros": 20744,
+          "resumen_presente": false
+        }
+      ],
+      "importacion_autorizada": false,
+      "sha256": "b157e289345f01340dc7669b9887ca3bf43ef67438514b9990e0878f0f8bbc2f"
+    },
+    "originals/17240902989/curso-2025/18262-cype-partie-i/A DONNER/03 CORRIGES/BDD X3/BDD-MO.dbz": {
+      "copias": [
+        {
+          "copia": "00",
+          "estado": "leida",
+          "registros": 17,
+          "resumen_presente": false
+        }
+      ],
+      "importacion_autorizada": false,
+      "sha256": "29725b49497d1e69e34e72922df453f5c0ad8b29481a78b1e3cb00218724236f"
+    },
+    "originals/17240902989/curso-2025/18262-cype-partie-i/A DONNER/03 CORRIGES/CYPE_PARA/garageParaCORREC.dbz": {
+      "copias": [
+        {
+          "copia": "00",
+          "estado": "leida",
+          "registros": 1099,
+          "resumen_presente": false
+        }
+      ],
+      "importacion_autorizada": false,
+      "sha256": "b13e803545ff688d0c074f145963451ddaa20f9db49aa6f37067651ce7de98fa"
+    },
+    "originals/17241122454/13012-01-construction-dune-ecole/01 Construction d'une école/Maquette REVIT.dbz": {
+      "copias": [
+        {
+          "copia": "00",
+          "estado": "leida",
+          "registros": 907,
+          "resumen_presente": false
+        },
+        {
+          "copia": "01",
+          "estado": "leida",
+          "registros": 909,
+          "resumen_presente": false
+        },
+        {
+          "copia": "02",
+          "estado": "leida",
+          "registros": 894,
+          "resumen_presente": false
+        },
+        {
+          "copia": "03",
+          "estado": "leida",
+          "registros": 897,
+          "resumen_presente": false
+        },
+        {
+          "copia": "04",
+          "estado": "leida",
+          "registros": 897,
+          "resumen_presente": false
+        },
+        {
+          "copia": "05",
+          "estado": "leida",
+          "registros": 899,
+          "resumen_presente": false
+        },
+        {
+          "copia": "06",
+          "estado": "leida",
+          "registros": 953,
+          "resumen_presente": false
+        },
+        {
+          "copia": "07",
+          "estado": "leida",
+          "registros": 953,
+          "resumen_presente": false
+        },
+        {
+          "copia": "08",
+          "estado": "leida",
+          "registros": 955,
+          "resumen_presente": false
+        },
+        {
+          "copia": "09",
+          "estado": "leida",
+          "registros": 955,
+          "resumen_presente": false
+        },
+        {
+          "copia": "10",
+          "estado": "leida",
+          "registros": 955,
+          "resumen_presente": false
+        },
+        {
+          "copia": "11",
+          "estado": "leida",
+          "registros": 955,
+          "resumen_presente": false
+        },
+        {
+          "copia": "12",
+          "estado": "leida",
+          "registros": 904,
+          "resumen_presente": false
+        }
+      ],
+      "importacion_autorizada": false,
+      "sha256": "6e61e315b770bd30760b34b38f8c79c7905466e0c316b5d586c1b70890ad210e"
+    },
+    "originals/17241122454/13012-02-toilettes-publiques/02 Toilettes publiques/Projet de toilettes.dbz": {
+      "copias": [
+        {
+          "copia": "00",
+          "estado": "reserva_final_contrastada",
+          "motivo": "Bloque fuera del fichero de datos.",
+          "reserva": {
+            "bloques_libres_reales": 22,
+            "bytes_libres_reales": 99729,
+            "capacidad": 64292,
+            "importacion_autorizada": false,
+            "offset": 104973,
+            "registros_activos": 45
+          }
+        }
+      ],
+      "importacion_autorizada": false,
+      "sha256": "673d3c61412e2f480289f4d1a8d82eb867fa4933ceeff08f95bcaaa93b443cb7"
+    },
+    "originals/17241122454/13012-02-toilettes-publiques/02 Toilettes publiques/Projet de toiletts.dbz": {
+      "copias": [
+        {
+          "copia": "00",
+          "estado": "pendiente",
+          "motivo": "[Errno 2] No such file or directory: 'originals/17241122454/13012-02-toilettes-publiques/02 Toilettes publiques/Projet de toiletts.dbd'"
+        }
+      ],
+      "importacion_autorizada": false,
+      "sha256": "66118dfae6866b366673243c0b6db60dad315496c7c150aae7b1e64a8aa6ddf2"
+    },
+    "originals/17241122454/13507-dossier-eleve/BdD_MATERIAUX/BdD_MATERIAUX.dbz": {
+      "copias": [
+        {
+          "copia": "00",
+          "estado": "leida",
+          "registros": 906,
+          "resumen_presente": false
+        }
+      ],
+      "importacion_autorizada": false,
+      "sha256": "7fc09bd8c7411f5e21924b3f7c56b23f20170116c9578fdcae1293221798b83e"
+    },
+    "originals/17241122454/13507-dossier-eleve/BdD_MO/BDD-MO.dbz": {
+      "copias": [
+        {
+          "copia": "00",
+          "estado": "leida",
+          "registros": 17,
+          "resumen_presente": false
+        }
+      ],
+      "importacion_autorizada": false,
+      "sha256": "4aca4d7bd98b6600bcb519b4826cbffb91f36b60defc864501fd77d2e74769c3"
+    },
+    "originals/17241122454/13507-dossier-prof/CORRECTION/BUDGET_CYPE/DQE LOT ETANCHEITE.dbz": {
+      "copias": [
+        {
+          "copia": "00",
+          "estado": "leida",
+          "registros": 951,
+          "resumen_presente": false
+        }
+      ],
+      "importacion_autorizada": false,
+      "sha256": "d6b5666456067bd3cc32d1c775655e9adc6396988f34215302fc6c915464ff09"
+    },
+    "originals/17241122454/13507-dossier-prof/CORRECTION/BdD_MATERIAUX_corrige/BdD_MATERIAUX_corrige.dbz": {
+      "copias": [
+        {
+          "copia": "00",
+          "estado": "leida",
+          "registros": 907,
+          "resumen_presente": false
+        }
+      ],
+      "importacion_autorizada": false,
+      "sha256": "ec627f1d0f2781301c0ba27f73c866fe719e778a456a063e317414709ff9eefb"
+    },
+    "originals/17241122454/13507-dossier-prof/CORRECTION/BdD_MO_corrige/BDD-MO_corrige.dbz": {
+      "copias": [
+        {
+          "copia": "00",
+          "estado": "leida",
+          "registros": 18,
+          "resumen_presente": false
+        }
+      ],
+      "importacion_autorizada": false,
+      "sha256": "877cab82a929ca5f7c08c0cff179695c2fb7edd312fa12e768925ae9fe7f7ae9"
+    }
+  },
+  "menfis": {
+    "originals/17241456919/nativos/instalador-libre/Cam02.men": {
+      "clases": {
+        "0": 14,
+        "1": 5,
+        "2": 10,
+        "3": 9,
+        "4": 1,
+        "20": 4,
+        "40": 39
+      },
+      "conceptos": 82,
+      "conceptos_libres": 5,
+      "contraste_capitulos": {
+        "capitulo_coincide": 38,
+        "capitulo_con_variante_no_instanciada": 1
+      },
+      "discrepancias": [],
+      "flujos_raiz": {
+        "20000": 11200,
+        "30000": 12876,
+        "30001": 11620,
+        "40000": 5280,
+        "40001": 18976,
+        "40002": 9184,
+        "40003": 448,
+        "40004": 5440,
+        "40005": 896,
+        "40006": 2880,
+        "40101": 26720,
+        "C": 36,
+        "c20000": 16,
+        "c30000": 20,
+        "c30001": 20,
+        "i30000": 1640,
+        "i30001": 8300,
+        "i40006": 320,
+        "i40101": 1660,
+        "j40000": 240,
+        "j40001": 88,
+        "j40002": 112,
+        "j40003": 32,
+        "j40004": 344,
+        "j40005": 104
+      },
+      "formato": "OLE",
+      "importacion_autorizada": false,
+      "raices": [
+        {
+          "codigo": "##",
+          "coincide": true,
+          "importe_declarado": "0.0",
+          "suma": "0.00"
+        }
+      ],
+      "relaciones": 111,
+      "relaciones_libres": 1,
+      "sha256": "cd643e5cf59e5d63cf4aa7f73005b63c9bd7292fd1ceaa7b5bb50c354631fbd9",
+      "variantes_parametricas": 10
+    },
+    "originals/17241456919/nativos/instalador-libre/Cen02.men": {
+      "clases": {
+        "0": 245,
+        "1": 11,
+        "2": 53,
+        "3": 1119,
+        "40": 179
+      },
+      "conceptos": 1607,
+      "conceptos_libres": 0,
+      "contraste_capitulos": {
+        "capitulo_coincide": 179
+      },
+      "discrepancias": [],
+      "flujos_raiz": {
+        "20000": 213400,
+        "30000": 237836,
+        "40000": 71520,
+        "40005": 7072,
+        "40006": 30496,
+        "40007": 3232,
+        "C": 36,
+        "c20000": 16,
+        "c30000": 20,
+        "i30000": 32140,
+        "i40006": 6416,
+        "j40000": 1960,
+        "j40005": 400,
+        "j40007": 88
+      },
+      "formato": "OLE",
+      "importacion_autorizada": false,
+      "raices": [
+        {
+          "codigo": "##",
+          "coincide": true,
+          "importe_declarado": "0.0",
+          "suma": "0.00"
+        }
+      ],
+      "relaciones": 2134,
+      "relaciones_libres": 0,
+      "sha256": "dcb2480a4dab53bcb078abdda2b34ac50f74714fe74871160b26d2d4d87ae309",
+      "variantes_parametricas": 0
+    },
+    "originals/17241456919/nativos/instalador-libre/ana.men": {
+      "clases": {
+        "1": 7,
+        "2": 16,
+        "3": 24,
+        "4": 1,
+        "6": 25,
+        "40": 4
+      },
+      "conceptos": 77,
+      "conceptos_libres": 9,
+      "contraste_capitulos": {
+        "capitulo_coincide": 3,
+        "capitulo_difiere": 1
+      },
+      "discrepancias": [
+        {
+          "codigo": "02#",
+          "declarado": "7098.21",
+          "suma": "7098.26"
+        }
+      ],
+      "flujos_raiz": {
+        "20000": 16000,
+        "30000": 12728,
+        "40000": 13216,
+        "40005": 1888,
+        "40006": 1952,
+        "40007": 2368,
+        "40010": 256,
+        "41000": 7040,
+        "C": 36,
+        "c20000": 16,
+        "c30000": 20,
+        "i30000": 1540,
+        "i40000": 344,
+        "i40006": 332,
+        "j40005": 200,
+        "j40007": 64,
+        "j40010": 24,
+        "j41000": 144
+      },
+      "formato": "OLE",
+      "importacion_autorizada": false,
+      "raices": [
+        {
+          "codigo": "##",
+          "coincide": true,
+          "importe_declarado": "118300.59",
+          "suma": "118300.59"
+        }
+      ],
+      "relaciones": 160,
+      "relaciones_libres": 0,
+      "sha256": "792d6a49ab750993b624d7f03ce55b32ded83261612c6167a90178662cde0645",
+      "variantes_parametricas": 0
+    },
+    "originals/17241456919/nativos/instalador-libre/cap.men": {
+      "clases": {
+        "5": 1,
+        "40": 20
+      },
+      "conceptos": 21,
+      "conceptos_libres": 0,
+      "contraste_capitulos": {
+        "capitulo_coincide": 1
+      },
+      "discrepancias": [],
+      "flujos_raiz": {
+        "20000": 2000,
+        "30000": 3108,
+        "40006": 192,
+        "C": 36,
+        "c20000": 16,
+        "c30000": 20,
+        "i30000": 420,
+        "i40006": 4
+      },
+      "formato": "OLE",
+      "importacion_autorizada": false,
+      "raices": [
+        {
+          "codigo": "##",
+          "coincide": true,
+          "importe_declarado": "0.0",
+          "suma": "0.00"
+        }
+      ],
+      "relaciones": 20,
+      "relaciones_libres": 0,
+      "sha256": "c2e5df3cb8127a145b695c8ee468927e0a4e6b7d8f32c7f9fc7d967637385c3d",
+      "variantes_parametricas": 0
+    },
+    "originals/17241456919/nativos/instalador-libre/chequeo.men": {
+      "clases": {
+        "40": 2,
+        "41": 9
+      },
+      "conceptos": 11,
+      "conceptos_libres": 1,
+      "contraste_capitulos": {
+        "capitulo_coincide": 2
+      },
+      "discrepancias": [],
+      "flujos_raiz": {
+        "20000": 1100,
+        "30000": 1776,
+        "40005": 64,
+        "40006": 224,
+        "40061": 640,
+        "C": 36,
+        "c20000": 16,
+        "c30000": 20,
+        "i30000": 220,
+        "i40005": 0,
+        "i40006": 8,
+        "i40061": 44
+      },
+      "formato": "OLE",
+      "importacion_autorizada": false,
+      "raices": [
+        {
+          "codigo": "##",
+          "coincide": true,
+          "importe_declarado": "0.0",
+          "suma": "0.00"
+        }
+      ],
+      "relaciones": 10,
+      "relaciones_libres": 1,
+      "sha256": "aa167ee74bc0f05f6d2da99f25de423adbe1e30d3a55da33ee27742c8eefab18",
+      "variantes_parametricas": 0
+    },
+    "originals/17241456919/nativos/instalador-libre/ejemplo.men": {
+      "clases": {
+        "0": 27,
+        "1": 16,
+        "2": 17,
+        "3": 320,
+        "4": 1,
+        "5": 30,
+        "6": 156,
+        "40": 18
+      },
+      "conceptos": 585,
+      "conceptos_libres": 266,
+      "contraste_capitulos": {
+        "capitulo_coincide": 18
+      },
+      "discrepancias": [],
+      "flujos_raiz": {
+        "20000": 213100,
+        "30000": 125948,
+        "40000": 133440,
+        "40005": 11264,
+        "40006": 16288,
+        "41000": 40608,
+        "C": 36,
+        "c20000": 16,
+        "c30000": 20,
+        "i30000": 11700,
+        "i40000": 3400,
+        "i40006": 1932,
+        "i41000": 812,
+        "j40005": 728
+      },
+      "formato": "OLE",
+      "importacion_autorizada": false,
+      "raices": [
+        {
+          "codigo": "##",
+          "coincide": true,
+          "importe_declarado": "687342.87",
+          "suma": "687342.87"
+        }
+      ],
+      "relaciones": 1317,
+      "relaciones_libres": 814,
+      "sha256": "3d69f2b080839749acec43f44d48ddc22c4ba71f49c47e57e8079c04f9659d28",
+      "variantes_parametricas": 0
+    },
+    "originals/17241456919/nativos/instalador-libre/emedos.men": {
+      "clases": {
+        "1": 6,
+        "2": 15,
+        "3": 22,
+        "6": 8,
+        "40": 12
+      },
+      "conceptos": 63,
+      "conceptos_libres": 0,
+      "contraste_capitulos": {
+        "capitulo_coincide": 12
+      },
+      "discrepancias": [],
+      "flujos_raiz": {
+        "20000": 7400,
+        "30000": 9324,
+        "40000": 5952,
+        "40005": 512,
+        "40006": 1344,
+        "40010": 640,
+        "C": 36,
+        "c20000": 16,
+        "c30000": 20,
+        "i30000": 1260,
+        "i40010": 124,
+        "j40000": 320,
+        "j40005": 56,
+        "j40006": 160
+      },
+      "formato": "OLE",
+      "importacion_autorizada": false,
+      "raices": [
+        {
+          "codigo": "##",
+          "coincide": true,
+          "importe_declarado": "0.0",
+          "suma": "0.00"
+        }
+      ],
+      "relaciones": 74,
+      "relaciones_libres": 0,
+      "sha256": "5bedccebbceaf0e0da058bc88c13d6bfda99acaadbdbe450ea2e486158794319",
+      "variantes_parametricas": 0
+    },
+    "originals/17241456919/nativos/instalador-libre/fenie.men": {
+      "clases": {
+        "0": 32,
+        "1": 4,
+        "3": 17,
+        "4": 2,
+        "20": 1,
+        "40": 17
+      },
+      "conceptos": 73,
+      "conceptos_libres": 0,
+      "contraste_capitulos": {
+        "capitulo_coincide": 18
+      },
+      "discrepancias": [],
+      "flujos_raiz": {
+        "20000": 8200,
+        "30000": 10804,
+        "30001": 5768,
+        "40000": 288,
+        "40003": 64,
+        "40004": 5984,
+        "40005": 384,
+        "40006": 1504,
+        "40007": 928,
+        "40101": 14208,
+        "C": 36,
+        "c20000": 16,
+        "c30000": 20,
+        "c30001": 20,
+        "i30000": 1460,
+        "i30001": 4120,
+        "i40000": 12,
+        "i40003": 0,
+        "i40004": 280,
+        "i40006": 260,
+        "i40101": 824,
+        "j40005": 40,
+        "j40007": 24
+      },
+      "formato": "OLE",
+      "importacion_autorizada": false,
+      "raices": [
+        {
+          "codigo": "##",
+          "coincide": true,
+          "importe_declarado": "0.0",
+          "suma": "0.00"
+        }
+      ],
+      "relaciones": 82,
+      "relaciones_libres": 0,
+      "sha256": "c12901daca859f7a8a8905408d1767e4ad7355f57209ba6399f5592ddbbeb9c3",
+      "variantes_parametricas": 0
+    },
+    "originals/17241456919/nativos/instalador-libre/inge.men": {
+      "clases": {
+        "1": 7,
+        "2": 16,
+        "3": 24,
+        "4": 1,
+        "6": 26,
+        "40": 4
+      },
+      "conceptos": 78,
+      "conceptos_libres": 8,
+      "contraste_capitulos": {
+        "capitulo_coincide": 4
+      },
+      "discrepancias": [],
+      "flujos_raiz": {
+        "20000": 16000,
+        "30000": 12728,
+        "40000": 13216,
+        "40005": 1760,
+        "40006": 1600,
+        "40007": 2368,
+        "40010": 256,
+        "41000": 3808,
+        "C": 36,
+        "c20000": 16,
+        "c30000": 20,
+        "i30000": 1560,
+        "i40000": 344,
+        "i40006": 332,
+        "j40005": 184,
+        "j40007": 64,
+        "j40010": 24,
+        "j41000": 96
+      },
+      "formato": "OLE",
+      "importacion_autorizada": false,
+      "raices": [
+        {
+          "codigo": "##",
+          "coincide": true,
+          "importe_declarado": "31772.78",
+          "suma": "31772.78"
+        }
+      ],
+      "relaciones": 137,
+      "relaciones_libres": 23,
+      "sha256": "99ed697b5399d64f17fbf73a3b8f57ee77776ef8c99f6085e93438214ccb3e10",
+      "variantes_parametricas": 0
+    },
+    "originals/17241456919/nativos/instalador-libre/inge1.men": {
+      "clases": {
+        "1": 7,
+        "2": 16,
+        "3": 24,
+        "4": 1,
+        "6": 28,
+        "40": 4
+      },
+      "conceptos": 80,
+      "conceptos_libres": 6,
+      "contraste_capitulos": {
+        "capitulo_coincide": 4
+      },
+      "discrepancias": [],
+      "flujos_raiz": {
+        "20000": 16000,
+        "30000": 12728,
+        "40000": 13472,
+        "40005": 1760,
+        "40006": 1632,
+        "40007": 2368,
+        "40010": 256,
+        "41000": 3808,
+        "C": 36,
+        "c20000": 16,
+        "c30000": 20,
+        "i30000": 1600,
+        "i40000": 344,
+        "i40006": 332,
+        "j40005": 184,
+        "j40007": 64,
+        "j40010": 24,
+        "j41000": 96
+      },
+      "formato": "OLE",
+      "importacion_autorizada": false,
+      "raices": [
+        {
+          "codigo": "##",
+          "coincide": true,
+          "importe_declarado": "32147.6",
+          "suma": "32147.60"
+        }
+      ],
+      "relaciones": 139,
+      "relaciones_libres": 21,
+      "sha256": "5f96323c91dfd3a4463b9da9ca9ec12eb8104a8785d21329de71ffa3ab6b27d4",
+      "variantes_parametricas": 0
+    },
+    "originals/17241456919/nativos/instalador-libre/obra.men": {
+      "clases": {
+        "1": 7,
+        "2": 16,
+        "3": 24,
+        "4": 2,
+        "5": 5,
+        "6": 20,
+        "40": 4
+      },
+      "conceptos": 78,
+      "conceptos_libres": 8,
+      "contraste_capitulos": {
+        "capitulo_coincide": 1,
+        "capitulo_difiere": 3
+      },
+      "discrepancias": [
+        {
+          "codigo": "01#",
+          "declarado": "7268.17",
+          "suma": "7200.19"
+        },
+        {
+          "codigo": "02#",
+          "declarado": "7169.32",
+          "suma": "7098.21"
+        },
+        {
+          "codigo": "03#",
+          "declarado": "105058.74",
+          "suma": "104009.91"
+        }
+      ],
+      "flujos_raiz": {
+        "20000": 16400,
+        "30000": 12728,
+        "40000": 13312,
+        "40003": 256,
+        "40005": 1952,
+        "40006": 2080,
+        "40007": 2368,
+        "40009": 320,
+        "40010": 256,
+        "41000": 5280,
+        "C": 36,
+        "c20000": 16,
+        "c30000": 20,
+        "i30000": 1560,
+        "i40000": 344,
+        "i40003": 4,
+        "i40006": 332,
+        "i40009": 4,
+        "j40005": 200,
+        "j40007": 64,
+        "j40010": 24,
+        "j41000": 144
+      },
+      "formato": "OLE",
+      "importacion_autorizada": false,
+      "raices": [
+        {
+          "codigo": "##",
+          "coincide": true,
+          "importe_declarado": "119496.23",
+          "suma": "119496.23"
+        }
+      ],
+      "relaciones": 161,
+      "relaciones_libres": 3,
+      "sha256": "e856cce685153af6cfa33fe6e96dc1cdca0cd388083dec5ad323653ec27ea176",
+      "variantes_parametricas": 0
+    },
+    "originals/17241456919/nativos/instalador-libre/oferta.men": {
+      "clases": {
+        "0": 1,
+        "1": 7,
+        "3": 16,
+        "4": 1,
+        "6": 19,
+        "20": 29,
+        "40": 4
+      },
+      "conceptos": 77,
+      "conceptos_libres": 0,
+      "contraste_capitulos": {
+        "capitulo_coincide": 4
+      },
+      "discrepancias": [],
+      "flujos_raiz": {
+        "20000": 15200,
+        "30000": 11396,
+        "40000": 13056,
+        "40005": 1792,
+        "40006": 1952,
+        "41000": 5280,
+        "C": 36,
+        "c20000": 16,
+        "c30000": 20,
+        "i30000": 1540,
+        "i40000": 308,
+        "i40006": 232,
+        "i41000": 84,
+        "j40005": 192
+      },
+      "formato": "OLE",
+      "importacion_autorizada": false,
+      "raices": [
+        {
+          "codigo": "##",
+          "coincide": true,
+          "importe_declarado": "107054.56",
+          "suma": "107054.56"
+        }
+      ],
+      "relaciones": 152,
+      "relaciones_libres": 0,
+      "sha256": "37e1ad4a6c9e028f08570e37161aa2a0c1b3536f020d283ea33c77eae20428ec",
+      "variantes_parametricas": 0
+    },
+    "originals/17241456919/nativos/instalador-libre/oferta1.men": {
+      "clases": {
+        "0": 1,
+        "1": 7,
+        "3": 16,
+        "4": 1,
+        "6": 19,
+        "20": 29,
+        "40": 4
+      },
+      "conceptos": 77,
+      "conceptos_libres": 0,
+      "contraste_capitulos": {
+        "capitulo_coincide": 4
+      },
+      "discrepancias": [],
+      "flujos_raiz": {
+        "20000": 15200,
+        "30000": 11396,
+        "40000": 13056,
+        "40005": 1792,
+        "40006": 1952,
+        "41000": 5280,
+        "C": 36,
+        "c20000": 16,
+        "c30000": 20,
+        "i30000": 1540,
+        "i40000": 308,
+        "i40006": 232,
+        "i41000": 84,
+        "j40005": 192
+      },
+      "formato": "OLE",
+      "importacion_autorizada": false,
+      "raices": [
+        {
+          "codigo": "##",
+          "coincide": true,
+          "importe_declarado": "105379.34",
+          "suma": "105379.34"
+        }
+      ],
+      "relaciones": 152,
+      "relaciones_libres": 0,
+      "sha256": "80515c868a56a03bfab5fa21b51d88fc02a2c83f70d2fa73c23514236c7e2d25",
+      "variantes_parametricas": 0
+    },
+    "originals/17241456919/nativos/instalador-libre/oferta2.men": {
+      "clases": {
+        "0": 1,
+        "1": 7,
+        "3": 16,
+        "4": 1,
+        "6": 19,
+        "20": 29,
+        "40": 4
+      },
+      "conceptos": 77,
+      "conceptos_libres": 0,
+      "contraste_capitulos": {
+        "capitulo_coincide": 4
+      },
+      "discrepancias": [],
+      "flujos_raiz": {
+        "20000": 15200,
+        "30000": 11396,
+        "40000": 13056,
+        "40005": 1792,
+        "40006": 1952,
+        "41000": 5280,
+        "C": 36,
+        "c20000": 16,
+        "c30000": 20,
+        "i30000": 1540,
+        "i40000": 308,
+        "i40006": 232,
+        "i41000": 84,
+        "j40005": 192
+      },
+      "formato": "OLE",
+      "importacion_autorizada": false,
+      "raices": [
+        {
+          "codigo": "##",
+          "coincide": true,
+          "importe_declarado": "115406.99",
+          "suma": "115406.99"
+        }
+      ],
+      "relaciones": 152,
+      "relaciones_libres": 0,
+      "sha256": "fec2aa22207c1238b09dfbf9a933384f0ecdcd914d0ed5c8afdb43272ee8ae5b",
+      "variantes_parametricas": 0
+    },
+    "originals/17241456919/nativos/instalador-libre/oferta3.men": {
+      "clases": {
+        "0": 1,
+        "1": 7,
+        "3": 16,
+        "4": 1,
+        "6": 19,
+        "20": 29,
+        "40": 4
+      },
+      "conceptos": 77,
+      "conceptos_libres": 0,
+      "contraste_capitulos": {
+        "capitulo_coincide": 4
+      },
+      "discrepancias": [],
+      "flujos_raiz": {
+        "20000": 15200,
+        "30000": 11396,
+        "40000": 13056,
+        "40005": 1792,
+        "40006": 1952,
+        "41000": 5280,
+        "C": 36,
+        "c20000": 16,
+        "c30000": 20,
+        "i30000": 1540,
+        "i40000": 308,
+        "i40006": 232,
+        "i41000": 84,
+        "j40005": 192
+      },
+      "formato": "OLE",
+      "importacion_autorizada": false,
+      "raices": [
+        {
+          "codigo": "##",
+          "coincide": true,
+          "importe_declarado": "101673.94",
+          "suma": "101673.94"
+        }
+      ],
+      "relaciones": 152,
+      "relaciones_libres": 0,
+      "sha256": "2b992d403f409939fefb15fbbd0f61c01e79546a066db308485962b4fd81682b",
+      "variantes_parametricas": 0
+    },
+    "originals/17241456919/nativos/instalador-libre/script.men": {
+      "clases": {
+        "1": 5,
+        "2": 10,
+        "3": 10,
+        "4": 1,
+        "6": 13,
+        "20": 4,
+        "40": 39,
+        "41": 1
+      },
+      "conceptos": 83,
+      "conceptos_libres": 0,
+      "contraste_capitulos": {
+        "capitulo_coincide": 37,
+        "capitulo_con_variante_no_instanciada": 2
+      },
+      "discrepancias": [],
+      "flujos_raiz": {
+        "20000": 11300,
+        "30000": 12284,
+        "30001": 896,
+        "40000": 3744,
+        "40001": 18976,
+        "40002": 10624,
+        "40003": 736,
+        "40004": 576,
+        "40005": 960,
+        "40006": 2880,
+        "40061": 128,
+        "40101": 2112,
+        "C": 36,
+        "c20000": 16,
+        "c30000": 20,
+        "c30001": 20,
+        "i30000": 1660,
+        "i30001": 640,
+        "i40006": 320,
+        "i40061": 12,
+        "i40101": 128,
+        "j40000": 216,
+        "j40001": 88,
+        "j40002": 128,
+        "j40003": 32,
+        "j40004": 56,
+        "j40005": 112
+      },
+      "formato": "OLE",
+      "importacion_autorizada": false,
+      "raices": [
+        {
+          "codigo": "##",
+          "coincide": true,
+          "importe_declarado": "0.0",
+          "suma": "0.00"
+        }
+      ],
+      "relaciones": 113,
+      "relaciones_libres": 0,
+      "sha256": "a054bf16fac9c463cf5dba4645d14b97aaf8c980adaf5a1d5788f79bc30f680a",
+      "variantes_parametricas": 13
+    },
+    "originals/17241456919/nativos/instalador-libre/urba.men": {
+      "clases": {
+        "0": 4,
+        "1": 8,
+        "2": 10,
+        "3": 33,
+        "6": 25,
+        "40": 10
+      },
+      "conceptos": 90,
+      "conceptos_libres": 19,
+      "contraste_capitulos": {
+        "capitulo_coincide": 5
+      },
+      "discrepancias": [],
+      "flujos_raiz": {
+        "20000": 31300,
+        "30000": 16132,
+        "30001": 4144,
+        "40000": 6080,
+        "40004": 6048,
+        "40005": 2272,
+        "40006": 2400,
+        "40007": 1216,
+        "40101": 9664,
+        "41000": 4640,
+        "C": 36,
+        "c20000": 16,
+        "c30000": 20,
+        "c30001": 20,
+        "i30000": 1800,
+        "i30001": 2960,
+        "i40004": 436,
+        "i40005": 340,
+        "i40006": 436,
+        "i40101": 592,
+        "j40000": 200,
+        "j40007": 32,
+        "j41000": 144
+      },
+      "formato": "OLE",
+      "importacion_autorizada": false,
+      "raices": [
+        {
+          "codigo": "##",
+          "coincide": true,
+          "importe_declarado": "215054.19",
+          "suma": "215054.19"
+        }
+      ],
+      "relaciones": 186,
+      "relaciones_libres": 127,
+      "sha256": "5e165e08901a71836becb45311fc4006da66430ff5f1c42a00028ed39b1864ef",
+      "variantes_parametricas": 0
+    },
+    "originals/17241456919/nativos/publico-2/menfis7.men": {
+      "estado": "sin lector contrastado",
+      "formato": "Jet/Access",
+      "importacion_autorizada": false,
+      "sha256": "91e50fe9ea814a8a94de4eb693544739b7d3b2b8f759a8681b0ea7491a5b1b45"
+    }
+  },
+  "presto": {
+    "originals/17193525454/prest-emt-montalban-2025/Montalban_Presto_BC3/APARCAMIENTO MONTALBÁN_V03/APARCAMIENTO MONTALBÁN_V03.Presto": {
+      "clase_naturaleza": {
+        "4/0": 80,
+        "5/0": 651,
+        "6/1": 78,
+        "7/2": 130,
+        "8/3": 699,
+        "9/0": 10,
+        "None/0": 1
+      },
+      "clase_naturaleza_desviaciones": 0,
+      "fechas": {
+        "ambas_ausentes": 10,
+        "ausente_nativo": 12,
+        "coincide": 1639
+      },
+      "fechas_codigo_y_textos": {
+        "ambas_ausentes": 10,
+        "coincide": 1639
+      },
+      "fechas_tabla_fases": {
+        "1": 1,
+        "2": 3,
+        "3": 36,
+        "4": 707,
+        "5": 36
+      },
+      "fechas_validas": 1656,
+      "identidades": {
+        "codigo_y_textos": 1649,
+        "sin_bc3": 19
+      },
+      "importacion_autorizada": false,
+      "max_fecha": "2024-04-18",
+      "min_fecha": "2008-09-15",
+      "raices": [
+        {
+          "capitulos": 16,
+          "codigo": "30",
+          "coincide": true,
+          "declarado": "9100053.41",
+          "suma": "9100053.41"
+        }
+      ],
+      "registros": 1668,
+      "relaciones": 3711,
+      "relaciones_con_referencia_completa": 3711,
+      "relaciones_fase_clase": {
+        "1": 686
+      },
+      "sha256": "05918b45eef21778693dcd539ead2bd0e4377843dfdc40acfe9340d62182bb91",
+      "sha256_bc3": "7075160af206c1c665b2b3032185a7ae4274c8a7a8968fcda42b273e7a685862"
+    }
+  }
+}
