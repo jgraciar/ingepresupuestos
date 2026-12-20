@@ -1,0 +1,81 @@
+name: Muestras Menfis de ADIF y AOPJA
+on:
+  push:
+    branches: [diagnostico-descarga-obras-oficiales]
+    paths: ['.github/workflows/muestras-menfis-adif-aopja.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fuentes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Descargar documentación oficial accesible
+        run: |
+          python - <<'PY'
+          import urllib.request, urllib.parse, http.cookiejar, pathlib, hashlib, re, json, zipfile, io, email
+          from concurrent.futures import ThreadPoolExecutor
+          out=pathlib.Path('evidencia-menfis'); out.mkdir(exist_ok=True)
+          maxsize=150*1024*1024
+          base='https://oan.adif.es/index.php/s/aSWhD56UqfLRKUf'
+          sources=[
+            ('adif-nota','https://contrataciondelestado.es/wps/wcm/connect/PLACE_es/Site/area/docAccCmpnt?DocumentIdParam=82dec6e5-30d2-40fa-8de0-be51a04d41eb&cmpntname=GetDocumentsById&source=library&srv=cmpnt'),
+            ('adif-menfis',base),
+            ('aopja','https://www.juntadeandalucia.es/sites/default/files/inline-files/2025/02/BBDD_parametrica_AOPJA_BC3_1.zip')
+          ]
+          def fetch(opener,url):
+            with opener.open(urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0'}),timeout=45) as f:
+              b=f.read(maxsize+1)
+              if len(b)>maxsize: raise ValueError('size cap')
+              return b,f.geturl(),f.headers
+          def sha(b): return hashlib.sha256(b).hexdigest()
+          def one(item):
+            key,url=item; row={'key':key,'source_url':url}
+            try:
+              opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+              b,final,h=fetch(opener,url)
+              if key=='adif-menfis' and ('html' in h.get('Content-Type','').lower() or b[:200].lower().find(b'<html')>=0):
+                page=b.decode('utf-8',errors='replace')
+                row['public_page_sha256']=sha(b)
+                row['public_page_title']=re.findall(r'<title[^>]*>(.*?)</title>',page,re.I|re.S)[:1]
+                row['public_page_indicators']=[s for s in ['download','Download','Descargar','password','expired','caducado','not found','no longer available'] if s.lower() in page.lower()]
+                # Only request the share's normal public download if the page offers it.
+                if re.search(r'(?i)type\s*=\s*["\x27]password',page) or not re.search(r'(?i)(downloadURL|downloadButton|download-button|download-link|/download|descargar)',page):
+                  raise ValueError('No verified public download control, or password required')
+                b,final,h=fetch(opener,base+'/download')
+              row.update(final_url=final,bytes=len(b),sha256=sha(b),header=b[:48].hex(),mime=h.get('Content-Type'))
+              if zipfile.is_zipfile(io.BytesIO(b)):
+                with zipfile.ZipFile(io.BytesIO(b)) as z:
+                  row['members']=[{'name':i.filename,'bytes':i.file_size} for i in z.infolist() if not i.is_dir()]
+                  row['technical_members']=[]
+                  for i in z.infolist():
+                    ext=pathlib.PurePosixPath(i.filename).suffix.lower()
+                    if i.is_dir() or ext not in ('.men','.mez','.mec','.bc3','.pdf','.dbd','.dat','.idx','.zip'): continue
+                    if i.file_size>maxsize: continue
+                    d=z.read(i); m={'name':i.filename,'bytes':len(d),'sha256':sha(d),'header':d[:48].hex()}
+                    if ext=='.bc3':
+                      s=d.decode('cp1252',errors='replace'); m['bc3_v']=s.splitlines()[:1]
+                    if ext=='.zip' and zipfile.is_zipfile(io.BytesIO(d)):
+                      with zipfile.ZipFile(io.BytesIO(d)) as q: m['inner_members']=[{'name':j.filename,'bytes':j.file_size} for j in q.infolist() if not j.is_dir()]
+                    row['technical_members'].append(m)
+                name=key+'.zip'
+              elif b.startswith(b'%PDF-'): name=key+'.pdf'
+              elif b.startswith(bytes.fromhex('d0cf11e0a1b11ae1')) or b[4:20] in (b'Standard Jet DB\x00',b'Standard ACE DB\x00'):
+                msg=email.message_from_string('Content-Disposition: '+h.get('Content-Disposition',''))
+                name=key+'-'+(pathlib.PurePath(msg.get_filename() or 'original.men').name)
+              else:
+                raise ValueError('Response not a verified ZIP, PDF or recognized native container')
+              (out/name).write_bytes(b); row['saved']=name
+            except Exception as e: row['error']=str(e)
+            print(json.dumps(row,ensure_ascii=False),flush=True);return row
+          with ThreadPoolExecutor(max_workers=3) as pool: rows=list(pool.map(one,sources))
+          (out/'inventario.json').write_text(json.dumps(rows,ensure_ascii=False,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fuentes-menfis-adif-aopja
+          path: evidencia-menfis/
+          retention-days: 7
+          if-no-files-found: warn
