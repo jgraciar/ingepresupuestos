@@ -27,7 +27,8 @@ jobs:
             try:
               res=page.goto(url,wait_until='domcontentloaded',timeout=45000);r['status']=res.status
               if res.status in (401,403,429):raise ValueError('Access denied')
-              el=page.locator('a').filter(has_text=re.compile(r'^Aurrekontua pzh eta bc3 formatuan\.zip$',re.I))
+              page.get_by_text('Ficheros',exact=True).first.click(timeout=15000)
+              el=page.locator('a:visible').filter(has_text=re.compile(r'^Aurrekontua pzh eta bc3 formatuan\.zip$',re.I))
               if el.count()==0:raise ValueError('Public file not found')
               r['element']=el.first.evaluate('(e)=>e.outerHTML')
               print(r['element'],flush=True)
