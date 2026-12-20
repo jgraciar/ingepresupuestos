@@ -131,7 +131,10 @@ def _modelo_presupuesto(conn, pid, *, permitir_mediciones_equivalentes=False):
     # para resolver los auxiliares enlazados, sin incorporarlos al PEM.
     origenes={p['id']:codigo_origen(p['especificaciones']) for p in
               conn.execute('SELECT id,especificaciones FROM partidas WHERE proyecto_id=?',(pid,))}
-    codigos=CodigosBC3(origenes.values(),reservados=['OBRA'])
+    procedencias=[r[0] for r in conn.execute(
+        'SELECT ai.codigo_bc3_origen FROM acu_items ai JOIN partidas p ON p.id=ai.partida_id '
+        'WHERE p.proyecto_id=? AND ai.codigo_bc3_origen IS NOT NULL',(pid,))]
+    codigos=CodigosBC3(origenes.values(),reservados=['OBRA'],recursos=procedencias)
     aux_codigos={}
     sub_codigos={}
     # Los códigos generados son inequívocos incluso si los ítems se repiten

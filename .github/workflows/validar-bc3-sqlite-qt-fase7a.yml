@@ -1,10 +1,12 @@
 name: Validar integración SQLite y Qt de BC3 (7A)
 on:
   push:
-    branches: [fase7a-bc3-sqlite-qt, desarrollo-principal-integrado]
+    branches: [fase7a-bc3-sqlite-qt, fase7a-bc3-procedencia, desarrollo-principal-integrado]
     paths:
       - 'core/bc3_*.py'
       - 'core/database.py'
+      - 'core/importer.py'
+      - 'core/subpartidas.py'
       - 'views/exportar_view.py'
       - 'views/main_window.py'
       - 'resources/i18n/*.json'
@@ -43,7 +45,7 @@ jobs:
       - name: Ciclo SQLite, relectura, permisos y Qt
         run: python -m pytest tests/test_bc3_sqlite_qt.py -q -rs --junitxml=bc3-sqlite-qt.xml
       - name: Comprobar ejecución sin omisiones
-        run: python -c "import xml.etree.ElementTree as ET; cs=list(ET.parse('bc3-sqlite-qt.xml').iter('testcase')); assert len(cs)==8,len(cs); assert not [(c.get('name'),t) for c in cs for t in ('skipped','failure','error') if c.find(t) is not None]"
+        run: python -c "import xml.etree.ElementTree as ET; cs=list(ET.parse('bc3-sqlite-qt.xml').iter('testcase')); assert len(cs)==11,len(cs); assert not [(c.get('name'),t) for c in cs for t in ('skipped','failure','error') if c.find(t) is not None]"
       - name: Regresión del serializador, importador y traducciones
         run: python -m pytest tests/test_bc3_serializacion.py tests/test_importador_bc3.py tests/test_i18n.py -q -rs --junitxml=bc3-regresion.xml
       - uses: actions/upload-artifact@v4

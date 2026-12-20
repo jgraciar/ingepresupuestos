@@ -1308,9 +1308,9 @@ def guardar_importacion(info: dict, partidas_data: list, acus_data: dict = None,
             it['recurso_id'] = rec_id
             conn.execute(
                 "INSERT INTO acu_items (partida_id, recurso_id, cuadrilla, "
-                "cantidad, precio) VALUES (?,?,?,?,?)",
+                "cantidad, precio, codigo_bc3_origen) VALUES (?,?,?,?,?,?)",
                 (part_id, rec_id, it['cuadrilla'], it['cantidad'],
-                 it.get('precio', 0) or 0)
+                 it.get('precio', 0) or 0, it.get('codigo_bc3_origen'))
             )
 
     # Rellenar precios faltantes desde otros acu_items del mismo recurso

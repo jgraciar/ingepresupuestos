@@ -180,3 +180,105 @@ def test_exportar_desde_qt(obra,tmp_path,monkeypatch):
         assert leer_bc3(str(destino))['conceptos']['OBRA']['precio']==35.0
     finally:
         vista.close()
+
+
+def test_migracion_procedencia_idempotente(obra):
+    db,pid,p,_,_=obra
+    # El seed histórico se migra sin inventar procedencias anteriores.
+    conn=db.get_db()
+    try:
+        cols=[r[1] for r in conn.execute('PRAGMA table_info(acu_items)')]
+        assert cols.count('codigo_bc3_origen')==1
+        assert all(it['codigo_bc3_origen'] is None for it in db.get_acu_items(conn,p)[0])
+        conn.execute("UPDATE acu_items SET codigo_bc3_origen='MO_ORIGINAL' WHERE partida_id=?",(p,))
+        conn.commit()
+    finally:
+        conn.close()
+    db.init_db()
+    conn=db.get_db()
+    try:
+        assert all(it['codigo_bc3_origen']=='MO_ORIGINAL' for it in db.get_acu_items(conn,p)[0])
+    finally:
+        conn.close()
+
+
+def test_procedencia_distinta_catalogo_compartido(obra,tmp_path):
+    from decimal import Decimal as D
+    from core.bc3_exporter import Concepto,Componente,Medicion,guardar_bc3
+    from core.bc3_importer import leer_bc3,guardar_presupuesto_bc3
+    from core.bc3_presupuesto import exportar_presupuesto_bc3
+    db,_,p_dest,_,_=obra
+    registros=[]
+    for n,codigos in enumerate([('MAT_A','MAT_B'),('MAT_C','MAT_D')]):
+        a,b=codigos
+        ruta=tmp_path/f'origen-{n}.bc3'
+        guardar_bc3(ruta,[
+            Concepto('OBRA##','','Obra de alias',D(15)),
+            Concepto('P1','ud','Partida alias',D(15)),
+            Concepto(a,'ud','Material alias compartido',D(5),3),
+            Concepto(b,'ud','Material alias compartido',D(5),3),
+        ],{'OBRA':[Componente('P1')],
+           'P1':[Componente(a),Componente(b,cantidad=D(2))]},
+          [Medicion('OBRA','P1',(1,),D(1))])
+        nuevo,_,_=guardar_presupuesto_bc3(str(ruta))
+        conn=db.get_db()
+        try:
+            part=conn.execute('SELECT id FROM partidas WHERE proyecto_id=? AND es_titulo=0',(nuevo,)).fetchone()[0]
+            filas,_=db.get_acu_items(conn,part)
+            assert {it['codigo_bc3_origen'] for it in filas}==set(codigos)
+            assert len({it['recurso_id'] for it in filas})==1
+            registros.append((nuevo,part,filas[0]['recurso_id'],codigos))
+        finally:
+            conn.close()
+    assert registros[0][2]==registros[1][2]
+    for n,(nuevo,part,rid,codigos) in enumerate(registros):
+        p=tmp_path/f'exportado-{n}.bc3'
+        exportar_presupuesto_bc3(nuevo,p)
+        m=leer_bc3(str(p))
+        assert m['conceptos']['OBRA']['precio']==15
+        assert {it[0] for it in m['descomp']['P1']}==set(codigos)
+    # Copia de un análisis entre proyectos: cada línea conserva su alias.
+    conn=db.get_db()
+    try:
+        destino=conn.execute('SELECT proyecto_id FROM partidas WHERE id=?',(p_dest,)).fetchone()[0]
+        conn.execute('DELETE FROM acu_items WHERE partida_id=?',(p_dest,))
+        pool=db.acu_de_pool(conn,'proyecto',registros[0][1])
+        assert db.copiar_items_acu(conn,p_dest,pool['items'],proyecto_id=destino)==2
+        assert {it['codigo_bc3_origen'] for it in db.get_acu_items(conn,p_dest)[0]}==set(registros[0][3])
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def test_procedencia_colision_anotacion_reversible(obra,tmp_path):
+    from core.bc3_presupuesto import exportar_presupuesto_bc3
+    from core.bc3_importer import leer_bc3,guardar_presupuesto_bc3
+    from core.bc3_codigos import origen_recurso
+    db,pid,p,_,_=obra
+    conn=db.get_db()
+    try:
+        # Un concepto de recurso no puede compartir código visible con el capítulo.
+        ids=[r[0] for r in conn.execute('SELECT id FROM acu_items WHERE partida_id=? ORDER BY id',(p,))]
+        conn.execute('UPDATE acu_items SET codigo_bc3_origen=? WHERE id=?',('CAP-ALB',ids[0]))
+        conn.execute('UPDATE acu_items SET codigo_bc3_origen=? WHERE id=?',('R1',ids[1]))
+        conn.commit()
+    finally:
+        conn.close()
+    primera=tmp_path/'colision.bc3'
+    exportar_presupuesto_bc3(pid,primera)
+    m=leer_bc3(str(primera))
+    visibles={h for h,*_ in m['descomp']['E07LAD001']}
+    assert 'CAP-ALB' not in visibles and 'R1' in visibles
+    assert {origen_recurso(m,h) for h in visibles}=={'CAP-ALB','R1'}
+    nuevo,_,_=guardar_presupuesto_bc3(str(primera))
+    conn=db.get_db()
+    try:
+        q=conn.execute('SELECT id FROM partidas WHERE proyecto_id=? AND es_titulo=0',(nuevo,)).fetchone()[0]
+        assert {it['codigo_bc3_origen'] for it in db.get_acu_items(conn,q)[0]}=={'CAP-ALB','R1'}
+    finally:
+        conn.close()
+    segunda=tmp_path/'colision-reexportada.bc3'
+    exportar_presupuesto_bc3(nuevo,segunda)
+    m=leer_bc3(str(segunda))
+    assert m['conceptos']['OBRA']['precio']==35
+    assert {origen_recurso(m,h) for h,*_ in m['descomp']['E07LAD001']}=={'CAP-ALB','R1'}

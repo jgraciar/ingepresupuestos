@@ -1165,8 +1165,14 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
 
     }
     recursos = list(recursos_uniq.values())
-    _asignar_codigos(recursos, [it for a in [*acus.values(), *auxiliares.values()]
-                                for it in a['items']])
+    lineas = [it for a in [*acus.values(), *auxiliares.values()] for it in a['items']]
+    from core.bc3_codigos import origen_recurso
+    for it in lineas:
+        cod = it['codigo_bc3']
+        # No atribuir una procedencia de concepto real al CI sintético de K.
+        if cod in c:
+            it['codigo_bc3_origen'] = origen_recurso(bc3, cod)
+    _asignar_codigos(recursos, lineas)
     return info, partidas, acus, recursos, (metrados or None)
 
 
@@ -1235,9 +1241,9 @@ def _guardar_auxiliares_bc3(conn, pid, info, acus):
                 conn, importer._pad_codigo(it['codigo']), it['descripcion'],
                 it['tipo'], it['unidad'], it['precio'], scope_map=scope)
             lid = conn.execute("INSERT INTO acu_items (partida_id,recurso_id,cuadrilla,"
-                         "cantidad,precio,orden) VALUES (?,?,?,?,?,?)",
+                         "cantidad,precio,orden,codigo_bc3_origen) VALUES (?,?,?,?,?,?,?)",
                          (sid, rid, it['cuadrilla'], it['cantidad'],
-                          it['precio'], orden)).lastrowid
+                          it['precio'], orden, it.get('codigo_bc3_origen'))).lastrowid
             if it['codigo_bc3'] in auxiliares:
                 pendientes.append((sid, lid, it, True))
         pu = _recalcular_pu(conn, sid)

@@ -469,7 +469,8 @@ def init_db():
             partida_id INTEGER NOT NULL REFERENCES partidas(id) ON DELETE CASCADE,
             recurso_id INTEGER NOT NULL REFERENCES recursos(id),
             cuadrilla REAL DEFAULT 0,
-            cantidad REAL DEFAULT 0
+            cantidad REAL DEFAULT 0,
+            codigo_bc3_origen TEXT
         );
         CREATE TABLE IF NOT EXISTS configuracion (
             clave TEXT PRIMARY KEY,
@@ -920,6 +921,11 @@ def init_db():
             conn.commit()
         except Exception:
             pass  # columna ya existe
+    # Código FIEBDC de esta aparición, independiente del catálogo compartido.
+    # No reconstruirlo a partir de códigos internos en bases anteriores.
+    if 'codigo_bc3_origen' not in {r[1] for r in conn.execute('PRAGMA table_info(acu_items)')}:
+        conn.execute('ALTER TABLE acu_items ADD COLUMN codigo_bc3_origen TEXT')
+        conn.commit()
     # ── Series de índices unificados (RJ 016-2026-INEI) ──────────────────
     # Las tres tablas de índices nacieron sin columna `serie` porque solo
     # existía la base Julio 1992. Con la base Diciembre 2025 el mismo código
@@ -1834,7 +1840,7 @@ def get_acu_items(conn, part_id: int) -> list[dict]:
                   COALESCE(sp.descripcion, r.descripcion) AS descripcion, r.tipo,
                   COALESCE(sp.unidad, r.unidad) AS unidad, r.indice_inei,
                   COALESCE(ai.precio, r.precio, 0) as precio,
-                  r.precio as precio_catalogo, ai.sub_partida_id
+                  r.precio as precio_catalogo, ai.sub_partida_id, ai.codigo_bc3_origen
            FROM acu_items ai
            JOIN recursos r ON r.id = ai.recurso_id
            LEFT JOIN partidas sp ON sp.id = ai.sub_partida_id
@@ -2130,7 +2136,7 @@ def acu_de_pool(conn, origen: str, ref_id: int) -> dict | None:
     if not p:
         return None
     items = conn.execute(
-        "SELECT recurso_id, cuadrilla, cantidad, precio, sub_partida_id, desperdicio "
+        "SELECT recurso_id, cuadrilla, cantidad, precio, sub_partida_id, desperdicio, codigo_bc3_origen "
         "FROM acu_items WHERE partida_id=? ORDER BY id", (ref_id,)).fetchall()
     return {'rendimiento': p['rendimiento'],
             'costo_unitario': p['precio_unitario'],
@@ -2163,7 +2169,8 @@ def copiar_items_acu(conn, partida_id: int, items, *, proyecto_id: int,
             if enlazar_copia(conn, partida_id, it['sub_partida_id'],
                              it.get('cantidad') or 0, proyecto_id,
                              solo_estructura=solo_estructura, recurso_id=rid,
-                             orden=it.get('orden')):
+                             orden=it.get('orden'),
+                             codigo_bc3_origen=it.get('codigo_bc3_origen')):
                 n += 1
             continue
         precio = precio_recurso_en_proyecto(conn, proyecto_id, rid)
@@ -2176,9 +2183,9 @@ def copiar_items_acu(conn, partida_id: int, items, *, proyecto_id: int,
                     precio = 0.0
         conn.execute(
             "INSERT INTO acu_items (partida_id, recurso_id, cuadrilla, cantidad, precio,"
-            " desperdicio) VALUES (?,?,?,?,?,?)",
+            " desperdicio, codigo_bc3_origen) VALUES (?,?,?,?,?,?,?)",
             (partida_id, rid, it.get('cuadrilla') or 0, it.get('cantidad') or 0,
-             precio, it.get('desperdicio') or 0))
+             precio, it.get('desperdicio') or 0, it.get('codigo_bc3_origen')))
         n += 1
     return n
 

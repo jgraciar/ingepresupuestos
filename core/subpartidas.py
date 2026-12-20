@@ -133,7 +133,7 @@ def crear_desde_partida(conn, proyecto_id, part_id) -> int:
         raise ValueError(tr("Elija una partida con análisis de costos."))
     items = conn.execute(
         "SELECT ai.recurso_id, ai.cuadrilla, ai.cantidad, ai.sub_partida_id,"
-        "       ai.desperdicio,"
+        "       ai.desperdicio, ai.codigo_bc3_origen,"
         "       COALESCE(ai.precio, r.precio) AS precio FROM acu_items ai"
         " JOIN recursos r ON r.id = ai.recurso_id WHERE ai.partida_id=?"
         " ORDER BY ai.id", (part_id,)).fetchall()
@@ -176,23 +176,24 @@ def validar_enlace(conn, part_id, sub_id):
         raise ValueError(tr("El enlace produciría un ciclo entre sub-partidas."))
 
 
-def enlazar(conn, part_id, sub_id, cantidad=1.0, orden=None, *, recurso_id=None) -> int:
+def enlazar(conn, part_id, sub_id, cantidad=1.0, orden=None, *, recurso_id=None,
+            codigo_bc3_origen=None) -> int:
     """Agrega la sub-partida como línea del ACU. No recalcula el PU."""
     validar_enlace(conn, part_id, sub_id)
     pu = conn.execute("SELECT precio_unitario FROM partidas WHERE id=?",
                       (sub_id,)).fetchone()[0] or 0
     return conn.execute(
         "INSERT INTO acu_items (partida_id, recurso_id, cuadrilla, cantidad,"
-        " precio, orden, sub_partida_id) VALUES (?,?,0,?,?,?,?)",
+        " precio, orden, sub_partida_id, codigo_bc3_origen) VALUES (?,?,0,?,?,?,?,?)",
         (part_id, recurso_id if recurso_id is not None else recurso_subpartida(conn),
-         cantidad, pu, orden, sub_id)).lastrowid
+         cantidad, pu, orden, sub_id, codigo_bc3_origen)).lastrowid
 
 
 def _firma(items) -> list:
     from core.database import _desp_item
     return sorted((i['recurso_id'], dict(i).get('sub_partida_id') or 0,
                    round(i['cantidad'] or 0, 6),
-                   round(_desp_item(i), 6)) for i in items)
+                   round(_desp_item(i), 6), dict(i).get('codigo_bc3_origen') or '') for i in items)
 
 
 def _gemela(conn, proyecto_id, descripcion, unidad, items):
@@ -200,7 +201,7 @@ def _gemela(conn, proyecto_id, descripcion, unidad, items):
     (los precios los pone el proyecto). None si no hay."""
     firma = _firma(items)
     for sid in _buscar(conn, proyecto_id, descripcion, unidad):
-        if _firma(conn.execute("SELECT recurso_id, cantidad, desperdicio, sub_partida_id FROM acu_items"
+        if _firma(conn.execute("SELECT recurso_id, cantidad, desperdicio, sub_partida_id, codigo_bc3_origen FROM acu_items"
                                " WHERE partida_id=?", (sid,)).fetchall()) == firma:
             return sid
     return None
@@ -231,12 +232,13 @@ def traer(conn, sub_id, proyecto_id, solo_estructura=False, _camino=frozenset())
 
 
 def enlazar_copia(conn, part_id, sub_id, cantidad, proyecto_id,
-                  solo_estructura=False, orden=None, recurso_id=None) -> bool:
+                  solo_estructura=False, orden=None, recurso_id=None, codigo_bc3_origen=None) -> bool:
     """Copia un enlace, incluyendo su árbol de auxiliares cuando sea necesario."""
     sid = traer(conn, sub_id, proyecto_id, solo_estructura)
     if sid is None:
         return False
-    enlazar(conn, part_id, sid, cantidad, orden, recurso_id=recurso_id)
+    enlazar(conn, part_id, sid, cantidad, orden, recurso_id=recurso_id,
+            codigo_bc3_origen=codigo_bc3_origen)
     return True
 
 
