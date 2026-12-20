@@ -1,0 +1,85 @@
+name: Contraste binario BCC GG BI IVA
+on:
+  push:
+    branches: [diagnostico-descarga-obras-oficiales]
+    paths: ['.github/workflows/contraste-bcc-gg-bi-iva.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  contraste:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: basque-culinary-lotes-1-2
+          path: bcc
+          run-id: 50694811804
+          github-token: ${{ github.token }}
+      - name: Comparar binarios con valores PDF y registros BC3
+        run: |
+          python - <<'PY'
+          import zipfile,pathlib,struct,hashlib,json
+          from decimal import Decimal
+          folder=pathlib.Path('bcc')
+          out=pathlib.Path('evidencia-bcc-contraste');out.mkdir()
+          targets={
+            'lote1':{'PEM':'2139239.46','GG':'278101.13','BI':'128354.37','PEC':'2545694.96','IVA':'407311.19','TOTAL':'2953006.15'},
+            'lote2':{'PEM':'4744415.45','GG':'616774.01','BI':'284664.93','PEC':'5645854.39','IVA':'903336.70','TOTAL':'6549191.09'}
+          }
+          pct={'GG':'13','BI':'6','IVA':'16'}
+          def offsets(data,pattern):
+            hits=[];p=-1
+            while True:
+              p=data.find(pattern,p+1)
+              if p<0:return hits
+              hits.append(p)
+          rows=[]
+          for prefix,values in targets.items():
+            bc3=folder/(prefix+'-bc3.zip')
+            with zipfile.ZipFile(bc3) as z:
+              for n in z.namelist():
+                if n.lower().endswith('.bc3'):
+                  lines=z.read(n).decode('cp1252',errors='replace').splitlines()
+                  r={'file':n,'root_K_V':[x[:800] for x in lines if x.startswith(('~K|','~V|'))],'root_concepts':[x[:600] for x in lines if x.startswith('~C|') and '##|' in x[:150]]}
+                  rows.append(r);print(json.dumps(r,ensure_ascii=False),flush=True)
+            for path in folder.glob(prefix+'-*.zip'):
+              with zipfile.ZipFile(path) as z:
+                for n in z.namelist():
+                  if not n.lower().endswith(('.prestoobra','.pzh')):continue
+                  b=z.read(n);r={'file':n,'bytes':len(b),'sha256':hashlib.sha256(b).hexdigest(),'header':b[:64].hex(),'amounts':{},'percent_triplets':[]}
+                  for field,val in values.items():
+                    x=Decimal(val)
+                    variants={'f64':struct.pack('<d',float(x)),'f32':struct.pack('<f',float(x)),'cents32':struct.pack('<i',int(x*100)),'cents64':struct.pack('<q',int(x*100))}
+                    hits={}
+                    for typ,pat in variants.items():
+                      o=offsets(b,pat)
+                      if o:hits[typ]={'count':len(o),'first_offsets':o[:40]}
+                    if hits:r['amounts'][field]=hits
+                  for form in ['f64','f32','i32','ratio64','ratio32']:
+                    patterns={}
+                    for f,v in pct.items():
+                      val=float(v)
+                      patterns[f]=struct.pack('<i',int(val)) if form=='i32' else struct.pack('<d' if form.endswith('64') else '<f',val/100 if form.startswith('ratio') else val)
+                    hits={f:offsets(b,pat) for f,pat in patterns.items()}
+                    # Proximity alone is not field identification; retain as hypotheses.
+                    from bisect import bisect_left,bisect_right
+                    triples=[]
+                    for gg in hits['GG']:
+                      candidates_bi=hits['BI'][bisect_left(hits['BI'],gg-64):bisect_right(hits['BI'],gg+64)]
+                      candidates_iva=hits['IVA'][bisect_left(hits['IVA'],gg-64):bisect_right(hits['IVA'],gg+64)]
+                      for bi in candidates_bi:
+                        for iva in candidates_iva:
+                          if max(gg,bi,iva)-min(gg,bi,iva)<=64:triples.append([gg,bi,iva])
+                      if len(triples)>100:break
+                    if triples:r['percent_triplets'].append({'encoding':form,'count_at_least':len(triples),'examples':triples[:50]})
+                  rows.append(r);print(json.dumps(r,ensure_ascii=False),flush=True)
+          (out/'contraste.json').write_text(json.dumps(rows,ensure_ascii=False,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: contraste-bcc-campos-economicos
+          path: evidencia-bcc-contraste/
+          retention-days: 7
