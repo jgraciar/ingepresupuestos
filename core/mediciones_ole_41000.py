@@ -66,44 +66,32 @@ def _formula(texto):
     return lambda dimensiones: calcular(nodo, dict(zip('abcdp', (*dimensiones, _PI))))
 
 
-def leer_lineas_41000(v):
-    """Devuelve detalle y conciliación a dos decimales para una variante verificada.
+def calcular_filas_41000(mascara, entradas, decimales=2):
+    """Calcula filas (marca, cuatro Decimal/None, comentario bytes).
 
-    La cabecera contiene máscara de columnas, contador de filas, 16 bytes
-    aún no interpretados (cero en esta variante) y el total binario. Siguen
-    una marca por fila, columnas de doubles y comentarios terminados en NUL.
+    Uso compartido por el lector y la revisión editable. No se asigna
+    semántica adicional a G/P ni se alteran los ceros de origen.
     """
-    if not isinstance(v, bytes) or not 33 <= len(v) <= LIMITE or v[:3] != b'\x01\x02\x03':
-        raise ValueError('Cabecera de líneas no contrastada.')
-    mascara = v[3]
-    if mascara not in (1, 3, 7, 11, 15) or v[8:24] != bytes(16):
-        raise ValueError('Variante de líneas no contrastada.')
-    n = struct.unpack_from('<I', v, 4)[0]
-    columnas = [k for k in range(4) if mascara & (1 << k)]
-    inicio = 32 + n
-    fin = inicio + 8 * n * len(columnas)
-    if not 1 <= n <= _MAX_LINEAS or fin + n > len(v):
-        raise ValueError('Número de líneas o dimensiones incoherente.')
-    marcas = v[32:inicio]
-    textos = v[fin:].split(b'\0', n)
-    if len(textos) != n + 1 or textos[-1]:
-        raise ValueError('Comentarios de líneas incoherentes.')
-    cantidad = _valor(v, 24)
-    valores = [[_valor(v, inicio + 8 * (i * n + j)) for j in range(n)]
-               for i in range(len(columnas))]
+    if (mascara not in (1, 3, 7, 11, 15) or type(decimales) is not int
+            or not 0 <= decimales <= 6 or not 1 <= len(entradas) <= _MAX_LINEAS):
+        raise ValueError('Configuración de líneas no contrastada.')
     filas = []
-    formula = None
-    formula_texto = None
+    formula = formula_texto = None
     formulas = 0
-
+    unidad = D(1).scaleb(-decimales)
     try:
         with localcontext() as ctx:
             ctx.prec = 64
             brutos = []
-            for j, (marca, texto, dims) in enumerate(zip(marcas, textos, zip(*valores))):
-                completa = [None] * 4
-                for k, valor in zip(columnas, dims):
-                    completa[k] = valor
+            for j, (marca, completa, texto) in enumerate(entradas):
+                if (len(completa) != 4 or not isinstance(texto, bytes) or b'\0' in texto
+                        or len(texto) > LIMITE
+                        or any((x is None) != (not mascara & (1 << k))
+                               for k, x in enumerate(completa))
+                        or any(not isinstance(x,D) or not x.is_finite() or abs(x)>D('1e15')
+                               for x in completa if x is not None)):
+                    raise ValueError('Dimensiones o comentario incoherentes.')
+                dims = [x for x in completa if x is not None]
                 if marca in (ord('G'), ord('P')):
                     if any(dims) or (marca == ord('G') and formula is not None):
                         raise ValueError('Marca de línea con dimensiones o fórmula no contrastadas.')
@@ -133,15 +121,50 @@ def leer_lineas_41000(v):
                     'comentario_hex': texto.hex(),
                     'formula_hex': formula_texto.hex() if formula_texto is not None else None,
                     'parcial_bruto': str(parcial),
-                    'parcial_redondeado': str(parcial.quantize(_CENT, rounding=ROUND_HALF_UP)),
+                    'parcial_redondeado': str(parcial.quantize(unidad, rounding=ROUND_HALF_UP)),
                 })
             if formula is not None:
                 raise ValueError('Grupo de fórmula sin cierre contrastado.')
-            por_fila = sum((x.quantize(_CENT, rounding=ROUND_HALF_UP) for x in brutos), D(0))
-            al_final = sum(brutos, D(0)).quantize(_CENT, rounding=ROUND_HALF_UP)
-            objetivo = cantidad.quantize(_CENT, rounding=ROUND_HALF_UP)
+            por_fila = sum((x.quantize(unidad, rounding=ROUND_HALF_UP) for x in brutos), D(0))
+            al_final = sum(brutos, D(0)).quantize(unidad, rounding=ROUND_HALF_UP)
     except (DecimalException, UnicodeError, RecursionError, OverflowError) as exc:
         raise ValueError('Cálculo de líneas no contrastado.') from exc
+    return filas, formulas, por_fila, al_final
+
+
+def leer_lineas_41000(v):
+    """Devuelve detalle y conciliación a dos decimales para una variante verificada.
+
+    La cabecera contiene máscara de columnas, contador de filas, 16 bytes
+    aún no interpretados (cero en esta variante) y el total binario. Siguen
+    una marca por fila, columnas de doubles y comentarios terminados en NUL.
+    """
+    if not isinstance(v, bytes) or not 33 <= len(v) <= LIMITE or v[:3] != b'\x01\x02\x03':
+        raise ValueError('Cabecera de líneas no contrastada.')
+    mascara = v[3]
+    if mascara not in (1, 3, 7, 11, 15) or v[8:24] != bytes(16):
+        raise ValueError('Variante de líneas no contrastada.')
+    n = struct.unpack_from('<I', v, 4)[0]
+    columnas = [k for k in range(4) if mascara & (1 << k)]
+    inicio = 32 + n
+    fin = inicio + 8 * n * len(columnas)
+    if not 1 <= n <= _MAX_LINEAS or fin + n > len(v):
+        raise ValueError('Número de líneas o dimensiones incoherente.')
+    marcas = v[32:inicio]
+    textos = v[fin:].split(b'\0', n)
+    if len(textos) != n + 1 or textos[-1]:
+        raise ValueError('Comentarios de líneas incoherentes.')
+    cantidad = _valor(v, 24)
+    valores = [[_valor(v, inicio + 8 * (i * n + j)) for j in range(n)]
+               for i in range(len(columnas))]
+    entradas = []
+    for marca, texto, dims in zip(marcas, textos, zip(*valores)):
+        completa = [None] * 4
+        for k, valor in zip(columnas, dims):
+            completa[k] = valor
+        entradas.append((marca, completa, texto))
+    filas, formulas, por_fila, al_final = calcular_filas_41000(mascara, entradas)
+    objetivo = cantidad.quantize(_CENT, rounding=ROUND_HALF_UP)
 
     estado = ('ambos' if por_fila == al_final == objetivo else
               'fila' if por_fila == objetivo else 'final' if al_final == objetivo else
