@@ -1,0 +1,151 @@
+{
+  "archivo": "3358_F1_Curtidores.pzh",
+  "referencias": [
+    {
+      "padre": "1.6",
+      "hijo": "AYT.OC.04",
+      "referencia": "=1.6          AYT.OC.05",
+      "factor": "1.0"
+    },
+    {
+      "padre": "1.7",
+      "hijo": "MU90GR010",
+      "referencia": "=1.2          MU02BZ005",
+      "factor": "1.0"
+    },
+    {
+      "padre": "1.7",
+      "hijo": "MU90GR020",
+      "referencia": "=1.1          OC01BP010",
+      "factor": "0.120"
+    },
+    {
+      "padre": "1.7",
+      "hijo": "MU90GR030",
+      "referencia": "=1.1          MU01BP030",
+      "factor": "0.150"
+    },
+    {
+      "padre": "1.7",
+      "hijo": "MU90GR030",
+      "referencia": "=1.2          MKR02011",
+      "factor": "-1.0"
+    },
+    {
+      "padre": "1.7",
+      "hijo": "MU90GR100",
+      "referencia": "=1.7          MU90GR010",
+      "factor": "15.0"
+    }
+  ],
+  "grupos_referenciados": [
+    {
+      "padre": "312e36",
+      "hijo": "4159542e4f432e3034",
+      "lineas": 1,
+      "con_dimensiones": 1,
+      "marcadas": 0,
+      "suma_bruta": "168.000",
+      "suma_parciales_redondeados": "168.00",
+      "suma_sin_marca": "168.00",
+      "cantidad_nativa": "168.0",
+      "estado": "conciliado_a_precision"
+    },
+    {
+      "padre": "312e37",
+      "hijo": "4d5539304752303130",
+      "lineas": 2,
+      "con_dimensiones": 2,
+      "marcadas": 0,
+      "suma_bruta": "116.250",
+      "suma_parciales_redondeados": "116.25",
+      "suma_sin_marca": "116.25",
+      "cantidad_nativa": "116.25",
+      "estado": "conciliado_a_precision"
+    },
+    {
+      "padre": "312e37",
+      "hijo": "4d5539304752303230",
+      "lineas": 1,
+      "con_dimensiones": 1,
+      "marcadas": 0,
+      "suma_bruta": "7.20000",
+      "suma_parciales_redondeados": "7.20",
+      "suma_sin_marca": "7.20",
+      "cantidad_nativa": "7.2",
+      "estado": "conciliado_a_precision"
+    },
+    {
+      "padre": "312e37",
+      "hijo": "4d5539304752303330",
+      "lineas": 3,
+      "con_dimensiones": 3,
+      "marcadas": 0,
+      "suma_bruta": "26.60000",
+      "suma_parciales_redondeados": "26.60",
+      "suma_sin_marca": "26.60",
+      "cantidad_nativa": "26.6",
+      "estado": "conciliado_a_precision"
+    },
+    {
+      "padre": "312e37",
+      "hijo": "4d5539304752313030",
+      "lineas": 1,
+      "con_dimensiones": 1,
+      "marcadas": 0,
+      "suma_bruta": "1743.750",
+      "suma_parciales_redondeados": "1743.75",
+      "suma_sin_marca": "1743.75",
+      "cantidad_nativa": "1743.75",
+      "estado": "conciliado_a_precision"
+    }
+  ],
+  "jerarquia": {
+    "registros_conceptos": 214,
+    "codigos_distintos": 214,
+    "codigos_colisionados": {},
+    "exceso_registros": 0,
+    "relaciones": 366,
+    "relaciones_repetidas": 0,
+    "relaciones_ambiguas": 0,
+    "codigos_ausentes": [
+      "4d4b522d4d322d3031202020202030"
+    ],
+    "raices": [
+      "333335375f4d54565f5255495a",
+      "4d4b522d4d322d3031"
+    ],
+    "conceptos_sin_relaciones": [],
+    "nodos_no_ordenables": [],
+    "identidad_y_grafo_sin_ambiguedad": false,
+    "importacion_autorizada": false
+  },
+  "grupos_medicion": {
+    "conciliado_a_precision": 58,
+    "identidad_no_univoca": 1
+  },
+  "capitulos": {
+    "conciliado_a_centimos": 12,
+    "incompleto": 2
+  },
+  "capitulos_no_conciliados": [
+    {
+      "codigo": "312e352e31",
+      "precio_declarado": "19298.99",
+      "suma_parciales_conocidos": "19187.24",
+      "relaciones": 15,
+      "incompletas": 1,
+      "estado": "incompleto"
+    },
+    {
+      "codigo": "312e37",
+      "precio_declarado": "2313.71",
+      "suma_parciales_conocidos": "2313.71",
+      "relaciones": 10,
+      "incompletas": 1,
+      "estado": "incompleto"
+    }
+  ],
+  "certificaciones": 2,
+  "importacion_autorizada": false
+}

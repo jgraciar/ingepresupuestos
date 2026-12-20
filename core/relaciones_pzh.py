@@ -32,10 +32,11 @@ class RelacionPZH:
 class RelacionPZHAuditada:
     relacion: RelacionPZH
     sufijo_opaco: bytes
+    campos_opacos: tuple[tuple[int, bytes], ...] = ()
 
 
 def auditar_relaciones_pzh(datos):
-    """Admite el sufijo terminal 29 observado, sin asignarle semántica."""
+    """Admite variantes observadas sin habilitar la importación estricta."""
     return _leer_relaciones_pzh(datos,auditoria=True)
 
 
@@ -61,6 +62,7 @@ def _leer_relaciones_pzh(datos,*,auditoria=False):
         raise FormatoCYPInvalido("Final de relaciones no corroborado.")
     registros = {}
     opacos = {}
+    extensiones = {}
     ident = set()
     ordenes = set()
     secundarios = {}
@@ -80,11 +82,12 @@ def _leer_relaciones_pzh(datos,*,auditoria=False):
             raise FormatoCYPInvalido("Código de relación no válido.")
         campos = {}
         opaco = b""
+        extension = {}
         q=28
         while q<len(r):
             tag=r[q]
             q+=1
-            if tag in campos:
+            if tag in campos or tag in extension:
                 raise FormatoCYPInvalido("Campo de relación repetido.")
             if auditoria and tag==29 and len(r)-q==2:
                 # Dos bytes de un sufijo terminal; no se proyectan como
@@ -92,7 +95,15 @@ def _leer_relaciones_pzh(datos,*,auditoria=False):
                 opaco=r[q-1:]
                 q=len(r)
                 continue
-            ancho=2 if tag in (1,2,3) else 8 if 14<=tag<=18 else 0
+            if auditoria and tag in (8,21):
+                # Marcas observadas en Curtidores: se conservan opacas.
+                esperado = b"\x01\x00" if tag == 8 else b"\x04"
+                if r[q:q+len(esperado)] != esperado or (tag == 21 and q+1 != len(r)):
+                    raise FormatoCYPInvalido("Extensión opaca de relación no contrastada.")
+                extension[tag]=esperado
+                q+=len(esperado)
+                continue
+            ancho=2 if tag in (1,2,3) else 8 if (14<=tag<=18 or (auditoria and tag==13)) else 0
             if not ancho or q+ancho>len(r):
                 raise FormatoCYPInvalido("Campo de relación no interpretado o truncado.")
             v=struct.unpack_from("<H" if ancho==2 else "<d",r,q)[0]
@@ -104,6 +115,7 @@ def _leer_relaciones_pzh(datos,*,auditoria=False):
             q+=ancho
         registros[pos]=(padre,hijo,i,orden,secundario,MappingProxyType(campos))
         opacos[pos]=opaco
+        extensiones[pos]=tuple(extension.items())
         ident.add(i)
         ordenes.add(orden)
         secundarios[secundario]=pos
@@ -121,7 +133,14 @@ def _leer_relaciones_pzh(datos,*,auditoria=False):
             e=datos[base+k*ancho:base+(k+1)*ancho]
             ptr=struct.unpack_from("<I",e,ancho-4)[0]
             r=registros.get(ptr)
-            if r is None or ptr in vistos or clave(e[:-4],ancho,tipo)!=(r[tipo] if tipo<2 else r[:2]):
+            if r is None or ptr in vistos:
+                raise FormatoCYPInvalido("Índice de relaciones incoherente.")
+            # El índice de hijo tiene solo 13 bytes, aunque la clave del
+            # registro y el índice compuesto tienen 15. No recortar la
+            # identidad del hijo para enlazar conceptos automáticamente.
+            esperada = (r[1][:13].rstrip(b" ") if auditoria and tipo==1
+                       else r[tipo] if tipo<2 else r[:2])
+            if clave(e[:-4],ancho,tipo)!=esperada:
                 raise FormatoCYPInvalido("Índice de relaciones incoherente.")
             vistos.add(ptr)
             if tipo==2:
@@ -134,5 +153,6 @@ def _leer_relaciones_pzh(datos,*,auditoria=False):
             raise FormatoCYPInvalido("Selección de relación incoherente.")
         seleccion.add(ptr)
     if auditoria:
-        return tuple(RelacionPZHAuditada(RelacionPZH(*registros[p],p in seleccion),opacos[p]) for p in orden_final)
+        return tuple(RelacionPZHAuditada(RelacionPZH(*registros[p],p in seleccion),opacos[p],extensiones[p]) for p in orden_final)
     return tuple(RelacionPZH(*registros[p],p in seleccion) for p in orden_final)
+

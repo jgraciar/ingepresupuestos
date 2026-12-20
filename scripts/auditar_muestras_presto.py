@@ -56,8 +56,12 @@ def auditar_archivo(datos):
         intentar('identidades', leer_identidades_pzh, len)
         cs = intentar('conceptos_economicos', auditar_conceptos_economicos_pzh,
                       lambda xs: {'registros': len(xs), 'precios_presentes': sum(x.precio is not None for x in xs)})
-        intentar('relaciones', auditar_relaciones_pzh, len)
-        intentar('mediciones', auditar_mediciones_pzh, len)
+        intentar('relaciones', auditar_relaciones_pzh,
+                 lambda xs: {'registros': len(xs),
+                             'factores_explicitos': sum(13 in x.relacion.campos for x in xs),
+                             'campos_opacos': dict(Counter(t for x in xs for t, _ in x.campos_opacos))})
+        intentar('mediciones', auditar_mediciones_pzh,
+                 lambda xs: {'registros': len(xs), 'referencias': sum(x.referencia is not None for x in xs)})
         cert = intentar('registros_certificacion', leer_certificaciones_pzh,
                         lambda xs: {'por_fase': dict(Counter(x.fase for x in xs)),
                                     'numericos_por_fase': dict(Counter(x.fase for x in xs if x.parcial is not None))})
@@ -70,7 +74,8 @@ def auditar_archivo(datos):
             intentar('importes_provisionales_precios_actuales', provisional, lambda xs: xs)
         intentar('contraste_interno', auditar_obra_pzh_ampliada,
                  lambda a: {'grupos_medicion': dict(Counter(g.estado for g in a['grupos_medicion'])),
-                            'capitulos': dict(Counter(c.estado for c in a['capitulos']))})
+                            'capitulos': dict(Counter(c.estado for c in a['capitulos'])),
+                            'jerarquia_sin_ambiguedad': a['jerarquia']['identidad_y_grafo_sin_ambiguedad']})
     elif datos[:2] == b'\x0c\x00':
         r['formato'] = 'Presto familia 12'
         intentar('indice', leer_indice_conceptos,

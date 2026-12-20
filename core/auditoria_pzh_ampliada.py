@@ -68,19 +68,40 @@ def contrastar_grupos_medicion(mediciones, relaciones, identidades, *, decimales
     grupos = defaultdict(list)
     for r in mediciones:
         grupos[r.medicion.padre, r.medicion.hijo].append(r)
-    resultados = []
+    resultados = {}
+    activos = set()
     with localcontext() as ctx:
-        # Hasta cuatro dimensiones con magnitud máxima 10**15.
         ctx.prec = 100
-        for (padre, hijo), filas in sorted(grupos.items()):
+
+        def resolver(clave):
+            if clave in resultados:
+                return resultados[clave]
+            if clave not in grupos or clave in activos or len(activos) >= 128:
+                return None
+            activos.add(clave)
+            padre, hijo = clave
+            filas = grupos[clave]
             vs = []
             sin_marca = []
+            referencia_incierta = False
             for fila in filas:
                 m = fila.medicion
                 dims = (m.unidades, m.longitud, m.anchura, m.altura)
                 if any(v is not None and (not v.is_finite() or abs(v) > D('1e15')) for v in dims):
                     raise FormatoCYPInvalido('Dimensión fuera del alcance de auditoría.')
                 parcial = m.parcial
+                if fila.referencia is not None:
+                    # Una referencia debe apuntar a un grupo corroborado
+                    # por sus propias líneas e identidad, no solo al valor
+                    # almacenado de otra relación. Detectar ciclos.
+                    origen = resolver(fila.referencia)
+                    if (parcial is None or origen is None
+                            or origen.estado != 'conciliado_a_precision'):
+                        referencia_incierta = True
+                        continue
+                    parcial *= origen.suma_parciales_redondeados
+                    if abs(parcial)>D('1e60'):
+                        raise FormatoCYPInvalido('Referencia de medición fuera de rango.')
                 if parcial is None:
                     continue
                 vs.append(parcial)
@@ -88,25 +109,38 @@ def contrastar_grupos_medicion(mediciones, relaciones, identidades, *, decimales
                     sin_marca.append(_red(parcial, cuanto))
             q = None
             total = _sumar([_red(v, cuanto) for v in vs])
-            rs = por_relacion[padre, hijo]
+            rs = por_relacion[clave]
             if ids[padre] != 1 or ids[hijo] != 1:
                 estado = 'identidad_no_univoca'
             elif len(rs) != 1:
                 estado = 'relacion_no_univoca'
             else:
                 q = rs[0].cantidad_presupuesto
-                if q is None:
+                if referencia_incierta:
+                    estado = 'referencia_no_conciliada'
+                elif q is None:
                     estado = 'cantidad_ausente'
                 elif total is None:
                     estado = 'sin_dimensiones'
                 elif total == _red(q, cuanto):
                     estado = 'conciliado_a_precision'
+                elif not any(f.referencia is not None for f in filas) and _red(sum(vs, D(0)), cuanto) == _red(q, cuanto):
+                    # Hipótesis distinta: redondear al final. No usarla
+                    # como sustituto silencioso para una referencia.
+                    estado = 'conciliado_redondeo_al_final'
                 else:
                     estado = 'discrepancia'
-            resultados.append(GrupoMedicionPZH(
+            resultado = GrupoMedicionPZH(
                 padre, hijo, len(filas), len(vs), sum(f.marca == 1 for f in filas),
-                _sumar(vs), total, _sumar(sin_marca), q, estado))
-    return tuple(resultados)
+                _sumar(vs), total, _sumar(sin_marca), q, estado)
+            resultados[clave] = resultado
+            activos.remove(clave)
+            return resultado
+
+        for clave in sorted(grupos):
+            resolver(clave)
+    return tuple(resultados[k] for k in sorted(resultados))
+
 
 
 def contrastar_capitulos(conceptos, relaciones):
@@ -135,7 +169,8 @@ def contrastar_capitulos(conceptos, relaciones):
                 q = r.cantidad_presupuesto
                 if frecuencia_hijos[r.hijo] != 1 or hijo is None or q is None or hijo.precio is None:
                     continue
-                parciales.append(_red(q * _red(hijo.precio, cuanto), cuanto))
+                factor = getattr(r, 'campos', {}).get(13, D(1))
+                parciales.append(_red(factor * q * _red(hijo.precio, cuanto), cuanto))
             total = _sumar(parciales)
             precio = c.precio
             inciertas = len(rs) - len(parciales)
@@ -169,3 +204,4 @@ def auditar_obra_pzh_ampliada(datos, *, decimales=2):
         'decimales_parcial': decimales,
         'importacion_autorizada': False,
     }
+

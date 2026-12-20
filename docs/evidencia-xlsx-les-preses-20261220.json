@@ -1,0 +1,168 @@
+{
+  "raiz": "3165_EXE_MOD",
+  "hijos": 25,
+  "hijos_contrastados": 25,
+  "hijos_no_conciliados": [],
+  "suma_pzh": "380181.82",
+  "suma_xlsx": "380176.51",
+  "total_pzh_declarado": "380181.82",
+  "total_xlsx_cacheado": "380176.51",
+  "diferencia": "5.31",
+  "totales_internos_conciliados": true,
+  "formatos_coinciden": false,
+  "filas": [
+    {
+      "codigo": "01.00.00.0000",
+      "pzh": "1222.08",
+      "xlsx": "1222.08",
+      "diferencia": "0.00"
+    },
+    {
+      "codigo": "01.02",
+      "pzh": "5243.10",
+      "xlsx": "5243.10",
+      "diferencia": "0.00"
+    },
+    {
+      "codigo": "02.00.00.0000",
+      "pzh": "1897.25",
+      "xlsx": "1897.21",
+      "diferencia": "0.04"
+    },
+    {
+      "codigo": "03.00.00.0000",
+      "pzh": "32441.90",
+      "xlsx": "32440.83",
+      "diferencia": "1.07"
+    },
+    {
+      "codigo": "04.00.00.0000",
+      "pzh": "48611.39",
+      "xlsx": "48610.56",
+      "diferencia": "0.83"
+    },
+    {
+      "codigo": "05.00.00.0000",
+      "pzh": "38655.87",
+      "xlsx": "38654.13",
+      "diferencia": "1.74"
+    },
+    {
+      "codigo": "06.00.00.0000",
+      "pzh": "32937.81",
+      "xlsx": "32937.78",
+      "diferencia": "0.03"
+    },
+    {
+      "codigo": "07.00.00.0000",
+      "pzh": "14382.66",
+      "xlsx": "14382.54",
+      "diferencia": "0.12"
+    },
+    {
+      "codigo": "08.00.00.0000",
+      "pzh": "2205.77",
+      "xlsx": "2205.72",
+      "diferencia": "0.05"
+    },
+    {
+      "codigo": "09.00.00.0000",
+      "pzh": "6500.00",
+      "xlsx": "6500.00",
+      "diferencia": "0.00"
+    },
+    {
+      "codigo": "1.2",
+      "pzh": "76604.55",
+      "xlsx": "76604.55",
+      "diferencia": "0.00"
+    },
+    {
+      "codigo": "1.3",
+      "pzh": "2087.68",
+      "xlsx": "2087.68",
+      "diferencia": "0.00"
+    },
+    {
+      "codigo": "1.4",
+      "pzh": "2330.24",
+      "xlsx": "2330.24",
+      "diferencia": "0.00"
+    },
+    {
+      "codigo": "1.6",
+      "pzh": "742.20",
+      "xlsx": "742.20",
+      "diferencia": "0.00"
+    },
+    {
+      "codigo": "1.7",
+      "pzh": "3135.58",
+      "xlsx": "3135.58",
+      "diferencia": "0.00"
+    },
+    {
+      "codigo": "10.00.00.0000",
+      "pzh": "55677.66",
+      "xlsx": "55676.22",
+      "diferencia": "1.44"
+    },
+    {
+      "codigo": "11.00.00.0000",
+      "pzh": "15029.75",
+      "xlsx": "15029.75",
+      "diferencia": "0.00"
+    },
+    {
+      "codigo": "12.00.00.0000",
+      "pzh": "4643.60",
+      "xlsx": "4643.60",
+      "diferencia": "0.00"
+    },
+    {
+      "codigo": "13.00.00.0000",
+      "pzh": "11510.64",
+      "xlsx": "11510.64",
+      "diferencia": "0.00"
+    },
+    {
+      "codigo": "18.00.00.0000",
+      "pzh": "2785.19",
+      "xlsx": "2785.20",
+      "diferencia": "-0.01"
+    },
+    {
+      "codigo": "21.00.00.0000",
+      "pzh": "1898.66",
+      "xlsx": "1898.66",
+      "diferencia": "0.00"
+    },
+    {
+      "codigo": "23.00.00.0000",
+      "pzh": "1495.74",
+      "xlsx": "1495.74",
+      "diferencia": "0.00"
+    },
+    {
+      "codigo": "24.00.00.0000",
+      "pzh": "560.00",
+      "xlsx": "560.00",
+      "diferencia": "0.00"
+    },
+    {
+      "codigo": "25.00.00.0000",
+      "pzh": "8922.31",
+      "xlsx": "8922.31",
+      "diferencia": "0.00"
+    },
+    {
+      "codigo": "26.00.00.0000",
+      "pzh": "8660.19",
+      "xlsx": "8660.19",
+      "diferencia": "0.00"
+    }
+  ],
+  "importacion_autorizada": false,
+  "sha256_pzh": "3c854292b5bc43ea6624d40523b32cd1e6ed124ccc290439d71b516d189d68fc",
+  "sha256_xlsx": "0a0ecf5d44b3645cfecb7191f4ad354e4d4e846b50fa44a8d2ce526d1ebde3b9"
+}

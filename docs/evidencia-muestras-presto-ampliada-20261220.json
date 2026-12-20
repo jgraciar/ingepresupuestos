@@ -1,0 +1,739 @@
+[
+  {
+    "archivo": "04c CSAPG 2024_08 PPT_Annex 3.Presto",
+    "sha256": "59393eaff03d32fc79d6157afd727970a28bbd4aa8dd750b4a0f0e8295669d29",
+    "bytes": 3340455,
+    "cabecera": "0c000900",
+    "importacion_autorizada": false,
+    "componentes": {
+      "indice": {
+        "estado": "leido",
+        "datos": {
+          "familia": 12,
+          "revision": 9,
+          "conceptos": 1474
+        }
+      },
+      "pie": {
+        "estado": "leido",
+        "datos": {
+          "gg": "13.0",
+          "bi": "6.0",
+          "iva_ejecucion": "21.0",
+          "iva_general": "21.0"
+        }
+      },
+      "fases": {
+        "estado": "leido",
+        "datos": {
+          "fechas": 9,
+          "clases_fechas": {
+            "1": 1,
+            "2": 1,
+            "3": 1,
+            "4": 6
+          },
+          "clases_relaciones": {
+            "1": 214
+          }
+        }
+      }
+    },
+    "formato": "Presto familia 12"
+  },
+  {
+    "archivo": "2106_PRESUP-PROYECTO-modificado.Presto",
+    "sha256": "df761d32e9d672b0f8a5f8d6d1bdfce88263ae2bfc52de567dc89b57e06b38d7",
+    "bytes": 288730,
+    "cabecera": "0c000000",
+    "importacion_autorizada": false,
+    "componentes": {
+      "indice": {
+        "estado": "leido",
+        "datos": {
+          "familia": 12,
+          "revision": 0,
+          "conceptos": 282
+        }
+      },
+      "pie": {
+        "estado": "leido",
+        "datos": {
+          "gg": "6.0",
+          "bi": "9.0",
+          "iva_ejecucion": "0.0",
+          "iva_general": "0.0"
+        }
+      },
+      "fases": {
+        "estado": "leido",
+        "datos": {
+          "fechas": 1,
+          "clases_fechas": {
+            "1": 1
+          },
+          "clases_relaciones": {
+            "1": 192
+          }
+        }
+      }
+    },
+    "formato": "Presto familia 12"
+  },
+  {
+    "archivo": "3165_amid_modificats_03.pzh",
+    "sha256": "3c854292b5bc43ea6624d40523b32cd1e6ed124ccc290439d71b516d189d68fc",
+    "bytes": 457513,
+    "cabecera": "00000000",
+    "importacion_autorizada": false,
+    "componentes": {
+      "pie": {
+        "estado": "leido",
+        "datos": {
+          "raiz": "333136355f4558455f4d4f44",
+          "gg": "13.0",
+          "bi": "6.0",
+          "iva_ejecucion": "16.0",
+          "campo_98": "16.0",
+          "offsets": [
+            [
+              95,
+              2652
+            ],
+            [
+              96,
+              2661
+            ],
+            [
+              97,
+              2670
+            ],
+            [
+              98,
+              2679
+            ]
+          ],
+          "importacion_autorizada": false
+        }
+      },
+      "identidades": {
+        "estado": "leido",
+        "datos": 481
+      },
+      "conceptos_economicos": {
+        "estado": "leido",
+        "datos": {
+          "registros": 481,
+          "precios_presentes": 481
+        }
+      },
+      "relaciones": {
+        "estado": "leido",
+        "datos": {
+          "registros": 742,
+          "factores_explicitos": 74,
+          "campos_opacos": {}
+        }
+      },
+      "mediciones": {
+        "estado": "leido",
+        "datos": {
+          "registros": 549,
+          "referencias": 0
+        }
+      },
+      "registros_certificacion": {
+        "estado": "leido",
+        "datos": {
+          "por_fase": {},
+          "numericos_por_fase": {}
+        }
+      },
+      "contraste_interno": {
+        "estado": "leido",
+        "datos": {
+          "grupos_medicion": {
+            "conciliado_a_precision": 179,
+            "conciliado_redondeo_al_final": 3
+          },
+          "capitulos": {
+            "conciliado_a_centimos": 40
+          },
+          "jerarquia_sin_ambiguedad": true
+        }
+      }
+    },
+    "formato": "PZH"
+  },
+  {
+    "archivo": "3358_F1_Curtidores.pzh",
+    "sha256": "72f0c50c3f68e7de33453a106cd56784c9eb2a7ba9eb7df6dfe058db789ce095",
+    "bytes": 793366,
+    "cabecera": "00000000",
+    "importacion_autorizada": false,
+    "componentes": {
+      "pie": {
+        "estado": "leido",
+        "datos": {
+          "raiz": "333335375f4d54565f5255495a",
+          "gg": "10.0",
+          "bi": "6.0",
+          "iva_ejecucion": "21.0",
+          "campo_98": "21.0",
+          "offsets": [
+            [
+              95,
+              2655
+            ],
+            [
+              96,
+              2664
+            ],
+            [
+              97,
+              2673
+            ],
+            [
+              98,
+              2682
+            ]
+          ],
+          "importacion_autorizada": false
+        }
+      },
+      "identidades": {
+        "estado": "leido",
+        "datos": 214
+      },
+      "conceptos_economicos": {
+        "estado": "leido",
+        "datos": {
+          "registros": 214,
+          "precios_presentes": 214
+        }
+      },
+      "relaciones": {
+        "estado": "leido",
+        "datos": {
+          "registros": 366,
+          "factores_explicitos": 0,
+          "campos_opacos": {
+            "8": 18,
+            "21": 6
+          }
+        }
+      },
+      "mediciones": {
+        "estado": "leido",
+        "datos": {
+          "registros": 70,
+          "referencias": 6
+        }
+      },
+      "registros_certificacion": {
+        "estado": "leido",
+        "datos": {
+          "por_fase": {
+            "1": 2
+          },
+          "numericos_por_fase": {
+            "1": 1
+          }
+        }
+      },
+      "importes_provisionales_precios_actuales": {
+        "estado": "leido",
+        "datos": [
+          {
+            "fase": 1,
+            "importe_calculado": "12.14"
+          }
+        ]
+      },
+      "contraste_interno": {
+        "estado": "leido",
+        "datos": {
+          "grupos_medicion": {
+            "conciliado_a_precision": 58,
+            "identidad_no_univoca": 1
+          },
+          "capitulos": {
+            "conciliado_a_centimos": 12,
+            "incompleto": 2
+          },
+          "jerarquia_sin_ambiguedad": false
+        }
+      }
+    },
+    "formato": "PZH"
+  },
+  {
+    "archivo": "706 VIVIENDA 1.pzh",
+    "sha256": "1229e54647a49a882f34f8cf95aabdb8459d4b6ab68d55d69ee1774f64b06bac",
+    "bytes": 1056693,
+    "cabecera": "00000000",
+    "importacion_autorizada": false,
+    "componentes": {
+      "pie": {
+        "estado": "leido",
+        "datos": {
+          "raiz": "30373946454641",
+          "gg": null,
+          "bi": null,
+          "iva_ejecucion": "21.0",
+          "campo_98": null,
+          "offsets": [
+            [
+              97,
+              2628
+            ]
+          ],
+          "importacion_autorizada": false
+        }
+      },
+      "identidades": {
+        "estado": "leido",
+        "datos": 181
+      },
+      "conceptos_economicos": {
+        "estado": "leido",
+        "datos": {
+          "registros": 181,
+          "precios_presentes": 180
+        }
+      },
+      "relaciones": {
+        "estado": "leido",
+        "datos": {
+          "registros": 99,
+          "factores_explicitos": 0,
+          "campos_opacos": {}
+        }
+      },
+      "mediciones": {
+        "estado": "leido",
+        "datos": {
+          "registros": 225,
+          "referencias": 0
+        }
+      },
+      "registros_certificacion": {
+        "estado": "leido",
+        "datos": {
+          "por_fase": {
+            "3": 10
+          },
+          "numericos_por_fase": {
+            "3": 2
+          }
+        }
+      },
+      "importes_provisionales_precios_actuales": {
+        "estado": "leido",
+        "datos": [
+          {
+            "fase": 3,
+            "importe_calculado": "3287.95"
+          }
+        ]
+      },
+      "contraste_interno": {
+        "estado": "leido",
+        "datos": {
+          "grupos_medicion": {
+            "conciliado_a_precision": 80
+          },
+          "capitulos": {
+            "discrepancia": 2,
+            "conciliado_a_centimos": 14,
+            "incompleto": 1
+          },
+          "jerarquia_sin_ambiguedad": true
+        }
+      }
+    },
+    "formato": "PZH"
+  },
+  {
+    "archivo": "S y ScubiertAbajita (sin precios).pzh",
+    "sha256": "ce951340c494458e13bd5b0812a493ac6834c11deac217a402004f731020c9fa",
+    "bytes": 27990,
+    "cabecera": "00000000",
+    "importacion_autorizada": false,
+    "componentes": {
+      "pie": {
+        "estado": "leido",
+        "datos": {
+          "raiz": "435542524142414a4954414249",
+          "gg": "10.0",
+          "bi": "5.0",
+          "iva_ejecucion": "21.0",
+          "campo_98": "21.0",
+          "offsets": [
+            [
+              95,
+              2699
+            ],
+            [
+              96,
+              2708
+            ],
+            [
+              97,
+              2717
+            ],
+            [
+              98,
+              2726
+            ]
+          ],
+          "importacion_autorizada": false
+        }
+      },
+      "identidades": {
+        "estado": "leido",
+        "datos": 68
+      },
+      "conceptos_economicos": {
+        "estado": "leido",
+        "datos": {
+          "registros": 68,
+          "precios_presentes": 0
+        }
+      },
+      "relaciones": {
+        "estado": "leido",
+        "datos": {
+          "registros": 47,
+          "factores_explicitos": 0,
+          "campos_opacos": {}
+        }
+      },
+      "mediciones": {
+        "estado": "leido",
+        "datos": {
+          "registros": 22,
+          "referencias": 0
+        }
+      },
+      "registros_certificacion": {
+        "estado": "leido",
+        "datos": {
+          "por_fase": {},
+          "numericos_por_fase": {}
+        }
+      },
+      "contraste_interno": {
+        "estado": "leido",
+        "datos": {
+          "grupos_medicion": {
+            "conciliado_a_precision": 20
+          },
+          "capitulos": {
+            "incompleto": 6
+          },
+          "jerarquia_sin_ambiguedad": true
+        }
+      }
+    },
+    "formato": "PZH"
+  },
+  {
+    "archivo": "TravesiaUrroz.pzh",
+    "sha256": "b755331c41fc4368b9445d277ef01878e3913630396abecafc8642e9c630d91b",
+    "bytes": 144727,
+    "cabecera": "00000000",
+    "importacion_autorizada": false,
+    "componentes": {
+      "pie": {
+        "estado": "leido",
+        "datos": {
+          "raiz": "54524156455349415552524f5a",
+          "gg": "9.0",
+          "bi": "6.0",
+          "iva_ejecucion": "21.0",
+          "campo_98": "16.0",
+          "offsets": [
+            [
+              95,
+              2645
+            ],
+            [
+              96,
+              2654
+            ],
+            [
+              97,
+              2663
+            ],
+            [
+              98,
+              2672
+            ]
+          ],
+          "importacion_autorizada": false
+        }
+      },
+      "identidades": {
+        "estado": "leido",
+        "datos": 175
+      },
+      "conceptos_economicos": {
+        "estado": "leido",
+        "datos": {
+          "registros": 175,
+          "precios_presentes": 175
+        }
+      },
+      "relaciones": {
+        "estado": "leido",
+        "datos": {
+          "registros": 467,
+          "factores_explicitos": 0,
+          "campos_opacos": {}
+        }
+      },
+      "mediciones": {
+        "estado": "leido",
+        "datos": {
+          "registros": 100,
+          "referencias": 0
+        }
+      },
+      "registros_certificacion": {
+        "estado": "leido",
+        "datos": {
+          "por_fase": {},
+          "numericos_por_fase": {}
+        }
+      },
+      "contraste_interno": {
+        "estado": "leido",
+        "datos": {
+          "grupos_medicion": {
+            "conciliado_a_precision": 68
+          },
+          "capitulos": {
+            "conciliado_a_centimos": 10
+          },
+          "jerarquia_sin_ambiguedad": true
+        }
+      }
+    },
+    "formato": "PZH"
+  },
+  {
+    "archivo": "belgicast.Presto",
+    "sha256": "ca54e3af1d6665b12bd2b6f6fe03f4e06711f0632e117474b26d7de2bc97adb2",
+    "bytes": 15811909,
+    "cabecera": "0c000b00",
+    "importacion_autorizada": false,
+    "componentes": {
+      "indice": {
+        "estado": "leido",
+        "datos": {
+          "familia": 12,
+          "revision": 11,
+          "conceptos": 939
+        }
+      },
+      "pie": {
+        "estado": "leido",
+        "datos": {
+          "gg": "0.0",
+          "bi": "0.0",
+          "iva_ejecucion": "10.0",
+          "iva_general": "21.0"
+        }
+      },
+      "fases": {
+        "estado": "leido",
+        "datos": {
+          "fechas": 1900,
+          "clases_fechas": {
+            "1": 1,
+            "2": 7,
+            "3": 62,
+            "4": 1770,
+            "5": 60
+          },
+          "clases_relaciones": {}
+        }
+      }
+    },
+    "formato": "Presto familia 12"
+  },
+  {
+    "archivo": "cubierAbajita (sin precios).pzh",
+    "sha256": "eb824c18a863e5e795e061d91aac74874c357cc4797c6c7e597b3cf65c3698cf",
+    "bytes": 89728,
+    "cabecera": "00000000",
+    "importacion_autorizada": false,
+    "componentes": {
+      "pie": {
+        "estado": "leido",
+        "datos": {
+          "raiz": "435542494552544142414a4954",
+          "gg": "10.0",
+          "bi": "5.0",
+          "iva_ejecucion": "21.0",
+          "campo_98": "21.0",
+          "offsets": [
+            [
+              95,
+              2671
+            ],
+            [
+              96,
+              2680
+            ],
+            [
+              97,
+              2689
+            ],
+            [
+              98,
+              2698
+            ]
+          ],
+          "importacion_autorizada": false
+        }
+      },
+      "identidades": {
+        "estado": "leido",
+        "datos": 118
+      },
+      "conceptos_economicos": {
+        "estado": "leido",
+        "datos": {
+          "registros": 118,
+          "precios_presentes": 0
+        }
+      },
+      "relaciones": {
+        "estado": "leido",
+        "datos": {
+          "registros": 141,
+          "factores_explicitos": 0,
+          "campos_opacos": {}
+        }
+      },
+      "mediciones": {
+        "estado": "leido",
+        "datos": {
+          "registros": 64,
+          "referencias": 0
+        }
+      },
+      "registros_certificacion": {
+        "estado": "leido",
+        "datos": {
+          "por_fase": {
+            "1": 1
+          },
+          "numericos_por_fase": {
+            "1": 1
+          }
+        }
+      },
+      "importes_provisionales_precios_actuales": {
+        "estado": "no_contrastado",
+        "error": "Medición certificada sin precio contrastado."
+      },
+      "contraste_interno": {
+        "estado": "leido",
+        "datos": {
+          "grupos_medicion": {
+            "conciliado_a_precision": 43,
+            "discrepancia": 1
+          },
+          "capitulos": {
+            "incompleto": 14
+          },
+          "jerarquia_sin_ambiguedad": true
+        }
+      }
+    },
+    "formato": "PZH"
+  },
+  {
+    "archivo": "fagor-mp.Presto",
+    "sha256": "1589b2be727511cd596c74feeae70a103216f4345cebbd8088a185f0dae970cf",
+    "bytes": 437437,
+    "cabecera": "0c000900",
+    "importacion_autorizada": false,
+    "componentes": {
+      "indice": {
+        "estado": "leido",
+        "datos": {
+          "familia": 12,
+          "revision": 9,
+          "conceptos": 517
+        }
+      },
+      "pie": {
+        "estado": "leido",
+        "datos": {
+          "gg": "0.0",
+          "bi": "0.0",
+          "iva_ejecucion": "0.0",
+          "iva_general": "0.0"
+        }
+      },
+      "fases": {
+        "estado": "leido",
+        "datos": {
+          "fechas": 4,
+          "clases_fechas": {
+            "1": 1,
+            "2": 1,
+            "3": 1,
+            "4": 1
+          },
+          "clases_relaciones": {}
+        }
+      }
+    },
+    "formato": "Presto familia 12"
+  },
+  {
+    "archivo": "trox.Presto",
+    "sha256": "fed86c8f91a2935dcdc44069d789bdb0a08d0a99e68089a6ca44f466a360b91f",
+    "bytes": 22269778,
+    "cabecera": "0c000b00",
+    "importacion_autorizada": false,
+    "componentes": {
+      "indice": {
+        "estado": "leido",
+        "datos": {
+          "familia": 12,
+          "revision": 11,
+          "conceptos": 16682
+        }
+      },
+      "pie": {
+        "estado": "leido",
+        "datos": {
+          "gg": "0.0",
+          "bi": "0.0",
+          "iva_ejecucion": "0.0",
+          "iva_general": "0.0"
+        }
+      },
+      "fases": {
+        "estado": "leido",
+        "datos": {
+          "fechas": 120,
+          "clases_fechas": {
+            "1": 1,
+            "2": 9,
+            "3": 24,
+            "4": 86
+          },
+          "clases_relaciones": {}
+        }
+      }
+    },
+    "formato": "Presto familia 12"
+  }
+]

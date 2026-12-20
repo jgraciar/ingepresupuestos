@@ -48,6 +48,13 @@ class MedicionPZH:
 class MedicionPZHAuditada:
     medicion: MedicionPZH
     marca: int
+    referencia_bruta: bytes | None = None
+
+    @property
+    def referencia(self):
+        if self.referencia_bruta is None:
+            return None
+        return _clave(self.referencia_bruta[1:])
 
 
 def auditar_mediciones_pzh(datos):
@@ -127,6 +134,7 @@ def _leer_tabla(datos,directorio,certificacion,*,auditoria=False):
         _error("Final de la tabla de mediciones no corroborado.")
     registros = {}
     marcas = {}
+    referencias = {}
     identificadores = set()
     secundarios = set()
     off = inicio
@@ -161,11 +169,16 @@ def _leer_tabla(datos,directorio,certificacion,*,auditoria=False):
                     _error("Indicador de medición no contrastado.")
                 valores[tag] = valor
                 pos += 1
-            elif tag in (3,4):
+            elif tag in (3,4) or (tag == 5 and auditoria and not certificacion):
                 z = r.find(b"\x00", pos)
                 if z < 0:
                     _error("Comentario de medición truncado.")
-                valores[tag] = r[pos:z]
+                valor = r[pos:z]
+                if tag == 5:
+                    if not (15 <= len(valor) <= 29 and valor.startswith(b"=")):
+                        _error("Referencia de medición no contrastada.")
+                    _clave(valor[1:])
+                valores[tag] = valor
                 pos = z+1
             elif 12 <= tag <= 16:
                 if pos+8 > len(r):
@@ -181,6 +194,7 @@ def _leer_tabla(datos,directorio,certificacion,*,auditoria=False):
                                      *(valores.get(t) for t in range(12,16)),
                                      r[29],valores.get(1),valores.get(2),valores.get(16),valores.get(3),copia)
         marcas[off] = r[0]
+        referencias[off] = valores.get(5)
         off = limite
     if len(registros) != n or off != fin:
         _error("Número de mediciones no corroborado.")
@@ -223,5 +237,6 @@ def _leer_tabla(datos,directorio,certificacion,*,auditoria=False):
         if agrupar(ordenes[0]) != agrupar(ordenes[1]):
             _error("Orden intrafase no corroborado por ambos índices.")
     if auditoria:
-        return tuple(MedicionPZHAuditada(registros[ptr],marcas[ptr]) for ptr in ordenes[0])
+        return tuple(MedicionPZHAuditada(registros[ptr],marcas[ptr],referencias[ptr]) for ptr in ordenes[0])
     return tuple(registros[ptr] for ptr in ordenes[0])
+

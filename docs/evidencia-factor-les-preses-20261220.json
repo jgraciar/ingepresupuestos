@@ -1,0 +1,347 @@
+{
+  "sha256_pzh": "3c854292b5bc43ea6624d40523b32cd1e6ed124ccc290439d71b516d189d68fc",
+  "sha256_bc3": "023af60d9582a43b74f6699416ced3ee420482c7103c30bde246ae8487172766",
+  "estados": {
+    "conciliado": 709,
+    "porcentaje_base_precedente_conciliada": 31,
+    "cantidad_redondeada_bc3": 2
+  },
+  "grupos_nativos": 162,
+  "grupos_bc3": 162,
+  "padres_no_conciliados": [],
+  "padres_solo_bc3": [],
+  "importacion_autorizada": false,
+  "factores_explicitos": 74,
+  "relaciones_detalle": [
+    {
+      "padre": "4546393132413836",
+      "hijo": "254e414141",
+      "factor_nativo": null,
+      "factor_bc3": "1",
+      "cantidad_nativa": "0.1282",
+      "cantidad_bc3": "0.015",
+      "base_porcentual": "12.82",
+      "estado": "porcentaje_base_precedente_conciliada"
+    },
+    {
+      "padre": "4546393132413841",
+      "hijo": "254e414141",
+      "factor_nativo": null,
+      "factor_bc3": "1",
+      "cantidad_nativa": "0.1411",
+      "cantidad_bc3": "0.015",
+      "base_porcentual": "14.11",
+      "estado": "porcentaje_base_precedente_conciliada"
+    },
+    {
+      "padre": "4546393132413845",
+      "hijo": "254e414141",
+      "factor_nativo": null,
+      "factor_bc3": "1",
+      "cantidad_nativa": "0.1411",
+      "cantidad_bc3": "0.015",
+      "base_porcentual": "14.11",
+      "estado": "porcentaje_base_precedente_conciliada"
+    },
+    {
+      "padre": "4546393132413847",
+      "hijo": "254e414141",
+      "factor_nativo": null,
+      "factor_bc3": "1",
+      "cantidad_nativa": "0.1539",
+      "cantidad_bc3": "0.015",
+      "base_porcentual": "15.39",
+      "estado": "porcentaje_base_precedente_conciliada"
+    },
+    {
+      "padre": "454651333238364c",
+      "hijo": "254e414141",
+      "factor_nativo": null,
+      "factor_bc3": "1",
+      "cantidad_nativa": "0.0395",
+      "cantidad_bc3": "0.015",
+      "base_porcentual": "3.95",
+      "estado": "porcentaje_base_precedente_conciliada"
+    },
+    {
+      "padre": "454651333238374c",
+      "hijo": "254e414141",
+      "factor_nativo": null,
+      "factor_bc3": "1",
+      "cantidad_nativa": "0.0395",
+      "cantidad_bc3": "0.015",
+      "base_porcentual": "3.95",
+      "estado": "porcentaje_base_precedente_conciliada"
+    },
+    {
+      "padre": "454651333238424c",
+      "hijo": "254e414141",
+      "factor_nativo": null,
+      "factor_bc3": "1",
+      "cantidad_nativa": "0.0483",
+      "cantidad_bc3": "0.015",
+      "base_porcentual": "4.83",
+      "estado": "porcentaje_base_precedente_conciliada"
+    },
+    {
+      "padre": "454651333238434c",
+      "hijo": "254e414141",
+      "factor_nativo": null,
+      "factor_bc3": "1",
+      "cantidad_nativa": "0.0483",
+      "cantidad_bc3": "0.015",
+      "base_porcentual": "4.83",
+      "estado": "porcentaje_base_precedente_conciliada"
+    },
+    {
+      "padre": "4547313531443131",
+      "hijo": "254e414141",
+      "factor_nativo": null,
+      "factor_bc3": "1",
+      "cantidad_nativa": "0.11380000000000001",
+      "cantidad_bc3": "0.015",
+      "base_porcentual": "11.38",
+      "estado": "porcentaje_base_precedente_conciliada"
+    },
+    {
+      "padre": "4547313631363131",
+      "hijo": "254e414141",
+      "factor_nativo": null,
+      "factor_bc3": "1",
+      "cantidad_nativa": "0.1318",
+      "cantidad_bc3": "0.015",
+      "base_porcentual": "13.18",
+      "estado": "porcentaje_base_precedente_conciliada"
+    },
+    {
+      "padre": "4547323232373131",
+      "hijo": "254e414141",
+      "factor_nativo": null,
+      "factor_bc3": "1",
+      "cantidad_nativa": "0.006999999999999999",
+      "cantidad_bc3": "0.015",
+      "base_porcentual": "0.70",
+      "estado": "porcentaje_base_precedente_conciliada"
+    },
+    {
+      "padre": "4547323232383131",
+      "hijo": "254e414141",
+      "factor_nativo": null,
+      "factor_bc3": "1",
+      "cantidad_nativa": "0.006999999999999999",
+      "cantidad_bc3": "0.015",
+      "base_porcentual": "0.70",
+      "estado": "porcentaje_base_precedente_conciliada"
+    },
+    {
+      "padre": "4547323232393131",
+      "hijo": "254e414141",
+      "factor_nativo": null,
+      "factor_bc3": "1",
+      "cantidad_nativa": "0.006999999999999999",
+      "cantidad_bc3": "0.015",
+      "base_porcentual": "0.70",
+      "estado": "porcentaje_base_precedente_conciliada"
+    },
+    {
+      "padre": "4547323232413131",
+      "hijo": "254e414141",
+      "factor_nativo": null,
+      "factor_bc3": "1",
+      "cantidad_nativa": "0.006999999999999999",
+      "cantidad_bc3": "0.015",
+      "base_porcentual": "0.70",
+      "estado": "porcentaje_base_precedente_conciliada"
+    },
+    {
+      "padre": "4547333232313234",
+      "hijo": "254e414141",
+      "factor_nativo": null,
+      "factor_bc3": "1",
+      "cantidad_nativa": "0.0058000000000000005",
+      "cantidad_bc3": "0.015",
+      "base_porcentual": "0.58",
+      "estado": "porcentaje_base_precedente_conciliada"
+    },
+    {
+      "padre": "4547333232313334",
+      "hijo": "254e414141",
+      "factor_nativo": null,
+      "factor_bc3": "1",
+      "cantidad_nativa": "0.0058000000000000005",
+      "cantidad_bc3": "0.015",
+      "base_porcentual": "0.58",
+      "estado": "porcentaje_base_precedente_conciliada"
+    },
+    {
+      "padre": "4547333232313634",
+      "hijo": "254e414141",
+      "factor_nativo": null,
+      "factor_bc3": "1",
+      "cantidad_nativa": "0.015600000000000001",
+      "cantidad_bc3": "0.015",
+      "base_porcentual": "1.56",
+      "estado": "porcentaje_base_precedente_conciliada"
+    },
+    {
+      "padre": "454734313134394a",
+      "hijo": "254e414141",
+      "factor_nativo": null,
+      "factor_bc3": "1",
+      "cantidad_nativa": "0.0988",
+      "cantidad_bc3": "0.015",
+      "base_porcentual": "9.88",
+      "estado": "porcentaje_base_precedente_conciliada"
+    },
+    {
+      "padre": "4547343135413939",
+      "hijo": "254e414141",
+      "factor_nativo": null,
+      "factor_bc3": "1",
+      "cantidad_nativa": "0.2065",
+      "cantidad_bc3": "0.015",
+      "base_porcentual": "20.65",
+      "estado": "porcentaje_base_precedente_conciliada"
+    },
+    {
+      "padre": "4547343135413942",
+      "hijo": "254e414141",
+      "factor_nativo": null,
+      "factor_bc3": "1",
+      "cantidad_nativa": "0.07780000000000001",
+      "cantidad_bc3": "0.015",
+      "base_porcentual": "7.78",
+      "estado": "porcentaje_base_precedente_conciliada"
+    },
+    {
+      "padre": "4547343231323948",
+      "hijo": "254e414141",
+      "factor_nativo": null,
+      "factor_bc3": "1",
+      "cantidad_nativa": "0.1092",
+      "cantidad_bc3": "0.015",
+      "base_porcentual": "10.92",
+      "estado": "porcentaje_base_precedente_conciliada"
+    },
+    {
+      "padre": "4547363131303231",
+      "hijo": "254e414141",
+      "factor_nativo": null,
+      "factor_bc3": "1",
+      "cantidad_nativa": "0.0078000000000000005",
+      "cantidad_bc3": "0.015",
+      "base_porcentual": "0.78",
+      "estado": "porcentaje_base_precedente_conciliada"
+    },
+    {
+      "padre": "4547363133303231",
+      "hijo": "254e414141",
+      "factor_nativo": null,
+      "factor_bc3": "1",
+      "cantidad_nativa": "0.0078000000000000005",
+      "cantidad_bc3": "0.015",
+      "base_porcentual": "0.78",
+      "estado": "porcentaje_base_precedente_conciliada"
+    },
+    {
+      "padre": "4547363231313933",
+      "hijo": "254e414141",
+      "factor_nativo": null,
+      "factor_bc3": "1",
+      "cantidad_nativa": "0.0553",
+      "cantidad_bc3": "0.015",
+      "base_porcentual": "5.53",
+      "estado": "porcentaje_base_precedente_conciliada"
+    },
+    {
+      "padre": "4547363231473933",
+      "hijo": "254e414141",
+      "factor_nativo": null,
+      "factor_bc3": "1",
+      "cantidad_nativa": "0.0553",
+      "cantidad_bc3": "0.015",
+      "base_porcentual": "5.53",
+      "estado": "porcentaje_base_precedente_conciliada"
+    },
+    {
+      "padre": "45473632314a3933",
+      "hijo": "254e414141",
+      "factor_nativo": null,
+      "factor_bc3": "1",
+      "cantidad_nativa": "0.0553",
+      "cantidad_bc3": "0.015",
+      "base_porcentual": "5.53",
+      "estado": "porcentaje_base_precedente_conciliada"
+    },
+    {
+      "padre": "4547363331313533",
+      "hijo": "254e414141",
+      "factor_nativo": null,
+      "factor_bc3": "1",
+      "cantidad_nativa": "0.0553",
+      "cantidad_bc3": "0.015",
+      "base_porcentual": "5.53",
+      "estado": "porcentaje_base_precedente_conciliada"
+    },
+    {
+      "padre": "4547363331454133",
+      "hijo": "254e414141",
+      "factor_nativo": null,
+      "factor_bc3": "1",
+      "cantidad_nativa": "0.0553",
+      "cantidad_bc3": "0.015",
+      "base_porcentual": "5.53",
+      "estado": "porcentaje_base_precedente_conciliada"
+    },
+    {
+      "padre": "4547363431313737",
+      "hijo": "254e414141",
+      "factor_nativo": null,
+      "factor_bc3": "1",
+      "cantidad_nativa": "0.0553",
+      "cantidad_bc3": "0.015",
+      "base_porcentual": "5.53",
+      "estado": "porcentaje_base_precedente_conciliada"
+    },
+    {
+      "padre": "4547363731313133",
+      "hijo": "254e414141",
+      "factor_nativo": null,
+      "factor_bc3": "1",
+      "cantidad_nativa": "0.0092",
+      "cantidad_bc3": "0.015",
+      "base_porcentual": "0.92",
+      "estado": "porcentaje_base_precedente_conciliada"
+    },
+    {
+      "padre": "4547363731313333",
+      "hijo": "254e414141",
+      "factor_nativo": null,
+      "factor_bc3": "1",
+      "cantidad_nativa": "0.0092",
+      "cantidad_bc3": "0.015",
+      "base_porcentual": "0.92",
+      "estado": "porcentaje_base_precedente_conciliada"
+    },
+    {
+      "padre": "504634322d36354845",
+      "hijo": "4130312d46455048",
+      "factor_nativo": null,
+      "factor_bc3": "1",
+      "cantidad_nativa": "0.0875",
+      "cantidad_bc3": "0.088",
+      "base_porcentual": null,
+      "estado": "cantidad_redondeada_bc3"
+    },
+    {
+      "padre": "504634322d36354845",
+      "hijo": "4130462d30303052",
+      "factor_nativo": null,
+      "factor_bc3": "1",
+      "cantidad_nativa": "0.0875",
+      "cantidad_bc3": "0.088",
+      "base_porcentual": null,
+      "estado": "cantidad_redondeada_bc3"
+    }
+  ]
+}
