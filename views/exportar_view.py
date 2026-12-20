@@ -7,10 +7,11 @@
 Tres bloques:
 
 1. **Backup completo** — copia ``presupuestos.db`` con timestamp.
-2. **Exportar proyecto individual** — selector de proyecto y 6 destinos:
+2. **Exportar proyecto individual** — selector de proyecto y 7 destinos:
        - Excel: Presupuesto / ACUs / Insumos / Reporte completo
        - PDF: Reporte completo
        - SQLite (.db) sólo del proyecto
+       - BC3 (intercambio económico FIEBDC-3)
 3. **Ayuda lateral** — explica para qué sirve cada tipo de export.
 
 La generación corre en un ``QThread`` para no congelar la UI.
@@ -51,7 +52,7 @@ WHITE       = "#FFFFFF"
 GREEN_500   = "#68B723"
 
 
-# ── Definición declarativa de los 6 tipos de export por proyecto ─────────────
+# ── Definición declarativa de los 7 tipos de export por proyecto ─────────────
 TIPOS_EXPORT = [
     {
         "id":    "presupuesto",
@@ -101,6 +102,14 @@ TIPOS_EXPORT = [
         "ext": "db",
         "filter": "SQLite (*.db)",
     },
+    {
+        "id": "bc3",
+        "icono": "exportar",
+        "titulo": N_("BC3 — Presupuesto"),
+        "descripcion": N_("Intercambio de mediciones, precios y descompuestos (FIEBDC-3)."),
+        "ext": "bc3",
+        "filter": "FIEBDC-3 (*.bc3)",
+    },
 ]
 
 
@@ -110,11 +119,13 @@ class _ExportWorker(QThread):
     finished_ok = Signal(str)   # ruta del archivo final
     failed = Signal(str)
 
-    def __init__(self, tipo: str, proyecto_id: int, destino: str, parent=None):
+    def __init__(self, tipo: str, proyecto_id: int, destino: str, parent=None, *, usuario=None, opciones_bc3=None):
         super().__init__(parent)
         self.tipo = tipo
         self.pid = proyecto_id
         self.destino = destino
+        self.usuario = usuario
+        self.opciones_bc3 = opciones_bc3 or {}
 
     def run(self):
         try:
@@ -132,6 +143,13 @@ class _ExportWorker(QThread):
                 finally:
                     dst.close()
                     src.close()
+
+            elif self.tipo == "bc3":
+                if self.usuario is None:
+                    raise ValueError(tr("Se requiere una sesión identificada."))
+                self.progreso.emit(tr("Exportando BC3…"))
+                from core.bc3_presupuesto import exportar_presupuesto_bc3
+                exportar_presupuesto_bc3(self.pid, self.destino, self.usuario, **self.opciones_bc3)
 
             elif self.tipo == "db":
                 self.progreso.emit(tr("Replicando esquema y datos del proyecto…"))
@@ -223,8 +241,9 @@ class ExportarView(QWidget):
 
     volver = Signal()
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, usuario=None, **kwargs):
         super().__init__(*args, **kwargs)
+        self.usuario = usuario
         self.setProperty("vista_nombre", "exportar")
         self._worker: _ExportWorker | None = None
         self._build()
@@ -437,7 +456,7 @@ class ExportarView(QWidget):
         sel_row.addWidget(self.cmb_proy, 1)
         v.addLayout(sel_row)
 
-        # Grid de tarjetas (2×3)
+        # Grid de tarjetas (dos columnas)
         self._cards: dict[str, _ExportCard] = {}
         grid = QGridLayout()
         grid.setSpacing(10)
@@ -494,10 +513,17 @@ class ExportarView(QWidget):
     # ── carga de proyectos ──────────────────────────────────────────────────
     def _cargar_proyectos(self):
         conn = get_db()
-        rows = conn.execute(
-            "SELECT id, nombre, cliente FROM proyectos ORDER BY nombre"
-        ).fetchall()
-        conn.close()
+        try:
+            if self.usuario is not None and not self.usuario.es_admin:
+                rows = conn.execute(
+                    "SELECT id,nombre,cliente FROM proyectos WHERE usuario_id=? OR usuario_id IS NULL ORDER BY nombre",
+                    (self.usuario.id,)).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT id,nombre,cliente FROM proyectos ORDER BY nombre"
+                ).fetchall()
+        finally:
+            conn.close()
 
         self.cmb_proy.blockSignals(True)
         self.cmb_proy.clear()
@@ -524,8 +550,8 @@ class ExportarView(QWidget):
     def _on_proy_change(self):
         pid = self.cmb_proy.currentData()
         habilitar = pid is not None and self._worker is None
-        for c in self._cards.values():
-            c.setEnabled(habilitar)
+        for clave,c in self._cards.items():
+            c.setEnabled(habilitar and (clave != "bc3" or self.usuario is not None))
 
     # ── acciones ────────────────────────────────────────────────────────────
     def _guardar_backup(self):
@@ -643,6 +669,22 @@ class ExportarView(QWidget):
         if spec["id"] != "db" and not confirmar_salida(self, pid):
             return
 
+        opciones_bc3 = None
+        if spec["id"] == "bc3":
+            if self.usuario is None:
+                QMessageBox.warning(self, tr("Exportar"), tr("Se requiere una sesión identificada."))
+                return
+            aviso = tr("BC3 intercambia el presupuesto y sus mediciones, no la base SQLite completa ni el historial de certificaciones. Conserva tasas nominales, no la activación del pie. La precisión por proyecto y la procedencia de todos los códigos de recursos siguen pendientes. ¿Continuar?")
+            if QMessageBox.question(self, tr("BC3 — Presupuesto"), aviso,
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+                return
+            respuesta = QMessageBox.question(self, tr("Mediciones especiales"),
+                tr("¿Autorizar la conversión equivalente de mediciones especiales y acero a líneas ordinarias? Se conservan factores en el texto, no la planilla original."),
+                QMessageBox.Yes | QMessageBox.No | QMessageBox.Cancel, QMessageBox.No)
+            if respuesta == QMessageBox.Cancel:
+                return
+            opciones_bc3 = dict(permitir_mediciones_equivalentes=respuesta == QMessageBox.Yes)
+
         nombre_proy = self.cmb_proy.currentText().split('  ·  ')[0]
         slug = re.sub(r'[^\w\s-]', '', nombre_proy)[:40].strip()
         slug = re.sub(r'\s+', '_', slug) or "proyecto"
@@ -666,10 +708,13 @@ class ExportarView(QWidget):
         if not destino.lower().endswith("." + spec["ext"]):
             destino += "." + spec["ext"]
 
-        self._lanzar_worker(spec["id"], pid, destino)
+        if spec["id"] == "bc3":
+            self._lanzar_worker(spec["id"], pid, destino, opciones_bc3=opciones_bc3)
+        else:
+            self._lanzar_worker(spec["id"], pid, destino)
 
     # ── worker control ──────────────────────────────────────────────────────
-    def _lanzar_worker(self, tipo: str, pid: int, destino: str):
+    def _lanzar_worker(self, tipo: str, pid: int, destino: str, *, opciones_bc3=None):
         if self._worker is not None:
             return
         for c in self._cards.values():
@@ -677,7 +722,11 @@ class ExportarView(QWidget):
         self.bar.setVisible(True)
         self.lbl_estado.setText(tr("Iniciando…"))
 
-        self._worker = _ExportWorker(tipo, pid, destino, self)
+        if tipo == "bc3":
+            self._worker = _ExportWorker(tipo, pid, destino, self, usuario=self.usuario,
+                                         opciones_bc3=opciones_bc3)
+        else:
+            self._worker = _ExportWorker(tipo, pid, destino, self)
         self._worker.progreso.connect(self.lbl_estado.setText)
         self._worker.finished_ok.connect(self._on_ok)
         self._worker.failed.connect(self._on_fail)

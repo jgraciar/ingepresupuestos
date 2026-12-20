@@ -3552,5 +3552,12 @@
 ,
   "Entradas históricas recuperadas. Guarde una nueva versión para conservar los cambios.": "Historical inputs restored. Save a new version to keep your changes.",
   "Exportar versión": "Export version",
-  "Versión histórica exportada.": "Historical version exported."
+  "Versión histórica exportada.": "Historical version exported.",
+  "BC3 — Presupuesto": "BC3 — Estimate",
+  "Intercambio de mediciones, precios y descompuestos (FIEBDC-3).": "Exchange quantities, prices and unit price breakdowns (FIEBDC-3).",
+  "Se requiere una sesión identificada.": "An identified user session is required.",
+  "Exportando BC3…": "Exporting BC3…",
+  "BC3 intercambia el presupuesto y sus mediciones, no la base SQLite completa ni el historial de certificaciones. Conserva tasas nominales, no la activación del pie. La precisión por proyecto y la procedencia de todos los códigos de recursos siguen pendientes. ¿Continuar?": "BC3 exchanges the estimate and its quantities, not the complete SQLite database or payment certificate history. It preserves nominal rates, not whether the budget footer is active. Per-project precision and provenance of all resource codes are still pending. Continue?",
+  "Mediciones especiales": "Special measurements",
+  "¿Autorizar la conversión equivalente de mediciones especiales y acero a líneas ordinarias? Se conservan factores en el texto, no la planilla original.": "Allow equivalent conversion of special and steel measurements into standard rows? Factors are retained in the text, not the original worksheet."
 }

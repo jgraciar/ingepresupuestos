@@ -1,0 +1,57 @@
+name: Validar integración SQLite y Qt de BC3 (7A)
+on:
+  push:
+    branches: [fase7a-bc3-sqlite-qt, desarrollo-principal-integrado]
+    paths:
+      - 'core/bc3_*.py'
+      - 'core/database.py'
+      - 'views/exportar_view.py'
+      - 'views/main_window.py'
+      - 'resources/i18n/*.json'
+      - 'tests/test_bc3_sqlite_qt.py'
+      - '.github/workflows/validar-bc3-sqlite-qt-fase7a.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ciclo:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest, macos-15]
+    timeout-minutes: 30
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Dependencias Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 unixodbc mdbtools
+      - name: Dependencias macOS
+        if: runner.os == 'macOS'
+        run: brew install unixodbc
+      - name: Dependencias de la aplicación
+        run: python -m pip install -r requirements.txt pytest pypdfium2
+      - name: Ciclo SQLite, relectura, permisos y Qt
+        run: python -m pytest tests/test_bc3_sqlite_qt.py -q -rs --junitxml=bc3-sqlite-qt.xml
+      - name: Comprobar ejecución sin omisiones
+        run: python -c "import xml.etree.ElementTree as ET; cs=list(ET.parse('bc3-sqlite-qt.xml').iter('testcase')); assert len(cs)==8,len(cs); assert not [(c.get('name'),t) for c in cs for t in ('skipped','failure','error') if c.find(t) is not None]"
+      - name: Regresión del serializador, importador y traducciones
+        run: python -m pytest tests/test_bc3_serializacion.py tests/test_importador_bc3.py tests/test_i18n.py -q -rs --junitxml=bc3-regresion.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bc3-sqlite-qt-${{ matrix.os }}
+          path: |
+            bc3-sqlite-qt.xml
+            bc3-regresion.xml
+          if-no-files-found: warn
+          retention-days: 7

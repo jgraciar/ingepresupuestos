@@ -3551,5 +3551,12 @@
 ,
   "Entradas históricas recuperadas. Guarde una nueva versión para conservar los cambios.": "Dados históricos recuperados. Salve uma nova versão para conservar as alterações.",
   "Exportar versión": "Exportar versão",
-  "Versión histórica exportada.": "Versão histórica exportada."
+  "Versión histórica exportada.": "Versão histórica exportada.",
+  "BC3 — Presupuesto": "BC3 — Orçamento",
+  "Intercambio de mediciones, precios y descompuestos (FIEBDC-3).": "Intercâmbio de medições, preços e composições (FIEBDC-3).",
+  "Se requiere una sesión identificada.": "É necessária uma sessão de utilizador identificado.",
+  "Exportando BC3…": "Exportando BC3…",
+  "BC3 intercambia el presupuesto y sus mediciones, no la base SQLite completa ni el historial de certificaciones. Conserva tasas nominales, no la activación del pie. La precisión por proyecto y la procedencia de todos los códigos de recursos siguen pendientes. ¿Continuar?": "BC3 intercambia o orçamento e suas medições, não o banco SQLite completo nem o histórico de certificações. Conserva taxas nominais, não a ativação do rodapé orçamentário. A precisão por projeto e a procedência de todos os códigos de recursos ainda estão pendentes. Continuar?",
+  "Mediciones especiales": "Medições especiais",
+  "¿Autorizar la conversión equivalente de mediciones especiales y acero a líneas ordinarias? Se conservan factores en el texto, no la planilla original.": "Autorizar a conversão equivalente de medições especiais e aço em linhas comuns? Os fatores são preservados no texto, não na planilha original."
 }

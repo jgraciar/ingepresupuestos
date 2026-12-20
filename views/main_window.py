@@ -839,7 +839,7 @@ class MainWindow(QMainWindow):
                 return v
             case "exportar":
                 from views.exportar_view import ExportarView
-                v = ExportarView()
+                v = ExportarView(usuario=self.usuario)
                 v.volver.connect(self._ir_a_dashboard)
                 return v
             case "indices_inei":
