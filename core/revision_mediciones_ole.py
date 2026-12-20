@@ -138,6 +138,39 @@ def leer_grupo_revision_ole(conn, revision, relacion):
     return {'origen':origen,'actual':actual,'version':r[2],'precision':r[3]}
 
 
+def editar_detalle_ole(g, fila, *, dimensiones=None, comentario=None):
+    """Recalcula una copia del grupo sin modificar el original ni persistir."""
+    filas = json.loads(_json(g['actual']['filas']))
+    if (type(fila) is not int or not 1 <= fila <= len(filas)
+            or (dimensiones is None and comentario is None)):
+        raise ValueError('Fila o edición no válida.')
+    f = filas[fila-1]
+    if dimensiones is not None:
+        if f['marca'] not in (0,ord('E')) or len(dimensiones)!=4:
+            raise ValueError('Marca o dimensiones no editables.')
+        # Evitar la conversión a float y la introducción de valores
+        # desmesurados: hasta 24 caracteres por literal decimal.
+        if any(x is not None and (not isinstance(x,(str,D,int)) or
+               type(x) is bool or len(str(x))>24) for x in dimensiones):
+            raise ValueError('Dimensión no representable.')
+        try:
+            valores=[D(str(x)) if x is not None else None for x in dimensiones]
+            if any(not x.is_finite() or abs(x)>D('1e15') or x.as_tuple().exponent < -18
+                   for x in valores if x is not None):
+                raise ValueError('Dimensión fuera de alcance.')
+        except DecimalException as exc:
+            raise ValueError('Dimensión no representable.') from exc
+        f['dimensiones'] = [str(x) if x is not None else None for x in valores]
+    if comentario is not None:
+        if not isinstance(comentario,str) or len(comentario)>4096 or '\0' in comentario:
+            raise ValueError('Comentario no representable.')
+        try:
+            f['comentario_hex']=comentario.encode('cp1252').hex()
+        except UnicodeError as exc:
+            raise ValueError('Comentario fuera de CP1252.') from exc
+    return _recalcular(g['origen']['mascara'],g['precision'],filas)
+
+
 def editar_fila_revision_ole(conn, revision, relacion, fila, *, version,
                              dimensiones=None, comentario=None):
     """Edita dimensiones o texto CP1252. En la marca E, el texto es fórmula.
@@ -147,35 +180,9 @@ def editar_fila_revision_ole(conn, revision, relacion, fila, *, version,
     """
     with _transaccion(conn):
         g = leer_grupo_revision_ole(conn,revision,relacion)
-        filas = g['actual']['filas']
-        if (type(version) is not int or version != g['version'] or type(fila) is not int
-                or not 1 <= fila <= len(filas) or (dimensiones is None and comentario is None)):
-            raise ValueError('Versión, fila o edición no válida.')
-        f = filas[fila-1]
-        if dimensiones is not None:
-            if f['marca'] not in (0,ord('E')) or len(dimensiones)!=4:
-                raise ValueError('Marca o dimensiones no editables.')
-            # Evitar la conversión a float y la introducción de valores
-            # desmesurados: hasta 24 caracteres por literal decimal.
-            if any(x is not None and (not isinstance(x,(str,D,int)) or
-                   type(x) is bool or len(str(x))>24) for x in dimensiones):
-                raise ValueError('Dimensión no representable.')
-            try:
-                valores=[D(str(x)) if x is not None else None for x in dimensiones]
-                if any(not x.is_finite() or abs(x)>D('1e15') or x.as_tuple().exponent < -18
-                       for x in valores if x is not None):
-                    raise ValueError('Dimensión fuera de alcance.')
-            except DecimalException as exc:
-                raise ValueError('Dimensión no representable.') from exc
-            f['dimensiones'] = [str(x) if x is not None else None for x in valores]
-        if comentario is not None:
-            if not isinstance(comentario,str) or len(comentario)>4096 or '\0' in comentario:
-                raise ValueError('Comentario no representable.')
-            try:
-                f['comentario_hex']=comentario.encode('cp1252').hex()
-            except UnicodeError as exc:
-                raise ValueError('Comentario fuera de CP1252.') from exc
-        actual = _recalcular(g['origen']['mascara'],g['precision'],filas)
+        if type(version) is not int or version != g['version']:
+            raise ValueError('Versión de revisión diferente.')
+        actual = editar_detalle_ole(g,fila,dimensiones=dimensiones,comentario=comentario)
         n = conn.execute('''UPDATE grupos_revision_mediciones_ole SET actual_json=?,version=version+1
              WHERE revision_id=? AND relacion=? AND version=?''',
              (_json(actual),revision,relacion,version)).rowcount

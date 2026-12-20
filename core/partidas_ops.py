@@ -373,6 +373,8 @@ def multiplicar_metrados(conn, ids, factor: float) -> dict:
     marcas = ','.join('?' * len(ids))
     con_met = _con_filas(conn, 'metrados_detalle', ids)
     con_acero = _con_filas(conn, 'acero_detalle', ids)
+    from core.database import precisiones_metrado_nativas
+    nativas=precisiones_metrado_nativas(conn)
     dec = get_decimales_metrado()
     rotulo = f"Factor ×{factor:g}"
     # sub-partidas: excluidas a propósito (no tienen metrado propio).
@@ -381,7 +383,7 @@ def multiplicar_metrados(conn, ids, factor: float) -> dict:
         f" AND es_titulo=0 AND COALESCE(es_subanalisis, 0)=0", ids).fetchall()
     for pid_, metrado in filas:
         metrado = metrado or 0
-        if pid_ in con_acero or (pid_ in con_met and modo_redondeo_metrado(conn,pid_)=='final'):
+        if pid_ in nativas or pid_ in con_acero or (pid_ in con_met and modo_redondeo_metrado(conn,pid_)=='final'):
             out['omitidas'].append(pid_)
             continue
         if pid_ in con_met:

@@ -26,7 +26,7 @@ _DECIMALES_METRADO: int = 2
 _DECIMALES_CANT_ACU: dict[str, int] = {'MO': 4, 'MAT': 4, 'EQ': 4, 'SC': 4}
 
 
-def parcial_wysiwyg(metrado, pu, n: int | None = None) -> float:
+def parcial_wysiwyg(metrado, pu, n: int | None = None, *, decimales_metrado: int | None = None) -> float:
     """Parcial = metrado × PU usando el metrado *como se ve en pantalla*.
 
     Redondea el metrado a los decimales de metrado ANTES de multiplicar,
@@ -36,8 +36,19 @@ def parcial_wysiwyg(metrado, pu, n: int | None = None) -> float:
     """
     if n is None:
         n = _DECIMALES_PPTO
-    m = _rn(metrado or 0, _DECIMALES_METRADO)
+    m = _rn(metrado or 0, _DECIMALES_METRADO if decimales_metrado is None else decimales_metrado)
     return _rn(m * (pu or 0), n)
+
+def precisiones_metrado_nativas(conn) -> dict[int, int]:
+    """Precisión de cada planilla nativa activa; tabla opcional.
+
+    Las partidas ordinarias siguen usando exclusivamente el ajuste global.
+    """
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='planillas_nativas_ole'").fetchone():
+        return {}
+    return {r[0]:r[1] for r in conn.execute(
+        'SELECT partida_id,precision FROM planillas_nativas_ole')}
+
 
 def get_decimales_ppto() -> int:
     return _DECIMALES_PPTO
@@ -1480,10 +1491,12 @@ def calcular_totales(proyecto_id, conn=None):
     # seed: 186 390,13 en vez de 234 202,19), y el subtotal de un título
     # sumaba partidas de otros subs.
     parciales = {}
+    precisiones_nativas = precisiones_metrado_nativas(conn)
     for p in partidas:
         if not p['es_titulo']:
             parciales[(p['sub_presupuesto_id'], p['item'])] = \
-                parcial_wysiwyg(p['metrado'], p['precio_unitario'])
+                parcial_wysiwyg(p['metrado'], p['precio_unitario'],
+                                decimales_metrado=precisiones_nativas.get(p['id']))
 
     # Calcular subtotales de secciones
     def subtotal_de(sub, prefijo):
@@ -1990,6 +2003,7 @@ def get_insumos_para_partidas(conn, partida_ids: list[int],
     """
     insumos: dict[int, dict] = {}
     cache_sub: dict = {}
+    precisiones_nativas = precisiones_metrado_nativas(conn)
     for pid_p in partida_ids:
         meta = conn.execute(
             "SELECT metrado, precio_unitario FROM partidas WHERE id=?",
@@ -2001,7 +2015,7 @@ def get_insumos_para_partidas(conn, partida_ids: list[int],
         pu      = float(meta['precio_unitario'] or 0)
         items = get_acu_hojas(conn, pid_p, cache_sub)
         # Total de la partida para el CD (mismo cálculo que `calcular_totales`).
-        partida_total = parcial_wysiwyg(metrado, pu) if (metrado and pu) else 0.0
+        partida_total = parcial_wysiwyg(metrado, pu, decimales_metrado=precisiones_nativas.get(pid_p)) if (metrado and pu) else 0.0
         # Suma de parciales unitarios desde get_acu_items (incluye % calculados).
         sum_p = sum((it.get('parcial') or 0) for it in items)
 
