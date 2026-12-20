@@ -87,3 +87,24 @@ Los nombres de las copias privadas no son enlaces públicos. Los originales no s
 - Presto 2023 inicia 0c000b00 y 2026 0c000c00. Priorizar el contraste de ambos formatos nativos de 2023 y 2026 contra los BC3 y XLSX de su propia edición. Los PDF de 2021–2023 incluyen documentación sobre configuración de redondeos.
 - Ocho ediciones, tres PZH, seis PrestoObra, dos Presto y un BAK. Los BC3 no contienen registros M en estas muestras, por lo que no cubren la prioridad de certificaciones reales. Usarlas para conceptos, descomposiciones, precios, textos, campos técnicos y redondeos; seguir buscando obras certificadas con documentación de contraste.
 - No se ha modificado ni validado el importador en este diagnóstico; tampoco main.
+
+## Actualización de almacenamiento y limpieza (21/12/2026)
+
+Se comprobó la copia preexistente de `CuadroPrecios2026_pdf.zip` contra la descarga nueva por SHA-256. Se guardaron los otros seis archivos que habían fallado por cuota. Todos los siete pendientes quedaron incorporados. La carpeta privada `IngePresupuestos` contiene ahora doce contenedores Madrid activos, incluidos los seis nuevos y el PDF 2026 verificado. El ZIP nativo 2026 (ambas copias) pasó a papelera tras confirmar el contraste previo de 42.554 conceptos, unidades y resúmenes; los precios concilian a dos decimales, pero hay diferencias de cantidades/porcentajes pendientes. Para recuperarlo se conserva la URL oficial, los SHA-256 y el informe privado `contraste_formatos_nativos_2026.json`. No afirmar que esa edición está totalmente interpretada. El archivo oficial puede descargarse de nuevo. Ninguna muestra original única de certificación fue eliminada.
+
+| Archivo activo en Biblioteca | Bytes |
+|---|---:|
+| CuadroPrecios2022_ayre.zip | 102404656 |
+| PreciosMad11 xls.zip | 7744221 |
+| madrid_2010.zip | 769217 |
+| Madrid2010_02.18.02.zip | 3989660 |
+| CuadroPrecios2021-Formatozip.zip | 49219994 |
+| CuadroPrecios2023.zip | 66774078 |
+| Madrid2010_01.18.02.zip | 6079892 |
+| CuadroDePrecios2016.zip | 15071873 |
+| CUADRO_2011.zip | 8664025 |
+| BASEMADRID.RAR | 2213440 |
+| BASEMADRID 1.rar | 885736 |
+| CuadroPrecios2026_pdf.zip | 99099680 |
+
+Se enviaron 14 archivos a papelera (274.796.826 bytes nominales), incluidos duplicados verificados de COIIC004, SINAPI y Madrid, resultados intermedios sustituidos y contrastes BC3 generados. No se eliminó permanentemente contenido. [Inventario histórico COIIC004 y comprobación de auditorías](contraste-historico-coiic004-2026-12-21.md). No se añadieron originales al repositorio.
