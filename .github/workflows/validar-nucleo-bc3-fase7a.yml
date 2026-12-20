@@ -1,0 +1,35 @@
+name: Validar serialización BC3 del núcleo (7A)
+on:
+  push:
+    branches: [fase7a-exportacion-bc3, desarrollo-principal-integrado]
+    paths:
+      - 'core/bc3_exporter.py'
+      - 'core/bc3_importer.py'
+      - 'core/bc3_codigos.py'
+      - 'core/database.py'
+      - 'tests/test_bc3_serializacion.py'
+      - '.github/workflows/validar-nucleo-bc3-fase7a.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  serializacion:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest, macos-15]
+    timeout-minutes: 10
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Dependencia de la base de datos
+        run: python -m pip install werkzeug
+      - name: Compilar los módulos
+        run: python -m py_compile core/bc3_exporter.py core/bc3_codigos.py core/bc3_importer.py tests/test_bc3_serializacion.py
+      - name: Pruebas independientes de los importadores propietarios
+        run: python -m unittest discover -s tests -p test_bc3_serializacion.py -v
