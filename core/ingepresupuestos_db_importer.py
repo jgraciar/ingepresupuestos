@@ -113,7 +113,9 @@ def importar_proyecto_db_directo(filepath: str, pid_origen: int) -> int:
     Preserva: partidas con descripciones, especificaciones técnicas, ACUs con
     cuadrillas/cantidades/precios, metrados detallados, metrados de acero,
     cronograma, imágenes de specs, pie de presupuesto, gastos generales,
-    sub-presupuestos, fórmula polinómica. Los recursos se mergean en el
+    sub-presupuestos, fórmula polinómica y planillas nativas con su origen.
+    Si el mismo original tiene revisiones distintas en el destino, cancela
+    la importación completa sin sobrescribir ninguna. Los recursos se mergean en el
     catálogo por código (no se duplican) y los portafolios por nombre.
 
     Devuelve el `id` del nuevo proyecto en la BD destino.
@@ -407,6 +409,10 @@ def _do_import(conn: sqlite3.Connection, pid_origen: int) -> int:
             except sqlite3.IntegrityError:
                 # cronograma_partidas tiene UNIQUE(partida_id) — saltar duplicado
                 pass
+
+    from core.traslado_mediciones_nativas import copiar_mediciones_nativas
+    copiar_mediciones_nativas(conn, conn, pid_origen, map_partida,
+                             esquema='src', map_metrado=map_metrado)
 
     from core.bim_modelo import copiar_proyecto
     copiar_proyecto(conn, pid_origen, pid_dst, map_partida, map_metrado, 'src')

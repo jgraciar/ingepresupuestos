@@ -3815,33 +3815,35 @@ def exportar_proyecto_db(proyecto_id: int, dest_path: str) -> str:
     proyecto y sus dependientes (partidas, acu_items, recursos referenciados,
     metrados_detalle, acero_detalle, cronograma_partidas, spec_imagenes,
     gastos_generales, pie_rubros, sub_presupuestos, formula_monomios,
-    formula_periodos, pie_presupuesto). Simétrico con lo que reimporta
+    formula_periodos, pie_presupuesto). Las planillas nativas incluyen sus
+    revisiones completas y originales binarios referenciados, sin copiar
+    los vínculos a partidas de otros proyectos. Simétrico con lo que reimporta
     ``ingepresupuestos_db_importer.importar_proyecto_db_directo``.
-    Retorna ``dest_path``.
+    Retorna ``dest_path`` tras reemplazar atómicamente el fichero de destino.
 
     Espejo de la ruta ``/proyecto/<pid>/exportar/proyecto-db`` del Flask.
     """
     import sqlite3
+    import tempfile
     conn_src = get_db()
+    tmp_path = None
     try:
+        # Un único estado de origen durante la copia; no sustituir el
+        # fichero pedido hasta que toda la exportación se haya verificado.
+        conn_src.execute('BEGIN')
+        ruta_src = conn_src.execute('PRAGMA database_list').fetchone()[2]
+        if ruta_src and os.path.realpath(ruta_src) == os.path.realpath(dest_path):
+            raise ValueError('El destino no puede ser la base de datos activa.')
         proy = conn_src.execute(
             "SELECT * FROM proyectos WHERE id=?", (proyecto_id,)
         ).fetchone()
         if not proy:
             raise ValueError(f"Proyecto {proyecto_id} no existe")
 
-        from core.database import precisiones_metrado_nativas
-        nativas = precisiones_metrado_nativas(conn_src)
-        if any(p[0] in nativas for p in conn_src.execute(
-                'SELECT id FROM partidas WHERE proyecto_id=?', (proyecto_id,))):
-            raise ValueError('La exportación de proyectos con planillas nativas requiere conservar su revisión y origen.')
-        # Eliminar archivo destino si existe (sqlite3.connect crea o abre)
-        try:
-            os.remove(dest_path)
-        except FileNotFoundError:
-            pass
-
-        conn_dst = sqlite3.connect(dest_path)
+        fd, tmp_path = tempfile.mkstemp(prefix='.proyecto-', suffix='.db',
+                                        dir=os.path.dirname(os.path.abspath(dest_path)))
+        os.close(fd)
+        conn_dst = sqlite3.connect(tmp_path)
         conn_dst.row_factory = sqlite3.Row
         try:
             # Replicar esquema completo desde origen
@@ -3957,9 +3959,16 @@ def exportar_proyecto_db(proyecto_id: int, dest_path: str) -> str:
                     "JOIN bim_modelos m ON m.id=e.modelo_id WHERE m.proyecto_id=? "
                     "ORDER BY e.rowid", (proyecto_id,)).fetchall())
 
+            from core.traslado_mediciones_nativas import copiar_mediciones_nativas
+            copiar_mediciones_nativas(conn_src, conn_dst, proyecto_id,
+                                     {pid: pid for pid in part_ids})
             conn_dst.commit()
         finally:
             conn_dst.close()
+        os.replace(tmp_path, dest_path)
+        tmp_path = None
     finally:
         conn_src.close()
+        if tmp_path is not None:
+            os.unlink(tmp_path)
     return dest_path

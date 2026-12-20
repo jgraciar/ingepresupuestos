@@ -208,10 +208,5 @@ class IntegracionInformes(unittest.TestCase):
                     self.assertIn('Medición convencional', html)
                     self.assertIn('Secundario', html)
                     self.assertNotIn('a*b', pdf_reports._html_metrados(1, proy, items, solo_acero=True))
-                    salida = Path(tmp)/'destino.db'
-                    salida.write_bytes(b'no eliminar')
-                    with self.assertRaises(ValueError):
-                        exporter.exportar_proyecto_db(1, str(salida))
-                    self.assertEqual(salida.read_bytes(), b'no eliminar')
         finally:
             m.doCleanups()
