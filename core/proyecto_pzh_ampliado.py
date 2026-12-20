@@ -70,6 +70,9 @@ class VistaPZHAmpliada:
     mediciones_archivadas: tuple
     pie: object
     certificaciones_archivadas: int
+    habilitar_redondeo_final: bool = False
+    redondeo_final: tuple = ()
+    marcas_medicion_incluidas: tuple = ()
 
 
 def _clase(c):
@@ -98,14 +101,14 @@ def _dim_editable(v):
             and parse_num_opt(fmt_doc(f,dec,moneda='Euros'), 'Euros')==f)
 
 
-def _linea_medicion_simple(a):
-    """Proyección de una línea sin fórmula ni marca; None en el estado se
+def _linea_medicion_simple(a, *, admitir_marca=False):
+    """Proyección de una línea sin fórmula; la marca exige contraste del grupo. None en el estado se
     conserva en la procedencia. No se convierte en estado 1. La aceptación
     definitiva de la línea exige grupo y detalle BC3 completos.
     """
     m=a.medicion
     dims=(m.unidades,m.longitud,m.anchura,m.altura)
-    if a.marca!=0 or a.referencia is not None:
+    if a.marca not in ((0,1) if admitir_marca else (0,)) or a.referencia is not None:
         return None,'marca_o_referencia'
     if (m.fase!=1 or m.estado not in (None,1) or m.indicador is not None
             or m.valor_auxiliar is not None or m.texto_auxiliar is not None):
@@ -126,13 +129,13 @@ def _linea_medicion_simple(a):
     return (m.identificador,comentario,dims,parcial),None
 
 
-def _modelo(datos, bc3):
+def _modelo(datos, bc3, *, habilitar_redondeo_final=False):
     with localcontext() as ctx:
         ctx.prec = 64
-        return _modelo_preciso(datos, bc3)
+        return _modelo_preciso(datos, bc3, habilitar_redondeo_final=habilitar_redondeo_final)
 
 
-def _modelo_preciso(datos, bc3):
+def _modelo_preciso(datos, bc3, *, habilitar_redondeo_final=False):
     pie = auditar_pie_pzh(datos)
     raiz = pie.raiz
     conceptos = auditar_conceptos_economicos_pzh(datos)
@@ -231,18 +234,38 @@ def _modelo_preciso(datos, bc3):
     por_parte = defaultdict(list)
     for a in medidas:
         m=a.medicion; por_parte[m.padre,m.hijo].append(a)
-    editables=[]; med_arch=[]
+    editables=[]; med_arch=[]; redondeo_final=[]; marcas_incluidas=[]
     for k,ls in sorted(por_parte.items()):
         vals=[]; motivo=None
         if k not in partes: motivo='fuera_presupuesto'
         for a in ls:
-            linea,error=_linea_medicion_simple(a)
+            linea,error=_linea_medicion_simple(a,admitir_marca=True)
             if error:
                 motivo=motivo or error
                 break
             vals.append(linea)
+        modo_final=False
         if motivo is None and sum((x[3] for x in vals),D(0))!=partes[k].cantidad:
-            motivo='suma_no_equivalente'
+            # La planilla debe acreditar un modo distinto: productos brutos
+            # completos, redondeo único al final y correspondencia BC3.
+            # No se escoge esta política si la modalidad ordinaria concilia.
+            brutos=[a.medicion.parcial if a.medicion.parcial is not None else D(0) for a in ls]
+            if (habilitar_redondeo_final and _red(sum(brutos,D(0)))==partes[k].cantidad
+                    and all(b==_red(b,10) and b==D(str(float(b))) for b in brutos)):
+                vals=[(*x[:3],b) for x,b in zip(vals,brutos)]
+                modo_final=True
+            else:
+                motivo='suma_no_equivalente'
+        # No se interpreta la función del indicador 1. Se puede proyectar
+        # su contribución económica solo cuando el total documentado exige
+        # incluirla: si omitir las líneas marcadas da el mismo total, la
+        # semántica de la marca no queda corroborada.
+        marcadas=[a for a in ls if a.marca==1]
+        if motivo is None and marcadas:
+            sin_marca=sum((x[3] for x,a in zip(vals,ls) if not a.marca),D(0))
+            if modo_final:sin_marca=_red(sin_marca)
+            if sin_marca==partes[k].cantidad:
+                motivo='marca_sin_contribucion_distinguible'
         if motivo is None:
             refs=ref_m[k]
             if len(refs)!=1 or D(str(refs[0]['total']))!=partes[k].cantidad:
@@ -259,10 +282,14 @@ def _modelo_preciso(datos, bc3):
                 except (ValueError,InvalidOperation):
                     motivo='medicion_bc3_no_equivalente'
         if motivo: med_arch.extend((a.medicion.identificador,motivo) for a in ls)
-        else: editables.append((k,tuple(vals)))
+        else:
+            editables.append((k,tuple(vals)))
+            if modo_final:redondeo_final.append(k)
+            marcas_incluidas.extend(a.medicion.identificador for a in marcadas)
     certificados=leer_certificaciones_pzh(datos)
     vista=VistaPZHAmpliada(datos,bc3,raiz,pem,tuple(filas),tuple(acus),
-       tuple(archivados),tuple(editables),tuple(med_arch),pie,len(certificados))
+       tuple(archivados),tuple(editables),tuple(med_arch),pie,len(certificados),
+       habilitar_redondeo_final,tuple(redondeo_final),tuple(marcas_incluidas))
     traza = {'conceptos_pzh':_jsonable([asdict(c) for c in conceptos]),
         'relaciones_pzh':_jsonable([{'padre':r.padre,'hijo':r.hijo,
             'identificador':r.identificador,'orden':r.orden,
@@ -275,21 +302,26 @@ def _modelo_preciso(datos, bc3):
     return vista,cs,traza
 
 
-def preparar_proyecto_pzh_ampliado(datos,bc3):
-    """Vista previa; no modifica la base de datos."""
-    return _modelo(datos,bc3)[0]
+def preparar_proyecto_pzh_ampliado(datos,bc3,*,habilitar_redondeo_final=False):
+    """Vista previa; el modo final es voluntario mientras la interfaz no
+    permita seleccionar y editar expresamente esa política de cálculo."""
+    if type(habilitar_redondeo_final) is not bool:
+        raise ValueError('Opción de redondeo no válida.')
+    return _modelo(datos,bc3,habilitar_redondeo_final=habilitar_redondeo_final)[0]
 
 
 def importar_proyecto_pzh_ampliado(conn,v,*,confirmar=False,
-        aceptar_parciales=False,pie_documental=None):
+        aceptar_parciales=False,pie_documental=None,aceptar_redondeo_final=False):
     """Importa un proyecto nuevo. El pie requiere importes de contraste
     independientes (GG, BI, IVA y total); de otro modo queda archivado.
     """
     from core import database as db
     from core.pie_nativo_moderno import PieNativo, calcular_pie_nativo, configurar_pie_nativo
     if confirmar is not True: raise ValueError('Confirme la importación.')
-    nuevo,cs,traza=_modelo(v.original,v.bc3)
+    nuevo,cs,traza=_modelo(v.original,v.bc3,habilitar_redondeo_final=v.habilitar_redondeo_final)
     if nuevo!=v: raise ValueError('Vista previa alterada.')
+    if v.redondeo_final and aceptar_redondeo_final is not True:
+        raise ValueError('Confirme la modalidad experimental de redondeo al final.')
     if (v.acus_archivados or v.mediciones_archivadas or v.certificaciones_archivadas) and aceptar_parciales is not True:
         raise ValueError('Confirme los grupos archivados y la ausencia de certificaciones activas.')
     if (db.get_decimales_ppto()!=2 or db.get_decimales_metrado()!=2 or
@@ -320,17 +352,20 @@ def importar_proyecto_pzh_ampliado(conn,v,*,confirmar=False,
             if f.titulo: continue
             ls=meds.get((f.padre,f.codigo),())
             if ls:
+                modo='final' if (f.padre,f.codigo) in v.redondeo_final else 'fila'
+                if modo=='final':
+                    conn.execute("UPDATE partidas SET metrado_redondeo='final' WHERE id=?",(i,))
                 num=lambda x:None if x is None else float(x)
                 vals=[(None,j,comentario,None,num(dims[0]),None,
                        *[num(x) for x in dims[1:]],num(parcial))
                       for j,(_,comentario,dims,parcial) in enumerate(ls)]
                 # Verificar con la misma operación de planilla empleada por
                 # la edición normal: no basta con copiar parciales.
-                from core.partidas_ops import CAMPOS_PLANILLA, parcial_fila
-                calculados=[D(str(parcial_fila(dict(zip(CAMPOS_PLANILLA,val[3:9])))))
-                             for val in vals]
+                from core.partidas_ops import CAMPOS_PLANILLA, parcial_fila, total_planilla
+                planilla=[dict(zip(CAMPOS_PLANILLA,val[3:9])) for val in vals]
+                calculados=[D(str(parcial_fila(fila,modo))) for fila in planilla]
                 if (calculados!=[l[3] for l in ls]
-                        or sum(calculados,D(0))!=f.cantidad):
+                        or D(str(total_planilla(planilla,modo)))!=f.cantidad):
                     raise ValueError('Medición no reproducible por la edición.')
                 mids=db.guardar_filas_metrado(conn,i,vals)
                 reales=tuple(tuple(r) for r in conn.execute(
@@ -377,6 +412,8 @@ def importar_proyecto_pzh_ampliado(conn,v,*,confirmar=False,
            'certificaciones_activas_importadas':False,'partidas':mapa,
            'acus_editables':acu_map,'acus_archivados':_jsonable(v.acus_archivados),
            'mediciones_editables':med_map,'mediciones_archivadas':_jsonable(v.mediciones_archivadas),
+           'mediciones_redondeo_final':_jsonable(v.redondeo_final),
+           'marcas_medicion_incluidas':_jsonable(v.marcas_medicion_incluidas),
            'sha256_bc3_contraste':sha(v.bc3)}
         conn.execute('INSERT INTO proyectos_nativos_modernos VALUES (?,?,?,?)',
                      (pid,v.original,sha(v.original),json.dumps(modelo,sort_keys=True)))
@@ -393,7 +430,9 @@ def importar_proyecto_pzh_ampliado(conn,v,*,confirmar=False,
                 'partidas':sum(not f.titulo for f in v.filas),
                 'acu_ocurrencias_editables':len(acu_map),
                 'mediciones_editables':sum(map(len,med_map.values())),
-                'pie_aplicado':pie_documental is not None}
+                'pie_aplicado':pie_documental is not None,
+                'planillas_redondeo_final':len(v.redondeo_final),
+                'mediciones_marcadas_incluidas':len(v.marcas_medicion_incluidas)}
     except BaseException:
         conn.execute('ROLLBACK TO importar_pzh_ampliado')
         conn.execute('RELEASE importar_pzh_ampliado')

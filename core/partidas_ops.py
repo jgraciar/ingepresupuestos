@@ -10,6 +10,7 @@ de un diálogo. Todas reciben `conn` y NO hacen commit: la transacción es del
 que llama.
 """
 from __future__ import annotations
+from decimal import Decimal, ROUND_HALF_UP, localcontext
 
 from core.database import (_recalcular_pu, _rn, copiar_items_acu,
                            get_decimales_cant_acu, get_decimales_metrado,
@@ -244,9 +245,36 @@ CAMPOS_PLANILLA = ('n_estructuras', 'n_elementos', 'area', 'largo', 'ancho',
                    'alto')
 
 
-def parcial_fila(fila: dict) -> float:
-    """Producto de las dimensiones PRESENTES (una vacía no multiplica),
-    redondeado a los decimales de metrado; sin ninguna, 0."""
+def modo_redondeo_metrado(conn, partida_id):
+    """El modo se guarda por partida; no altera la precisión global."""
+    r=conn.execute("SELECT metrado_redondeo FROM partidas WHERE id=?",
+                   (partida_id,)).fetchone()
+    if r is None or r[0] not in ('fila','final'):
+        raise ValueError('Modo de redondeo de partida no válido.')
+    return r[0]
+
+
+def parcial_decimal_fila(fila: dict):
+    """Producto exacto de las dimensiones presentes, sin redondeo intermedio."""
+    dims=[Decimal(str(fila[c])) for c in CAMPOS_PLANILLA if fila.get(c) is not None]
+    if not dims:
+        return Decimal(0)
+    with localcontext() as ctx:
+        ctx.prec=120
+        p=Decimal(1)
+        for d in dims:
+            if not d.is_finite():
+                raise ValueError('Dimensión no finita.')
+            p*=d
+        return p
+
+
+def parcial_fila(fila: dict, modo='fila') -> float:
+    """Producto de dimensiones presentes; por defecto, redondeo histórico."""
+    if modo=='final':
+        return float(parcial_decimal_fila(fila))
+    if modo!='fila':
+        raise ValueError('Modo de redondeo no válido.')
     dims = [fila.get(c) for c in CAMPOS_PLANILLA if fila.get(c) is not None]
     if not dims:
         return 0.0
@@ -256,15 +284,29 @@ def parcial_fila(fila: dict) -> float:
     return _rn(p, get_decimales_metrado())
 
 
+def total_planilla(filas, modo='fila') -> float:
+    """En modo final se acumulan los productos decimales, no parciales
+    previamente redondeados ni valores formateados de la interfaz.
+    """
+    if modo=='fila':
+        return _rn(sum(parcial_fila(f) for f in filas),get_decimales_metrado())
+    if modo!='final':
+        raise ValueError('Modo de redondeo no válido.')
+    with localcontext() as ctx:
+        ctx.prec=120
+        total=sum((parcial_decimal_fila(f) for f in filas),Decimal(0))
+        return float(total.quantize(Decimal(1).scaleb(-get_decimales_metrado()),
+                                    rounding=ROUND_HALF_UP))
+
+
 def guardar_planilla(conn, partida_id: int, filas: list[dict]) -> float:
     """Reemplaza la planilla de la partida (y quita la de acero: son
     excluyentes) y fija su metrado = Σ parciales. Devuelve el metrado."""
+    modo=modo_redondeo_metrado(conn,partida_id)
     conn.execute("DELETE FROM acero_detalle WHERE partida_id=?", (partida_id,))
     conn.execute("DELETE FROM metrados_detalle WHERE partida_id=?", (partida_id,))
-    total = 0.0
     for n, f in enumerate(filas, start=1):
-        parcial = parcial_fila(f)
-        total += parcial
+        parcial = parcial_fila(f,modo)
         conn.execute(
             """INSERT INTO metrados_detalle
                (partida_id, orden, descripcion, n_estructuras, n_elementos,
@@ -272,7 +314,7 @@ def guardar_planilla(conn, partida_id: int, filas: list[dict]) -> float:
                VALUES (?,?,?,?,?,?,?,?,?,?)""",
             (partida_id, n, (f.get('descripcion') or '').strip(),
              *(f.get(c) for c in CAMPOS_PLANILLA), parcial))
-    total = _rn(total, get_decimales_metrado())
+    total = total_planilla(filas,modo)
     conn.execute("UPDATE partidas SET metrado=? WHERE id=?", (total, partida_id))
     return total
 
@@ -281,7 +323,7 @@ def fijar_metrado(conn, partida_id: int, metrado: float) -> None:
     """Metrado directo, sin planilla (como al teclearlo en el árbol)."""
     conn.execute("DELETE FROM acero_detalle WHERE partida_id=?", (partida_id,))
     conn.execute("DELETE FROM metrados_detalle WHERE partida_id=?", (partida_id,))
-    conn.execute("UPDATE partidas SET metrado=? WHERE id=?",
+    conn.execute("UPDATE partidas SET metrado=?,metrado_redondeo='fila' WHERE id=?",
                  (metrado, partida_id))
 
 
@@ -339,7 +381,7 @@ def multiplicar_metrados(conn, ids, factor: float) -> dict:
         f" AND es_titulo=0 AND COALESCE(es_subanalisis, 0)=0", ids).fetchall()
     for pid_, metrado in filas:
         metrado = metrado or 0
-        if pid_ in con_acero:
+        if pid_ in con_acero or (pid_ in con_met and modo_redondeo_metrado(conn,pid_)=='final'):
             out['omitidas'].append(pid_)
             continue
         if pid_ in con_met:

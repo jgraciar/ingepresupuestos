@@ -833,6 +833,7 @@ def init_db():
         ('estado',      "ALTER TABLE proyectos ADD COLUMN estado TEXT DEFAULT 'elaboracion'"),
         ('mostrar_pct', "ALTER TABLE pie_rubros ADD COLUMN mostrar_pct INTEGER DEFAULT 1"),
         ('area_met',    "ALTER TABLE metrados_detalle ADD COLUMN area REAL"),
+        ('metrado_redondeo', "ALTER TABLE partidas ADD COLUMN metrado_redondeo TEXT NOT NULL DEFAULT 'fila' CHECK(metrado_redondeo IN ('fila','final'))"),
         ('n_estr_acero',"ALTER TABLE acero_detalle ADD COLUMN n_estructuras REAL"),
         ('precio_acu',        "ALTER TABLE acu_items ADD COLUMN precio REAL"),
         # Orden manual dentro de su grupo MO/MAT/EQ/SC (issue #12). NULL = el
@@ -2595,4 +2596,5 @@ def proveedores_existentes(conn) -> list[str]:
     return [r[0] for r in conn.execute(
         "SELECT DISTINCT TRIM(proveedor) AS p FROM recursos "
         "WHERE TRIM(COALESCE(proveedor,'')) != '' ORDER BY p COLLATE NOCASE")]
+
 

@@ -41,8 +41,11 @@ dimensiones quedan NULL), y la ausencia del campo de estado exclusivamente
 cuando el grupo completo concilia. No se convierte dicha ausencia en valor 1.
 Las dimensiones con más de dos decimales son admisibles si se conservan en
 el formato de celda de la aplicación (hasta diez decimales) y tras el parseo
-en euros. Las marcas, referencias, fórmulas, códigos ambiguos, no coincidencias
-y grupos que requieren otro redondeo siguen archivados.
+en euros. La marca 1 se conserva en el origen y se admite únicamente si
+su contribución es necesaria para conciliar el metrado y el detalle BC3.
+Su semántica interna sigue sin identificar. Las referencias, fórmulas,
+códigos ambiguos y no coincidencias siguen archivados. El redondeo al final
+se habilita por separado en modalidad experimental del motor.
 
 El pie queda archivado por defecto. Su activación exige los importes de contraste
 GG, BI, IVA y total aportados explícitamente; el campo 98 continúa sin semántica
@@ -66,9 +69,10 @@ datos construidos a partir del BC3.
 | ACU de partida activos | 45 | 8 |
 | Líneas de dichos ACU | 260 | 43 |
 | ACU directos de partida archivados | 23 | 92 |
-| Planillas activas (grupos) | 68 | 178 |
-| Líneas de medición activas | 100 | 523 |
-| Líneas de medición archivadas | 0 | 26 |
+| Planillas activas por defecto (grupos) | 68 | 179 |
+| Líneas de medición activas por defecto | 100 | 524 |
+| Líneas de medición archivadas por defecto | 0 | 25 |
+| Líneas activas con redondeo final experimental | 100 | 549 |
 | Certificaciones activas | 0 | 0 |
 
 Urroz: se aplicó el pie contrastado con el PDF del 06/06/2025 (GG 29.470,23 €;
@@ -89,37 +93,60 @@ local con los originales se ha realizado.
 
 ### Diferencia entre redondeo por fila y al final
 
-Tras la ampliación, Les Preses conserva 523/549 líneas en 178/182 planillas
-activas (antes 89 líneas en 46 planillas). Se volvieron a guardar todas
-las 178 planillas mediante la operación normal `guardar_planilla` en una
-prueba transaccional; las dimensiones, comentarios, parciales y totales
-coinciden y el PEM permanece 380.181,82 €. Las 26 líneas no activadas
-se distribuyen así:
+Les Preses conserva 524/549 líneas en 179/182 planillas activas por defecto.
+El campo `partidas.metrado_redondeo` permite distinguir la suma de parciales
+redondeados (`fila`, valor por defecto de todos los proyectos existentes)
+del redondeo único tras sumar los productos brutos (`final`).
+Se guarda de forma independiente para cada partida, sin modificar los
+decimales globales. La nueva modalidad exige dos opciones explícitas:
+`habilitar_redondeo_final=True` al preparar y
+`aceptar_redondeo_final=True` al importar. No se ofrece todavía a través de
+la interfaz gráfica. Los parciales de las líneas de modo final se conservan
+sin redondeo en SQLite, mientras la cantidad total se redondea según la
+precisión activa. No se introducen ajustes ficticios.
 
-| Capítulo / partida | Líneas | Cantidad original | Suma de parciales a 2 decimales |
-|---|---:|---:|---:|
-| 04.00.00.0000 / 04.01.00.0003 | 7 | 17,98 | 17,96 |
-| 07.00.00.0000 / 08.03.00.0001 | 11 | 209,96 | 209,97 |
-| 07.00.00.0000 / 08.03.00.0002 | 7 | 96,67 | 96,68 |
-| 23.00.00.0000 / 24.00.00.0001 | 1 | 1,00 | 1,00 (marca 1 no interpretada) |
+| Capítulo / partida | Líneas | Cantidad original | Suma de parciales redondeados por fila | Redondeo al final |
+|---|---:|---:|---:|---:|
+| 04.00.00.0000 / 04.01.00.0003 | 7 | 17,98 | 17,96 | 17,98 |
+| 07.00.00.0000 / 08.03.00.0001 | 11 | 209,96 | 209,97 | 209,96 |
+| 07.00.00.0000 / 08.03.00.0002 | 7 | 96,67 | 96,68 | 96,67 |
 
-Los tres primeros grupos concilian redondeando tras sumar los productos
-brutos. El resto del presupuesto usa el modelo de suma de parciales redondeados.
-No insertar líneas ficticias de ajuste: hace falta representar el modo de
-acumulación de cada partida en el editor, los informes y la exportación.
-Se mantienen las cantidades presupuestarias originales y se guardan las
-26 líneas originales en el mapa de procedencia.
+Se importan las 25 líneas restantes en modalidad experimental, obteniendo
+549/549 líneas distribuidas en 182/182 planillas. La prueba reabre SQLite,
+reguarda las tres planillas de redondeo final mediante
+`core.partidas_ops.guardar_planilla` y modifica una dimensión, comprobando
+el nuevo total sobre productos brutos. No modifica las partidas de modo
+fila. El PEM original permanece 380.181,82 €.
 
-Ejecución dirigida: 51 pruebas PZH superadas, incluidas las 10 del importador
-ampliado. No se lanzó regresión global ni interfaz gráfica.
+### Marca 1
+
+La línea 526 de la partida 24.00.00.0001 del capítulo 23.00.00.0000 aporta
+1,00 al metrado presupuesto de Les Preses; omitirla da cero, y el detalle BC3
+confirma la línea. En la auditoría adicional de tres PZH (Les Preses,
+706 VIVIENDA 1 y S y ScubiertAbajita), 14 grupos contienen marcas 1 y
+todos concilian incluyendo esas líneas. En diez de los grupos, excluir las
+marcadas produce una cantidad distinta; en cuatro la marca aparece en
+comentarios sin influencia económica. La proyección económica se admite
+solo con evidencia de contribución y detalle BC3 completo: no se asigna
+significado al indicador ni se deduce que identifique una certificación.
+En el mapa de procedencia se conserva la marca original y el identificador.
+
+Ejecución dirigida: 54 pruebas PZH superadas, incluidas las 13 del importador
+ampliado. No se lanzó regresión global ni interfaz gráfica. La multiplicación
+masiva de metrados omite prudentemente las planillas experimentales.
+Los paneles Qt, informes y exportaciones todavía requieren la adaptación
+del modo de redondeo final; no se debe habilitar esta opción experimental
+en el flujo de producción antes de completarla.
 
 ## Pendiente antes de integrar
 
 - Ampliar la proyección de clases 5 sin naturaleza confirmada y auxiliares con
   desglose, sin convertir materiales desconocidos en mano de obra o viceversa.
-- Representar las tres planillas de redondeo al final y la marca 1; admitir
-  referencias con una semántica y edición que no altere cantidades.
-  Los comentarios sin dimensiones ya se representan.
+- Adaptar los dos editores gráficos de mediciones, las salidas de informes y la
+  exportación para el modo final y comprobar edición y reapertura de esos
+  formatos. La importación y edición del motor ya concilian las 549 líneas.
+  Admitir referencias sin alterar las cantidades; no interpretar la función
+  interna de una marca solo por su contribución económica.
 - Integrar en el selector de importación y comprobar edición posterior,
   informes, comparativos y certificaciones reales. La modalidad nueva
   todavía no está conectada a la interfaz de usuario.
