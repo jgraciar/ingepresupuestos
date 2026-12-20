@@ -48,6 +48,24 @@ def _texto(r,p,pref):
     return r[p:z],z+1
 
 
+def _descripcion_variable_f12(r, p):
+    """Campo 3: descripción de un byte (tipo 1) o UTF-16LE (tipo 0)."""
+    if r.startswith(b'\x03\x01', p):
+        return _texto(r, p, b'\x03\x01')[1]
+    if not r.startswith(b'\x03\x00', p):
+        raise ValueError('Codificación de descripción no contrastada.')
+    inicio = p + 2
+    # El NUL UTF-16 se busca por unidades de código, no por bytes.
+    for z in range(inicio, len(r) - 1, 2):
+        if r[z:z+2] == b'\0\0':
+            try:
+                r[inicio:z].decode('utf-16-le', errors='strict')
+            except UnicodeError as e:
+                raise ValueError('Descripción UTF-16 inválida.') from e
+            return z + 2
+    raise ValueError('Descripción UTF-16 truncada.')
+
+
 def leer_pie_nativo(datos, *, ampliar_f10=False):
     i=leer_indice_conceptos(datos);fam=i.familia
     if ampliar_f10 and (fam,i.revision) not in ((10,0),(10,2)):
@@ -79,7 +97,7 @@ def leer_pie_nativo(datos, *, ampliar_f10=False):
             if not r.startswith(b'\x02\x01',p):continue
             nombre,p=_texto(r,p,b'\x02\x01')
             if nombre not in _NAMES:continue
-            _,p=_texto(r,p,b'\x03\x01')
+            p=_descripcion_variable_f12(r,p)
             if r[p:]!=b'\x04\x05\x05\x01\x17\x0a\x00\x00' or clave in defs or nombre in defs.values():raise ValueError('Definición económica ambigua.')
             defs[clave]=nombre
         for r in _registros(datos,ts[30],fam):
@@ -162,3 +180,4 @@ def comprobar_pie_nativo(tot, esperado):
                  for k in ('cd','gf','utilidad','subtotal','igv','total'))
     if reales!=(esperado.pem,esperado.gg,esperado.bi,esperado.subtotal,esperado.iva,esperado.total):
         raise ValueError('El motor de destino no conserva el pie económico.')
+

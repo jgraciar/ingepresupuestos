@@ -34,6 +34,26 @@ class PieNativoTest(unittest.TestCase):
             with self.assertRaises(ValueError):self.leer(ds,vs)
         with self.assertRaises(ValueError):self.leer(ds+ds,[])
 
+    def test_descripcion_utf16_y_pie_hospitalario(self):
+        ds=[]
+        for k,n,texto in ((b'A',b'PorGastosGenerales','Percentatge de despeses generals'),
+                          (b'B',b'PorBenIndustrial','Percentatge de benefici industrial'),
+                          (b'C',b'PorIVAEjecuci\xf3n','Percentatge d’IVA sobre execució material'),
+                          (b'D',b'PorIVA','Percentatge d’IVA sobre honoraris')):
+            pref=campo(b'\x01\x01',k)+campo(b'\x02\x01',n)
+            ds.append(pref+b'\x03\x00'+texto.encode('utf-16-le')+b'\0\0'+b'\x04\x05\x05\x01\x17\x0a\x00\x00')
+        pie=self.leer(ds,[valor(b'A',13),valor(b'B',6),valor(b'C',21),valor(b'D',21)])
+        a=p.calcular_pie_nativo(D('852967.69'),pie)
+        self.assertEqual((a.gg,a.bi,a.subtotal,a.iva,a.total),
+                         tuple(map(D,('110885.80','51178.06','1015031.55','213156.63','1228188.18'))))
+
+    def test_descripcion_utf16_invalida_o_truncada(self):
+        pref=campo(b'\x01\x01',b'A')+campo(b'\x02\x01',b'PorGastosGenerales')+b'\x03\x00'
+        suf=b'\x04\x05\x05\x01\x17\x0a\x00\x00'
+        for ds in ([pref+b'A\0'],[pref+b'\0\xd8\0\0'+suf],
+                   [pref+b'A\0\0\0'+suf+b'X']):
+            with self.assertRaises(ValueError):self.leer(ds,[valor(b'A',13)])
+
     def test_importes_reales_y_cero(self):
         for pem,pct,esperado in (
             ('382106.37',(6,9,0,0),('22926.38','34389.57','439422.32','0.00','439422.32')),
@@ -50,3 +70,4 @@ class PieNativoTest(unittest.TestCase):
             self.assertEqual(p.leer_pie_nativo(b''),p.PieNativo(D('13.5'),None,None,None))
 
 if __name__=='__main__':unittest.main()
+
