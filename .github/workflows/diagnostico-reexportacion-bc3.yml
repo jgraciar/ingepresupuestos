@@ -1,0 +1,79 @@
+name: Diagnóstico de reexportación BC3 en obras reales
+on:
+  push:
+    branches: [fase7a-bc3-procedencia, desarrollo-principal-integrado]
+    paths:
+      - '.github/workflows/diagnostico-reexportacion-bc3.yml'
+      - 'scripts/diagnostico_reexportacion_bc3.py'
+      - 'core/bc3_*.py'
+      - 'core/precision_proyecto.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnostico:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - muestra: alicante
+            url: https://www.alicante.es/docs/contratacion/Ciudad_Justicia_BC3.zip
+            archivo: alicante.zip
+            sha: 07b7afa5ec28f2a73c8a93f3b5992e6c4e0a4a06ae8e88f8f108fa5dcc171324
+            pem: '697444.60'
+          - muestra: landaben
+            url: https://hacienda.navarra.es/sicpportal/mtoGeneraDocumento.aspx?DOA=2503310900192BA02875&DOL=5
+            archivo: landaben.bc3
+            sha: 0aec68c19cef142e49fa000c9ebd07f2a62bf3b7139f7447938cb8bfa227a4e7
+            pem: '5959081.44'
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Descargar documento oficial y verificar huella
+        env:
+          URL: ${{ matrix.url }}
+          ARCHIVO: ${{ matrix.archivo }}
+          SHA: ${{ matrix.sha }}
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 2 --max-time 120 --max-filesize 100000000 --proto '=https' --proto-redir '=https' "$URL" -o "$RUNNER_TEMP/$ARCHIVO"
+          echo "$SHA  $RUNNER_TEMP/$ARCHIVO" | sha256sum -c
+      - name: Dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0
+          python -m pip install -r requirements.txt
+      - name: Medir diferencias y rechazos (no es un criterio de aprobación)
+        env:
+          ARCHIVO: ${{ matrix.archivo }}
+          PEM: ${{ matrix.pem }}
+        run: |
+          python scripts/diagnostico_reexportacion_bc3.py "$RUNNER_TEMP/$ARCHIVO" "$PEM" evidencia/diagnostico.json
+      - name: Mostrar el resultado real
+        run: |
+          python - <<'PY'
+          import json, os
+          with open('evidencia/diagnostico.json',encoding='utf8') as f:
+              d=json.load(f)
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf8') as f:
+              print('### Diagnóstico (no equivale a validación)',file=f)
+              print(f"- Estado: {d['estado']}",file=f)
+              print(f"- Validación del ciclo: {d['validado']}",file=f)
+              print(f"- PEM referencia: {d['pem_referencia']}; importado: {d['pem_importado']}",file=f)
+              print(f"- DS/DSP de origen: {d['ds']}/{d['dsp']}",file=f)
+              print(f"- Motivo, si existe: {d.get('motivo','ver informe')}",file=f)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: diagnostico-bc3-${{ matrix.muestra }}
+          path: evidencia/
+          retention-days: 7
