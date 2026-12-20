@@ -1,0 +1,1667 @@
+{
+  "resultados": [
+    {
+      "archivo": "17240203396/14423-corriges/14423-corriges/Corrigés/Logements 11 et 12.dbd",
+      "estado": "conciliada",
+      "mediciones": 15,
+      "tablas": 20,
+      "periodos": [
+        {
+          "ordinal": 1,
+          "fecha": "2020-10-30",
+          "acumulado": "2654.39",
+          "importe_periodo": "2654.39",
+          "diferencia": "0.00"
+        },
+        {
+          "ordinal": 2,
+          "fecha": "2020-11-30",
+          "acumulado": "18509.97",
+          "importe_periodo": "15855.58",
+          "diferencia": "0.00"
+        },
+        {
+          "ordinal": 3,
+          "fecha": "2020-12-31",
+          "acumulado": "26145.08",
+          "importe_periodo": "7635.11",
+          "diferencia": "0.00"
+        }
+      ],
+      "partidas": [
+        {
+          "registro": "MEDIC_00000006",
+          "capitulo": "01.05",
+          "partida": "GMB010c",
+          "precio": "40.81",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0.00",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "33.525",
+              "acumulado": "1368.16",
+              "importe_periodo": "1368.16"
+            },
+            {
+              "ordinal": 3,
+              "cantidad": "67.05",
+              "acumulado": "2736.31",
+              "importe_periodo": "1368.15"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000011",
+          "capitulo": "01.03",
+          "partida": "GMB020",
+          "precio": "108.19",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0.00",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "40.81",
+              "acumulado": "4415.23",
+              "importe_periodo": "4415.23"
+            },
+            {
+              "ordinal": 3,
+              "cantidad": "40.81",
+              "acumulado": "4415.23",
+              "importe_periodo": "0.00"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000012",
+          "capitulo": "01.04",
+          "partida": "GBD020",
+          "precio": "11.33",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0.00",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "0",
+              "acumulado": "0.00",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 3,
+              "cantidad": "20.59",
+              "acumulado": "233.28",
+              "importe_periodo": "233.28"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000013",
+          "capitulo": "01.04",
+          "partida": "GBD010",
+          "precio": "32.34",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0.00",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "94.88",
+              "acumulado": "3068.42",
+              "importe_periodo": "3068.42"
+            },
+            {
+              "ordinal": 3,
+              "cantidad": "94.88",
+              "acumulado": "3068.42",
+              "importe_periodo": "0.00"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000014",
+          "capitulo": "01.05",
+          "partida": "GMB010",
+          "precio": "29.44",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0.00",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "113.07",
+              "acumulado": "3328.78",
+              "importe_periodo": "3328.78"
+            },
+            {
+              "ordinal": 3,
+              "cantidad": "226.14",
+              "acumulado": "6657.56",
+              "importe_periodo": "3328.78"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000015",
+          "capitulo": "01.01",
+          "partida": "ATF050",
+          "precio": "28.35",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "22.933",
+              "acumulado": "650.15",
+              "importe_periodo": "650.15"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "22.933",
+              "acumulado": "650.15",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 3,
+              "cantidad": "22.933",
+              "acumulado": "650.15",
+              "importe_periodo": "0.00"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000016",
+          "capitulo": "01.02",
+          "partida": "GFO010",
+          "precio": "6.16",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "29.015",
+              "acumulado": "178.73",
+              "importe_periodo": "178.73"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "29.015",
+              "acumulado": "178.73",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 3,
+              "cantidad": "29.015",
+              "acumulado": "178.73",
+              "importe_periodo": "0.00"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000017",
+          "capitulo": "01.02",
+          "partida": "GFF010",
+          "precio": "325.96",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "5.467",
+              "acumulado": "1782.02",
+              "importe_periodo": "1782.02"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "5.467",
+              "acumulado": "1782.02",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 3,
+              "cantidad": "5.467",
+              "acumulado": "1782.02",
+              "importe_periodo": "0.00"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000018",
+          "capitulo": "01.02",
+          "partida": "GFI020",
+          "precio": "129.42",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0.336",
+              "acumulado": "43.49",
+              "importe_periodo": "43.49"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "0.336",
+              "acumulado": "43.49",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 3,
+              "cantidad": "0.336",
+              "acumulado": "43.49",
+              "importe_periodo": "0.00"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000019",
+          "capitulo": "01.02",
+          "partida": "GFL010",
+          "precio": "263.47",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0.00",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "1.301",
+              "acumulado": "342.77",
+              "importe_periodo": "342.77"
+            },
+            {
+              "ordinal": 3,
+              "cantidad": "1.301",
+              "acumulado": "342.77",
+              "importe_periodo": "0.00"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000020",
+          "capitulo": "01.05",
+          "partida": "GHB010",
+          "precio": "25.78",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0.00",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "34.12",
+              "acumulado": "879.61",
+              "importe_periodo": "879.61"
+            },
+            {
+              "ordinal": 3,
+              "cantidad": "68.24",
+              "acumulado": "1759.23",
+              "importe_periodo": "879.62"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000021",
+          "capitulo": "01.05",
+          "partida": "GLB010",
+          "precio": "25.85",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0.00",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "15.66",
+              "acumulado": "404.81",
+              "importe_periodo": "404.81"
+            },
+            {
+              "ordinal": 3,
+              "cantidad": "26.1",
+              "acumulado": "674.69",
+              "importe_periodo": "269.88"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000022",
+          "capitulo": "01.05",
+          "partida": "GHB020",
+          "precio": "23.36",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0.00",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "60.24",
+              "acumulado": "1407.21",
+              "importe_periodo": "1407.21"
+            },
+            {
+              "ordinal": 3,
+              "cantidad": "100.4",
+              "acumulado": "2345.34",
+              "importe_periodo": "938.13"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000023",
+          "capitulo": "01.05",
+          "partida": "GOC010",
+          "precio": "427.06",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0.00",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "1.5",
+              "acumulado": "640.59",
+              "importe_periodo": "640.59"
+            },
+            {
+              "ordinal": 3,
+              "cantidad": "2.536",
+              "acumulado": "1083.02",
+              "importe_periodo": "442.43"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000024",
+          "capitulo": "01.05",
+          "partida": "GOSO01",
+          "precio": "58.28",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0.00",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "0",
+              "acumulado": "0.00",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 3,
+              "cantidad": "3.0",
+              "acumulado": "174.84",
+              "importe_periodo": "174.84"
+            }
+          ]
+        }
+      ],
+      "sha256": "c1a71f0f5c6f88007c45e01d49d77db2ee5e4359ce203d74c7acdc933a4df91c"
+    },
+    {
+      "archivo": "17240203396/14423-corriges/14423-corriges/Corrigés/Logements 11 et 12.dbz",
+      "copia": 0,
+      "estado": "conciliada",
+      "mediciones": 15,
+      "tablas": 20,
+      "periodos": [],
+      "sha256": "5e5423640b8cc756679a8cca00e9e1b279744755b3a8642e5f1f9af7f772aaa3"
+    },
+    {
+      "archivo": "17240203396/14423-corriges/14423-corriges/Corrigés/Logements 11 et 12.dbz",
+      "copia": 1,
+      "estado": "conciliada",
+      "mediciones": 15,
+      "tablas": 20,
+      "periodos": [
+        {
+          "ordinal": 1,
+          "fecha": "2020-10-30",
+          "acumulado": "2654.39",
+          "importe_periodo": "2654.39",
+          "diferencia": "0.00"
+        }
+      ],
+      "partidas": [
+        {
+          "registro": "MEDIC_00000006",
+          "capitulo": "01.05",
+          "partida": "GMB010c",
+          "precio": null,
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0",
+              "importe_periodo": "0"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000011",
+          "capitulo": "01.03",
+          "partida": "GMB020",
+          "precio": null,
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0",
+              "importe_periodo": "0"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000012",
+          "capitulo": "01.04",
+          "partida": "GBD020",
+          "precio": null,
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0",
+              "importe_periodo": "0"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000013",
+          "capitulo": "01.04",
+          "partida": "GBD010",
+          "precio": null,
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0",
+              "importe_periodo": "0"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000014",
+          "capitulo": "01.05",
+          "partida": "GMB010",
+          "precio": null,
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0",
+              "importe_periodo": "0"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000015",
+          "capitulo": "01.01",
+          "partida": "ATF050",
+          "precio": "28.35",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "22.933",
+              "acumulado": "650.15",
+              "importe_periodo": "650.15"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000016",
+          "capitulo": "01.02",
+          "partida": "GFO010",
+          "precio": "6.16",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "29.015",
+              "acumulado": "178.73",
+              "importe_periodo": "178.73"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000017",
+          "capitulo": "01.02",
+          "partida": "GFF010",
+          "precio": "325.96",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "5.467",
+              "acumulado": "1782.02",
+              "importe_periodo": "1782.02"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000018",
+          "capitulo": "01.02",
+          "partida": "GFI020",
+          "precio": "129.42",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0.336",
+              "acumulado": "43.49",
+              "importe_periodo": "43.49"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000019",
+          "capitulo": "01.02",
+          "partida": "GFL010",
+          "precio": null,
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0",
+              "importe_periodo": "0"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000020",
+          "capitulo": "01.05",
+          "partida": "GHB010",
+          "precio": null,
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0",
+              "importe_periodo": "0"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000021",
+          "capitulo": "01.05",
+          "partida": "GLB010",
+          "precio": null,
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0",
+              "importe_periodo": "0"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000022",
+          "capitulo": "01.05",
+          "partida": "GHB020",
+          "precio": null,
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0",
+              "importe_periodo": "0"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000023",
+          "capitulo": "01.05",
+          "partida": "GOC010",
+          "precio": null,
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0",
+              "importe_periodo": "0"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000024",
+          "capitulo": "01.05",
+          "partida": "GOSO01",
+          "precio": null,
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0",
+              "importe_periodo": "0"
+            }
+          ]
+        }
+      ],
+      "sha256": "5e5423640b8cc756679a8cca00e9e1b279744755b3a8642e5f1f9af7f772aaa3"
+    },
+    {
+      "archivo": "17240203396/14423-corriges/14423-corriges/Corrigés/Logements 11 et 12.dbz",
+      "copia": 2,
+      "estado": "conciliada",
+      "mediciones": 15,
+      "tablas": 20,
+      "periodos": [
+        {
+          "ordinal": 1,
+          "fecha": "2020-10-30",
+          "acumulado": "2654.39",
+          "importe_periodo": "2654.39",
+          "diferencia": "0.00"
+        },
+        {
+          "ordinal": 2,
+          "fecha": "2020-11-30",
+          "acumulado": "18509.97",
+          "importe_periodo": "15855.58",
+          "diferencia": "0.00"
+        }
+      ],
+      "partidas": [
+        {
+          "registro": "MEDIC_00000006",
+          "capitulo": "01.05",
+          "partida": "GMB010c",
+          "precio": "40.81",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0.00",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "33.525",
+              "acumulado": "1368.16",
+              "importe_periodo": "1368.16"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000011",
+          "capitulo": "01.03",
+          "partida": "GMB020",
+          "precio": "108.19",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0.00",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "40.81",
+              "acumulado": "4415.23",
+              "importe_periodo": "4415.23"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000012",
+          "capitulo": "01.04",
+          "partida": "GBD020",
+          "precio": null,
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0",
+              "importe_periodo": "0"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "0",
+              "acumulado": "0",
+              "importe_periodo": "0"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000013",
+          "capitulo": "01.04",
+          "partida": "GBD010",
+          "precio": "32.34",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0.00",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "94.88",
+              "acumulado": "3068.42",
+              "importe_periodo": "3068.42"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000014",
+          "capitulo": "01.05",
+          "partida": "GMB010",
+          "precio": "29.44",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0.00",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "113.07",
+              "acumulado": "3328.78",
+              "importe_periodo": "3328.78"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000015",
+          "capitulo": "01.01",
+          "partida": "ATF050",
+          "precio": "28.35",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "22.933",
+              "acumulado": "650.15",
+              "importe_periodo": "650.15"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "22.933",
+              "acumulado": "650.15",
+              "importe_periodo": "0.00"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000016",
+          "capitulo": "01.02",
+          "partida": "GFO010",
+          "precio": "6.16",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "29.015",
+              "acumulado": "178.73",
+              "importe_periodo": "178.73"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "29.015",
+              "acumulado": "178.73",
+              "importe_periodo": "0.00"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000017",
+          "capitulo": "01.02",
+          "partida": "GFF010",
+          "precio": "325.96",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "5.467",
+              "acumulado": "1782.02",
+              "importe_periodo": "1782.02"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "5.467",
+              "acumulado": "1782.02",
+              "importe_periodo": "0.00"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000018",
+          "capitulo": "01.02",
+          "partida": "GFI020",
+          "precio": "129.42",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0.336",
+              "acumulado": "43.49",
+              "importe_periodo": "43.49"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "0.336",
+              "acumulado": "43.49",
+              "importe_periodo": "0.00"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000019",
+          "capitulo": "01.02",
+          "partida": "GFL010",
+          "precio": "263.47",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0.00",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "1.301",
+              "acumulado": "342.77",
+              "importe_periodo": "342.77"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000020",
+          "capitulo": "01.05",
+          "partida": "GHB010",
+          "precio": "25.78",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0.00",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "34.12",
+              "acumulado": "879.61",
+              "importe_periodo": "879.61"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000021",
+          "capitulo": "01.05",
+          "partida": "GLB010",
+          "precio": "25.85",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0.00",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "15.66",
+              "acumulado": "404.81",
+              "importe_periodo": "404.81"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000022",
+          "capitulo": "01.05",
+          "partida": "GHB020",
+          "precio": "23.36",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0.00",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "60.24",
+              "acumulado": "1407.21",
+              "importe_periodo": "1407.21"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000023",
+          "capitulo": "01.05",
+          "partida": "GOC010",
+          "precio": "427.06",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0.00",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "1.5",
+              "acumulado": "640.59",
+              "importe_periodo": "640.59"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000024",
+          "capitulo": "01.05",
+          "partida": "GOSO01",
+          "precio": null,
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0",
+              "importe_periodo": "0"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "0",
+              "acumulado": "0",
+              "importe_periodo": "0"
+            }
+          ]
+        }
+      ],
+      "sha256": "5e5423640b8cc756679a8cca00e9e1b279744755b3a8642e5f1f9af7f772aaa3"
+    },
+    {
+      "archivo": "17240203396/14423-corriges/14423-corriges/Corrigés/Logements 11 et 12.dbz",
+      "copia": 3,
+      "estado": "conciliada",
+      "mediciones": 15,
+      "tablas": 20,
+      "periodos": [
+        {
+          "ordinal": 1,
+          "fecha": "2020-10-30",
+          "acumulado": "2654.39",
+          "importe_periodo": "2654.39",
+          "diferencia": "0.00"
+        },
+        {
+          "ordinal": 2,
+          "fecha": "2020-11-30",
+          "acumulado": "18509.97",
+          "importe_periodo": "15855.58",
+          "diferencia": "0.00"
+        },
+        {
+          "ordinal": 3,
+          "fecha": "2020-12-31",
+          "acumulado": "26145.08",
+          "importe_periodo": "7635.11",
+          "diferencia": "0.00"
+        }
+      ],
+      "partidas": [
+        {
+          "registro": "MEDIC_00000006",
+          "capitulo": "01.05",
+          "partida": "GMB010c",
+          "precio": "40.81",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0.00",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "33.525",
+              "acumulado": "1368.16",
+              "importe_periodo": "1368.16"
+            },
+            {
+              "ordinal": 3,
+              "cantidad": "67.05",
+              "acumulado": "2736.31",
+              "importe_periodo": "1368.15"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000011",
+          "capitulo": "01.03",
+          "partida": "GMB020",
+          "precio": "108.19",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0.00",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "40.81",
+              "acumulado": "4415.23",
+              "importe_periodo": "4415.23"
+            },
+            {
+              "ordinal": 3,
+              "cantidad": "40.81",
+              "acumulado": "4415.23",
+              "importe_periodo": "0.00"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000012",
+          "capitulo": "01.04",
+          "partida": "GBD020",
+          "precio": "11.33",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0.00",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "0",
+              "acumulado": "0.00",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 3,
+              "cantidad": "20.59",
+              "acumulado": "233.28",
+              "importe_periodo": "233.28"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000013",
+          "capitulo": "01.04",
+          "partida": "GBD010",
+          "precio": "32.34",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0.00",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "94.88",
+              "acumulado": "3068.42",
+              "importe_periodo": "3068.42"
+            },
+            {
+              "ordinal": 3,
+              "cantidad": "94.88",
+              "acumulado": "3068.42",
+              "importe_periodo": "0.00"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000014",
+          "capitulo": "01.05",
+          "partida": "GMB010",
+          "precio": "29.44",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0.00",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "113.07",
+              "acumulado": "3328.78",
+              "importe_periodo": "3328.78"
+            },
+            {
+              "ordinal": 3,
+              "cantidad": "226.14",
+              "acumulado": "6657.56",
+              "importe_periodo": "3328.78"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000015",
+          "capitulo": "01.01",
+          "partida": "ATF050",
+          "precio": "28.35",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "22.933",
+              "acumulado": "650.15",
+              "importe_periodo": "650.15"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "22.933",
+              "acumulado": "650.15",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 3,
+              "cantidad": "22.933",
+              "acumulado": "650.15",
+              "importe_periodo": "0.00"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000016",
+          "capitulo": "01.02",
+          "partida": "GFO010",
+          "precio": "6.16",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "29.015",
+              "acumulado": "178.73",
+              "importe_periodo": "178.73"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "29.015",
+              "acumulado": "178.73",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 3,
+              "cantidad": "29.015",
+              "acumulado": "178.73",
+              "importe_periodo": "0.00"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000017",
+          "capitulo": "01.02",
+          "partida": "GFF010",
+          "precio": "325.96",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "5.467",
+              "acumulado": "1782.02",
+              "importe_periodo": "1782.02"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "5.467",
+              "acumulado": "1782.02",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 3,
+              "cantidad": "5.467",
+              "acumulado": "1782.02",
+              "importe_periodo": "0.00"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000018",
+          "capitulo": "01.02",
+          "partida": "GFI020",
+          "precio": "129.42",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0.336",
+              "acumulado": "43.49",
+              "importe_periodo": "43.49"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "0.336",
+              "acumulado": "43.49",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 3,
+              "cantidad": "0.336",
+              "acumulado": "43.49",
+              "importe_periodo": "0.00"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000019",
+          "capitulo": "01.02",
+          "partida": "GFL010",
+          "precio": "263.47",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0.00",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "1.301",
+              "acumulado": "342.77",
+              "importe_periodo": "342.77"
+            },
+            {
+              "ordinal": 3,
+              "cantidad": "1.301",
+              "acumulado": "342.77",
+              "importe_periodo": "0.00"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000020",
+          "capitulo": "01.05",
+          "partida": "GHB010",
+          "precio": "25.78",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0.00",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "34.12",
+              "acumulado": "879.61",
+              "importe_periodo": "879.61"
+            },
+            {
+              "ordinal": 3,
+              "cantidad": "68.24",
+              "acumulado": "1759.23",
+              "importe_periodo": "879.62"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000021",
+          "capitulo": "01.05",
+          "partida": "GLB010",
+          "precio": "25.85",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0.00",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "15.66",
+              "acumulado": "404.81",
+              "importe_periodo": "404.81"
+            },
+            {
+              "ordinal": 3,
+              "cantidad": "26.1",
+              "acumulado": "674.69",
+              "importe_periodo": "269.88"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000022",
+          "capitulo": "01.05",
+          "partida": "GHB020",
+          "precio": "23.36",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0.00",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "60.24",
+              "acumulado": "1407.21",
+              "importe_periodo": "1407.21"
+            },
+            {
+              "ordinal": 3,
+              "cantidad": "100.4",
+              "acumulado": "2345.34",
+              "importe_periodo": "938.13"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000023",
+          "capitulo": "01.05",
+          "partida": "GOC010",
+          "precio": "427.06",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0.00",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "1.5",
+              "acumulado": "640.59",
+              "importe_periodo": "640.59"
+            },
+            {
+              "ordinal": 3,
+              "cantidad": "2.536",
+              "acumulado": "1083.02",
+              "importe_periodo": "442.43"
+            }
+          ]
+        },
+        {
+          "registro": "MEDIC_00000024",
+          "capitulo": "01.05",
+          "partida": "GOSO01",
+          "precio": "58.28",
+          "periodos": [
+            {
+              "ordinal": 1,
+              "cantidad": "0",
+              "acumulado": "0.00",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 2,
+              "cantidad": "0",
+              "acumulado": "0.00",
+              "importe_periodo": "0.00"
+            },
+            {
+              "ordinal": 3,
+              "cantidad": "3.0",
+              "acumulado": "174.84",
+              "importe_periodo": "174.84"
+            }
+          ]
+        }
+      ],
+      "sha256": "5e5423640b8cc756679a8cca00e9e1b279744755b3a8642e5f1f9af7f772aaa3"
+    },
+    {
+      "archivo": "17240203396/14423-fichiers-initiaux-cype/14423-fichiers-initiaux-cype/Logements 11 et 12.dbd",
+      "estado": "conciliada",
+      "mediciones": 15,
+      "tablas": 20,
+      "periodos": [],
+      "sha256": "10f16a0459b23938da4b3b7873ea9a77dfed1c0e60e3781884c3fe5b32eaaa99"
+    },
+    {
+      "archivo": "17240203396/14423-fichiers-initiaux-cype/14423-fichiers-initiaux-cype/Logements 11 et 12.dbz",
+      "copia": 0,
+      "estado": "conciliada",
+      "mediciones": 15,
+      "tablas": 20,
+      "periodos": [],
+      "sha256": "bd248107de8e92821c7589d16bc3cba0d9a80c55e035499e556de4b2856e3e9a"
+    },
+    {
+      "archivo": "17240203396/14423-fichiers-initiaux-cype/14423-fichiers-initiaux-cype/Logements 11 et 12.dbz",
+      "copia": 1,
+      "estado": "conciliada",
+      "mediciones": 15,
+      "tablas": 20,
+      "periodos": [],
+      "sha256": "bd248107de8e92821c7589d16bc3cba0d9a80c55e035499e556de4b2856e3e9a"
+    },
+    {
+      "archivo": "17240902989/curso-2025/18262-cype-partie-i/A DONNER/02 GARAGE/CYPE_PARA/garagePara.dbd",
+      "estado": "conciliada",
+      "mediciones": 8,
+      "tablas": 16,
+      "periodos": [],
+      "sha256": "752604b742942bbee7619cc4a47c7e77c95d94c35800f7975a6ff3bc80ba8732"
+    },
+    {
+      "archivo": "17240902989/curso-2025/18262-cype-partie-i/A DONNER/03 CORRIGES/CYPE_PARA/garageParaCORREC.dbd",
+      "estado": "conciliada",
+      "mediciones": 8,
+      "tablas": 16,
+      "periodos": [],
+      "sha256": "e56c4de8d65d0b8aeb4c63fe575e4afac605892e8c9ba0bcb9e8faf487e78d1d"
+    },
+    {
+      "archivo": "17240902989/curso-2025/18262-cype-partie-i/A DONNER/03 CORRIGES/CYPE_PARA/garageParaCORREC.dbz",
+      "copia": 0,
+      "estado": "conciliada",
+      "mediciones": 8,
+      "tablas": 16,
+      "periodos": [],
+      "sha256": "b13e803545ff688d0c074f145963451ddaa20f9db49aa6f37067651ce7de98fa"
+    },
+    {
+      "archivo": "17240902989/curso-2025/18262-cype-partie-i/A DONNER/03 CORRIGES/CYPE_QTES/garageQtesCORREC.dbd",
+      "estado": "conciliada",
+      "mediciones": 8,
+      "tablas": 8,
+      "periodos": [],
+      "sha256": "e56c4de8d65d0b8aeb4c63fe575e4afac605892e8c9ba0bcb9e8faf487e78d1d"
+    },
+    {
+      "archivo": "17241122454/13012-01-construction-dune-ecole/01 Construction d'une école/Maquette REVIT.dbd",
+      "estado": "conciliada",
+      "mediciones": 2,
+      "tablas": 2,
+      "periodos": [],
+      "sha256": "02441b8873928fd6aebf1a559eaada67f210ae50782bf9864ca490e7c3765542"
+    },
+    {
+      "archivo": "17241122454/13012-01-construction-dune-ecole/01 Construction d'une école/Maquette REVIT.dbz",
+      "copia": 0,
+      "estado": "conciliada",
+      "mediciones": 2,
+      "tablas": 2,
+      "periodos": [],
+      "sha256": "6e61e315b770bd30760b34b38f8c79c7905466e0c316b5d586c1b70890ad210e"
+    },
+    {
+      "archivo": "17241122454/13012-01-construction-dune-ecole/01 Construction d'une école/Maquette REVIT.dbz",
+      "copia": 1,
+      "estado": "conciliada",
+      "mediciones": 2,
+      "tablas": 2,
+      "periodos": [],
+      "sha256": "6e61e315b770bd30760b34b38f8c79c7905466e0c316b5d586c1b70890ad210e"
+    },
+    {
+      "archivo": "17241122454/13012-01-construction-dune-ecole/01 Construction d'une école/Maquette REVIT.dbz",
+      "copia": 2,
+      "estado": "conciliada",
+      "mediciones": 2,
+      "tablas": 2,
+      "periodos": [],
+      "sha256": "6e61e315b770bd30760b34b38f8c79c7905466e0c316b5d586c1b70890ad210e"
+    },
+    {
+      "archivo": "17241122454/13012-01-construction-dune-ecole/01 Construction d'une école/Maquette REVIT.dbz",
+      "copia": 3,
+      "estado": "conciliada",
+      "mediciones": 2,
+      "tablas": 2,
+      "periodos": [],
+      "sha256": "6e61e315b770bd30760b34b38f8c79c7905466e0c316b5d586c1b70890ad210e"
+    },
+    {
+      "archivo": "17241122454/13012-01-construction-dune-ecole/01 Construction d'une école/Maquette REVIT.dbz",
+      "copia": 4,
+      "estado": "conciliada",
+      "mediciones": 2,
+      "tablas": 2,
+      "periodos": [],
+      "sha256": "6e61e315b770bd30760b34b38f8c79c7905466e0c316b5d586c1b70890ad210e"
+    },
+    {
+      "archivo": "17241122454/13012-01-construction-dune-ecole/01 Construction d'une école/Maquette REVIT.dbz",
+      "copia": 5,
+      "estado": "conciliada",
+      "mediciones": 2,
+      "tablas": 2,
+      "periodos": [],
+      "sha256": "6e61e315b770bd30760b34b38f8c79c7905466e0c316b5d586c1b70890ad210e"
+    },
+    {
+      "archivo": "17241122454/13012-01-construction-dune-ecole/01 Construction d'une école/Maquette REVIT.dbz",
+      "copia": 6,
+      "estado": "conciliada",
+      "mediciones": 6,
+      "tablas": 7,
+      "periodos": [],
+      "sha256": "6e61e315b770bd30760b34b38f8c79c7905466e0c316b5d586c1b70890ad210e"
+    },
+    {
+      "archivo": "17241122454/13012-01-construction-dune-ecole/01 Construction d'une école/Maquette REVIT.dbz",
+      "copia": 7,
+      "estado": "conciliada",
+      "mediciones": 6,
+      "tablas": 7,
+      "periodos": [],
+      "sha256": "6e61e315b770bd30760b34b38f8c79c7905466e0c316b5d586c1b70890ad210e"
+    },
+    {
+      "archivo": "17241122454/13012-01-construction-dune-ecole/01 Construction d'une école/Maquette REVIT.dbz",
+      "copia": 8,
+      "estado": "conciliada",
+      "mediciones": 7,
+      "tablas": 8,
+      "periodos": [],
+      "sha256": "6e61e315b770bd30760b34b38f8c79c7905466e0c316b5d586c1b70890ad210e"
+    },
+    {
+      "archivo": "17241122454/13012-01-construction-dune-ecole/01 Construction d'une école/Maquette REVIT.dbz",
+      "copia": 9,
+      "estado": "conciliada",
+      "mediciones": 7,
+      "tablas": 8,
+      "periodos": [],
+      "sha256": "6e61e315b770bd30760b34b38f8c79c7905466e0c316b5d586c1b70890ad210e"
+    },
+    {
+      "archivo": "17241122454/13012-01-construction-dune-ecole/01 Construction d'une école/Maquette REVIT.dbz",
+      "copia": 10,
+      "estado": "conciliada",
+      "mediciones": 7,
+      "tablas": 8,
+      "periodos": [],
+      "sha256": "6e61e315b770bd30760b34b38f8c79c7905466e0c316b5d586c1b70890ad210e"
+    },
+    {
+      "archivo": "17241122454/13012-01-construction-dune-ecole/01 Construction d'une école/Maquette REVIT.dbz",
+      "copia": 11,
+      "estado": "conciliada",
+      "mediciones": 7,
+      "tablas": 8,
+      "periodos": [],
+      "sha256": "6e61e315b770bd30760b34b38f8c79c7905466e0c316b5d586c1b70890ad210e"
+    },
+    {
+      "archivo": "17241122454/13012-01-construction-dune-ecole/01 Construction d'une école/Maquette REVIT.dbz",
+      "copia": 12,
+      "estado": "conciliada",
+      "mediciones": 2,
+      "tablas": 2,
+      "periodos": [],
+      "sha256": "6e61e315b770bd30760b34b38f8c79c7905466e0c316b5d586c1b70890ad210e"
+    },
+    {
+      "archivo": "17241122454/13012-05-diagramme-gantt-amenagement-atelier/05 Diagramme GANTT Aménagement Atelier/Atelier.dbd",
+      "estado": "conciliada",
+      "mediciones": 5,
+      "tablas": 10,
+      "periodos": [],
+      "sha256": "df3e82936f57091d59896131e5b88607b9613009be509f9f7813af9872fb469e"
+    },
+    {
+      "archivo": "17244025091/nativos/03 CORRECTIONS ACTIVITES/00 BONNES PRATIQUES/Quantification Revêtements de sol CDLM 1/Quantification Revêtements de sol CDLM 3.dbd",
+      "estado": "conciliada",
+      "mediciones": 1,
+      "tablas": 1,
+      "periodos": [],
+      "sha256": "7ff922c248c4e5d2a1a5c726e47e653d80e407e27c50516b369ec1bffde8eb85"
+    }
+  ],
+  "contenedores_no_leidos": [
+    {
+      "archivo": "17193266763/arquimedes-fator-k/_Fator_K/Fator K.cyp",
+      "motivo": "Versión de contenedor no reconocida."
+    },
+    {
+      "archivo": "17213498320/emop2023/EMOP2023/EMOP2023.cyp",
+      "motivo": "Bloque fuera del fichero de datos."
+    },
+    {
+      "archivo": "17240902989/curso-2025/18262-cype-partie-i/A DONNER/01 EXEMPLE/DR1_exemple.dbd",
+      "motivo": "Bloque fuera del fichero de datos."
+    },
+    {
+      "archivo": "17240902989/curso-2025/18262-cype-partie-i/A DONNER/01 EXEMPLE/DR1_exemple.dbz",
+      "copia": 0,
+      "motivo": "Bloque fuera del fichero de datos."
+    },
+    {
+      "archivo": "17240902989/curso-2025/18262-cype-partie-i/A DONNER/03 CORRIGES/BDD X3/BDD- OUVRAGES -SDP.dbd",
+      "motivo": "Bloque fuera del fichero de datos."
+    },
+    {
+      "archivo": "17240902989/curso-2025/18262-cype-partie-i/A DONNER/03 CORRIGES/BDD X3/BDD- OUVRAGES -SDP.dbz",
+      "copia": 0,
+      "motivo": "Bloque fuera del fichero de datos."
+    },
+    {
+      "archivo": "17240902989/curso-2025/18262-cype-partie-i/A DONNER/03 CORRIGES/BDD X3/BDD-MATERIAUX.dbz",
+      "copia": 0,
+      "motivo": "Bloque fuera del fichero de datos."
+    },
+    {
+      "archivo": "17241122454/13012-02-toilettes-publiques/02 Toilettes publiques/Projet de toilettes.dbd",
+      "motivo": "Bloque fuera del fichero de datos."
+    },
+    {
+      "archivo": "17241122454/13012-02-toilettes-publiques/02 Toilettes publiques/Projet de toilettes.dbz",
+      "copia": 0,
+      "motivo": "Bloque fuera del fichero de datos."
+    },
+    {
+      "archivo": "17241122454/13012-02-toilettes-publiques/02 Toilettes publiques/Projet de toiletts.dbz",
+      "motivo": "descriptor homónimo ausente"
+    },
+    {
+      "archivo": "17241122454/13507-dossier-eleve/BdD_MO/BDD-MO.dbd",
+      "motivo": "Bloque fuera del fichero de datos."
+    },
+    {
+      "archivo": "17244025091/nativos/03 CORRECTIONS ACTIVITES/00 BONNES PRATIQUES/Quantification Revêtements de sol CDLM 1/Quantification Revêtements de sol CDLM 5.dbd",
+      "motivo": "Base directa incompleta."
+    }
+  ]
+}

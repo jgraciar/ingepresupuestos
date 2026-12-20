@@ -1,0 +1,3424 @@
+{
+  "total": {
+    "exacto": 292,
+    "comprimido": 38,
+    "redondeo_2": 6
+  },
+  "archivos": [
+    {
+      "archivo": "17241456919/nativos/instalador-libre/ana.men",
+      "sha256": "792d6a49ab750993b624d7f03ce55b32ded83261612c6167a90178662cde0645",
+      "indice": "j41000",
+      "bloques": 18,
+      "estados": {
+        "exacto": 15,
+        "comprimido": 3
+      },
+      "filas": [
+        {
+          "relacion": 6,
+          "offset": 192,
+          "bytes_originales": 110,
+          "bytes_guardados": 110,
+          "cantidad_relacion": "1550.0",
+          "cantidad_bloque": "1550.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 10,
+          "offset": 32,
+          "bytes_originales": 112,
+          "bytes_guardados": 112,
+          "cantidad_relacion": "132.83",
+          "cantidad_bloque": "132.83",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 14,
+          "offset": 2496,
+          "bytes_originales": 3199,
+          "bytes_guardados": 520,
+          "cantidad_relacion": "215.7",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 18,
+          "offset": 4608,
+          "bytes_originales": 560,
+          "bytes_guardados": 560,
+          "cantidad_relacion": "79.84",
+          "cantidad_bloque": "79.84",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 22,
+          "offset": 2112,
+          "bytes_originales": 335,
+          "bytes_guardados": 335,
+          "cantidad_relacion": "205.56",
+          "cantidad_bloque": "205.56",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 29,
+          "offset": 352,
+          "bytes_originales": 128,
+          "bytes_guardados": 128,
+          "cantidad_relacion": "260.0",
+          "cantidad_bloque": "260.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 42,
+          "offset": 1056,
+          "bytes_originales": 1104,
+          "bytes_guardados": 233,
+          "cantidad_relacion": "223.9",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 60,
+          "offset": 512,
+          "bytes_originales": 118,
+          "bytes_guardados": 118,
+          "cantidad_relacion": "9.0",
+          "cantidad_bloque": "9.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 71,
+          "offset": 672,
+          "bytes_originales": 58,
+          "bytes_guardados": 58,
+          "cantidad_relacion": "2.0",
+          "cantidad_bloque": "2.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 72,
+          "offset": 768,
+          "bytes_originales": 122,
+          "bytes_guardados": 122,
+          "cantidad_relacion": "12.5",
+          "cantidad_bloque": "12.5",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 81,
+          "offset": 928,
+          "bytes_originales": 92,
+          "bytes_guardados": 92,
+          "cantidad_relacion": "91.4",
+          "cantidad_bloque": "91.39999999999999",
+          "diferencia": "1E-14",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 93,
+          "offset": 3488,
+          "bytes_originales": 452,
+          "bytes_guardados": 452,
+          "cantidad_relacion": "40.63",
+          "cantidad_bloque": "40.629999999999995",
+          "diferencia": "5E-15",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 101,
+          "offset": 1344,
+          "bytes_originales": 128,
+          "bytes_guardados": 128,
+          "cantidad_relacion": "56.36",
+          "cantidad_bloque": "56.36",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 112,
+          "offset": 5216,
+          "bytes_originales": 749,
+          "bytes_guardados": 749,
+          "cantidad_relacion": "186.62",
+          "cantidad_bloque": "186.61999999999998",
+          "diferencia": "2E-14",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 118,
+          "offset": 1504,
+          "bytes_originales": 238,
+          "bytes_guardados": 238,
+          "cantidad_relacion": "4860.41",
+          "cantidad_bloque": "4860.41",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 137,
+          "offset": 6016,
+          "bytes_originales": 597,
+          "bytes_guardados": 597,
+          "cantidad_relacion": "2353.15",
+          "cantidad_bloque": "2353.15",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 154,
+          "offset": 6656,
+          "bytes_originales": 1168,
+          "bytes_guardados": 293,
+          "cantidad_relacion": "91.3",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 159,
+          "offset": 3072,
+          "bytes_originales": 374,
+          "bytes_guardados": 374,
+          "cantidad_relacion": "931.02",
+          "cantidad_bloque": "931.02",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        }
+      ],
+      "importacion_autorizada": false
+    },
+    {
+      "archivo": "17241456919/nativos/instalador-libre/ejemplo.men",
+      "sha256": "3d69f2b080839749acec43f44d48ddc22c4ba71f49c47e57e8079c04f9659d28",
+      "indice": "i41000",
+      "bloques": 186,
+      "estados": {
+        "exacto": 170,
+        "comprimido": 16
+      },
+      "filas": [
+        {
+          "relacion": 18,
+          "offset": 32,
+          "bytes_originales": 78,
+          "bytes_guardados": 78,
+          "cantidad_relacion": "1550.0",
+          "cantidad_bloque": "1550.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 19,
+          "offset": 160,
+          "bytes_originales": 72,
+          "bytes_guardados": 72,
+          "cantidad_relacion": "132.83",
+          "cantidad_bloque": "132.83",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 20,
+          "offset": 288,
+          "bytes_originales": 3039,
+          "bytes_guardados": 500,
+          "cantidad_relacion": "215.7",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 21,
+          "offset": 832,
+          "bytes_originales": 440,
+          "bytes_guardados": 440,
+          "cantidad_relacion": "79.84",
+          "cantidad_bloque": "79.84",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 22,
+          "offset": 1312,
+          "bytes_originales": 295,
+          "bytes_guardados": 295,
+          "cantidad_relacion": "205.56",
+          "cantidad_bloque": "205.56",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 23,
+          "offset": 1664,
+          "bytes_originales": 88,
+          "bytes_guardados": 88,
+          "cantidad_relacion": "260.0",
+          "cantidad_bloque": "260.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 24,
+          "offset": 1792,
+          "bytes_originales": 1056,
+          "bytes_guardados": 215,
+          "cantidad_relacion": "223.9",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 25,
+          "offset": 2048,
+          "bytes_originales": 102,
+          "bytes_guardados": 102,
+          "cantidad_relacion": "9.0",
+          "cantidad_bloque": "9.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 26,
+          "offset": 2208,
+          "bytes_originales": 102,
+          "bytes_guardados": 102,
+          "cantidad_relacion": "24.0",
+          "cantidad_bloque": "24.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 27,
+          "offset": 2368,
+          "bytes_originales": 76,
+          "bytes_guardados": 76,
+          "cantidad_relacion": "2.0",
+          "cantidad_bloque": "2.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 28,
+          "offset": 2496,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "2.0",
+          "cantidad_bloque": "2.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 29,
+          "offset": 2592,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "1.0",
+          "cantidad_bloque": "1.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 30,
+          "offset": 2688,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "1.0",
+          "cantidad_bloque": "1.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 31,
+          "offset": 2784,
+          "bytes_originales": 98,
+          "bytes_guardados": 98,
+          "cantidad_relacion": "12.5",
+          "cantidad_bloque": "12.5",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 32,
+          "offset": 2944,
+          "bytes_originales": 68,
+          "bytes_guardados": 68,
+          "cantidad_relacion": "91.4",
+          "cantidad_bloque": "91.39999999999999",
+          "diferencia": "1E-14",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 33,
+          "offset": 3072,
+          "bytes_originales": 72,
+          "bytes_guardados": 72,
+          "cantidad_relacion": "3.25",
+          "cantidad_bloque": "3.25",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 34,
+          "offset": 3200,
+          "bytes_originales": 50,
+          "bytes_guardados": 50,
+          "cantidad_relacion": "52.0",
+          "cantidad_bloque": "52.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 35,
+          "offset": 3296,
+          "bytes_originales": 68,
+          "bytes_guardados": 68,
+          "cantidad_relacion": "5.9",
+          "cantidad_bloque": "5.9",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 36,
+          "offset": 3424,
+          "bytes_originales": 393,
+          "bytes_guardados": 393,
+          "cantidad_relacion": "40.65",
+          "cantidad_bloque": "40.65",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 37,
+          "offset": 3872,
+          "bytes_originales": 80,
+          "bytes_guardados": 80,
+          "cantidad_relacion": "6.0",
+          "cantidad_bloque": "6.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 38,
+          "offset": 4000,
+          "bytes_originales": 332,
+          "bytes_guardados": 332,
+          "cantidad_relacion": "40.63",
+          "cantidad_bloque": "40.629999999999995",
+          "diferencia": "5E-15",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 39,
+          "offset": 4384,
+          "bytes_originales": 166,
+          "bytes_guardados": 166,
+          "cantidad_relacion": "1786.2",
+          "cantidad_bloque": "1786.2",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 40,
+          "offset": 4608,
+          "bytes_originales": 96,
+          "bytes_guardados": 96,
+          "cantidad_relacion": "56.36",
+          "cantidad_bloque": "56.36",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 41,
+          "offset": 4736,
+          "bytes_originales": 1419,
+          "bytes_guardados": 323,
+          "cantidad_relacion": "199.32",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 42,
+          "offset": 5120,
+          "bytes_originales": 629,
+          "bytes_guardados": 629,
+          "cantidad_relacion": "186.62",
+          "cantidad_bloque": "186.61999999999998",
+          "diferencia": "2E-14",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 43,
+          "offset": 5792,
+          "bytes_originales": 707,
+          "bytes_guardados": 707,
+          "cantidad_relacion": "2742.2",
+          "cantidad_bloque": "2742.2",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 44,
+          "offset": 6560,
+          "bytes_originales": 206,
+          "bytes_guardados": 206,
+          "cantidad_relacion": "4860.41",
+          "cantidad_bloque": "4860.41",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 45,
+          "offset": 6816,
+          "bytes_originales": 125,
+          "bytes_guardados": 125,
+          "cantidad_relacion": "407.41",
+          "cantidad_bloque": "407.40999999999997",
+          "diferencia": "3E-14",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 46,
+          "offset": 6976,
+          "bytes_originales": 501,
+          "bytes_guardados": 501,
+          "cantidad_relacion": "2353.15",
+          "cantidad_bloque": "2353.15",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 47,
+          "offset": 7520,
+          "bytes_originales": 174,
+          "bytes_guardados": 174,
+          "cantidad_relacion": "38.33",
+          "cantidad_bloque": "38.33",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 48,
+          "offset": 7744,
+          "bytes_originales": 1048,
+          "bytes_guardados": 269,
+          "cantidad_relacion": "91.3",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 49,
+          "offset": 8064,
+          "bytes_originales": 387,
+          "bytes_guardados": 387,
+          "cantidad_relacion": "21.72",
+          "cantidad_bloque": "21.72",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 50,
+          "offset": 8512,
+          "bytes_originales": 310,
+          "bytes_guardados": 310,
+          "cantidad_relacion": "931.02",
+          "cantidad_bloque": "931.02",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 51,
+          "offset": 8864,
+          "bytes_originales": 96,
+          "bytes_guardados": 96,
+          "cantidad_relacion": "12.0",
+          "cantidad_bloque": "12.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 52,
+          "offset": 8992,
+          "bytes_originales": 1010,
+          "bytes_guardados": 334,
+          "cantidad_relacion": "194.85",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 53,
+          "offset": 9376,
+          "bytes_originales": 2333,
+          "bytes_guardados": 592,
+          "cantidad_relacion": "1665.97",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 54,
+          "offset": 10016,
+          "bytes_originales": 1453,
+          "bytes_guardados": 487,
+          "cantidad_relacion": "1093.99",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 55,
+          "offset": 10560,
+          "bytes_originales": 1935,
+          "bytes_guardados": 474,
+          "cantidad_relacion": "1187.07",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 56,
+          "offset": 11072,
+          "bytes_originales": 2480,
+          "bytes_guardados": 579,
+          "cantidad_relacion": "1495.0",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 57,
+          "offset": 11712,
+          "bytes_originales": 523,
+          "bytes_guardados": 523,
+          "cantidad_relacion": "260.86",
+          "cantidad_bloque": "260.85999999999996",
+          "diferencia": "4E-14",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 58,
+          "offset": 12288,
+          "bytes_originales": 239,
+          "bytes_guardados": 239,
+          "cantidad_relacion": "64.91",
+          "cantidad_bloque": "64.91",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 59,
+          "offset": 12576,
+          "bytes_originales": 97,
+          "bytes_guardados": 97,
+          "cantidad_relacion": "18.6",
+          "cantidad_bloque": "18.6",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 60,
+          "offset": 12736,
+          "bytes_originales": 76,
+          "bytes_guardados": 76,
+          "cantidad_relacion": "30.05",
+          "cantidad_bloque": "30.049999999999997",
+          "diferencia": "3E-15",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 61,
+          "offset": 12864,
+          "bytes_originales": 232,
+          "bytes_guardados": 232,
+          "cantidad_relacion": "100.62",
+          "cantidad_bloque": "100.61999999999999",
+          "diferencia": "1E-14",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 62,
+          "offset": 13152,
+          "bytes_originales": 68,
+          "bytes_guardados": 68,
+          "cantidad_relacion": "135.0",
+          "cantidad_bloque": "135.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 63,
+          "offset": 13280,
+          "bytes_originales": 44,
+          "bytes_guardados": 44,
+          "cantidad_relacion": "21.0",
+          "cantidad_bloque": "21.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 64,
+          "offset": 13376,
+          "bytes_originales": 116,
+          "bytes_guardados": 116,
+          "cantidad_relacion": "111.0",
+          "cantidad_bloque": "111.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 65,
+          "offset": 13536,
+          "bytes_originales": 56,
+          "bytes_guardados": 56,
+          "cantidad_relacion": "4.0",
+          "cantidad_bloque": "4.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 66,
+          "offset": 13632,
+          "bytes_originales": 82,
+          "bytes_guardados": 82,
+          "cantidad_relacion": "840.43",
+          "cantidad_bloque": "840.43",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 67,
+          "offset": 13760,
+          "bytes_originales": 155,
+          "bytes_guardados": 155,
+          "cantidad_relacion": "71.8",
+          "cantidad_bloque": "71.8",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 68,
+          "offset": 13952,
+          "bytes_originales": 109,
+          "bytes_guardados": 109,
+          "cantidad_relacion": "17.83",
+          "cantidad_bloque": "17.83",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 69,
+          "offset": 14112,
+          "bytes_originales": 140,
+          "bytes_guardados": 140,
+          "cantidad_relacion": "116.14",
+          "cantidad_bloque": "116.14",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 70,
+          "offset": 14304,
+          "bytes_originales": 109,
+          "bytes_guardados": 109,
+          "cantidad_relacion": "28.48",
+          "cantidad_bloque": "28.48",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 71,
+          "offset": 14464,
+          "bytes_originales": 140,
+          "bytes_guardados": 140,
+          "cantidad_relacion": "116.12",
+          "cantidad_bloque": "116.12",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 72,
+          "offset": 14656,
+          "bytes_originales": 507,
+          "bytes_guardados": 507,
+          "cantidad_relacion": "187.24",
+          "cantidad_bloque": "187.23999999999995",
+          "diferencia": "5E-14",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 73,
+          "offset": 15200,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "1.0",
+          "cantidad_bloque": "1.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 74,
+          "offset": 15296,
+          "bytes_originales": 84,
+          "bytes_guardados": 84,
+          "cantidad_relacion": "7.5",
+          "cantidad_bloque": "7.5",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 75,
+          "offset": 15424,
+          "bytes_originales": 69,
+          "bytes_guardados": 69,
+          "cantidad_relacion": "12.62",
+          "cantidad_bloque": "12.62",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 76,
+          "offset": 15552,
+          "bytes_originales": 178,
+          "bytes_guardados": 178,
+          "cantidad_relacion": "583.05",
+          "cantidad_bloque": "583.05",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 77,
+          "offset": 15776,
+          "bytes_originales": 470,
+          "bytes_guardados": 470,
+          "cantidad_relacion": "195.01",
+          "cantidad_bloque": "195.01000000000002",
+          "diferencia": "2E-14",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 78,
+          "offset": 16288,
+          "bytes_originales": 373,
+          "bytes_guardados": 373,
+          "cantidad_relacion": "107.76",
+          "cantidad_bloque": "107.75999999999999",
+          "diferencia": "1E-14",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 79,
+          "offset": 16704,
+          "bytes_originales": 466,
+          "bytes_guardados": 466,
+          "cantidad_relacion": "141.6",
+          "cantidad_bloque": "141.6",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 80,
+          "offset": 17216,
+          "bytes_originales": 101,
+          "bytes_guardados": 101,
+          "cantidad_relacion": "23.92",
+          "cantidad_bloque": "23.92",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 81,
+          "offset": 17376,
+          "bytes_originales": 85,
+          "bytes_guardados": 85,
+          "cantidad_relacion": "40.0",
+          "cantidad_bloque": "40.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 82,
+          "offset": 17504,
+          "bytes_originales": 353,
+          "bytes_guardados": 353,
+          "cantidad_relacion": "71.66",
+          "cantidad_bloque": "71.66",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 83,
+          "offset": 17920,
+          "bytes_originales": 78,
+          "bytes_guardados": 78,
+          "cantidad_relacion": "13.3",
+          "cantidad_bloque": "13.3",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 84,
+          "offset": 18048,
+          "bytes_originales": 113,
+          "bytes_guardados": 113,
+          "cantidad_relacion": "8.44",
+          "cantidad_bloque": "8.44",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 85,
+          "offset": 18208,
+          "bytes_originales": 151,
+          "bytes_guardados": 151,
+          "cantidad_relacion": "23.45",
+          "cantidad_bloque": "23.45",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 86,
+          "offset": 18400,
+          "bytes_originales": 121,
+          "bytes_guardados": 121,
+          "cantidad_relacion": "32.2",
+          "cantidad_bloque": "32.2",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 87,
+          "offset": 18560,
+          "bytes_originales": 3494,
+          "bytes_guardados": 572,
+          "cantidad_relacion": "1136.02",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 88,
+          "offset": 19168,
+          "bytes_originales": 160,
+          "bytes_guardados": 160,
+          "cantidad_relacion": "237.8",
+          "cantidad_bloque": "237.8",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 89,
+          "offset": 19360,
+          "bytes_originales": 1648,
+          "bytes_guardados": 321,
+          "cantidad_relacion": "283.58",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 90,
+          "offset": 19744,
+          "bytes_originales": 1106,
+          "bytes_guardados": 345,
+          "cantidad_relacion": "274.92",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 91,
+          "offset": 20128,
+          "bytes_originales": 229,
+          "bytes_guardados": 229,
+          "cantidad_relacion": "27.26",
+          "cantidad_bloque": "27.259999999999998",
+          "diferencia": "2E-15",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 92,
+          "offset": 20416,
+          "bytes_originales": 463,
+          "bytes_guardados": 463,
+          "cantidad_relacion": "132.73",
+          "cantidad_bloque": "132.73",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 93,
+          "offset": 20928,
+          "bytes_originales": 3743,
+          "bytes_guardados": 608,
+          "cantidad_relacion": "4356.79",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 94,
+          "offset": 21568,
+          "bytes_originales": 3046,
+          "bytes_guardados": 585,
+          "cantidad_relacion": "1206.68",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 95,
+          "offset": 22208,
+          "bytes_originales": 171,
+          "bytes_guardados": 171,
+          "cantidad_relacion": "82.02",
+          "cantidad_bloque": "82.02",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 96,
+          "offset": 22432,
+          "bytes_originales": 86,
+          "bytes_guardados": 86,
+          "cantidad_relacion": "4356.56",
+          "cantidad_bloque": "4356.56",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 97,
+          "offset": 22560,
+          "bytes_originales": 133,
+          "bytes_guardados": 133,
+          "cantidad_relacion": "1288.67",
+          "cantidad_bloque": "1288.67",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 98,
+          "offset": 22752,
+          "bytes_originales": 1739,
+          "bytes_guardados": 355,
+          "cantidad_relacion": "1386.35",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 99,
+          "offset": 23168,
+          "bytes_originales": 2254,
+          "bytes_guardados": 351,
+          "cantidad_relacion": "361.47",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 100,
+          "offset": 23552,
+          "bytes_originales": 476,
+          "bytes_guardados": 476,
+          "cantidad_relacion": "116.49",
+          "cantidad_bloque": "116.49",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 101,
+          "offset": 24064,
+          "bytes_originales": 278,
+          "bytes_guardados": 278,
+          "cantidad_relacion": "79.13",
+          "cantidad_bloque": "79.13000000000001",
+          "diferencia": "1E-14",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 102,
+          "offset": 24384,
+          "bytes_originales": 172,
+          "bytes_guardados": 172,
+          "cantidad_relacion": "89.1",
+          "cantidad_bloque": "89.1",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 103,
+          "offset": 24608,
+          "bytes_originales": 77,
+          "bytes_guardados": 77,
+          "cantidad_relacion": "4356.56",
+          "cantidad_bloque": "4356.56",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 104,
+          "offset": 24736,
+          "bytes_originales": 213,
+          "bytes_guardados": 213,
+          "cantidad_relacion": "1578.53",
+          "cantidad_bloque": "1578.5300000000002",
+          "diferencia": "2E-13",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 105,
+          "offset": 24992,
+          "bytes_originales": 166,
+          "bytes_guardados": 166,
+          "cantidad_relacion": "204.34",
+          "cantidad_bloque": "204.33999999999997",
+          "diferencia": "3E-14",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 106,
+          "offset": 25216,
+          "bytes_originales": 164,
+          "bytes_guardados": 164,
+          "cantidad_relacion": "302.17",
+          "cantidad_bloque": "302.17",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 107,
+          "offset": 25440,
+          "bytes_originales": 615,
+          "bytes_guardados": 615,
+          "cantidad_relacion": "151.99",
+          "cantidad_bloque": "151.99",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 108,
+          "offset": 26112,
+          "bytes_originales": 173,
+          "bytes_guardados": 173,
+          "cantidad_relacion": "632.73",
+          "cantidad_bloque": "632.73",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 109,
+          "offset": 26336,
+          "bytes_originales": 175,
+          "bytes_guardados": 175,
+          "cantidad_relacion": "20.27",
+          "cantidad_bloque": "20.27",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 110,
+          "offset": 26560,
+          "bytes_originales": 116,
+          "bytes_guardados": 116,
+          "cantidad_relacion": "11.44",
+          "cantidad_bloque": "11.44",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 111,
+          "offset": 26720,
+          "bytes_originales": 172,
+          "bytes_guardados": 172,
+          "cantidad_relacion": "101.76",
+          "cantidad_bloque": "101.75999999999999",
+          "diferencia": "1E-14",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 112,
+          "offset": 26944,
+          "bytes_originales": 44,
+          "bytes_guardados": 44,
+          "cantidad_relacion": "1.0",
+          "cantidad_bloque": "1.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 113,
+          "offset": 27040,
+          "bytes_originales": 44,
+          "bytes_guardados": 44,
+          "cantidad_relacion": "32.0",
+          "cantidad_bloque": "32.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 114,
+          "offset": 27136,
+          "bytes_originales": 44,
+          "bytes_guardados": 44,
+          "cantidad_relacion": "13.0",
+          "cantidad_bloque": "13.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 115,
+          "offset": 27232,
+          "bytes_originales": 44,
+          "bytes_guardados": 44,
+          "cantidad_relacion": "22.0",
+          "cantidad_bloque": "22.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 116,
+          "offset": 27328,
+          "bytes_originales": 44,
+          "bytes_guardados": 44,
+          "cantidad_relacion": "1.0",
+          "cantidad_bloque": "1.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 117,
+          "offset": 27424,
+          "bytes_originales": 179,
+          "bytes_guardados": 179,
+          "cantidad_relacion": "41.0",
+          "cantidad_bloque": "41.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 118,
+          "offset": 27648,
+          "bytes_originales": 178,
+          "bytes_guardados": 178,
+          "cantidad_relacion": "41.0",
+          "cantidad_bloque": "41.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 119,
+          "offset": 27872,
+          "bytes_originales": 133,
+          "bytes_guardados": 133,
+          "cantidad_relacion": "14.2",
+          "cantidad_bloque": "14.2",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 120,
+          "offset": 28064,
+          "bytes_originales": 44,
+          "bytes_guardados": 44,
+          "cantidad_relacion": "29.0",
+          "cantidad_bloque": "29.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 121,
+          "offset": 28160,
+          "bytes_originales": 44,
+          "bytes_guardados": 44,
+          "cantidad_relacion": "21.0",
+          "cantidad_bloque": "21.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 122,
+          "offset": 28256,
+          "bytes_originales": 44,
+          "bytes_guardados": 44,
+          "cantidad_relacion": "78.0",
+          "cantidad_bloque": "78.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 123,
+          "offset": 28352,
+          "bytes_originales": 44,
+          "bytes_guardados": 44,
+          "cantidad_relacion": "29.0",
+          "cantidad_bloque": "29.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 124,
+          "offset": 28448,
+          "bytes_originales": 342,
+          "bytes_guardados": 342,
+          "cantidad_relacion": "103.25",
+          "cantidad_bloque": "103.25",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 125,
+          "offset": 28832,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "21.0",
+          "cantidad_bloque": "21.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 126,
+          "offset": 28928,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "20.0",
+          "cantidad_bloque": "20.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 127,
+          "offset": 29024,
+          "bytes_originales": 55,
+          "bytes_guardados": 55,
+          "cantidad_relacion": "1.0",
+          "cantidad_bloque": "1.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 128,
+          "offset": 29120,
+          "bytes_originales": 172,
+          "bytes_guardados": 172,
+          "cantidad_relacion": "99.42",
+          "cantidad_bloque": "99.41999999999999",
+          "diferencia": "1E-14",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 129,
+          "offset": 29344,
+          "bytes_originales": 116,
+          "bytes_guardados": 116,
+          "cantidad_relacion": "8.16",
+          "cantidad_bloque": "8.16",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 130,
+          "offset": 29504,
+          "bytes_originales": 86,
+          "bytes_guardados": 86,
+          "cantidad_relacion": "20.16",
+          "cantidad_bloque": "20.16",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 131,
+          "offset": 29632,
+          "bytes_originales": 95,
+          "bytes_guardados": 95,
+          "cantidad_relacion": "19.2",
+          "cantidad_bloque": "19.2",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 132,
+          "offset": 29760,
+          "bytes_originales": 66,
+          "bytes_guardados": 66,
+          "cantidad_relacion": "783.46",
+          "cantidad_bloque": "783.46",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 133,
+          "offset": 29888,
+          "bytes_originales": 126,
+          "bytes_guardados": 126,
+          "cantidad_relacion": "58.98",
+          "cantidad_bloque": "58.980000000000004",
+          "diferencia": "4E-15",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 134,
+          "offset": 30048,
+          "bytes_originales": 86,
+          "bytes_guardados": 86,
+          "cantidad_relacion": "840.43",
+          "cantidad_bloque": "840.43",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 135,
+          "offset": 30176,
+          "bytes_originales": 164,
+          "bytes_guardados": 164,
+          "cantidad_relacion": "25.2",
+          "cantidad_bloque": "25.2",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 136,
+          "offset": 30400,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "1.0",
+          "cantidad_bloque": "1.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 137,
+          "offset": 30496,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "1.0",
+          "cantidad_bloque": "1.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 138,
+          "offset": 30592,
+          "bytes_originales": 50,
+          "bytes_guardados": 50,
+          "cantidad_relacion": "5.0",
+          "cantidad_bloque": "5.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 139,
+          "offset": 30688,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "26.0",
+          "cantidad_bloque": "26.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 140,
+          "offset": 30784,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "4.0",
+          "cantidad_bloque": "4.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 141,
+          "offset": 30880,
+          "bytes_originales": 677,
+          "bytes_guardados": 677,
+          "cantidad_relacion": "889.95",
+          "cantidad_bloque": "889.95",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 142,
+          "offset": 31616,
+          "bytes_originales": 263,
+          "bytes_guardados": 263,
+          "cantidad_relacion": "59.75",
+          "cantidad_bloque": "59.75",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 143,
+          "offset": 31936,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "1.0",
+          "cantidad_bloque": "1.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 144,
+          "offset": 32032,
+          "bytes_originales": 53,
+          "bytes_guardados": 53,
+          "cantidad_relacion": "5.0",
+          "cantidad_bloque": "5.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 145,
+          "offset": 32128,
+          "bytes_originales": 77,
+          "bytes_guardados": 77,
+          "cantidad_relacion": "21.0",
+          "cantidad_bloque": "21.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 146,
+          "offset": 32256,
+          "bytes_originales": 79,
+          "bytes_guardados": 79,
+          "cantidad_relacion": "3.0",
+          "cantidad_bloque": "3.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 147,
+          "offset": 32384,
+          "bytes_originales": 77,
+          "bytes_guardados": 77,
+          "cantidad_relacion": "26.0",
+          "cantidad_bloque": "26.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 148,
+          "offset": 32512,
+          "bytes_originales": 124,
+          "bytes_guardados": 124,
+          "cantidad_relacion": "5.0",
+          "cantidad_bloque": "5.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 149,
+          "offset": 32672,
+          "bytes_originales": 124,
+          "bytes_guardados": 124,
+          "cantidad_relacion": "31.0",
+          "cantidad_bloque": "31.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 150,
+          "offset": 32832,
+          "bytes_originales": 77,
+          "bytes_guardados": 77,
+          "cantidad_relacion": "25.0",
+          "cantidad_bloque": "25.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 151,
+          "offset": 32960,
+          "bytes_originales": 55,
+          "bytes_guardados": 55,
+          "cantidad_relacion": "2.0",
+          "cantidad_bloque": "2.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 152,
+          "offset": 33056,
+          "bytes_originales": 77,
+          "bytes_guardados": 77,
+          "cantidad_relacion": "26.0",
+          "cantidad_bloque": "26.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 153,
+          "offset": 33184,
+          "bytes_originales": 55,
+          "bytes_guardados": 55,
+          "cantidad_relacion": "1.0",
+          "cantidad_bloque": "1.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 154,
+          "offset": 33280,
+          "bytes_originales": 74,
+          "bytes_guardados": 74,
+          "cantidad_relacion": "28.0",
+          "cantidad_bloque": "28.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 155,
+          "offset": 33408,
+          "bytes_originales": 51,
+          "bytes_guardados": 51,
+          "cantidad_relacion": "2.0",
+          "cantidad_bloque": "2.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 156,
+          "offset": 33504,
+          "bytes_originales": 51,
+          "bytes_guardados": 51,
+          "cantidad_relacion": "26.0",
+          "cantidad_bloque": "26.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 157,
+          "offset": 33600,
+          "bytes_originales": 74,
+          "bytes_guardados": 74,
+          "cantidad_relacion": "28.0",
+          "cantidad_bloque": "28.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 158,
+          "offset": 33728,
+          "bytes_originales": 51,
+          "bytes_guardados": 51,
+          "cantidad_relacion": "1.0",
+          "cantidad_bloque": "1.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 159,
+          "offset": 33824,
+          "bytes_originales": 51,
+          "bytes_guardados": 51,
+          "cantidad_relacion": "2.0",
+          "cantidad_bloque": "2.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 160,
+          "offset": 33920,
+          "bytes_originales": 51,
+          "bytes_guardados": 51,
+          "cantidad_relacion": "26.0",
+          "cantidad_bloque": "26.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 161,
+          "offset": 34016,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "1.0",
+          "cantidad_bloque": "1.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 162,
+          "offset": 34112,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "1.0",
+          "cantidad_bloque": "1.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 163,
+          "offset": 34208,
+          "bytes_originales": 50,
+          "bytes_guardados": 50,
+          "cantidad_relacion": "10.0",
+          "cantidad_bloque": "10.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 164,
+          "offset": 34304,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "1.0",
+          "cantidad_bloque": "1.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 165,
+          "offset": 34400,
+          "bytes_originales": 108,
+          "bytes_guardados": 108,
+          "cantidad_relacion": "39.0",
+          "cantidad_bloque": "39.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 166,
+          "offset": 34560,
+          "bytes_originales": 128,
+          "bytes_guardados": 128,
+          "cantidad_relacion": "90.0",
+          "cantidad_bloque": "90.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 167,
+          "offset": 34720,
+          "bytes_originales": 321,
+          "bytes_guardados": 321,
+          "cantidad_relacion": "459.0",
+          "cantidad_bloque": "459.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 168,
+          "offset": 35104,
+          "bytes_originales": 241,
+          "bytes_guardados": 241,
+          "cantidad_relacion": "459.0",
+          "cantidad_bloque": "459.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 169,
+          "offset": 35392,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "26.0",
+          "cantidad_bloque": "26.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 170,
+          "offset": 35488,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "2.0",
+          "cantidad_bloque": "2.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 171,
+          "offset": 35584,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "2.0",
+          "cantidad_bloque": "2.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 172,
+          "offset": 35680,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "6.0",
+          "cantidad_bloque": "6.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 173,
+          "offset": 35776,
+          "bytes_originales": 86,
+          "bytes_guardados": 86,
+          "cantidad_relacion": "24.0",
+          "cantidad_bloque": "24.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 174,
+          "offset": 35904,
+          "bytes_originales": 128,
+          "bytes_guardados": 128,
+          "cantidad_relacion": "14.0",
+          "cantidad_bloque": "14.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 175,
+          "offset": 36064,
+          "bytes_originales": 302,
+          "bytes_guardados": 302,
+          "cantidad_relacion": "297.45",
+          "cantidad_bloque": "297.45",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 176,
+          "offset": 36416,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "4.0",
+          "cantidad_bloque": "4.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 177,
+          "offset": 36512,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "4.0",
+          "cantidad_bloque": "4.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 178,
+          "offset": 36608,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "4.0",
+          "cantidad_bloque": "4.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 179,
+          "offset": 36704,
+          "bytes_originales": 89,
+          "bytes_guardados": 89,
+          "cantidad_relacion": "25.0",
+          "cantidad_bloque": "25.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 180,
+          "offset": 36832,
+          "bytes_originales": 113,
+          "bytes_guardados": 113,
+          "cantidad_relacion": "13.0",
+          "cantidad_bloque": "13.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 181,
+          "offset": 36992,
+          "bytes_originales": 78,
+          "bytes_guardados": 78,
+          "cantidad_relacion": "12.0",
+          "cantidad_bloque": "12.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 182,
+          "offset": 37120,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "1.0",
+          "cantidad_bloque": "1.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 183,
+          "offset": 37216,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "1.0",
+          "cantidad_bloque": "1.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 184,
+          "offset": 37312,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "6.0",
+          "cantidad_bloque": "6.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 185,
+          "offset": 37408,
+          "bytes_originales": 198,
+          "bytes_guardados": 198,
+          "cantidad_relacion": "103.85",
+          "cantidad_bloque": "103.85",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 186,
+          "offset": 37664,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "26.0",
+          "cantidad_bloque": "26.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 187,
+          "offset": 37760,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "26.0",
+          "cantidad_bloque": "26.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 188,
+          "offset": 37856,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "1.0",
+          "cantidad_bloque": "1.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 189,
+          "offset": 37952,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "26.0",
+          "cantidad_bloque": "26.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 190,
+          "offset": 38048,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "26.0",
+          "cantidad_bloque": "26.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 191,
+          "offset": 38144,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "1.0",
+          "cantidad_bloque": "1.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 192,
+          "offset": 38240,
+          "bytes_originales": 135,
+          "bytes_guardados": 135,
+          "cantidad_relacion": "425.45",
+          "cantidad_bloque": "425.45",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 193,
+          "offset": 38432,
+          "bytes_originales": 55,
+          "bytes_guardados": 55,
+          "cantidad_relacion": "32.8",
+          "cantidad_bloque": "32.8",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 194,
+          "offset": 38528,
+          "bytes_originales": 62,
+          "bytes_guardados": 62,
+          "cantidad_relacion": "50.0",
+          "cantidad_bloque": "50.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 195,
+          "offset": 38624,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "3.0",
+          "cantidad_bloque": "3.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 196,
+          "offset": 38720,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "27.0",
+          "cantidad_bloque": "27.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 197,
+          "offset": 38816,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "28.0",
+          "cantidad_bloque": "28.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 198,
+          "offset": 38912,
+          "bytes_originales": 68,
+          "bytes_guardados": 68,
+          "cantidad_relacion": "70.0",
+          "cantidad_bloque": "70.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 199,
+          "offset": 39040,
+          "bytes_originales": 84,
+          "bytes_guardados": 84,
+          "cantidad_relacion": "86.7",
+          "cantidad_bloque": "86.7",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 200,
+          "offset": 39168,
+          "bytes_originales": 795,
+          "bytes_guardados": 795,
+          "cantidad_relacion": "4215.88",
+          "cantidad_bloque": "4215.880000000001",
+          "diferencia": "1E-12",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 201,
+          "offset": 40000,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "1.0",
+          "cantidad_bloque": "1.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 202,
+          "offset": 40096,
+          "bytes_originales": 186,
+          "bytes_guardados": 186,
+          "cantidad_relacion": "108.97",
+          "cantidad_bloque": "108.97",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 203,
+          "offset": 40320,
+          "bytes_originales": 197,
+          "bytes_guardados": 197,
+          "cantidad_relacion": "74.08",
+          "cantidad_bloque": "74.08",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        }
+      ],
+      "importacion_autorizada": false
+    },
+    {
+      "archivo": "17241456919/nativos/instalador-libre/inge.men",
+      "sha256": "99ed697b5399d64f17fbf73a3b8f57ee77776ef8c99f6085e93438214ccb3e10",
+      "indice": "j41000",
+      "bloques": 12,
+      "estados": {
+        "comprimido": 2,
+        "exacto": 7,
+        "redondeo_2": 3
+      },
+      "filas": [
+        {
+          "relacion": 42,
+          "offset": 1792,
+          "bytes_originales": 1056,
+          "bytes_guardados": 215,
+          "cantidad_relacion": "223.9",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 60,
+          "offset": 2048,
+          "bytes_originales": 102,
+          "bytes_guardados": 102,
+          "cantidad_relacion": "9.0",
+          "cantidad_bloque": "9.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 71,
+          "offset": 2208,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "2.0",
+          "cantidad_bloque": "2.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 72,
+          "offset": 2304,
+          "bytes_originales": 98,
+          "bytes_guardados": 98,
+          "cantidad_relacion": "12.5",
+          "cantidad_bloque": "12.5",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 81,
+          "offset": 2464,
+          "bytes_originales": 68,
+          "bytes_guardados": 68,
+          "cantidad_relacion": "91.4",
+          "cantidad_bloque": "91.39999999999999",
+          "diferencia": "1E-14",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 93,
+          "offset": 2592,
+          "bytes_originales": 332,
+          "bytes_guardados": 332,
+          "cantidad_relacion": "40.631",
+          "cantidad_bloque": "40.629999999999995",
+          "diferencia": "0.001000000000005",
+          "estado": "redondeo_2"
+        },
+        {
+          "relacion": 101,
+          "offset": 2976,
+          "bytes_originales": 96,
+          "bytes_guardados": 96,
+          "cantidad_relacion": "56.355",
+          "cantidad_bloque": "56.36",
+          "diferencia": "0.005",
+          "estado": "redondeo_2"
+        },
+        {
+          "relacion": 112,
+          "offset": 3104,
+          "bytes_originales": 629,
+          "bytes_guardados": 629,
+          "cantidad_relacion": "186.62",
+          "cantidad_bloque": "186.61999999999998",
+          "diferencia": "2E-14",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 118,
+          "offset": 1376,
+          "bytes_originales": 206,
+          "bytes_guardados": 206,
+          "cantidad_relacion": "4860.41",
+          "cantidad_bloque": "4860.41",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 137,
+          "offset": 832,
+          "bytes_originales": 501,
+          "bytes_guardados": 501,
+          "cantidad_relacion": "2353.152",
+          "cantidad_bloque": "2353.15",
+          "diferencia": "0.002",
+          "estado": "redondeo_2"
+        },
+        {
+          "relacion": 154,
+          "offset": 512,
+          "bytes_originales": 1048,
+          "bytes_guardados": 269,
+          "cantidad_relacion": "91.26900000000005",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 159,
+          "offset": 32,
+          "bytes_originales": 310,
+          "bytes_guardados": 310,
+          "cantidad_relacion": "931.02",
+          "cantidad_bloque": "931.02",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        }
+      ],
+      "importacion_autorizada": false
+    },
+    {
+      "archivo": "17241456919/nativos/instalador-libre/inge1.men",
+      "sha256": "5f96323c91dfd3a4463b9da9ca9ec12eb8104a8785d21329de71ffa3ab6b27d4",
+      "indice": "j41000",
+      "bloques": 12,
+      "estados": {
+        "comprimido": 2,
+        "exacto": 7,
+        "redondeo_2": 3
+      },
+      "filas": [
+        {
+          "relacion": 42,
+          "offset": 1792,
+          "bytes_originales": 1056,
+          "bytes_guardados": 215,
+          "cantidad_relacion": "223.9",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 60,
+          "offset": 2048,
+          "bytes_originales": 102,
+          "bytes_guardados": 102,
+          "cantidad_relacion": "9.0",
+          "cantidad_bloque": "9.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 71,
+          "offset": 2208,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "2.0",
+          "cantidad_bloque": "2.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 72,
+          "offset": 2304,
+          "bytes_originales": 98,
+          "bytes_guardados": 98,
+          "cantidad_relacion": "12.5",
+          "cantidad_bloque": "12.5",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 81,
+          "offset": 2464,
+          "bytes_originales": 68,
+          "bytes_guardados": 68,
+          "cantidad_relacion": "91.4",
+          "cantidad_bloque": "91.39999999999999",
+          "diferencia": "1E-14",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 93,
+          "offset": 2592,
+          "bytes_originales": 332,
+          "bytes_guardados": 332,
+          "cantidad_relacion": "40.631",
+          "cantidad_bloque": "40.629999999999995",
+          "diferencia": "0.001000000000005",
+          "estado": "redondeo_2"
+        },
+        {
+          "relacion": 101,
+          "offset": 2976,
+          "bytes_originales": 96,
+          "bytes_guardados": 96,
+          "cantidad_relacion": "56.355",
+          "cantidad_bloque": "56.36",
+          "diferencia": "0.005",
+          "estado": "redondeo_2"
+        },
+        {
+          "relacion": 112,
+          "offset": 3104,
+          "bytes_originales": 629,
+          "bytes_guardados": 629,
+          "cantidad_relacion": "186.62",
+          "cantidad_bloque": "186.61999999999998",
+          "diferencia": "2E-14",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 118,
+          "offset": 1376,
+          "bytes_originales": 206,
+          "bytes_guardados": 206,
+          "cantidad_relacion": "4860.41",
+          "cantidad_bloque": "4860.41",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 137,
+          "offset": 832,
+          "bytes_originales": 501,
+          "bytes_guardados": 501,
+          "cantidad_relacion": "2353.152",
+          "cantidad_bloque": "2353.15",
+          "diferencia": "0.002",
+          "estado": "redondeo_2"
+        },
+        {
+          "relacion": 154,
+          "offset": 512,
+          "bytes_originales": 1048,
+          "bytes_guardados": 269,
+          "cantidad_relacion": "91.26900000000005",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 159,
+          "offset": 32,
+          "bytes_originales": 310,
+          "bytes_guardados": 310,
+          "cantidad_relacion": "931.02",
+          "cantidad_bloque": "931.02",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        }
+      ],
+      "importacion_autorizada": false
+    },
+    {
+      "archivo": "17241456919/nativos/instalador-libre/obra.men",
+      "sha256": "e856cce685153af6cfa33fe6e96dc1cdca0cd388083dec5ad323653ec27ea176",
+      "indice": "j41000",
+      "bloques": 18,
+      "estados": {
+        "exacto": 15,
+        "comprimido": 3
+      },
+      "filas": [
+        {
+          "relacion": 6,
+          "offset": 32,
+          "bytes_originales": 78,
+          "bytes_guardados": 78,
+          "cantidad_relacion": "1550.0",
+          "cantidad_bloque": "1550.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 10,
+          "offset": 160,
+          "bytes_originales": 72,
+          "bytes_guardados": 72,
+          "cantidad_relacion": "132.83",
+          "cantidad_bloque": "132.83",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 14,
+          "offset": 288,
+          "bytes_originales": 3039,
+          "bytes_guardados": 500,
+          "cantidad_relacion": "215.7",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 18,
+          "offset": 832,
+          "bytes_originales": 440,
+          "bytes_guardados": 440,
+          "cantidad_relacion": "79.84",
+          "cantidad_bloque": "79.84",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 22,
+          "offset": 1312,
+          "bytes_originales": 295,
+          "bytes_guardados": 295,
+          "cantidad_relacion": "205.56",
+          "cantidad_bloque": "205.56",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 29,
+          "offset": 1664,
+          "bytes_originales": 88,
+          "bytes_guardados": 88,
+          "cantidad_relacion": "260.0",
+          "cantidad_bloque": "260.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 42,
+          "offset": 1792,
+          "bytes_originales": 1056,
+          "bytes_guardados": 215,
+          "cantidad_relacion": "223.9",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 60,
+          "offset": 2048,
+          "bytes_originales": 102,
+          "bytes_guardados": 102,
+          "cantidad_relacion": "9.0",
+          "cantidad_bloque": "9.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 71,
+          "offset": 2208,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "2.0",
+          "cantidad_bloque": "2.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 72,
+          "offset": 2304,
+          "bytes_originales": 98,
+          "bytes_guardados": 98,
+          "cantidad_relacion": "12.5",
+          "cantidad_bloque": "12.5",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 81,
+          "offset": 2464,
+          "bytes_originales": 68,
+          "bytes_guardados": 68,
+          "cantidad_relacion": "91.4",
+          "cantidad_bloque": "91.39999999999999",
+          "diferencia": "1E-14",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 93,
+          "offset": 2592,
+          "bytes_originales": 332,
+          "bytes_guardados": 332,
+          "cantidad_relacion": "40.63",
+          "cantidad_bloque": "40.629999999999995",
+          "diferencia": "5E-15",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 101,
+          "offset": 2976,
+          "bytes_originales": 96,
+          "bytes_guardados": 96,
+          "cantidad_relacion": "56.36",
+          "cantidad_bloque": "56.36",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 112,
+          "offset": 3104,
+          "bytes_originales": 629,
+          "bytes_guardados": 629,
+          "cantidad_relacion": "186.62",
+          "cantidad_bloque": "186.61999999999998",
+          "diferencia": "2E-14",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 118,
+          "offset": 3776,
+          "bytes_originales": 206,
+          "bytes_guardados": 206,
+          "cantidad_relacion": "4860.41",
+          "cantidad_bloque": "4860.41",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 137,
+          "offset": 4032,
+          "bytes_originales": 501,
+          "bytes_guardados": 501,
+          "cantidad_relacion": "2353.15",
+          "cantidad_bloque": "2353.15",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 154,
+          "offset": 4576,
+          "bytes_originales": 1048,
+          "bytes_guardados": 269,
+          "cantidad_relacion": "91.3",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 159,
+          "offset": 4896,
+          "bytes_originales": 310,
+          "bytes_guardados": 310,
+          "cantidad_relacion": "931.02",
+          "cantidad_bloque": "931.02",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        }
+      ],
+      "importacion_autorizada": false
+    },
+    {
+      "archivo": "17241456919/nativos/instalador-libre/oferta.men",
+      "sha256": "37e1ad4a6c9e028f08570e37161aa2a0c1b3536f020d283ea33c77eae20428ec",
+      "indice": "i41000",
+      "bloques": 18,
+      "estados": {
+        "exacto": 15,
+        "comprimido": 3
+      },
+      "filas": [
+        {
+          "relacion": 4,
+          "offset": 32,
+          "bytes_originales": 78,
+          "bytes_guardados": 78,
+          "cantidad_relacion": "1550.0",
+          "cantidad_bloque": "1550.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 5,
+          "offset": 160,
+          "bytes_originales": 72,
+          "bytes_guardados": 72,
+          "cantidad_relacion": "132.83",
+          "cantidad_bloque": "132.83",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 6,
+          "offset": 288,
+          "bytes_originales": 3039,
+          "bytes_guardados": 500,
+          "cantidad_relacion": "215.7",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 7,
+          "offset": 832,
+          "bytes_originales": 440,
+          "bytes_guardados": 440,
+          "cantidad_relacion": "79.84",
+          "cantidad_bloque": "79.84",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 8,
+          "offset": 1312,
+          "bytes_originales": 295,
+          "bytes_guardados": 295,
+          "cantidad_relacion": "205.56",
+          "cantidad_bloque": "205.56",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 9,
+          "offset": 1664,
+          "bytes_originales": 88,
+          "bytes_guardados": 88,
+          "cantidad_relacion": "260.0",
+          "cantidad_bloque": "260.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 10,
+          "offset": 1792,
+          "bytes_originales": 1056,
+          "bytes_guardados": 215,
+          "cantidad_relacion": "223.9",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 11,
+          "offset": 2048,
+          "bytes_originales": 102,
+          "bytes_guardados": 102,
+          "cantidad_relacion": "9.0",
+          "cantidad_bloque": "9.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 12,
+          "offset": 2208,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "2.0",
+          "cantidad_bloque": "2.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 13,
+          "offset": 2304,
+          "bytes_originales": 98,
+          "bytes_guardados": 98,
+          "cantidad_relacion": "12.5",
+          "cantidad_bloque": "12.5",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 14,
+          "offset": 2464,
+          "bytes_originales": 68,
+          "bytes_guardados": 68,
+          "cantidad_relacion": "91.4",
+          "cantidad_bloque": "91.39999999999999",
+          "diferencia": "1E-14",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 15,
+          "offset": 2592,
+          "bytes_originales": 332,
+          "bytes_guardados": 332,
+          "cantidad_relacion": "40.63",
+          "cantidad_bloque": "40.629999999999995",
+          "diferencia": "5E-15",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 16,
+          "offset": 2976,
+          "bytes_originales": 96,
+          "bytes_guardados": 96,
+          "cantidad_relacion": "56.36",
+          "cantidad_bloque": "56.36",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 17,
+          "offset": 3104,
+          "bytes_originales": 629,
+          "bytes_guardados": 629,
+          "cantidad_relacion": "186.62",
+          "cantidad_bloque": "186.61999999999998",
+          "diferencia": "2E-14",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 18,
+          "offset": 3776,
+          "bytes_originales": 206,
+          "bytes_guardados": 206,
+          "cantidad_relacion": "4860.41",
+          "cantidad_bloque": "4860.41",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 19,
+          "offset": 4032,
+          "bytes_originales": 501,
+          "bytes_guardados": 501,
+          "cantidad_relacion": "2353.15",
+          "cantidad_bloque": "2353.15",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 20,
+          "offset": 4576,
+          "bytes_originales": 1048,
+          "bytes_guardados": 269,
+          "cantidad_relacion": "91.3",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 21,
+          "offset": 4896,
+          "bytes_originales": 310,
+          "bytes_guardados": 310,
+          "cantidad_relacion": "931.02",
+          "cantidad_bloque": "931.02",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        }
+      ],
+      "importacion_autorizada": false
+    },
+    {
+      "archivo": "17241456919/nativos/instalador-libre/oferta1.men",
+      "sha256": "80515c868a56a03bfab5fa21b51d88fc02a2c83f70d2fa73c23514236c7e2d25",
+      "indice": "i41000",
+      "bloques": 18,
+      "estados": {
+        "exacto": 15,
+        "comprimido": 3
+      },
+      "filas": [
+        {
+          "relacion": 4,
+          "offset": 32,
+          "bytes_originales": 78,
+          "bytes_guardados": 78,
+          "cantidad_relacion": "1550.0",
+          "cantidad_bloque": "1550.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 5,
+          "offset": 160,
+          "bytes_originales": 72,
+          "bytes_guardados": 72,
+          "cantidad_relacion": "132.83",
+          "cantidad_bloque": "132.83",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 6,
+          "offset": 288,
+          "bytes_originales": 3039,
+          "bytes_guardados": 500,
+          "cantidad_relacion": "215.7",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 7,
+          "offset": 832,
+          "bytes_originales": 440,
+          "bytes_guardados": 440,
+          "cantidad_relacion": "79.84",
+          "cantidad_bloque": "79.84",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 8,
+          "offset": 1312,
+          "bytes_originales": 295,
+          "bytes_guardados": 295,
+          "cantidad_relacion": "205.56",
+          "cantidad_bloque": "205.56",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 9,
+          "offset": 1664,
+          "bytes_originales": 88,
+          "bytes_guardados": 88,
+          "cantidad_relacion": "260.0",
+          "cantidad_bloque": "260.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 10,
+          "offset": 1792,
+          "bytes_originales": 1056,
+          "bytes_guardados": 215,
+          "cantidad_relacion": "223.9",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 11,
+          "offset": 2048,
+          "bytes_originales": 102,
+          "bytes_guardados": 102,
+          "cantidad_relacion": "9.0",
+          "cantidad_bloque": "9.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 12,
+          "offset": 2208,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "2.0",
+          "cantidad_bloque": "2.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 13,
+          "offset": 2304,
+          "bytes_originales": 98,
+          "bytes_guardados": 98,
+          "cantidad_relacion": "12.5",
+          "cantidad_bloque": "12.5",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 14,
+          "offset": 2464,
+          "bytes_originales": 68,
+          "bytes_guardados": 68,
+          "cantidad_relacion": "91.4",
+          "cantidad_bloque": "91.39999999999999",
+          "diferencia": "1E-14",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 15,
+          "offset": 2592,
+          "bytes_originales": 332,
+          "bytes_guardados": 332,
+          "cantidad_relacion": "40.63",
+          "cantidad_bloque": "40.629999999999995",
+          "diferencia": "5E-15",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 16,
+          "offset": 2976,
+          "bytes_originales": 96,
+          "bytes_guardados": 96,
+          "cantidad_relacion": "56.36",
+          "cantidad_bloque": "56.36",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 17,
+          "offset": 3104,
+          "bytes_originales": 629,
+          "bytes_guardados": 629,
+          "cantidad_relacion": "186.62",
+          "cantidad_bloque": "186.61999999999998",
+          "diferencia": "2E-14",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 18,
+          "offset": 3776,
+          "bytes_originales": 206,
+          "bytes_guardados": 206,
+          "cantidad_relacion": "4860.41",
+          "cantidad_bloque": "4860.41",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 19,
+          "offset": 4032,
+          "bytes_originales": 501,
+          "bytes_guardados": 501,
+          "cantidad_relacion": "2353.15",
+          "cantidad_bloque": "2353.15",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 20,
+          "offset": 4576,
+          "bytes_originales": 1048,
+          "bytes_guardados": 269,
+          "cantidad_relacion": "91.3",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 21,
+          "offset": 4896,
+          "bytes_originales": 310,
+          "bytes_guardados": 310,
+          "cantidad_relacion": "931.02",
+          "cantidad_bloque": "931.02",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        }
+      ],
+      "importacion_autorizada": false
+    },
+    {
+      "archivo": "17241456919/nativos/instalador-libre/oferta2.men",
+      "sha256": "fec2aa22207c1238b09dfbf9a933384f0ecdcd914d0ed5c8afdb43272ee8ae5b",
+      "indice": "i41000",
+      "bloques": 18,
+      "estados": {
+        "exacto": 15,
+        "comprimido": 3
+      },
+      "filas": [
+        {
+          "relacion": 4,
+          "offset": 32,
+          "bytes_originales": 78,
+          "bytes_guardados": 78,
+          "cantidad_relacion": "1550.0",
+          "cantidad_bloque": "1550.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 5,
+          "offset": 160,
+          "bytes_originales": 72,
+          "bytes_guardados": 72,
+          "cantidad_relacion": "132.83",
+          "cantidad_bloque": "132.83",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 6,
+          "offset": 288,
+          "bytes_originales": 3039,
+          "bytes_guardados": 500,
+          "cantidad_relacion": "215.7",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 7,
+          "offset": 832,
+          "bytes_originales": 440,
+          "bytes_guardados": 440,
+          "cantidad_relacion": "79.84",
+          "cantidad_bloque": "79.84",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 8,
+          "offset": 1312,
+          "bytes_originales": 295,
+          "bytes_guardados": 295,
+          "cantidad_relacion": "205.56",
+          "cantidad_bloque": "205.56",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 9,
+          "offset": 1664,
+          "bytes_originales": 88,
+          "bytes_guardados": 88,
+          "cantidad_relacion": "260.0",
+          "cantidad_bloque": "260.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 10,
+          "offset": 1792,
+          "bytes_originales": 1056,
+          "bytes_guardados": 215,
+          "cantidad_relacion": "223.9",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 11,
+          "offset": 2048,
+          "bytes_originales": 102,
+          "bytes_guardados": 102,
+          "cantidad_relacion": "9.0",
+          "cantidad_bloque": "9.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 12,
+          "offset": 2208,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "2.0",
+          "cantidad_bloque": "2.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 13,
+          "offset": 2304,
+          "bytes_originales": 98,
+          "bytes_guardados": 98,
+          "cantidad_relacion": "12.5",
+          "cantidad_bloque": "12.5",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 14,
+          "offset": 2464,
+          "bytes_originales": 68,
+          "bytes_guardados": 68,
+          "cantidad_relacion": "91.4",
+          "cantidad_bloque": "91.39999999999999",
+          "diferencia": "1E-14",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 15,
+          "offset": 2592,
+          "bytes_originales": 332,
+          "bytes_guardados": 332,
+          "cantidad_relacion": "40.63",
+          "cantidad_bloque": "40.629999999999995",
+          "diferencia": "5E-15",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 16,
+          "offset": 2976,
+          "bytes_originales": 96,
+          "bytes_guardados": 96,
+          "cantidad_relacion": "56.36",
+          "cantidad_bloque": "56.36",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 17,
+          "offset": 3104,
+          "bytes_originales": 629,
+          "bytes_guardados": 629,
+          "cantidad_relacion": "186.62",
+          "cantidad_bloque": "186.61999999999998",
+          "diferencia": "2E-14",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 18,
+          "offset": 3776,
+          "bytes_originales": 206,
+          "bytes_guardados": 206,
+          "cantidad_relacion": "4860.41",
+          "cantidad_bloque": "4860.41",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 19,
+          "offset": 4032,
+          "bytes_originales": 501,
+          "bytes_guardados": 501,
+          "cantidad_relacion": "2353.15",
+          "cantidad_bloque": "2353.15",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 20,
+          "offset": 4576,
+          "bytes_originales": 1048,
+          "bytes_guardados": 269,
+          "cantidad_relacion": "91.3",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 21,
+          "offset": 4896,
+          "bytes_originales": 310,
+          "bytes_guardados": 310,
+          "cantidad_relacion": "931.02",
+          "cantidad_bloque": "931.02",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        }
+      ],
+      "importacion_autorizada": false
+    },
+    {
+      "archivo": "17241456919/nativos/instalador-libre/oferta3.men",
+      "sha256": "2b992d403f409939fefb15fbbd0f61c01e79546a066db308485962b4fd81682b",
+      "indice": "i41000",
+      "bloques": 18,
+      "estados": {
+        "exacto": 15,
+        "comprimido": 3
+      },
+      "filas": [
+        {
+          "relacion": 4,
+          "offset": 32,
+          "bytes_originales": 78,
+          "bytes_guardados": 78,
+          "cantidad_relacion": "1550.0",
+          "cantidad_bloque": "1550.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 5,
+          "offset": 160,
+          "bytes_originales": 72,
+          "bytes_guardados": 72,
+          "cantidad_relacion": "132.83",
+          "cantidad_bloque": "132.83",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 6,
+          "offset": 288,
+          "bytes_originales": 3039,
+          "bytes_guardados": 500,
+          "cantidad_relacion": "215.7",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 7,
+          "offset": 832,
+          "bytes_originales": 440,
+          "bytes_guardados": 440,
+          "cantidad_relacion": "79.84",
+          "cantidad_bloque": "79.84",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 8,
+          "offset": 1312,
+          "bytes_originales": 295,
+          "bytes_guardados": 295,
+          "cantidad_relacion": "205.56",
+          "cantidad_bloque": "205.56",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 9,
+          "offset": 1664,
+          "bytes_originales": 88,
+          "bytes_guardados": 88,
+          "cantidad_relacion": "260.0",
+          "cantidad_bloque": "260.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 10,
+          "offset": 1792,
+          "bytes_originales": 1056,
+          "bytes_guardados": 215,
+          "cantidad_relacion": "223.9",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 11,
+          "offset": 2048,
+          "bytes_originales": 102,
+          "bytes_guardados": 102,
+          "cantidad_relacion": "9.0",
+          "cantidad_bloque": "9.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 12,
+          "offset": 2208,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "2.0",
+          "cantidad_bloque": "2.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 13,
+          "offset": 2304,
+          "bytes_originales": 98,
+          "bytes_guardados": 98,
+          "cantidad_relacion": "12.5",
+          "cantidad_bloque": "12.5",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 14,
+          "offset": 2464,
+          "bytes_originales": 68,
+          "bytes_guardados": 68,
+          "cantidad_relacion": "91.4",
+          "cantidad_bloque": "91.39999999999999",
+          "diferencia": "1E-14",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 15,
+          "offset": 2592,
+          "bytes_originales": 332,
+          "bytes_guardados": 332,
+          "cantidad_relacion": "40.63",
+          "cantidad_bloque": "40.629999999999995",
+          "diferencia": "5E-15",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 16,
+          "offset": 2976,
+          "bytes_originales": 96,
+          "bytes_guardados": 96,
+          "cantidad_relacion": "56.36",
+          "cantidad_bloque": "56.36",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 17,
+          "offset": 3104,
+          "bytes_originales": 629,
+          "bytes_guardados": 629,
+          "cantidad_relacion": "186.62",
+          "cantidad_bloque": "186.61999999999998",
+          "diferencia": "2E-14",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 18,
+          "offset": 3776,
+          "bytes_originales": 206,
+          "bytes_guardados": 206,
+          "cantidad_relacion": "4860.41",
+          "cantidad_bloque": "4860.41",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 19,
+          "offset": 4032,
+          "bytes_originales": 501,
+          "bytes_guardados": 501,
+          "cantidad_relacion": "2353.15",
+          "cantidad_bloque": "2353.15",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 20,
+          "offset": 4576,
+          "bytes_originales": 1048,
+          "bytes_guardados": 269,
+          "cantidad_relacion": "91.3",
+          "estado": "comprimido"
+        },
+        {
+          "relacion": 21,
+          "offset": 4896,
+          "bytes_originales": 310,
+          "bytes_guardados": 310,
+          "cantidad_relacion": "931.02",
+          "cantidad_bloque": "931.02",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        }
+      ],
+      "importacion_autorizada": false
+    },
+    {
+      "archivo": "17241456919/nativos/instalador-libre/urba.men",
+      "sha256": "5e165e08901a71836becb45311fc4006da66430ff5f1c42a00028ed39b1864ef",
+      "indice": "j41000",
+      "bloques": 18,
+      "estados": {
+        "exacto": 18
+      },
+      "filas": [
+        {
+          "relacion": 7,
+          "offset": 480,
+          "bytes_originales": 230,
+          "bytes_guardados": 230,
+          "cantidad_relacion": "918.0",
+          "cantidad_bloque": "918.0000000000001",
+          "diferencia": "1E-13",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 14,
+          "offset": 768,
+          "bytes_originales": 230,
+          "bytes_guardados": 230,
+          "cantidad_relacion": "812.5",
+          "cantidad_bloque": "812.5",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 28,
+          "offset": 1056,
+          "bytes_originales": 140,
+          "bytes_guardados": 140,
+          "cantidad_relacion": "50.0",
+          "cantidad_bloque": "50.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 32,
+          "offset": 1248,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "6.0",
+          "cantidad_bloque": "6.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 36,
+          "offset": 1344,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "12.0",
+          "cantidad_bloque": "12.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 63,
+          "offset": 1440,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "18.0",
+          "cantidad_bloque": "18.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 80,
+          "offset": 2464,
+          "bytes_originales": 248,
+          "bytes_guardados": 248,
+          "cantidad_relacion": "1452.3",
+          "cantidad_bloque": "1452.3",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 91,
+          "offset": 3840,
+          "bytes_originales": 734,
+          "bytes_guardados": 734,
+          "cantidad_relacion": "4524.69",
+          "cantidad_bloque": "4524.690000000001",
+          "diferencia": "1E-12",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 97,
+          "offset": 2752,
+          "bytes_originales": 440,
+          "bytes_guardados": 440,
+          "cantidad_relacion": "1358.14",
+          "cantidad_bloque": "1358.1399999999999",
+          "diferencia": "1E-13",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 108,
+          "offset": 3232,
+          "bytes_originales": 240,
+          "bytes_guardados": 240,
+          "cantidad_relacion": "1540.88",
+          "cantidad_bloque": "1540.88",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 114,
+          "offset": 3520,
+          "bytes_originales": 266,
+          "bytes_guardados": 266,
+          "cantidad_relacion": "1284.75",
+          "cantidad_bloque": "1284.75",
+          "diferencia": "0.00",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 122,
+          "offset": 1536,
+          "bytes_originales": 372,
+          "bytes_guardados": 372,
+          "cantidad_relacion": "112.03",
+          "cantidad_bloque": "112.02999999999997",
+          "diferencia": "3E-14",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 128,
+          "offset": 1952,
+          "bytes_originales": 372,
+          "bytes_guardados": 372,
+          "cantidad_relacion": "112.03",
+          "cantidad_bloque": "112.02999999999997",
+          "diferencia": "3E-14",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 138,
+          "offset": 2368,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "2.0",
+          "cantidad_bloque": "2.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 154,
+          "offset": 32,
+          "bytes_originales": 86,
+          "bytes_guardados": 86,
+          "cantidad_relacion": "58.1",
+          "cantidad_bloque": "58.1",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 166,
+          "offset": 160,
+          "bytes_originales": 78,
+          "bytes_guardados": 78,
+          "cantidad_relacion": "3.0",
+          "cantidad_bloque": "3.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 176,
+          "offset": 288,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "3.0",
+          "cantidad_bloque": "3.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        },
+        {
+          "relacion": 186,
+          "offset": 384,
+          "bytes_originales": 42,
+          "bytes_guardados": 42,
+          "cantidad_relacion": "4.0",
+          "cantidad_bloque": "4.0",
+          "diferencia": "0.0",
+          "estado": "exacto"
+        }
+      ],
+      "importacion_autorizada": false
+    }
+  ]
+}
