@@ -1,0 +1,593 @@
+{
+  "originals/17355459505/belgicast-presto-belgicast-presto/belgicast.Presto": {
+    "conceptos": {
+      "clase_naturaleza": {
+        "4/0": 93,
+        "8/3": 843,
+        "None/0": 1
+      },
+      "clase_naturaleza_desviaciones": 0,
+      "fechas": {
+        "coincide": 937
+      },
+      "fechas_codigo_y_textos": {
+        "coincide": 937
+      },
+      "fechas_validas": 939,
+      "identidades": {
+        "codigo_y_textos": 937,
+        "sin_bc3": 2
+      },
+      "importacion_autorizada": false,
+      "max_fecha": "2026-10-26",
+      "min_fecha": "2011-11-14",
+      "registros": 939,
+      "sha256": "ca54e3af1d6665b12bd2b6f6fe03f4e06711f0632e117474b26d7de2bc97adb2",
+      "sha256_bc3": "4150e1944c7a3072cd8855552f454f1de276a2710af4dbc5d536d28632e2d174"
+    }
+  },
+  "originals/17355459505/fagor-2026-presto-fagor-presto/fagor-mp.Presto": {
+    "conceptos": {
+      "clase_naturaleza": {
+        "4/0": 96,
+        "8/3": 418,
+        "None/0": 1
+      },
+      "clase_naturaleza_desviaciones": 0,
+      "fechas": {
+        "coincide": 515
+      },
+      "fechas_codigo_y_textos": {
+        "coincide": 515
+      },
+      "fechas_validas": 517,
+      "identidades": {
+        "codigo_y_textos": 515,
+        "sin_bc3": 2
+      },
+      "importacion_autorizada": false,
+      "max_fecha": "2026-02-21",
+      "min_fecha": "2026-01-27",
+      "registros": 517,
+      "sha256": "1589b2be727511cd596c74feeae70a103216f4345cebbd8088a185f0dae970cf",
+      "sha256_bc3": "db37f8f0ebccacbe1ac308a879b110339f2f403844faaa03385228ce31cb14e1"
+    }
+  },
+  "originals/17355459505/trox-presto-trox-presto/trox.Presto": {
+    "conceptos": {
+      "clase_naturaleza": {
+        "4/0": 118,
+        "5/0": 197,
+        "6/1": 1,
+        "8/3": 16360,
+        "9/0": 1,
+        "None/0": 1
+      },
+      "clase_naturaleza_desviaciones": 0,
+      "fechas": {
+        "diferente_o_no_interpretable": 16678
+      },
+      "fechas_codigo_y_textos": {
+        "diferente_o_no_interpretable": 16673
+      },
+      "fechas_validas": 16682,
+      "identidades": {
+        "codigo_y_textos": 16673,
+        "sin_bc3": 4,
+        "solo_codigo": 5
+      },
+      "importacion_autorizada": false,
+      "max_fecha": "2026-02-09",
+      "min_fecha": "2015-01-15",
+      "registros": 16682,
+      "sha256": "fed86c8f91a2935dcdc44069d789bdb0a08d0a99e68089a6ca44f466a360b91f",
+      "sha256_bc3": "1259e98acd0c91c0e2cc8ca492fa2588f8cfed05f75565ccdb8a2d5f3066edfa"
+    }
+  },
+  "originals/17355459505/urroz-2025-zip2-travesia-2/TravesiaUrroz.pzh": {
+    "conceptos": {
+      "clase_naturaleza": {
+        "4/0": 10,
+        "5/0": 75,
+        "6/1": 3,
+        "7/2": 22,
+        "8/3": 64,
+        "9/0": 1
+      },
+      "clase_naturaleza_desviaciones": 0,
+      "fechas": {
+        "coincide": 175
+      },
+      "fechas_codigo_y_textos": {
+        "coincide": 175
+      },
+      "fechas_validas": 175,
+      "identidades": {
+        "codigo_y_textos": 175
+      },
+      "importacion_autorizada": false,
+      "max_fecha": "2025-06-05",
+      "min_fecha": "2007-02-05",
+      "registros": 175,
+      "sha256": "b755331c41fc4368b9445d277ef01878e3913630396abecafc8642e9c630d91b",
+      "sha256_bc3": "3763b8373dbd75645e94c41c1fc06a8b986a068d120c96a3544377134ac6b278"
+    },
+    "roles_clase5": {
+      "descompuesto_capitulo": 68,
+      "hoja_capitulo": 2,
+      "hoja_clase5": 5
+    },
+    "tabla_fases": {
+      "contraste": {
+        "2_vs_14_distinto": 4,
+        "2_vs_14_igual": 64,
+        "7_vs_14_igual": 68,
+        "relacion_unica": 68
+      },
+      "importacion_autorizada": false,
+      "parejas": 68,
+      "parejas_con_campo7_variable": 0,
+      "por_fase": {
+        "1": 68
+      },
+      "registros": 68,
+      "seleccionados": 0
+    }
+  },
+  "originals/17356543687/pressupost/3165_amid_modificats_03.pzh": {
+    "conceptos": {
+      "clase_naturaleza": {
+        "4/0": 40,
+        "5/0": 375,
+        "6/1": 21,
+        "8/3": 45
+      },
+      "clase_naturaleza_desviaciones": 0,
+      "fechas": {
+        "coincide": 481
+      },
+      "fechas_codigo_y_textos": {
+        "coincide": 481
+      },
+      "fechas_validas": 481,
+      "identidades": {
+        "codigo_y_textos": 481
+      },
+      "importacion_autorizada": false,
+      "max_fecha": "2024-09-03",
+      "min_fecha": "2021-12-29",
+      "registros": 481,
+      "sha256": "3c854292b5bc43ea6624d40523b32cd1e6ed124ccc290439d71b516d189d68fc",
+      "sha256_bc3": "023af60d9582a43b74f6699416ced3ee420482c7103c30bde246ae8487172766"
+    },
+    "roles_clase5": {
+      "descompuesto_capitulo": 99,
+      "descompuesto_capitulo_y_clase5": 1,
+      "descompuesto_clase5": 22,
+      "hoja_capitulo": 116,
+      "hoja_clase5": 137
+    },
+    "tabla_fases": {
+      "contraste": {
+        "2_vs_14_distinto": 26,
+        "2_vs_14_igual": 156,
+        "7_vs_14_igual": 807,
+        "relacion_unica": 807
+      },
+      "importacion_autorizada": false,
+      "parejas": 182,
+      "parejas_con_campo7_variable": 0,
+      "por_fase": {
+        "1": 182,
+        "2": 125,
+        "3": 125,
+        "4": 125,
+        "5": 125,
+        "6": 125
+      },
+      "registros": 807,
+      "seleccionados": 268
+    }
+  },
+  "originals/17356766674/annex-3-presto/04c CSAPG 2024_08 PPT_Annex 3.Presto": {
+    "conceptos": {
+      "clase_naturaleza": {
+        "4/0": 78,
+        "5/0": 462,
+        "6/1": 58,
+        "7/2": 26,
+        "8/3": 538,
+        "9/0": 304,
+        "None/0": 1
+      },
+      "clase_naturaleza_desviaciones": 0,
+      "fechas": {
+        "ambas_ausentes": 84,
+        "ausente_nativo": 84,
+        "coincide": 1383
+      },
+      "fechas_codigo_y_textos": {
+        "ambas_ausentes": 84,
+        "coincide": 1374
+      },
+      "fechas_validas": 1390,
+      "identidades": {
+        "codigo_y_textos": 1458,
+        "sin_bc3": 7,
+        "solo_codigo": 9
+      },
+      "importacion_autorizada": false,
+      "max_fecha": "2061-01-15",
+      "min_fecha": "1980-09-12",
+      "registros": 1474,
+      "sha256": "59393eaff03d32fc79d6157afd727970a28bbd4aa8dd750b4a0f0e8295669d29",
+      "sha256_bc3": "b58261007f392a6465c7829ab04c1c3d41418949b48f143e5dfa02be8ba839a4"
+    }
+  },
+  "originals/17356774178/curtidores-original-2/3358_F1_Curtidores.pzh": {
+    "conceptos": {
+      "clase_naturaleza": {},
+      "clase_naturaleza_desviaciones": 0,
+      "fechas": {},
+      "fechas_codigo_y_textos": {},
+      "fechas_validas": 214,
+      "identidades": {},
+      "importacion_autorizada": false,
+      "max_fecha": "2025-12-04",
+      "min_fecha": "2007-02-21",
+      "registros": 214,
+      "sha256": "72f0c50c3f68e7de33453a106cd56784c9eb2a7ba9eb7df6dfe058db789ce095",
+      "sha256_bc3": null
+    },
+    "roles_clase5": {
+      "descompuesto_capitulo": 65,
+      "descompuesto_sin_padre": 1,
+      "hoja_capitulo": 7
+    },
+    "tabla_fases": {
+      "contraste": {
+        "2_vs_14_igual": 59,
+        "3_vs_15_igual": 1,
+        "7_vs_14_igual": 5713,
+        "8_vs_15_igual": 97,
+        "relacion_unica": 5713
+      },
+      "importacion_autorizada": false,
+      "parejas": 59,
+      "parejas_con_campo7_variable": 0,
+      "por_fase": {
+        "1": 59,
+        "2": 59,
+        "3": 59,
+        "4": 59,
+        "5": 59,
+        "6": 59,
+        "7": 59,
+        "8": 59,
+        "9": 59,
+        "10": 59,
+        "11": 59,
+        "12": 59,
+        "13": 59,
+        "14": 59,
+        "15": 59,
+        "16": 59,
+        "17": 59,
+        "18": 59,
+        "19": 59,
+        "20": 59,
+        "21": 59,
+        "22": 59,
+        "23": 59,
+        "24": 59,
+        "25": 59,
+        "26": 59,
+        "27": 59,
+        "28": 59,
+        "29": 59,
+        "30": 59,
+        "31": 59,
+        "32": 59,
+        "33": 59,
+        "34": 59,
+        "35": 59,
+        "36": 59,
+        "37": 59,
+        "38": 59,
+        "39": 59,
+        "40": 59,
+        "41": 59,
+        "42": 59,
+        "43": 59,
+        "44": 59,
+        "45": 59,
+        "46": 59,
+        "47": 59,
+        "48": 59,
+        "49": 59,
+        "50": 59,
+        "51": 59,
+        "52": 59,
+        "53": 59,
+        "54": 59,
+        "55": 59,
+        "56": 59,
+        "57": 59,
+        "58": 59,
+        "59": 59,
+        "60": 59,
+        "61": 59,
+        "62": 59,
+        "63": 59,
+        "64": 59,
+        "65": 59,
+        "66": 59,
+        "67": 59,
+        "68": 59,
+        "69": 59,
+        "70": 59,
+        "71": 59,
+        "72": 59,
+        "73": 59,
+        "74": 59,
+        "75": 59,
+        "76": 59,
+        "77": 59,
+        "78": 59,
+        "79": 59,
+        "80": 59,
+        "81": 59,
+        "82": 59,
+        "83": 59,
+        "84": 59,
+        "85": 59,
+        "86": 59,
+        "87": 59,
+        "88": 59,
+        "89": 59,
+        "90": 59,
+        "91": 59,
+        "92": 59,
+        "93": 59,
+        "94": 59,
+        "95": 59,
+        "96": 59,
+        "97": 49
+      },
+      "registros": 5713,
+      "seleccionados": 259
+    }
+  },
+  "originals/17357321582/cubierta-2025/S y ScubiertAbajita (sin precios).pzh": {
+    "conceptos": {
+      "clase_naturaleza": {},
+      "clase_naturaleza_desviaciones": 0,
+      "fechas": {},
+      "fechas_codigo_y_textos": {},
+      "fechas_validas": 68,
+      "identidades": {},
+      "importacion_autorizada": false,
+      "max_fecha": "2025-05-28",
+      "min_fecha": "2001-02-06",
+      "registros": 68,
+      "sha256": "ce951340c494458e13bd5b0812a493ac6834c11deac217a402004f731020c9fa",
+      "sha256_bc3": null
+    },
+    "roles_clase5": {
+      "descompuesto_capitulo": 2,
+      "hoja_capitulo": 34,
+      "hoja_clase5": 2
+    },
+    "tabla_fases": {
+      "contraste": {
+        "2_vs_14_igual": 20,
+        "7_vs_14_igual": 20,
+        "relacion_unica": 20
+      },
+      "importacion_autorizada": false,
+      "parejas": 20,
+      "parejas_con_campo7_variable": 0,
+      "por_fase": {
+        "1": 20
+      },
+      "registros": 20,
+      "seleccionados": 0
+    }
+  },
+  "originals/17357321582/cubierta-2025/cubierAbajita (sin precios).pzh": {
+    "conceptos": {
+      "clase_naturaleza": {},
+      "clase_naturaleza_desviaciones": 0,
+      "fechas": {},
+      "fechas_codigo_y_textos": {},
+      "fechas_validas": 118,
+      "identidades": {},
+      "importacion_autorizada": false,
+      "max_fecha": "2025-05-29",
+      "min_fecha": "2006-04-04",
+      "registros": 118,
+      "sha256": "eb824c18a863e5e795e061d91aac74874c357cc4797c6c7e597b3cf65c3698cf",
+      "sha256_bc3": null
+    },
+    "roles_clase5": {
+      "descompuesto_capitulo": 13,
+      "descompuesto_clase5": 2,
+      "hoja_capitulo": 45
+    },
+    "tabla_fases": {
+      "contraste": {
+        "2_vs_14_igual": 44,
+        "3_vs_15_igual": 1,
+        "7_vs_14_igual": 44,
+        "8_vs_15_igual": 1,
+        "relacion_unica": 44
+      },
+      "importacion_autorizada": false,
+      "parejas": 44,
+      "parejas_con_campo7_variable": 0,
+      "por_fase": {
+        "1": 44
+      },
+      "registros": 44,
+      "seleccionados": 0
+    }
+  },
+  "originals/17357321582/modificado-2022-presto/2106_PRESUP-PROYECTO-modificado.Presto": {
+    "conceptos": {
+      "clase_naturaleza": {
+        "4/0": 27,
+        "5/0": 249,
+        "None/0": 1
+      },
+      "clase_naturaleza_desviaciones": 0,
+      "fechas": {
+        "coincide": 277
+      },
+      "fechas_codigo_y_textos": {
+        "coincide": 277
+      },
+      "fechas_validas": 282,
+      "identidades": {
+        "codigo_y_textos": 277,
+        "sin_bc3": 5
+      },
+      "importacion_autorizada": false,
+      "max_fecha": "2022-02-21",
+      "min_fecha": "2004-12-16",
+      "registros": 282,
+      "sha256": "df761d32e9d672b0f8a5f8d6d1bdfce88263ae2bfc52de567dc89b57e06b38d7",
+      "sha256_bc3": "e9c5d2f08bb61e86c14f4b507c48d04f561b87f5bca5e790c993e28c243e18aa"
+    }
+  },
+  "originals/17357321582/vivienda-2026/706 VIVIENDA 1.pzh": {
+    "conceptos": {
+      "clase_naturaleza": {},
+      "clase_naturaleza_desviaciones": 0,
+      "fechas": {
+        "marca_o_fecha_invalida": 26
+      },
+      "fechas_codigo_y_textos": {},
+      "fechas_validas": 155,
+      "identidades": {},
+      "importacion_autorizada": false,
+      "max_fecha": "2079-07-06",
+      "min_fecha": "1994-01-24",
+      "registros": 181,
+      "sha256": "1229e54647a49a882f34f8cf95aabdb8459d4b6ab68d55d69ee1774f64b06bac",
+      "sha256_bc3": null
+    },
+    "roles_clase5": {
+      "hoja_capitulo": 83,
+      "hoja_sin_padre": 11
+    },
+    "tabla_fases": {
+      "contraste": {
+        "2_vs_14_distinto": 2,
+        "2_vs_14_igual": 78,
+        "3_vs_15_igual": 2,
+        "7_vs_14_igual": 7360,
+        "8_vs_15_igual": 180,
+        "relacion_unica": 7360
+      },
+      "importacion_autorizada": false,
+      "parejas": 80,
+      "parejas_con_campo7_variable": 0,
+      "por_fase": {
+        "1": 80,
+        "2": 80,
+        "3": 80,
+        "4": 80,
+        "5": 80,
+        "6": 80,
+        "7": 80,
+        "8": 80,
+        "9": 80,
+        "10": 80,
+        "11": 80,
+        "12": 80,
+        "13": 80,
+        "14": 80,
+        "15": 80,
+        "16": 80,
+        "17": 80,
+        "18": 80,
+        "19": 80,
+        "20": 80,
+        "21": 80,
+        "22": 80,
+        "23": 80,
+        "24": 80,
+        "25": 80,
+        "26": 80,
+        "27": 80,
+        "28": 80,
+        "29": 80,
+        "30": 80,
+        "31": 80,
+        "32": 80,
+        "33": 80,
+        "34": 80,
+        "35": 80,
+        "36": 80,
+        "37": 80,
+        "38": 80,
+        "39": 80,
+        "40": 80,
+        "41": 80,
+        "42": 80,
+        "43": 80,
+        "44": 80,
+        "45": 80,
+        "46": 80,
+        "47": 80,
+        "48": 80,
+        "49": 80,
+        "50": 80,
+        "51": 80,
+        "52": 80,
+        "53": 80,
+        "54": 80,
+        "55": 80,
+        "56": 80,
+        "57": 80,
+        "58": 80,
+        "59": 80,
+        "60": 80,
+        "61": 80,
+        "62": 80,
+        "63": 80,
+        "64": 80,
+        "65": 80,
+        "66": 80,
+        "67": 80,
+        "68": 80,
+        "69": 80,
+        "70": 80,
+        "71": 80,
+        "72": 80,
+        "73": 80,
+        "74": 80,
+        "75": 80,
+        "76": 80,
+        "77": 80,
+        "78": 80,
+        "79": 80,
+        "80": 80,
+        "81": 80,
+        "82": 80,
+        "83": 80,
+        "84": 80,
+        "85": 80,
+        "86": 80,
+        "87": 80,
+        "88": 80,
+        "89": 80,
+        "90": 80,
+        "91": 80,
+        "92": 80
+      },
+      "registros": 7360,
+      "seleccionados": 262
+    }
+  }
+}

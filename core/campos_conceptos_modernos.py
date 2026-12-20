@@ -27,9 +27,11 @@ class CamposConcepto:
     fin_anexo: int
     # Índices adicionales leídos sin asignarles un significado económico.
     precios_adicionales: tuple[tuple[int, Decimal], ...] = ()
+    campo_3: bytes | None = None
+    campo_9: bytes | None = None
 
 
-def _prefijo(datos, c, familia):
+def _prefijo(datos, c, familia, *, incluir_opacos=False):
     p = c.posicion + (12 if familia == 10 else 16)
     fin = c.fin_registro
     limite_tag = 10 if familia == 10 else 9
@@ -104,9 +106,12 @@ def _prefijo(datos, c, familia):
     return CamposConcepto(c.identificador,c.codigo,v.get(2),v.get(u),v.get(s),
                           v.get(8),v.get((precio_tag,0)),v.get((precio_tag,1)),
                           p,fin,c.fin_anexo,
-                          tuple((i,v[(precio_tag,i)]) for i in (3,) if (precio_tag,i) in v))
+                          tuple((i,v[(precio_tag,i)]) for i in (3,) if (precio_tag,i) in v),
+                          v.get(3) if incluir_opacos else None,
+                          v.get(9) if incluir_opacos else None)
 
 
-def leer_campos_conceptos(datos):
+def leer_campos_conceptos(datos, *, incluir_opacos=False):
     indice = leer_indice_conceptos(datos)
-    return tuple(_prefijo(datos,c,indice.familia) for c in indice.conceptos)
+    return tuple(_prefijo(datos,c,indice.familia,incluir_opacos=incluir_opacos) for c in indice.conceptos)
+
