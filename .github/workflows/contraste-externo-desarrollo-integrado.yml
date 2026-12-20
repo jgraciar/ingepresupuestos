@@ -1,0 +1,188 @@
+name: Contraste documental externo del desarrollo integrado
+on:
+  push:
+    branches: [desarrollo-principal-integrado]
+    paths:
+      - '.github/workflows/contraste-externo-desarrollo-integrado.yml'
+      - 'core/**'
+      - 'tests/test_comparativos_certificaciones.py'
+      - 'tests/test_informes_espana.py'
+      - 'tests/test_importar_excel_columnas.py'
+      - 'resources/salarios_territoriales/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: contraste-externo-integrado-${{ github.ref }}
+  cancel-in-progress: true
+# Estos resultados se registran aparte de la regresión del núcleo.
+# Un fallo de descarga no acredita un defecto de cálculo; un error con
+# la fuente verificada sí requiere investigación y corrección.
+jobs:
+
+  obra-real:
+    name: Contraste íntegro de Alicante en la misma revisión
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    env:
+      QT_QPA_PLATFORM: offscreen
+      VALIDAR_CALC: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libreoffice-calc libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
+          python -m pip install -r requirements.txt pytest pypdfium2
+      - name: Verificar fuente oficial
+        run: |
+          mkdir -p evidencia
+          curl --fail --location --retry 2 --max-time 60 --proto '=https' --proto-redir '=https' 'https://www.alicante.es/docs/contratacion/Ciudad_Justicia_BC3.zip' -o "$RUNNER_TEMP/alicante.zip"
+          echo "07b7afa5ec28f2a73c8a93f3b5992e6c4e0a4a06ae8e88f8f108fa5dcc171324  $RUNNER_TEMP/alicante.zip" | sha256sum -c
+      - name: Contraste individual y múltiple
+        run: |
+          set -o pipefail
+          ALICANTE_BC3="$RUNNER_TEMP/alicante.zip" COMPARATIVOS_EVIDENCIA="$GITHUB_WORKSPACE/evidencia" python -m pytest tests/test_comparativos_certificaciones.py -k "alicante_bc3_integro or alicante_multiple_archivo" -v -s --junitxml=evidencia/alicante.xml | tee evidencia/alicante.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: candidato-evidencia-alicante
+          path: evidencia/
+          retention-days: 7
+
+  fuentes:
+    name: Contraste en línea de fuentes oficiales
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    env:
+      QT_QPA_PLATFORM: offscreen
+      VALIDAR_FUENTES_ESPANA: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
+          python -m pip install -r requirements.txt pytest pypdfium2
+      - name: Consultas y contraste del BOE e INE
+        run: |
+          set -o pipefail
+          mkdir -p evidencia
+          python -m pytest tests/test_informes_espana.py -k fuentes_oficiales_en_linea -v -rs --junitxml=evidencia/fuentes.xml | tee evidencia/fuentes.txt
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          casos=list(ET.parse("evidencia/fuentes.xml").iter("testcase"))
+          assert len(casos)==2, "Deben ejecutarse las dos pruebas externas."
+          assert all(not any(c.find(t) is not None for t in ("skipped","failure","error")) for c in casos), "Alguna comprobación externa no se ejecutó o falló."
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidencia-fuentes-oficiales
+          path: evidencia/
+          retention-days: 7
+
+  landaben:
+    name: Presupuesto oficial de Landaben y recálculo
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    env:
+      QT_QPA_PLATFORM: offscreen
+      VALIDAR_CALC: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libreoffice-calc mdbtools unixodbc libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
+          python -m pip install -r requirements.txt pytest pypdfium2
+      - name: Obtener original del portal de contratación de Navarra
+        run: |
+          mkdir -p evidencia
+          curl --fail --location --retry 2 --max-time 90 --proto '=https' --proto-redir '=https' 'https://hacienda.navarra.es/sicpportal/mtoGeneraDocumento.aspx?DOA=2503310900192BA02875&DOL=5' -o "$RUNNER_TEMP/landaben.bc3"
+          python - <<'PY'
+          import os, hashlib
+          from pathlib import Path
+          p=Path(os.environ["RUNNER_TEMP"])/"landaben.bc3"
+          b=p.read_bytes()
+          assert 100000<len(b)<5000000, "Tamaño del original inesperado."
+          assert b"~V|" in b[:4096] and b"~C|" in b, "La descarga no es un presupuesto BC3."
+          print("Bytes:",len(b))
+          print("SHA256:",hashlib.sha256(b).hexdigest())
+          PY
+          echo "0aec68c19cef142e49fa000c9ebd07f2a62bf3b7139f7447938cb8bfa227a4e7  $RUNNER_TEMP/landaben.bc3" | sha256sum -c
+          sha256sum "$RUNNER_TEMP/landaben.bc3" > evidencia/landaben-sha256.txt
+      - name: Diagnóstico de precisión y conciliación
+        run: |
+          set -o pipefail
+          LANDABEN_BC3="$RUNNER_TEMP/landaben.bc3" python -m pytest tests/test_comparativos_certificaciones.py -k diagnostico_landaben_precision_y_capitulos -v -s --junitxml=evidencia/diagnostico.xml | tee evidencia/diagnostico.txt
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          casos=list(ET.parse("evidencia/diagnostico.xml").iter("testcase"))
+          assert len(casos)==1 and not any(casos[0].find(t) is not None for t in ("skipped","failure","error")), "No se ha superado el diagnóstico."
+          PY
+      - name: Prueba con archivo original
+        run: |
+          set -o pipefail
+          LANDABEN_BC3="$RUNNER_TEMP/landaben.bc3" python -m pytest tests/test_comparativos_certificaciones.py -k landaben_bc3_integro -v -rs --junitxml=evidencia/landaben.xml | tee evidencia/landaben.txt
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          casos=list(ET.parse("evidencia/landaben.xml").iter("testcase"))
+          assert len(casos)==1 and not any(casos[0].find(t) is not None for t in ("skipped","failure","error")), "No se ha superado la prueba íntegra."
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidencia-landaben
+          path: evidencia/
+          retention-days: 7
+
+  mtop-606:
+    name: Importación de lista oficial MTOP 606
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Descargar y verificar muestra oficial
+        run: |
+          curl --fail --location --retry 3 --max-time 120 -A 'Mozilla/5.0' 'https://www.gub.uy/ministerio-transporte-obras-publicas/sites/ministerio-transporte-obras-publicas/files/2026-08/Lista%20oficial%20062026verfin-007.xlsx' -o "$RUNNER_TEMP/lista606.xlsx"
+          echo "10200ae605f4d16a9befb7f96196a9626283728895973f666b716ca4db4b2706  $RUNNER_TEMP/lista606.xlsx" | sha256sum -c -
+          echo "INGEPRES_MTOP_606=$RUNNER_TEMP/lista606.xlsx" >> "$GITHUB_ENV"
+      - name: Dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0
+          python -m pip install -r requirements.txt pytest
+      - name: Validar importación real sin omisiones
+        run: |
+          python -m pytest tests/test_importar_excel_columnas.py::test_lista_mtop_606 -v -rs --junitxml=mtop.xml
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          casos = list(ET.parse('mtop.xml').iter('testcase'))
+          assert len(casos) == 1
+          assert all(casos[0].find(t) is None for t in ('skipped', 'failure', 'error'))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidencia-mtop-606
+          path: mtop.xml
+          retention-days: 7
