@@ -50,10 +50,13 @@ def _codigo(v):
 def _bc3(datos):
     if not datos.startswith(b'~V|') or len(datos)>256*1024*1024:
         raise ValueError('BC3 de contraste fuera de alcance.')
-    if b'|ANSI|' not in datos.splitlines()[0]:
+    # En BC3 CRLF, un LF aislado dentro del resumen es texto, no otro registro.
+    # Montalbán contiene siete conceptos de esta variante.
+    lineas=datos.split(b'\r\n') if b'\r\n' in datos else datos.split(b'\n')
+    if b'|ANSI|' not in lineas[0]:
         raise ValueError('Codificación BC3 de contraste no corroborada.')
     filas=defaultdict(list)
-    for l in datos.splitlines():
+    for l in lineas:
         if l.startswith(b'~C|'):
             p=l.split(b'|')
             if len(p)<7 or not _codigo(p[1]):

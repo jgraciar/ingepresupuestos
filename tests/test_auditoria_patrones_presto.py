@@ -56,6 +56,15 @@ class PatronesPrestoTest(unittest.TestCase):
             self.assertEqual(r['identidades'],{'solo_codigo':1})
             self.assertEqual(r['fechas_codigo_y_textos'],{})
 
+    def test_bc3_resumen_multilinea(self):
+        c=SimpleNamespace(codigo=b'C',unidad=b'm',resumen=b'Cable\nblindado',
+                          campos_previos=((2,b'\x08'),(8,b'\1\0')))
+        with patch.object(a,'auditar_conceptos_economicos_pzh',return_value=[c]):
+            cab=b'~V|RIB|FIEBDC-3/2020|||ANSI|\r\n'
+            fila=b'~C|C|m|Cable\nblindado|2|010180|3|\r\n'
+            r=a.auditar_conceptos(bytes(4),cab+fila)
+            self.assertEqual(r['fechas_codigo_y_textos'],{'coincide':1})
+
     def test_fases_no_sumar(self):
         b,_,_=muestra()
         xs=a.leer_tabla_fases_pzh(b)
