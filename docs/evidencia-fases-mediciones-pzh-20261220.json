@@ -1,0 +1,226 @@
+{
+  "originals/17355459505/urroz-2025-zip2-travesia-2/TravesiaUrroz.pzh": {
+    "conteos": {
+      "campo2_medicion_coincide": 68,
+      "campo3_cantidad_periodo_coincide": 68,
+      "campo7_acumulado_campo2_coincide": 68,
+      "campo8_acumulado_desde_lineas_coincide": 68,
+      "certificaciones_sin_fase": 0,
+      "grupos_presupuesto": 68,
+      "mascara_lineas_coincide": 68,
+      "mediciones_sin_fase": 0,
+      "relacion_cantidad15_cert_acumulada_coincide": 68,
+      "relacion_marca_16_cert_numerica_coincide": 68
+    },
+    "discrepancias_campo2": [],
+    "eventos_certificacion": [],
+    "importacion_autorizada": false,
+    "mediciones_iguales_campo2_distinto": [],
+    "precision_campo2": {
+      "por_linea_2": 2,
+      "por_linea_2+por_linea_3": 66
+    },
+    "registros_fase": 68,
+    "sha256": "b755331c41fc4368b9445d277ef01878e3913630396abecafc8642e9c630d91b"
+  },
+  "originals/17356543687/pressupost/3165_amid_modificats_03.pzh": {
+    "conteos": {
+      "campo2_medicion_coincide": 182,
+      "campo3_cantidad_periodo_coincide": 807,
+      "campo7_acumulado_campo2_coincide": 807,
+      "campo8_acumulado_desde_lineas_coincide": 807,
+      "certificaciones_sin_fase": 0,
+      "grupos_presupuesto": 182,
+      "mascara_lineas_coincide": 807,
+      "mediciones_sin_fase": 0,
+      "relacion_cantidad15_cert_acumulada_coincide": 182,
+      "relacion_marca_16_cert_numerica_coincide": 182
+    },
+    "discrepancias_campo2": [],
+    "eventos_certificacion": [],
+    "importacion_autorizada": false,
+    "mediciones_iguales_campo2_distinto": [
+      [
+        {
+          "campo2": "68.646",
+          "fase": 1,
+          "hijo": "02.03.00.0001",
+          "padre": "02.00.00.0000"
+        },
+        {
+          "campo2": "68.65",
+          "fase": 1,
+          "hijo": "03.01.01.0002",
+          "padre": "03.00.00.0000"
+        }
+      ]
+    ],
+    "precision_campo2": {
+      "por_linea_2": 8,
+      "por_linea_2+por_linea_3": 157,
+      "por_linea_3": 17
+    },
+    "registros_fase": 807,
+    "sha256": "3c854292b5bc43ea6624d40523b32cd1e6ed124ccc290439d71b516d189d68fc"
+  },
+  "originals/17356774178/curtidores-original-2/3358_F1_Curtidores.pzh": {
+    "conteos": {
+      "campo2_medicion_coincide": 59,
+      "campo3_cantidad_periodo_coincide": 5713,
+      "campo7_acumulado_campo2_coincide": 5713,
+      "campo8_acumulado_desde_lineas_coincide": 5713,
+      "campo8_presente": 97,
+      "certificaciones_sin_fase": 0,
+      "grupos_certificacion": 2,
+      "grupos_certificacion_numericos": 1,
+      "grupos_certificacion_sin_cantidad": 1,
+      "grupos_presupuesto": 59,
+      "lineas_certificacion": 2,
+      "lineas_certificacion_numericas": 1,
+      "mascara_lineas_coincide": 5713,
+      "mediciones_sin_fase": 0,
+      "relacion_cantidad15_cert_acumulada_coincide": 59,
+      "relacion_marca_16_cert_numerica_coincide": 59
+    },
+    "discrepancias_campo2": [],
+    "eventos_certificacion": [
+      {
+        "campo3": "71.4",
+        "cantidad_lineas": "71.400",
+        "fase": 1,
+        "hijo": "MU90GR100",
+        "padre": "1.7",
+        "presupuesto": "1743.75"
+      }
+    ],
+    "importacion_autorizada": false,
+    "mediciones_iguales_campo2_distinto": [],
+    "precision_campo2": {
+      "por_linea_2+por_linea_3": 54,
+      "referencia_a_2": 5
+    },
+    "registros_fase": 5713,
+    "sha256": "72f0c50c3f68e7de33453a106cd56784c9eb2a7ba9eb7df6dfe058db789ce095"
+  },
+  "originals/17357321582/cubierta-2025/S y ScubiertAbajita (sin precios).pzh": {
+    "conteos": {
+      "campo2_medicion_coincide": 20,
+      "campo3_cantidad_periodo_coincide": 20,
+      "campo7_acumulado_campo2_coincide": 20,
+      "campo8_acumulado_desde_lineas_coincide": 20,
+      "certificaciones_sin_fase": 0,
+      "grupos_presupuesto": 20,
+      "mascara_lineas_coincide": 20,
+      "mediciones_sin_fase": 0,
+      "relacion_cantidad15_cert_acumulada_coincide": 20,
+      "relacion_marca_16_cert_numerica_coincide": 20
+    },
+    "discrepancias_campo2": [],
+    "eventos_certificacion": [],
+    "importacion_autorizada": false,
+    "mediciones_iguales_campo2_distinto": [],
+    "precision_campo2": {
+      "por_linea_2+por_linea_3": 20
+    },
+    "registros_fase": 20,
+    "sha256": "ce951340c494458e13bd5b0812a493ac6834c11deac217a402004f731020c9fa"
+  },
+  "originals/17357321582/cubierta-2025/cubierAbajita (sin precios).pzh": {
+    "conteos": {
+      "campo2_medicion_coincide": 43,
+      "campo2_medicion_no_conciliado": 1,
+      "campo3_cantidad_periodo_coincide": 44,
+      "campo7_acumulado_campo2_coincide": 44,
+      "campo8_acumulado_desde_lineas_coincide": 44,
+      "campo8_presente": 1,
+      "certificaciones_sin_fase": 0,
+      "grupos_certificacion": 1,
+      "grupos_certificacion_numericos": 1,
+      "grupos_presupuesto": 44,
+      "lineas_certificacion": 1,
+      "lineas_certificacion_numericas": 1,
+      "mascara_lineas_coincide": 44,
+      "mediciones_sin_fase": 0,
+      "relacion_cantidad15_cert_acumulada_coincide": 44,
+      "relacion_marca_16_cert_numerica_coincide": 44
+    },
+    "discrepancias_campo2": [
+      {
+        "campo2": "181.44",
+        "campo7": "181.44",
+        "codigo_hijo": "E02SZ070",
+        "codigo_padre": "02",
+        "fase": 1,
+        "hijo": "453032535a303730",
+        "mediciones": {
+          "por_linea_2": "162.72",
+          "por_linea_3": "162.720"
+        },
+        "padre": "3032"
+      }
+    ],
+    "eventos_certificacion": [
+      {
+        "campo3": "2.34",
+        "cantidad_lineas": "2.340000",
+        "fase": 1,
+        "hijo": "E01DFM020",
+        "padre": "01",
+        "presupuesto": "3.12"
+      }
+    ],
+    "importacion_autorizada": false,
+    "mediciones_iguales_campo2_distinto": [],
+    "precision_campo2": {
+      "por_linea_2+por_linea_3": 43
+    },
+    "registros_fase": 44,
+    "sha256": "eb824c18a863e5e795e061d91aac74874c357cc4797c6c7e597b3cf65c3698cf"
+  },
+  "originals/17357321582/vivienda-2026/706 VIVIENDA 1.pzh": {
+    "conteos": {
+      "campo2_medicion_coincide": 80,
+      "campo3_cantidad_periodo_coincide": 7360,
+      "campo7_acumulado_campo2_coincide": 7360,
+      "campo8_acumulado_desde_lineas_coincide": 7360,
+      "campo8_presente": 180,
+      "certificaciones_sin_fase": 0,
+      "grupos_certificacion": 2,
+      "grupos_certificacion_numericos": 2,
+      "grupos_presupuesto": 80,
+      "lineas_certificacion": 10,
+      "lineas_certificacion_numericas": 2,
+      "mascara_lineas_coincide": 7360,
+      "mediciones_sin_fase": 0,
+      "relacion_cantidad15_cert_acumulada_coincide": 80,
+      "relacion_marca_16_cert_numerica_coincide": 80
+    },
+    "discrepancias_campo2": [],
+    "eventos_certificacion": [
+      {
+        "campo3": "5.0",
+        "cantidad_lineas": "5.0",
+        "fase": 3,
+        "hijo": "E19XEC0433",
+        "padre": "C011",
+        "presupuesto": "2.0"
+      },
+      {
+        "campo3": "3.0",
+        "cantidad_lineas": "3.0",
+        "fase": 3,
+        "hijo": "E19XEC050",
+        "padre": "C011",
+        "presupuesto": "1.0"
+      }
+    ],
+    "importacion_autorizada": false,
+    "mediciones_iguales_campo2_distinto": [],
+    "precision_campo2": {
+      "por_linea_2": 3,
+      "por_linea_2+por_linea_3": 77
+    },
+    "registros_fase": 7360,
+    "sha256": "1229e54647a49a882f34f8cf95aabdb8459d4b6ab68d55d69ee1774f64b06bac"
+  }
+}
