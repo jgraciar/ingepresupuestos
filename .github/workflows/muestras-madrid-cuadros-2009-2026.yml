@@ -1,0 +1,83 @@
+name: Cuadros oficiales Madrid Presto 2009-2026
+on:
+  push:
+    branches: [diagnostico-descarga-obras-oficiales]
+    paths: ['.github/workflows/muestras-madrid-cuadros-2009-2026.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  muestras:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        group: ['2026', '2016-2023', '2009-2011']
+    steps:
+      - name: Descargar originales y analizar contenedores
+        env:
+          GROUP: ${{ matrix.group }}
+        run: |
+          python - <<'PY'
+          import pathlib,hashlib,zipfile,io,json,collections,re,subprocess,os,concurrent.futures
+          group=os.environ['GROUP']
+          out=pathlib.Path('evidencia-madrid');out.mkdir()
+          base='https://www.madrid.es/UnidadesDescentralizadas/UrbanismoyVivienda/Urbanismo/'
+          pub='PUBLICACIONES/CuadroPrecios/'
+          old='CuadroPrecios/'
+          sets={
+            '2026':[(pub+'CuadroPrecios2026_pdf.zip','2026-pdf.zip'),(pub+'CuadroPrecios2026_prestoObra_Presto_xls.zip','2026-presto.zip')],
+            '2016-2023':[(pub+'CuadroPrecios2023.zip','2023.zip'),(pub+'CuadroPrecios2022_ayre.zip','2022.zip'),(pub+'CuadroPrecios2021-Formatozip.zip','2021.zip'),(pub+'CuadroDePrecios2016.zip','2016.zip')],
+            '2009-2011':[(pub+'PreciosMad11%20xls.zip','2011-xls.zip'),(old+'CUADRO_2011.zip','2011-presto.zip'),(old+'madrid_2010.zip','2010-bc3.zip'),(old+'Madrid2010_01.18.02.zip','2010-presto.zip'),(old+'Madrid2010_02.18.02.zip','2010-pzh.zip'),(old+'BASEMADRID.RAR','2009-presto.rar'),(old+'BASEMADRID%201.rar','2009-bc3.rar')]
+          }
+          def inspect(name,b):
+            m={'name':name,'bytes':len(b),'sha256':hashlib.sha256(b).hexdigest(),'header':b[:64].hex()}
+            if name.lower().endswith('.bc3'):
+              s=b.decode('cp1252',errors='replace')
+              m['bc3_v']=next((l for l in s.splitlines() if l.startswith('~V|')),'')[:500]
+              m['records']=dict(collections.Counter(re.findall(r'(?m)^~([A-Z])\|',s)))
+            return m
+          def zip_members(z,depth=0):
+            rows=[]
+            for i in z.infolist():
+              if i.is_dir():continue
+              if i.file_size>125*1024*1024:
+                rows.append({'name':i.filename,'bytes':i.file_size,'skipped':'limit'});continue
+              b=z.read(i);m=inspect(i.filename,b)
+              if i.filename.lower().endswith('.zip') and depth<2 and zipfile.is_zipfile(io.BytesIO(b)):
+                with zipfile.ZipFile(io.BytesIO(b)) as nested:m['members']=zip_members(nested,depth+1)
+              rows.append(m)
+            return rows
+          def download(item):
+            suffix,name=item;url=base+suffix;f=out/name;r={'name':name,'url':url}
+            try:
+              cp=subprocess.run(['curl','--fail','--location','--silent','--show-error','--connect-timeout','20','--max-time','130','--max-filesize','180000000','--retry','1','--output',str(f),url],capture_output=True,text=True)
+              if cp.returncode:raise RuntimeError(cp.stderr[:1200])
+              b=f.read_bytes();r.update(bytes=len(b),sha256=hashlib.sha256(b).hexdigest(),header=b[:32].hex());del b
+              if zipfile.is_zipfile(f):
+                with zipfile.ZipFile(f) as z:r['members']=zip_members(z)
+              elif bytes.fromhex(r['header']).startswith(b'Rar!\x1a\x07'):
+                listing=subprocess.check_output(['7z','l','-slt',str(f)],text=True)
+                r['members']=[]
+                for block in listing.split('\n\n'):
+                  fields=dict(l.split(' = ',1) for l in block.splitlines() if ' = ' in l)
+                  member=fields.get('Path','');size=fields.get('Size','')
+                  if not size.isdigit() or int(size)>125*1024*1024 or fields.get('Folder')=='+' or not member:continue
+                  b=subprocess.check_output(['7z','x','-so','-spd','--',str(f),member]);r['members'].append(inspect(member,b))
+              else:
+                r['invalid']='not ZIP/RAR';f.unlink()
+            except Exception as e:
+              r['error']=str(e)
+              if f.exists() and not r.get('sha256'):f.unlink()
+            print(json.dumps(r,ensure_ascii=False),flush=True);return r
+          with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool: rows=list(pool.map(download,sets[group]))
+          (out/'inventario.json').write_text(json.dumps(rows,ensure_ascii=False,indent=2))
+          if not any(r.get('members') for r in rows):raise SystemExit('No valid samples recovered')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cuadros-madrid-${{ matrix.group }}
+          path: evidencia-madrid/
+          retention-days: 7
