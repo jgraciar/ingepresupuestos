@@ -80,6 +80,52 @@ def _texto(x):
     return (x or b'').decode('cp1252')
 
 
+def _dim_editable(v):
+    """La Hoja de Metrados muestra hasta 10 decimales en las dimensiones,
+    independientemente de los decimales del parcial. La representación
+    debe sobrevivir también al parseo de la celda en euros.
+    """
+    if v is None:
+        return True
+    from utils.formatting import fmt_doc, parse_num_opt
+    if not v.is_finite() or abs(v)>D('1e15'):
+        return False
+    f=float(v)
+    dec=2
+    while dec<10 and round(f,dec)!=f:
+        dec+=1
+    return (v==_red(v,dec) and D(str(f))==v
+            and parse_num_opt(fmt_doc(f,dec,moneda='Euros'), 'Euros')==f)
+
+
+def _linea_medicion_simple(a):
+    """Proyección de una línea sin fórmula ni marca; None en el estado se
+    conserva en la procedencia. No se convierte en estado 1. La aceptación
+    definitiva de la línea exige grupo y detalle BC3 completos.
+    """
+    m=a.medicion
+    dims=(m.unidades,m.longitud,m.anchura,m.altura)
+    if a.marca!=0 or a.referencia is not None:
+        return None,'marca_o_referencia'
+    if (m.fase!=1 or m.estado not in (None,1) or m.indicador is not None
+            or m.valor_auxiliar is not None or m.texto_auxiliar is not None):
+        return None,'campo_medicion_no_contrastado'
+    comentario=_texto(m.comentario)
+    if comentario.strip()!=comentario:
+        return None,'comentario_no_representable'
+    if m.parcial is None:
+        # El destino guarda cero únicamente como contribución de una línea
+        # de comentario. Las cuatro dimensiones siguen siendo NULL.
+        if not comentario:
+            return None,'linea_vacia'
+        parcial=D('0.00')
+    else:
+        if not all(_dim_editable(d) for d in dims):
+            return None,'precision_dimensional'
+        parcial=_red(m.parcial)
+    return (m.identificador,comentario,dims,parcial),None
+
+
 def _modelo(datos, bc3):
     with localcontext() as ctx:
         ctx.prec = 64
@@ -190,13 +236,11 @@ def _modelo_preciso(datos, bc3):
         vals=[]; motivo=None
         if k not in partes: motivo='fuera_presupuesto'
         for a in ls:
-            m=a.medicion; dims=(m.unidades,m.longitud,m.anchura,m.altura)
-            if (a.marca!=0 or a.referencia is not None or m.fase!=1 or
-                    m.estado!=1 or m.indicador is not None or
-                    m.valor_auxiliar is not None or m.texto_auxiliar is not None or
-                    m.parcial is None or any(x is not None and x!=_red(x) for x in dims)):
-                motivo=motivo or 'marca_referencia_o_precision'; break
-            vals.append((m.identificador,_texto(m.comentario),dims,_red(m.parcial)))
+            linea,error=_linea_medicion_simple(a)
+            if error:
+                motivo=motivo or error
+                break
+            vals.append(linea)
         if motivo is None and sum((x[3] for x in vals),D(0))!=partes[k].cantidad:
             motivo='suma_no_equivalente'
         if motivo is None:
@@ -280,6 +324,14 @@ def importar_proyecto_pzh_ampliado(conn,v,*,confirmar=False,
                 vals=[(None,j,comentario,None,num(dims[0]),None,
                        *[num(x) for x in dims[1:]],num(parcial))
                       for j,(_,comentario,dims,parcial) in enumerate(ls)]
+                # Verificar con la misma operación de planilla empleada por
+                # la edición normal: no basta con copiar parciales.
+                from core.partidas_ops import CAMPOS_PLANILLA, parcial_fila
+                calculados=[D(str(parcial_fila(dict(zip(CAMPOS_PLANILLA,val[3:9])))))
+                             for val in vals]
+                if (calculados!=[l[3] for l in ls]
+                        or sum(calculados,D(0))!=f.cantidad):
+                    raise ValueError('Medición no reproducible por la edición.')
                 mids=db.guardar_filas_metrado(conn,i,vals)
                 reales=tuple(tuple(r) for r in conn.execute(
                     'SELECT id,orden,descripcion,n_estructuras,n_elementos,area,largo,ancho,alto,parcial FROM metrados_detalle WHERE partida_id=? ORDER BY orden',(i,)))
