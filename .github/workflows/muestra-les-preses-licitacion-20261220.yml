@@ -1,0 +1,65 @@
+name: Les Preses recuperar anexos de licitacion
+on:
+  push:
+    branches: [diagnostico-descarga-obras-oficiales]
+    paths: ['.github/workflows/muestra-les-preses-licitacion-20261220.yml']
+permissions:
+  contents: read
+jobs:
+  muestras:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - name: Preparar navegador
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Entrar a la fase de licitacion y descargar anexos
+        run: |
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright
+          import pathlib,hashlib,zipfile,json,collections,re
+          out=pathlib.Path('evidencia-les-preses');out.mkdir()
+          url='https://contractaciopublica.cat/ca/detall-publicacio/7c143053-a04c-439b-aa34-8c2fc264f5a7/300390168'
+          docs=[('Pressupost en format presto, bc3 i excel.zip','pressupost.zip'),('PROJECTE DOCUMENTACIÓ ESCRITA.pdf','projecte.pdf')]
+          rows=[]
+          with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True);ctx=browser.new_context(accept_downloads=True);page=ctx.new_page()
+            page.goto(url,wait_until='domcontentloaded',timeout=60000)
+            page.get_by_text('Anunci de licitació',exact=True).first.click(timeout=45000)
+            page.wait_for_timeout(2000)
+            print('LICITACIO URL',page.url,flush=True)
+            print(page.locator('body').inner_text()[:14000],flush=True)
+            for label,name in docs:
+              r={'url':page.url,'label':label,'name':name}
+              try:
+                button=page.get_by_role('button',name=label,exact=True)
+                button.wait_for(timeout=20000)
+                with page.expect_download(timeout=60000) as event: button.click()
+                f=out/name;event.value.save_as(f);b=f.read_bytes()
+                r.update(bytes=len(b),sha256=hashlib.sha256(b).hexdigest(),header=b[:32].hex())
+                if zipfile.is_zipfile(f):
+                  with zipfile.ZipFile(f) as z:
+                    r['members']=[]
+                    for i in z.infolist():
+                      if i.is_dir() or i.file_size>100*1024*1024: continue
+                      d=z.read(i);m={'name':i.filename,'bytes':len(d),'sha256':hashlib.sha256(d).hexdigest(),'header':d[:64].hex()}
+                      if i.filename.lower().endswith('.bc3'):
+                        s=d.decode('cp1252',errors='replace')
+                        m['bc3_v']=s.splitlines()[0];m['records']=dict(collections.Counter(re.findall(r'(?m)^~([A-Z])\|',s)))
+                      r['members'].append(m)
+                elif not b.startswith(b'%PDF-'):
+                  r['invalid']='not ZIP or PDF';f.unlink()
+              except Exception as e:
+                r['error']=str(e);print(page.locator('body').inner_text()[:10000],flush=True)
+              rows.append(r);print(json.dumps(r,ensure_ascii=False),flush=True)
+            browser.close()
+          (out/'inventario.json').write_text(json.dumps(rows,ensure_ascii=False,indent=2))
+          if not any(r.get('members') for r in rows): raise SystemExit('No valid ZIP recovered')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: les-preses-anexos-licitacion
+          path: evidencia-les-preses/
+          retention-days: 7
