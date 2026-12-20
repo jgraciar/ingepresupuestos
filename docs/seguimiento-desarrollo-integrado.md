@@ -58,3 +58,19 @@ Ejecuciones iniciales de la revisión `593d813f3a19498021e13a64c18c5bbb83afb2d8`
 - La ejecución interna anterior [#50661682499](https://github.com/jgraciar/ingepresupuestos/actions/runs/50661682499) estaba en curso para `5e086260371f661d6dfc02845f6a2093f9bb04f2`. La concurrencia puede cancelarla al iniciar la revisión posterior; comprobar el resultado real y no imputarla al nuevo SHA.
 
 Primera tarea del flujo: recuperar estos resultados y artefactos, identificar fallos y omisiones, inventariar requisitos internos 0–6 y resolver regresiones en la rama integrada; después 7A. Las tareas autónomas han quedado separadas y mantienen frecuencia horaria.
+
+## Avance 7A.5 — 20/12/2026, núcleo de exportación BC3
+
+El contraste documental base [50661709543](https://github.com/jgraciar/ingepresupuestos/actions/runs/50661709543) terminó con éxito: cuatro trabajos (Alicante, Landaben, BOE/INE y lista MTOP 606). La validación interna base [50661709426](https://github.com/jgraciar/ingepresupuestos/actions/runs/50661709426) tiene superados los trabajos de informes/persistencia, idiomas, PDF aislado, Windows y macOS; la regresión Linux conjunta seguía en ejecución al consultar. No se declaran cerradas las fases iniciales solo por ello.
+
+La comparación de ramas ha identificado que el serializador de `exportacion-bc3` no estaba aún en el candidato integrado. Se ha recuperado selectivamente en `fase7a-exportacion-bc3`, candidato temporal del flujo principal (no 7B), commit [0381ea5](https://github.com/jgraciar/ingepresupuestos/commit/0381ea515d26ff401a6677f19c35930867a3ea79): `core/bc3_exporter.py`, `core/bc3_codigos.py`, dos convenciones del lector limitadas a archivos del propio productor, pruebas y documentación. Se añadieron controles de dimensiones y parciales no representables, protección de escritura y rechazo por defecto de redondeos mixtos cuya edición por línea aún no es reversible. Registros V/K/C/T/D/M, códigos, árbol, medición, precios, descomposición y pie nominal GG/BI/IVA.
+
+- I: parcial, serializador candidato disponible, todavía no adaptado a la BD/UI integrada.
+- V: diez pruebas específicas superadas en las tres plataformas (30 ejecuciones de prueba, con subcasos adicionales), [CI 50663753698](https://github.com/jgraciar/ingepresupuestos/actions/runs/50663753698).
+- C: candidato temporal; aún no integrado en la rama común porque la regresión base no había concluido. No modificar main.
+- X: contraste BC3 real de reexportación aún pendiente, sin dependencia de lectores nativos.
+- D: [documentación y límites del candidato](https://github.com/jgraciar/ingepresupuestos/blob/fase7a-exportacion-bc3/docs/fase7a-bc3-nucleo.md).
+
+La revisión candidata `7a776aef7ed1a6632e47899e3ad014afc0fee31f` (mismo código probado, sólo CI y documentación adicionales) ha iniciado [regresión conjunta 50663913141](https://github.com/jgraciar/ingepresupuestos/actions/runs/50663913141) y [contraste documental 50663913234](https://github.com/jgraciar/ingepresupuestos/actions/runs/50663913234). Comprobar resultados y omisiones, no repetir la escritura del serializador. Cuando el candidato esté validado, integrarlo selectivamente en desarrollo-principal-integrado, preservando cambios concurrentes y corrigiendo regresiones antes de cierre. Después recuperar/adaptar el puente SQLite y la interfaz desde exportacion-bc3: la rama integrada aún no tiene persistencia de códigos BC3 originales ni perfil decimal por proyecto; añadir migraciones y ensayos de reapertura y exportación/reimportación antes de considerar 7A.5 cerrado. Mantener el rechazo explícito a pérdidas en funciones no representables; no copiar el exportador entero ni el lector nativo sin revisar diferencias.
+
+Porcentaje total 7A: no recalculado hasta completar inventario atómico. La prueba exitosa del serializador no equivale al cierre de 7A.5.
