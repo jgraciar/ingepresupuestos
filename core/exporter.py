@@ -1939,9 +1939,20 @@ def _hoja_metrados(wb, proyecto_id, sub=None):
         "SELECT DISTINCT partida_id FROM acero_detalle WHERE partida_id IN "
         "(SELECT id FROM partidas_ppto WHERE proyecto_id=?)", (proyecto_id,)
     ).fetchall()}
-    # Solo partidas HOJA (no títulos) que no tengan acero
+    from core.database import precisiones_metrado_nativas
+    from core.reporte_mediciones_nativas import datos_planilla, hoja_nativa
+    nativas = precisiones_metrado_nativas(conn)
+    # Verificar todas las planillas incluidas antes de crear hojas.
+    try:
+        grupos_nativos = [(p, datos_planilla(conn, p['id'])) for p in todas
+                          if p['id'] in nativas]
+    except Exception:
+        conn.close()
+        raise
+    # Las planillas nativas no se degradan a filas convencionales.
     partidas = [p for p in todas
-                if not p['es_titulo'] and p['id'] not in acero_ids]
+                if not p['es_titulo'] and p['id'] not in acero_ids
+                and p['id'] not in nativas]
 
     ws = wb.create_sheet("Metrados")
     ws.page_setup.paperSize = ws.PAPERSIZE_A4
@@ -2020,6 +2031,11 @@ def _hoja_metrados(wb, proyecto_id, sub=None):
     _font_sub_m = Font(name='Inter', bold=True, size=12,
                        color=_colores_titulos()[0].lstrip('#').upper(),
                        underline='single')
+
+    if grupos_nativos:
+        ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=N)
+        ws.cell(r, 1, 'Las mediciones nativas se encuentran en la hoja Metrados nativos.')
+        r += 2
 
     for partida in partidas:
         detalles = conn.execute(
@@ -2162,6 +2178,10 @@ def _hoja_metrados(wb, proyecto_id, sub=None):
     # Solo repetir las 3 filas del tripartito en cada página — el h2 y la
     # cabecera de columnas se repiten POR partida dentro del cuerpo.
     _setup_impresion(ws, n_filas_encabezado=_filas_hdr(ws, 3), n_cols=N, proyecto=proyecto)
+    if grupos_nativos:
+        ws_nativa = hoja_nativa(wb, proyecto, grupos_nativos, _sub_de_part)
+        _setup_impresion(ws_nativa, n_filas_encabezado=3, n_cols=N, proyecto=proyecto)
+        ws_nativa.page_setup.orientation = 'landscape'
 
 
 # ─── EXCEL: Metrados de Acero ────────────────────────────────────────────────
@@ -3126,6 +3146,12 @@ def exportar_pdf(proyecto_id):
     )
 
     conn     = get_db()
+    from core.database import precisiones_metrado_nativas
+    nativas = precisiones_metrado_nativas(conn)
+    if any(p[0] in nativas for p in conn.execute(
+            'SELECT id FROM partidas WHERE proyecto_id=?', (proyecto_id,))):
+        conn.close()
+        raise ValueError('Utilice el informe de mediciones nativas; el informe PDF antiguo no conserva sus expresiones.')
     proyecto = conn.execute("SELECT * FROM proyectos WHERE id=?", (proyecto_id,)).fetchone()
     items, totales = calcular_totales(proyecto_id)
     rubros_pie, total_final = _calcular_rubros_pie(conn, proyecto_id, totales['cd'])
@@ -3804,6 +3830,11 @@ def exportar_proyecto_db(proyecto_id: int, dest_path: str) -> str:
         if not proy:
             raise ValueError(f"Proyecto {proyecto_id} no existe")
 
+        from core.database import precisiones_metrado_nativas
+        nativas = precisiones_metrado_nativas(conn_src)
+        if any(p[0] in nativas for p in conn_src.execute(
+                'SELECT id FROM partidas WHERE proyecto_id=?', (proyecto_id,))):
+            raise ValueError('La exportación de proyectos con planillas nativas requiere conservar su revisión y origen.')
         # Eliminar archivo destino si existe (sqlite3.connect crea o abre)
         try:
             os.remove(dest_path)

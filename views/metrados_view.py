@@ -1495,10 +1495,6 @@ class MetradosView(QWidget):
         from datetime import datetime
         import re
         acero = self._en_acero()
-        if not acero and self._nativas:
-            QMessageBox.information(self,tr('Mediciones nativas'),
-                tr('La exportación o impresión de estas fórmulas aún no está adaptada.'))
-            return
         if acero and self._sin_acero_cargado():
             return
         nombre = self._proy.get('nombre') or 'proyecto'
@@ -1534,7 +1530,7 @@ class MetradosView(QWidget):
         acero = self._en_acero()
         if not acero and self._nativas:
             QMessageBox.information(self,tr('Mediciones nativas'),
-                tr('La exportación o impresión de estas fórmulas aún no está adaptada.'))
+                tr('La impresión de mediciones nativas está pendiente de verificar.'))
             return
         if acero and self._sin_acero_cargado():
             return

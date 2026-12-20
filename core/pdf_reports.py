@@ -1707,6 +1707,17 @@ def _html_metrados(pid: int, proy: dict, items: list, solo_acero: bool = False) 
     Hoja de Metrados): solo las partidas con detalle de acero."""
     o, od, _os = _brand_colors()
     conn = get_db()
+    from core.database import precisiones_metrado_nativas
+    from core.reporte_mediciones_nativas import datos_planilla, tabla_html, decimal_texto
+    from utils.formatting import separadores
+    nativas = precisiones_metrado_nativas(conn) if not solo_acero else {}
+    try:
+        grupos = {e['partida']['id']: datos_planilla(conn, e['partida']['id'])
+                  for e in items if e['partida']['id'] in nativas}
+    except Exception:
+        conn.close()
+        raise
+    _, sep_decimal = separadores()
     from core import temas
     nombres = (get_formato().get('_tema') or {}).get('nombres') or {}
     if solo_acero:
@@ -1733,6 +1744,7 @@ def _html_metrados(pid: int, proy: dict, items: list, solo_acero: bool = False) 
         p = entry['partida']
         if p.get('es_titulo'):
             continue
+        nativa = grupos.get(p['id'])
         # Detalle estándar
         detalles = conn.execute(
             "SELECT * FROM metrados_detalle WHERE partida_id=? ORDER BY orden, id",
@@ -1745,7 +1757,7 @@ def _html_metrados(pid: int, proy: dict, items: list, solo_acero: bool = False) 
         ).fetchall()
 
         # Mostrar la partida si tiene planilla, acero, O metrado directo (manual)
-        if not detalles and not aceros and not (p.get('metrado') or 0):
+        if not nativa and not detalles and not aceros and not (p.get('metrado') or 0):
             continue
         if solo_acero and not aceros:
             continue
@@ -1771,7 +1783,16 @@ def _html_metrados(pid: int, proy: dict, items: list, solo_acero: bool = False) 
             f'</p>'
         )
 
-        if aceros:
+        if nativa:
+            head_html = (
+                f'<p style="font-size:10pt;font-weight:700">'
+                f'{escape(p.get("item") or "")} &nbsp; {escape(p.get("descripcion") or "")}</p>'
+                f'<p style="font-size:8.5pt">Unidad: <b>{escape(p.get("unidad") or "—")}</b>'
+                f' · Metrado total: <b>{decimal_texto(nativa["total"], sep_decimal)}</b>'
+                f' · Precisión de parciales: {nativa["precision"]} decimales'
+                f' · Versión: {nativa["version"]}</p>')
+            data_table = tabla_html(nativa, p.get("unidad") or "", sep_decimal)
+        elif aceros:
             # Tabla de acero
             rows = []
             total_kg = 0.0
