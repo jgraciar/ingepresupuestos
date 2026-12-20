@@ -1,0 +1,57 @@
+name: Ordizia presupuesto PZH BC3
+on:
+  push:
+    branches: [diagnostico-descarga-obras-oficiales]
+    paths: ['.github/workflows/muestra-ordizia-presupuesto.yml']
+permissions:
+  contents: read
+jobs:
+  muestras:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Preparar navegador
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Descargar documento por su botón
+        run: |
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright
+          import pathlib,hashlib,zipfile,collections,re,json
+          out=pathlib.Path('evidencia-ordizia');out.mkdir()
+          url='https://www.contratacion.euskadi.eus/contenidos/anuncio_contratacion/expjaso426350/es_doc/'
+          r={'url':url,'label':'Aurrekontua pzh eta bc3 formatuan.zip'}
+          with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True);ctx=browser.new_context(accept_downloads=True);page=ctx.new_page()
+            try:
+              res=page.goto(url,wait_until='domcontentloaded',timeout=45000);r['status']=res.status
+              if res.status in (401,403,429):raise ValueError('Access denied')
+              el=page.locator('a').filter(has_text=re.compile(r'^Aurrekontua pzh eta bc3 formatuan\.zip$',re.I))
+              if el.count()==0:raise ValueError('Public file not found')
+              r['element']=el.first.evaluate('(e)=>e.outerHTML')
+              print(r['element'],flush=True)
+              with page.expect_download(timeout=60000) as event:el.first.click(timeout=20000)
+              f=out/'presupuesto.zip';event.value.save_as(f);b=f.read_bytes()
+              r.update(bytes=len(b),sha256=hashlib.sha256(b).hexdigest(),header=b[:32].hex())
+              if zipfile.is_zipfile(f):
+                with zipfile.ZipFile(f) as z:
+                  r['members']=[]
+                  for i in z.infolist():
+                    if i.is_dir() or i.file_size>125*1024*1024:continue
+                    d=z.read(i);m={'name':i.filename,'bytes':len(d),'sha256':hashlib.sha256(d).hexdigest(),'header':d[:64].hex()}
+                    if i.filename.lower().endswith('.bc3'):
+                      s=d.decode('cp1252',errors='replace');m['bc3_v']=next((l for l in s.splitlines() if l.startswith('~V|')),'')[:500];m['records']=dict(collections.Counter(re.findall(r'(?m)^~([A-Z])\|',s)))
+                    r['members'].append(m)
+              else:r['invalid']='not ZIP';f.unlink()
+            except Exception as e:r['error']=str(e);r['body']=page.locator('body').inner_text()[:10000]
+            browser.close()
+          print(json.dumps(r,ensure_ascii=False),flush=True);(out/'inventario.json').write_text(json.dumps(r,ensure_ascii=False,indent=2))
+          if not r.get('members'):raise SystemExit('No ZIP recovered')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ordizia-pzh-bc3
+          path: evidencia-ordizia/
+          retention-days: 7
