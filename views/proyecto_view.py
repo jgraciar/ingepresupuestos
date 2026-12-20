@@ -2401,24 +2401,27 @@ class ProyectoView(QWidget):
         conn = get_db()
         if all_subs:
             rows = conn.execute(
-                "SELECT metrado, precio_unitario FROM partidas_ppto "
+                "SELECT id, metrado, precio_unitario FROM partidas_ppto "
                 "WHERE proyecto_id=? AND es_titulo=0",
                 (self.pid,)
             ).fetchall()
         elif self._sub_ppto_id is None:
             rows = conn.execute(
-                "SELECT metrado, precio_unitario FROM partidas_ppto "
+                "SELECT id, metrado, precio_unitario FROM partidas_ppto "
                 "WHERE proyecto_id=? AND es_titulo=0 AND sub_presupuesto_id IS NULL",
                 (self.pid,)
             ).fetchall()
         else:
             rows = conn.execute(
-                "SELECT metrado, precio_unitario FROM partidas_ppto "
+                "SELECT id, metrado, precio_unitario FROM partidas_ppto "
                 "WHERE proyecto_id=? AND es_titulo=0 AND sub_presupuesto_id=?",
                 (self.pid, self._sub_ppto_id)
             ).fetchall()
+        from core.database import precisiones_metrado_nativas
+        nativas=precisiones_metrado_nativas(conn)
         conn.close()
-        return sum(parcial_wysiwyg(r['metrado'], r['precio_unitario'], dec) for r in rows)
+        return sum(parcial_wysiwyg(r['metrado'],r['precio_unitario'],dec,
+                   decimales_metrado=nativas.get(r['id'])) for r in rows)
 
     # ══════════════════════════════════════════════════════════════════════════
     # Build UI
@@ -3718,6 +3721,11 @@ class ProyectoView(QWidget):
         self._met_toggle_off = _TOGGLE_OFF
         hl.addWidget(self.btn_modo_met)
         hl.addWidget(self.btn_modo_acero)
+        self.btn_met_nativa=QPushButton(tr("Medición nativa"))
+        self.btn_met_nativa.setFixedHeight(24)
+        self.btn_met_nativa.setVisible(False)
+        self.btn_met_nativa.clicked.connect(self._abrir_nativa_panel)
+        hl.addWidget(self.btn_met_nativa)
         hl.addSpacing(6)
         btn_met_add = QPushButton(tr("+ Fila"))
         btn_met_add.setFixedHeight(24)
@@ -6134,6 +6142,8 @@ class ProyectoView(QWidget):
             "SELECT DISTINCT a.partida_id FROM acu_items a "
             "JOIN partidas p ON p.id=a.partida_id WHERE p.proyecto_id=?",
             (self.pid,))}
+        from core.database import precisiones_metrado_nativas
+        self._precisiones_nativas=precisiones_metrado_nativas(conn)
         conn.close()
 
         self.tree.blockSignals(True)
@@ -6217,12 +6227,13 @@ class ProyectoView(QWidget):
                 tiene_specs    = bool((row['especificaciones'] or '').strip())
                 tw.setData(1, Qt.UserRole, tiene_specs)      # ✓ en Descripción = specs
                 dec = get_decimales_ppto()
-                tw.setText(3, fmt_doc(met, get_decimales_metrado(), moneda=self._moneda))
+                nativa=self._precisiones_nativas.get(row['id'])
+                tw.setText(3, fmt_doc(met, get_decimales_metrado() if nativa is None else nativa, moneda=self._moneda))
                 tw.setData(3, Qt.UserRole, tiene_planilla)   # ✓ en Metrado = planilla
                 tw.setData(3, Qt.UserRole + 1, float(met))   # «Ordenar por metrado»
                 tw.setText(4, fmt_doc(pu, dec, moneda=self._moneda))
                 self._marcar_precio(tw, pu, row['id'] in con_acu)
-                parcial = parcial_wysiwyg(met, pu, dec)
+                parcial = parcial_wysiwyg(met, pu, dec, decimales_metrado=nativa)
                 tw.setText(5, fmt_num(parcial, self._moneda, dec))
                 tw.setData(5, Qt.UserRole, float(parcial))  # valor numérico para totales de títulos
                 for c in (3, 4, 5):
@@ -6230,7 +6241,9 @@ class ProyectoView(QWidget):
                 if tiene_planilla:
                     tw.setToolTip(3, tr("Metrado calculado desde la planilla"))
                 # Editable vía clic en col 3 — solo si el presupuesto lo permite
-                if getattr(self, '_ed_presupuesto', True):
+                if nativa is not None:
+                    tw.setToolTip(3,tr('Medición nativa: abrir el editor específico'))
+                if getattr(self, '_ed_presupuesto', True) and nativa is None:
                     tw.setFlags(tw.flags() | Qt.ItemIsEditable)
                 else:
                     tw.setFlags(tw.flags() & ~Qt.ItemIsEditable)
@@ -7316,8 +7329,9 @@ class ProyectoView(QWidget):
             met = conn.execute("SELECT metrado FROM partidas WHERE id=?",
                                (d['partida_id'],)).fetchone()
             met = (met['metrado'] if met else 0) or 0
-            delta_cd += (parcial_wysiwyg(met, d['pu_acu'])
-                         - parcial_wysiwyg(met, d['pu_guardado']))
+            dm=getattr(self,'_precisiones_nativas',{}).get(d['partida_id'])
+            delta_cd += (parcial_wysiwyg(met, d['pu_acu'],decimales_metrado=dm)
+                         - parcial_wysiwyg(met, d['pu_guardado'],decimales_metrado=dm))
         signo = '+' if delta_cd >= 0 else '−'
         impacto = f"{signo} {fmt(abs(delta_cd), self._moneda)}"
 
@@ -7604,14 +7618,19 @@ class ProyectoView(QWidget):
         partida_row = conn.execute(
             "SELECT item, descripcion FROM partidas WHERE id=?", (part_id,)
         ).fetchone()
+        from core.database import precisiones_metrado_nativas
+        nativa=precisiones_metrado_nativas(conn).get(part_id)
         conn.close()
+        self._met_nativa_actual=nativa is not None
+        self.btn_met_nativa.setVisible(self._met_nativa_actual)
+        self.btn_modo_acero.setEnabled(not self._met_nativa_actual)
 
         if partida_row and hasattr(self, 'lbl_met_titulo'):
             self.lbl_met_titulo.setText(
                 f"{partida_row['item']}  {partida_row['descripcion'] or ''}"
             )
 
-        dec = get_decimales_metrado()
+        dec = get_decimales_metrado() if nativa is None else nativa
         self.tbl_met.setRowCount(0)
         total = 0.0
         for row in rows:
@@ -7623,7 +7642,8 @@ class ProyectoView(QWidget):
             # o el siguiente guardado de la planilla lo leía como «sin dato».
             vals = [
                 row['descripcion'] or '',
-                *(_txt_dim(row[k]) for k in ('n_estructuras', 'n_elementos',
+                *((_txt_dim(row[k]) if nativa is None else
+                   '' if row[k] is None else str(row[k]).replace('.',',')) for k in ('n_estructuras', 'n_elementos',
                                              'area', 'largo', 'ancho', 'alto')),
                 fmt_doc(row['parcial'] or 0, dec, moneda=self._moneda),
             ]
@@ -7643,7 +7663,11 @@ class ProyectoView(QWidget):
         self.lbl_met_total.setText(fmt_doc(total, dec, moneda=self._moneda))
         self._met_loading = False
         self._met_dirty   = False   # datos recién cargados, sin cambios
-        self._metrado_nueva_fila()   # fila en blanco lista al final
+        if self._met_nativa_actual:
+            self._strip_table_editable_flags(self.tbl_met)
+            self.lbl_met_titulo.setText(self.lbl_met_titulo.text()+tr(' [Medición nativa]'))
+        else:
+            self._metrado_nueva_fila()   # fila en blanco lista al final
         # Reaplicar bloqueo de flags si el estado lo requiere
         if not getattr(self, '_ed_presupuesto', True):
             self._strip_table_editable_flags(self.tbl_met)
@@ -9092,6 +9116,10 @@ class ProyectoView(QWidget):
             self._editar_partida(pid)
 
     def _editar_partida(self, part_id: int):
+        if part_id in getattr(self,'_precisiones_nativas',{}):
+            QMessageBox.information(self,tr('Medición nativa'),
+                tr('Utilice el editor específico; la edición o duplicación ordinaria todavía no conserva esta planilla.'))
+            return
         if not self._require_editable(N_("editar partidas")):
             return
         from views.partida_form_dialog import PartidaFormDialog
@@ -9106,6 +9134,10 @@ class ProyectoView(QWidget):
         copia SUELTA aunque la original tenga ACU vinculado: se duplica casi
         siempre para cambiarle algo. «Duplicar con ACU vinculado» (issue #45)
         la mete en el grupo de la original, que se crea si hace falta."""
+        if part_id in getattr(self,'_precisiones_nativas',{}):
+            QMessageBox.information(self,tr('Medición nativa'),
+                tr('Utilice el editor específico; la edición o duplicación ordinaria todavía no conserva esta planilla.'))
+            return
         if not self._require_editable(N_("duplicar partidas")):
             return
         self._quitar_orden_vista()
@@ -9275,6 +9307,16 @@ class ProyectoView(QWidget):
         """Clic en col Metrado (3) → activa edición inline."""
         if col != 3 or item.data(0, Qt.UserRole + 1):
             return
+        pid=item.data(0,Qt.UserRole)
+        if pid in getattr(self,'_precisiones_nativas',{}):
+            # La tabla de mediciones conserva la expresión y la precisión.
+            from views.planilla_nativa_ole_dialog import abrir_planilla_nativa_ole
+            ed=self._ed_presupuesto and self._require_editable(N_('editar mediciones'))
+            if abrir_planilla_nativa_ole(self,pid,ed):
+                self.recargar_partidas()
+                self._cargar_metrados_auto(pid)
+                self.actualizar_total()
+            return
         self.tree.editItem(item, 3)
 
     def _navegar_metrado(self, direction: int):
@@ -9311,7 +9353,7 @@ class ProyectoView(QWidget):
         if not self._ed_presupuesto:
             return
         part_id = item.data(0, Qt.UserRole)
-        if not part_id:
+        if not part_id or part_id in getattr(self,'_precisiones_nativas',{}):
             return
         # El delegate ya dejó el texto formateado ("1,000.00"): parsearlo con
         # parse_num, no tratando la coma como decimal (rompía todo metrado de
@@ -9956,7 +9998,7 @@ class ProyectoView(QWidget):
             tw      = self._id_to_item[pid_]
             pu      = p['precio_unitario'] or 0
             met     = p['metrado'] or 0
-            parcial = parcial_wysiwyg(met, pu, dec)
+            parcial = parcial_wysiwyg(met,pu,dec,decimales_metrado=getattr(self,'_precisiones_nativas',{}).get(pid_))
             tw.setText(4, fmt_doc(pu, dec, moneda=self._moneda))
             self._marcar_precio(tw, pu, tiene_acu)
             tw.setText(5, fmt(parcial, self._moneda, dec))
@@ -10544,7 +10586,20 @@ class ProyectoView(QWidget):
 
     # ── Toggle Metrados / Acero ───────────────────────────────────────────────
 
+    def _abrir_nativa_panel(self):
+        pid=getattr(self,'_met_panel_pid',None)
+        if pid is None or not getattr(self,'_met_nativa_actual',False):
+            return
+        from views.planilla_nativa_ole_dialog import abrir_planilla_nativa_ole
+        ed=self._ed_presupuesto and self._require_editable(N_('editar mediciones'))
+        if abrir_planilla_nativa_ole(self,pid,ed):
+            self.recargar_partidas()
+            self.cargar_metrados(pid)
+            self.actualizar_total()
+
     def _toggle_met_modo(self, modo: str):
+        if modo=='acero' and getattr(self,'_partida_actual_id',None) in getattr(self,'_precisiones_nativas',{}):
+            return
         self._met_modo = modo
         self.btn_modo_met.setStyleSheet(
             self._met_toggle_on if modo == 'met' else self._met_toggle_off)
@@ -10611,6 +10666,8 @@ class ProyectoView(QWidget):
 
     def _acero_guardar_silencioso(self):
         """Guarda acero en DB y actualiza árbol sin recargar todo."""
+        if getattr(self,'_met_nativa_actual',False):
+            return
         # Escribir a la partida cargada en el panel, NO a la seleccionada en el
         # árbol: pueden diferir si se cambió de partida fuera del tab Metrados.
         pid = self._met_panel_pid
@@ -10893,6 +10950,12 @@ class ProyectoView(QWidget):
             self._acero_recalc_fila(r)
 
     def cargar_acero(self, part_id: int):
+        if part_id in getattr(self,'_precisiones_nativas',{}):
+            self._toggle_met_modo('met')
+            return
+        self._met_nativa_actual=False
+        self.btn_met_nativa.setVisible(False)
+        self.btn_modo_acero.setEnabled(True)
         self._met_panel_pid = part_id
         self._acero_loading = True
         conn = get_db()
@@ -11042,6 +11105,8 @@ class ProyectoView(QWidget):
         self.lbl_met_total.setText(fmt_doc(total, dec, moneda=self._moneda))
 
     def _acero_guardar_impl(self):
+        if getattr(self,'_met_nativa_actual',False):
+            return
         pid = self._met_panel_pid
         if pid is None:
             return
@@ -11119,6 +11184,8 @@ class ProyectoView(QWidget):
         return result
 
     def _met_copiar(self):
+        if getattr(self,'_met_nativa_actual',False):
+            return
         datos = self._met_filas_datos()
         if datos:
             _MET_CLIPBOARD[:] = datos
@@ -11128,6 +11195,8 @@ class ProyectoView(QWidget):
                               tr("{n} fila(s) copiada(s)").format(n=len(datos)), self.tbl_met)
 
     def _met_cortar(self):
+        if getattr(self,'_met_nativa_actual',False):
+            return
         if not self._ed_presupuesto:
             return
         rows = sorted({idx.row() for idx in self.tbl_met.selectedIndexes()},
@@ -11146,6 +11215,8 @@ class ProyectoView(QWidget):
         self._metrado_guardar_silencioso()
 
     def _met_pegar(self):
+        if getattr(self,'_met_nativa_actual',False):
+            return
         if not self._ed_presupuesto:
             return
         if not _MET_CLIPBOARD or self._met_panel_pid is None:
@@ -11181,6 +11252,8 @@ class ProyectoView(QWidget):
         self._metrado_guardar_silencioso()
 
     def _met_eliminar_seleccionadas(self):
+        if getattr(self,'_met_nativa_actual',False):
+            return
         if not self._ed_presupuesto:
             return
         rows = sorted({idx.row() for idx in self.tbl_met.selectedIndexes()},
@@ -11206,6 +11279,8 @@ class ProyectoView(QWidget):
         metrado no cambiaba y al volver a la partida reaparecían. Aquí se
         borran de verdad, como en la Hoja de Metrados: planilla vacía y
         metrado 0."""
+        if getattr(self,'_met_nativa_actual',False):
+            return
         pid = self._met_panel_pid
         if pid is None or not self._ed_presupuesto:
             return
@@ -11232,6 +11307,11 @@ class ProyectoView(QWidget):
 
     def _met_menu_contextual(self, pos):
         from PySide6.QtWidgets import QMenu
+        if getattr(self,'_met_nativa_actual',False):
+            menu=QMenu(self)
+            menu.addAction(tr("Abrir medición nativa"),self._abrir_nativa_panel)
+            menu.exec(self.tbl_met.viewport().mapToGlobal(pos))
+            return
         rows = {idx.row() for idx in self.tbl_met.selectedIndexes()}
         n    = len(rows)
         target = self.tbl_met.rowAt(pos.y())
@@ -11265,6 +11345,8 @@ class ProyectoView(QWidget):
                        for c in range(7))
 
     def _metrado_nueva_fila(self):
+        if getattr(self,'_met_nativa_actual',False):
+            return
         if self._met_panel_pid is None:
             return
         if self._met_modo == 'acero':
@@ -11289,6 +11371,9 @@ class ProyectoView(QWidget):
 
     def _metrado_fila_btn(self):
         """Botón '+ Fila': agrega una fila al final y empieza a editarla."""
+        if getattr(self,'_met_nativa_actual',False):
+            self._abrir_nativa_panel()
+            return
         if self._partida_actual_id is None:
             QMessageBox.information(self, tr("Metrados"), tr("Seleccione una partida primero."))
             return
@@ -11313,6 +11398,8 @@ class ProyectoView(QWidget):
 
     def _met_insertar_fila(self, at_row: int):
         """Inserta una fila vacía antes de `at_row` (o al final si es inválido)."""
+        if getattr(self,'_met_nativa_actual',False):
+            return
         if not self._ed_presupuesto:
             return
         if at_row is None or at_row < 0:
@@ -11338,6 +11425,8 @@ class ProyectoView(QWidget):
 
     def _met_borrar_contenido(self):
         """Vacía las celdas de las filas seleccionadas sin eliminar las filas."""
+        if getattr(self,'_met_nativa_actual',False):
+            return
         if not self._ed_presupuesto:
             return
         rows = sorted({idx.row() for idx in self.tbl_met.selectedIndexes()})
@@ -11363,6 +11452,9 @@ class ProyectoView(QWidget):
         self._metrado_guardar_silencioso()
 
     def _metrado_guardar(self):
+        if getattr(self,'_met_nativa_actual',False):
+            self._abrir_nativa_panel()
+            return
         pid = self._met_panel_pid
         if pid is None:
             return
@@ -11439,6 +11531,8 @@ class ProyectoView(QWidget):
 
     def _metrado_guardar_silencioso(self):
         """Guarda metrados en DB y actualiza el árbol sin recargar todo."""
+        if getattr(self,'_met_nativa_actual',False):
+            return
         # Escribir a la partida cargada en el panel, NO a la seleccionada en el
         # árbol: pueden diferir si se cambió de partida fuera del tab Metrados.
         pid = self._met_panel_pid
@@ -11508,6 +11602,8 @@ class ProyectoView(QWidget):
         self.actualizar_total()
 
     def _metrado_item_cambiado(self, item):
+        if getattr(self,'_met_nativa_actual',False):
+            return
         if self._met_loading:
             return
         # Guard de estado: no recalcular ni guardar si el presupuesto está bloqueado

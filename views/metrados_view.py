@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
 )
 
 from core.database import (get_db, get_decimales_ppto, get_decimales_metrado,
-                           _rn, parcial_wysiwyg, partida_usa_acero)
+                           _rn, parcial_wysiwyg, partida_usa_acero, precisiones_metrado_nativas)
 from utils.formatting import (fmt, fmt_doc, parse_num, parse_num_opt,
                               separadores, resolver_formula_celda)
 from utils.i18n import tr, N_
@@ -80,9 +80,10 @@ def _acero_de(conn, pid, todas) -> set:
         "SELECT DISTINCT partida_id FROM metrados_detalle "
         "WHERE partida_id IN (SELECT id FROM partidas_ppto WHERE proyecto_id=?)",
         (pid,)).fetchall()}
-    ids = set(con_acero)
+    nativas=precisiones_metrado_nativas(conn)
+    ids = set(con_acero)-set(nativas)
     for p in todas:
-        if p['es_titulo'] or p['id'] in con_acero:
+        if p['es_titulo'] or p['id'] in con_acero or p['id'] in nativas:
             continue
         tm = p['id'] in con_met
         if partida_usa_acero(False, tm, p['metrado_tipo'],
@@ -112,6 +113,7 @@ class MetradosView(QWidget):
         self._on_back = on_back
         self._editable = editable   # False → solo lectura (estado aprobado/ejecutado)
         self._proy: dict = {}
+        self._nativas: dict[int,int] = {}
         self._row_color: list[QColor] = []   # color de fondo cacheado por fila
         # Tracking para edición: kind ∈ {'title','header','dim'} y partida_id por fila
         self._row_kind: list[str] = []
@@ -329,6 +331,8 @@ class MetradosView(QWidget):
         # Partidas de acero = con planilla de acero  O  (vacías y claramente de
         # acero: unidad kg + descripción ACERO/FIERRO/…). Van a la pestaña Acero
         # y se excluyen del metrado normal.
+        precisiones=precisiones_metrado_nativas(conn)
+        self._nativas = {p['id']:precisiones[p['id']] for p in todas if p['id'] in precisiones}
         acero_ids = self._acero_partida_set(conn, todas)
         self._acero_partida_ids = acero_ids
 
@@ -838,7 +842,7 @@ class MetradosView(QWidget):
         """Cambia la partida entre planilla de acero ('acero') y metrados normal
         ('met'). Si tiene datos de la otra planilla, pide confirmación y los
         borra. Marca partidas.metrado_tipo y recarga la Hoja."""
-        if not self._editable or partida_id < 0:
+        if not self._editable or partida_id < 0 or partida_id in self._nativas:
             return
         otro_tbl = 'metrados_detalle' if modo == 'acero' else 'acero_detalle'
         otro_nom = tr('metrado normal') if modo == 'acero' else tr('acero')
@@ -943,7 +947,9 @@ class MetradosView(QWidget):
         tbl.setItem(row, 0, it_item)
 
         # Descripción
-        it_desc = QTableWidgetItem(indent + (p['descripcion'] or ''))
+        nativa=self._nativas.get(p['id'])
+        sufijo=tr(' [Medición nativa]') if nativa is not None else ''
+        it_desc = QTableWidgetItem(indent + (p['descripcion'] or '') + sufijo)
         it_desc.setFlags(Qt.ItemIsSelectable | Qt.ItemIsEnabled)
         it_desc.setBackground(QBrush(bg))
         it_desc.setForeground(QBrush(fg))
@@ -967,7 +973,8 @@ class MetradosView(QWidget):
 
         # col 10 — total de la partida
         total = float(p['metrado'] or 0)
-        it_tot = QTableWidgetItem(self._fmt_total(total))
+        it_tot = QTableWidgetItem(self._fmt_total(total) if nativa is None else
+                                 fmt_doc(total,nativa,moneda=self._proy.get('moneda','')))
         it_tot.setFlags(Qt.ItemIsSelectable | Qt.ItemIsEnabled)
         it_tot.setBackground(QBrush(bg))
         it_tot.setForeground(QBrush(QColor("#000000")))   # negro
@@ -1015,7 +1022,8 @@ class MetradosView(QWidget):
         # Flags: read-only por defecto; columnas editables solo si el estado
         # del proyecto lo permite (en aprobado/ejecutado todo queda bloqueado).
         ro_flag  = Qt.ItemIsSelectable | Qt.ItemIsEnabled
-        ed_flag  = (ro_flag | Qt.ItemIsEditable) if self._editable else ro_flag
+        nativa=self._nativas.get(partida_id)
+        ed_flag  = (ro_flag | Qt.ItemIsEditable) if self._editable and nativa is None else ro_flag
 
         # # de fila en col 0 (read-only). Guarda metrado_id + partida_id en UserRole.
         it_n = QTableWidgetItem(str(n))
@@ -1043,14 +1051,21 @@ class MetradosView(QWidget):
             (3, 'n_estructuras'), (4, 'n_elementos'), (5, 'area'),
             (6, 'largo'), (7, 'ancho'), (8, 'alto'),
         ]:
-            it = QTableWidgetItem(self._fmt_dim(f.get(key)))
+            valor=f.get(key)
+            if nativa is not None:
+                from views.planilla_nativa_ole_dialog import texto_decimal
+                txt=texto_decimal(valor)
+            else:
+                txt=self._fmt_dim(valor)
+            it = QTableWidgetItem(txt)
             it.setFlags(ed_flag)
             it.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
             tbl.setItem(row, c, it)
 
         # Parcial (calculado, read-only)
         parcial = float(f.get('parcial') or 0)
-        it_p = QTableWidgetItem(self._fmt2(parcial))
+        it_p = QTableWidgetItem(self._fmt2(parcial) if nativa is None else
+                               fmt_doc(parcial,nativa,moneda=self._proy.get('moneda','')))
         it_p.setFlags(ro_flag)
         it_p.setBackground(QBrush(QColor(SILVER_100)))
         it_p.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
@@ -1096,6 +1111,8 @@ class MetradosView(QWidget):
         row = item.row()
         if row >= len(self._row_kind) or self._row_kind[row] != 'dim':
             return
+        if self._row_partida[row] in self._nativas:
+            return
         if (3 <= item.column() <= 8 and self._editable
                 and resolver_formula_celda(item, self._proy.get('moneda', ''))):
             return
@@ -1106,7 +1123,7 @@ class MetradosView(QWidget):
             import traceback; traceback.print_exc()
 
     def _guardar_fila(self, row: int, partida_id: int):
-        if not self._editable:
+        if not self._editable or partida_id in self._nativas:
             return
         tbl = self.tbl
         dec = get_decimales_metrado()
@@ -1203,13 +1220,19 @@ class MetradosView(QWidget):
         if row >= len(self._row_kind):
             return
         kind = self._row_kind[row]
-        if kind == 'header':
-            self._insertar_fila_bajo(self._row_partida[row])
+        pid=self._row_partida[row]
+        if pid in self._nativas:
+            self._abrir_nativa(pid)
+        elif kind == 'header':
+            self._insertar_fila_bajo(pid)
 
     # ── Insertar / eliminar filas ──────────────────────────────────────────
+    def _abrir_nativa(self, pid):
+        from views.planilla_nativa_ole_dialog import abrir_planilla_nativa_ole
+        if abrir_planilla_nativa_ole(self,pid,self._editable):
+            self.cargar()
+
     def _on_context_menu(self, pos):
-        if not self._editable:
-            return   # solo lectura: sin acciones de agregar/eliminar
         idx = self.tbl.indexAt(pos)
         if not idx.isValid():
             return
@@ -1220,13 +1243,21 @@ class MetradosView(QWidget):
         if kind == 'title':
             return  # filas de título no admiten acciones
         partida_id = self._row_partida[row]
+        if partida_id in self._nativas:
+            menu=QMenu(self)
+            menu.addAction(tr('Abrir medición nativa'),lambda: self._abrir_nativa(partida_id))
+            menu.exec(self.tbl.viewport().mapToGlobal(pos))
+            return
+        if not self._editable:
+            return
 
         menu = QMenu(self)
         act_add = menu.addAction(tr("➕  Agregar fila bajo esta partida"))
         act_del = None
         sel_rows = sorted({i.row() for i in self.tbl.selectedIndexes()
                            if i.row() < len(self._row_kind)
-                           and self._row_kind[i.row()] == 'dim'})
+                           and self._row_kind[i.row()] == 'dim'
+                           and self._row_partida[i.row()] not in self._nativas})
         if sel_rows:
             n = len(sel_rows)
             act_del = menu.addAction(
@@ -1247,7 +1278,7 @@ class MetradosView(QWidget):
         """Inserta una fila de dimensión vacía después de la última dim row de la partida
         (o justo después del header si no tiene dims). Pone el foco en la columna
         Descripción de la nueva fila."""
-        if not self._editable:
+        if not self._editable or partida_id in self._nativas:
             return
         dim_rows = self._dim_rows_of(partida_id)
         if dim_rows:
@@ -1317,7 +1348,7 @@ class MetradosView(QWidget):
             return
         # Validar que todas son dim rows
         rows = sorted([r for r in rows if 0 <= r < len(self._row_kind)
-                       and self._row_kind[r] == 'dim'], reverse=True)
+                       and self._row_kind[r] == 'dim' and self._row_partida[r] not in self._nativas], reverse=True)
         if not rows:
             return
 
@@ -1464,6 +1495,10 @@ class MetradosView(QWidget):
         from datetime import datetime
         import re
         acero = self._en_acero()
+        if not acero and self._nativas:
+            QMessageBox.information(self,tr('Mediciones nativas'),
+                tr('La exportación o impresión de estas fórmulas aún no está adaptada.'))
+            return
         if acero and self._sin_acero_cargado():
             return
         nombre = self._proy.get('nombre') or 'proyecto'
@@ -1497,6 +1532,10 @@ class MetradosView(QWidget):
         """Vista previa del PDF de la pestaña a la vista: Hoja de Metrados
         o Planilla de Acero."""
         acero = self._en_acero()
+        if not acero and self._nativas:
+            QMessageBox.information(self,tr('Mediciones nativas'),
+                tr('La exportación o impresión de estas fórmulas aún no está adaptada.'))
+            return
         if acero and self._sin_acero_cargado():
             return
         try:

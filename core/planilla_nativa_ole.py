@@ -148,18 +148,35 @@ def leer_planilla_ole(conn,partida):
             'actual':a,'ids':ids}
 
 
-def editar_planilla_ole(conn,partida,fila,*,version,dimensiones=None,comentario=None):
-    """Edición activa con recálculo de todo el grupo y mismos IDs de fila."""
+def guardar_ediciones_planilla_ole(conn,partida,ediciones,*,version):
+    """Aplica las ediciones validadas juntas, conservando IDs y origen.
+
+    Cada edición usa las mismas reglas que la previsualización, y se
+    rechaza una versión obsoleta antes de modificar el presupuesto.
+    """
+    if not isinstance(ediciones,(list,tuple)) or not 1<=len(ediciones)<=10000:
+        raise ValueError('Número de ediciones no válido.')
     with _transaccion(conn):
         g=leer_planilla_ole(conn,partida)
         if type(version) is not int or version!=g['version']:
             raise ValueError('Versión de planilla distinta.')
-        actual=editar_detalle_ole(g,fila,dimensiones=dimensiones,comentario=comentario)
-        n=conn.execute('''UPDATE planillas_nativas_ole SET en_edicion=1
-              WHERE partida_id=? AND version=? AND en_edicion=0''',(partida,version)).rowcount
+        borrador=g.copy()
+        for e in ediciones:
+            if not isinstance(e,dict) or 'fila' not in e or set(e)-{'fila','dimensiones','comentario'}:
+                raise ValueError('Edición de planilla incoherente.')
+            borrador['actual']=editar_detalle_ole(borrador,**e)
+        actual=borrador['actual']
+        n=conn.execute("""UPDATE planillas_nativas_ole SET en_edicion=1
+              WHERE partida_id=? AND version=? AND en_edicion=0""",(partida,version)).rowcount
         if n!=1:
             raise ValueError('Versión de planilla distinta.')
         _escribir(conn,partida,actual,g['ids'])
-        conn.execute('''UPDATE planillas_nativas_ole SET actual_json=?,version=version+1,en_edicion=0
-                       WHERE partida_id=?''',(_json(actual),partida))
+        conn.execute("""UPDATE planillas_nativas_ole SET actual_json=?,version=version+1,en_edicion=0
+                       WHERE partida_id=?""",(_json(actual),partida))
         return leer_planilla_ole(conn,partida)
+
+
+def editar_planilla_ole(conn,partida,fila,*,version,dimensiones=None,comentario=None):
+    """Edición activa con recálculo de todo el grupo y mismos IDs de fila."""
+    return guardar_ediciones_planilla_ole(conn,partida,[
+        {'fila':fila,'dimensiones':dimensiones,'comentario':comentario}],version=version)
