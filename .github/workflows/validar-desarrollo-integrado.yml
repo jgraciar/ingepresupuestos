@@ -1,0 +1,232 @@
+name: Validación interna del desarrollo integrado
+on:
+  push:
+    branches: [desarrollo-principal-integrado]
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: desarrollo-integrado-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  pruebas-previas:
+    name: Pruebas específicas de informes y persistencia
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0
+          python -m pip install -r requirements.txt pytest pypdfium2
+      - name: Regresión específica
+        run: python -m pytest tests/test_informes_espana.py::test_catalogo_activo_no_simula_gestion_contractual tests/test_informes_espana.py::test_vec_requiere_confirmacion_y_persistencia tests/test_complementos.py::test_informes_espana_exporta_catalogo_completo -q
+  idiomas:
+    name: Comprobación previa obligatoria de idiomas
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0
+          python -m pip install -r requirements.txt pytest pypdfium2
+      - name: Comprobar todos los catálogos
+        run: |
+          python - <<'PY'
+          from scripts import i18n_faltantes as F
+          from utils.i18n import IDIOMAS
+          errores = {}
+          for cod, _, _ in IDIOMAS:
+              if cod != 'es':
+                  faltan = F.faltantes(cod)
+                  print(f'{cod}: {len(faltan)} cadenas pendientes')
+                  if faltan:
+                      errores[cod] = faltan
+          assert not errores, errores
+          PY
+      - name: Pruebas de internacionalización
+        run: python -m pytest tests/test_i18n.py -q --junitxml=idiomas.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidencia-idiomas
+          path: idiomas.xml
+          if-no-files-found: warn
+
+  regresion:
+    needs: [idiomas, pdf-entorno, pruebas-previas]
+    name: Regresión completa del núcleo
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    env:
+      QT_QPA_PLATFORM: offscreen
+      VALIDAR_CALC: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libreoffice-calc mdbtools unixodbc libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
+          python -m pip install -r requirements.txt pytest pypdfium2
+      - name: Capturar HTML de la revisión independiente de referencia
+        run: |
+          set -euo pipefail
+          mkdir -p evidencia
+          ref=70ee609752cbc8412f38040c7cd0df041c834baa
+          git fetch --no-tags --depth=1 origin "$ref"
+          git worktree add --detach "$RUNNER_TEMP/referencia-html" "$ref"
+          export INGE_REFERENCIA_HTML="$GITHUB_WORKSPACE/evidencia/referencia-html.json"
+          cd "$RUNNER_TEMP/referencia-html"
+          cat >> tests/test_temas.py <<'PY'
+
+          def test_capturar_html_referencia_independiente():
+              foto = json.loads((RAIZ / 'tests/fixtures/reportes_antes_de_temas.json')
+                                .read_text(encoding='utf-8'))
+              assert _hash(pr._base_css()) == foto.pop('css')
+              ahora = {k: _hash(pr._build_html_for(k.split(':')[1], PIDS[int(k[0])])[1])
+                       for k in foto}
+              Path(os.environ['INGE_REFERENCIA_HTML']).write_text(
+                  json.dumps(ahora, sort_keys=True), encoding='utf-8')
+          PY
+          python -m pytest tests/test_temas.py -k test_capturar_html_referencia_independiente -q
+          test -s "$INGE_REFERENCIA_HTML"
+          echo "INGE_REFERENCIA_HTML=$INGE_REFERENCIA_HTML" >> "$GITHUB_ENV"
+          cd "$GITHUB_WORKSPACE"
+          git worktree remove --force "$RUNNER_TEMP/referencia-html"
+      - name: Ejecutar todas las pruebas
+        run: |
+          mkdir -p evidencia
+          set -o pipefail
+          python -m pytest tests -q -rs --junitxml=evidencia/regresion.xml | tee evidencia/regresion.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: candidato-regresion
+          path: evidencia/
+          retention-days: 7
+
+
+  pdf-entorno:
+    name: PDF en entorno virtual sin Inter preinstalada
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Preparar entorno tipográfico aislado y venv
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 fontconfig fonts-dejavu-core
+          python -m venv "$RUNNER_TEMP/pdf-venv"
+          "$RUNNER_TEMP/pdf-venv/bin/python" -m pip install -r requirements.txt pytest pypdfium2
+          mkdir -p "$RUNNER_TEMP/pdf-fonts" "$RUNNER_TEMP/pdf-cache"
+          cp /usr/share/fonts/truetype/dejavu/*.ttf "$RUNNER_TEMP/pdf-fonts/"
+          printf '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd"><fontconfig><dir>%s/pdf-fonts</dir><cachedir>%s/pdf-cache</cachedir></fontconfig>\n' "$RUNNER_TEMP" "$RUNNER_TEMP" > "$RUNNER_TEMP/pdf-fonts.conf"
+          echo "FONTCONFIG_FILE=$RUNNER_TEMP/pdf-fonts.conf" >> "$GITHUB_ENV"
+      - name: Ejecutar las cuatro pruebas de entorno
+        env:
+          INGEPPTO_PDF_DIAGNOSTICO: '1'
+        run: |
+          mkdir -p evidencia
+          resultado=0
+          for caso in test_la_huella_mide_los_numeros_con_la_fuente_efectiva test_un_hijo_sin_inter_no_se_usa test_con_inter_de_la_app_el_hijo_la_registra test_hijo_con_el_interprete_base; do
+            "$RUNNER_TEMP/pdf-venv/bin/python" -m pytest "tests/test_pdf_paralelo.py::$caso" -v -rs -s --junitxml="evidencia/$caso.xml" || resultado=1
+          done
+          test "$resultado" -eq 0
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          casos = [c for p in Path('evidencia').glob('test_*.xml') for c in ET.parse(p).iter('testcase')]
+          assert len(casos) == 4, len(casos)
+          assert not [(c.get('name'), t) for c in casos for t in ('skipped', 'failure', 'error') if c.find(t) is not None]
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidencia-pdf-entorno
+          path: evidencia/
+          retention-days: 7
+
+
+  portabilidad:
+    name: Pruebas de núcleo y Calc en ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      QT_QPA_PLATFORM: offscreen
+      VALIDAR_CALC: '1'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Instalar dependencias de macOS
+        if: runner.os == 'macOS'
+        run: |
+          brew install unixodbc
+          brew install --cask libreoffice
+          calc="/Applications/LibreOffice.app/Contents/MacOS/soffice"
+          test -x "$calc"
+          "$calc" --version
+          echo "CALC_EJECUTABLE=$calc" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/calc"
+          echo "CALC_TEMP=$RUNNER_TEMP/calc" >> "$GITHUB_ENV"
+      - name: Instalar motor Calc en Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install libreoffice-fresh --yes --no-progress
+          if ($LASTEXITCODE -notin @(0,1641,3010)) { exit $LASTEXITCODE }
+          $paths = @("$env:ProgramFiles\LibreOffice\program", "${env:ProgramFiles(x86)}\LibreOffice\program")
+          $p = $paths | Where-Object { Test-Path (Join-Path $_ 'soffice.com') } | Select-Object -First 1
+          if (-not $p) { throw 'No se localiza el ejecutable de Calc.' }
+          & (Join-Path $p 'soffice.com') --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Add-Content -Path $env:GITHUB_ENV -Value "CALC_EJECUTABLE=$(Join-Path $p 'soffice.com')" -Encoding utf8
+          $calcTemp = Join-Path $env:RUNNER_TEMP "calc"
+          New-Item -ItemType Directory -Force $calcTemp | Out-Null
+          Add-Content -Path $env:GITHUB_ENV -Value "CALC_TEMP=$calcTemp" -Encoding utf8
+      - name: Dependencias
+        run: python -m pip install -r requirements.txt pytest pypdfium2
+      - name: Pruebas de núcleo y reportes
+        run: python -m pytest tests/test_financiacion_obra.py tests/test_tesoreria_obra.py tests/test_comparativos_certificaciones.py tests/test_informes_espana.py tests/test_complementos.py tests/test_valorizacion.py tests/test_valorizacion_periodo_y_pu.py tests/test_edicion_financiera.py tests/test_importador_bc3.py tests/test_i18n.py -q -rs --junitxml=portabilidad.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidencia-portabilidad-${{ matrix.os }}
+          path: portabilidad.xml
+          if-no-files-found: warn
+          retention-days: 7
