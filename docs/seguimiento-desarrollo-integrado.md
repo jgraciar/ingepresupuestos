@@ -44,3 +44,17 @@ Auditar código, pruebas y resultados GitHub Actions de `candidato-cierre-financ
 ## Métricas
 
 No calculadas todavía. Registrar por fase: requisitos principales totales, implementados, validados, integrados en candidato y documentados; cobertura externa independiente. Incorporar fecha y referencia a pruebas y commit. El porcentaje de cierre solo será verificable con un inventario completo y criterios de aceptación.
+
+## CI propia de la rama (2026-12-20)
+
+Se han añadido dos workflows sin publicación ni escritura fuera de los artefactos de pruebas:
+
+- `.github/workflows/validar-desarrollo-integrado.yml`: comprobación específica y de i18n, prueba tipográfica aislada, regresión Linux completa con la referencia HTML fijada y prueba de núcleo/Calc Windows y macOS. No requiere descargas de presupuestos propietarios ni consultas BOE/INE en vivo. Las pruebas omitidas deben clasificarse al revisar el XML.
+- `.github/workflows/contraste-externo-desarrollo-integrado.yml`: contrastes documentales y en línea separados de la regresión del núcleo. Usa los trabajos existentes de Alicante, Landaben, fuentes oficiales y lista MTOP con huellas verificadas donde estaban fijadas. No se convierte indisponibilidad de fuente en éxito ni se ignoran diferencias de cálculo con fuente válida.
+
+Ejecuciones iniciales de la revisión `593d813f3a19498021e13a64c18c5bbb83afb2d8` observadas en GitHub Actions:
+- [Validación interna #50661709426](https://github.com/jgraciar/ingepresupuestos/actions/runs/50661709426): pendiente, sin resultado al registrar.
+- [Contraste externo #50661709543](https://github.com/jgraciar/ingepresupuestos/actions/runs/50661709543): en cola, sin resultado al registrar.
+- La ejecución interna anterior [#50661682499](https://github.com/jgraciar/ingepresupuestos/actions/runs/50661682499) estaba en curso para `5e086260371f661d6dfc02845f6a2093f9bb04f2`. La concurrencia puede cancelarla al iniciar la revisión posterior; comprobar el resultado real y no imputarla al nuevo SHA.
+
+Primera tarea del flujo: recuperar estos resultados y artefactos, identificar fallos y omisiones, inventariar requisitos internos 0–6 y resolver regresiones en la rama integrada; después 7A. Las tareas autónomas han quedado separadas y mantienen frecuencia horaria.
