@@ -882,6 +882,12 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
     n_med_ok = n_med_desc = 0
     dm = bc3.get('decimales_medicion', 2)
     dsp = bc3.get('decimales_linea_medicion', 2)
+    from core.bc3_mediciones_nativas import PREFIJO
+    equivalentes_nativas = any(len(ln)>1 and ln[1].startswith(PREFIJO)
+                              for m in bc3['mediciones'] for ln in m['lineas'])
+    if equivalentes_nativas:
+        avisos.append('Mediciones nativas convertidas a líneas equivalentes. '
+                      'Los comentarios conservan factores y expresiones; no son planillas nativas editables.')
     if bc3.get('rendimientos_vacios_exportador'):
         avisos.append(f"{bc3['rendimientos_vacios_exportador']} rendimientos vacíos "
                       "interpretados como cero según el exportador de origen.")
@@ -1015,6 +1021,18 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
         if m and m['lineas']:
             filas = filas_medicion(m['lineas'], decimales=dsp)
             suma = sum(f.get('parcial') or 0 for f in filas)
+            nativa_equivalente = any(len(ln)>1 and ln[1].startswith(PREFIJO) for ln in m['lineas'])
+            if nativa_equivalente:
+                # Las líneas propias son productos ordinarios o cantidades
+                # equivalentes exactas. No usar reinterpretaciones de otros
+                # exportadores para reparar una medición propia alterada.
+                from decimal import Decimal as D
+                suma_exacta = sum((D(str(f.get('parcial') or 0)) for f in filas),D(0))
+                if (len(filas)!=len(m['lineas']) or
+                        any(ln[0] or not ln[1].startswith(PREFIJO) for ln in m['lineas'])
+                        or m['total'] is None or suma_exacta!=D(str(m['total']))
+                        or suma_exacta!=D(str(metrado))):
+                    raise Bc3Error(f'{item}: las mediciones nativas equivalentes no concilian.')
             # Una exportación antigua puede guardar un coeficiente de
             # medición como número en el campo expresión. Solo aceptar
             # esa interpretación alternativa cuando concuerda con el
@@ -1149,6 +1167,7 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
         'bc3_ci_implicito': ci if ci_implicito else 0,
         'bc3_decimales_medicion': dm,
         'bc3_decimales_linea_medicion': dsp,
+        'bc3_mediciones_nativas_equivalentes': equivalentes_nativas,
         'bc3_precios_sin_desglose_utilizable': [
             p['item'] for p in partidas if not p['es_titulo']
             and calc.descomposicion_sin_rendimientos(p['codigo_bc3'])],
@@ -1291,9 +1310,16 @@ def guardar_presupuesto_bc3(ruta: str) -> tuple[int, str, dict]:
     índice INEI vacío en los insumos nuevos (un insumo español no tiene
     índice unificado; `_resolve_recurso` le pondría los dos primeros
     dígitos del código, que aquí son el tipo)."""
-    from core import importer
-    from core.database import get_db
+    from core.database import get_db, get_decimales_metrado, get_decimales_ppto
     info, partidas, acus, recursos, metrados = import_bc3_presupuesto(ruta)
+    if info.get('bc3_mediciones_nativas_equivalentes'):
+        necesaria = max(info['bc3_decimales_medicion'],info['bc3_decimales_linea_medicion'])
+        if get_decimales_metrado()<necesaria:
+            raise Bc3Error(f'La medición equivalente requiere al menos {necesaria} decimales; '
+                           'la configuración activa no permite preservar el importe. No se ha importado.')
+        if get_decimales_ppto()!=2:
+            raise Bc3Error('La exportación equivalente usa importes de dos decimales. No se ha importado.')
+    from core import importer
     if not [p for p in partidas if not p['es_titulo']]:
         raise Bc3Error("El BC3 no contiene partidas.")
     conn = get_db()
