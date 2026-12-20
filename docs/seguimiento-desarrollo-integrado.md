@@ -1,0 +1,46 @@
+# Seguimiento del desarrollo integrado
+
+Fecha de apertura: 2026-12-20. Plan rector: [plan-desarrollo-integrado.md](plan-desarrollo-integrado.md).
+
+## Línea base observada (no equivale a validación nueva)
+
+- `main`: `3e644c5c9313cb267278cf05fcfe4c8e61f00972`.
+- `candidato-cierre-financiero`: `5de827529c6717bef094e23f0dac6120bd402feb`, base seleccionada para la rama principal de desarrollo. Tiene suites de comparativos, certificaciones, costes, edición financiera e importación BC3, además de workflows específicos de fases 1–5, finanzas, paquetes salariales y regresión.
+- `comparativos-certificaciones`: `0f2068cce175993c06d1825ae148d95baebfd473` al inspeccionar; divergente del candidato financiero (37 commits por delante y 154 por detrás en la comparación entonces consultada). No fusionar por completo: hay cambios nativos mezclados con cambios de núcleo.
+- `candidato-integracion-nativa`: `38005c4d588860f3f4fdd5dfa8624aeefc07344e`; mantener para 7B. `diagnostico-descarga-obras-oficiales`: `e2ff8b56c83166a3ccb305af8fb3f0ee4adb5985`; mantener para evidencia/descarga.
+- `docs/comparativos-certificaciones.md` del candidato financiero describe un catálogo salarial firmado y local, con interfaz de instalación, pero sin identidad de firma ni origen de producción; identifica cobertura territorial incompleta y dependencia de consultas externas. Separar esas tareas externas del cierre de los cálculos y del instalador local de prueba. Mantener documentación de límites y procedencia.
+- El README de la rama de comparativos identifica cronograma Gantt, CPM, ida/vuelta XML de planificación, IFC y control de obra ya existentes. Auditar antes de reimplementar.
+
+No se ejecutaron pruebas ni se determinó la completitud de cada fase al crear este seguimiento. Los estados de los requisitos deben verificarse contra código y CI en la revisión fijada.
+
+## Inventario de control inicial
+
+Clave: I = implementación, V = validación, C = integración en candidato, X = compatibilidad externa, D = documentación. Valores: pendiente / parcial / verificado / no aplicable. «?» = aún no auditado; no equivale a pendiente ni a completado. Las filas siguientes son bloques iniciales, no un denominador definitivo: desglosarlos en requisitos y criterios de aceptación atómicos en la primera revisión.
+
+| ID | Requisito/bloque | I | V | C | X | D | Evidencia/bloqueo a comprobar |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0A–0B | Comparativos y certificaciones/adaptación | ? | ? | ? | ? | ? | docs/comparativos-certificaciones.md; pruebas comparativos |
+| 1 | Informes de certificación | ? | ? | ? | ? | ? | validar-resumen-certificacion.yml |
+| 2 | Precios contradictorios | ? | ? | ? | ? | ? | validar-precios-contradictorios.yml |
+| 3 | Unidades incompletas | ? | ? | ? | ? | ? | validar-unidades-incompletas.yml |
+| 4 | Costes indirectos | ? | ? | ? | ? | ? | validar-costes-indirectos.yml |
+| 5 | Análisis de ofertas | ? | ? | ? | ? | ? | validar-estadistica-ofertas.yml |
+| 6 | Análisis financiero | ? | ? | ? | ? | ? | validar-finanzas-ofertas.yml; tests/test_edicion_financiera.py |
+| 7A.1 | Conciliar comparativos y control económico | ? | ? | ? | ? | ? | Inventariar mejoras cruzadas |
+| 7A.2 | Mediciones y certificaciones, parciales/a origen y finales | ? | ? | ? | ? | ? | Pruebas independientes de importadores |
+| 7A.3 | GG, BI, IVA, redondeos y precisión | ? | ? | ? | ? | ? | Fixtures con cálculo externo independiente |
+| 7A.4 | Persistencia, reapertura, copias, migraciones y rectificación | ? | ? | ? | ? | ? | Pruebas de ciclo completo |
+| 7A.5 | Ida y vuelta BC3 según capacidad documentada | ? | ? | ? | ? | ? | Revisar exportacion-bc3 y mejoras-importacion-bc3 |
+| 7A.6 | Curvas S, desviaciones e indicadores | ? | ? | ? | ? | ? | Auditar motor existente |
+| 7A.7 | Informes y experiencia Qt | ? | ? | ? | ? | ? | Comprobar matriz GUI/reportes |
+| 7A.8 | Regresión conjunta e integración del núcleo | ? | ? | ? | ? | ? | CI por plataformas y migración |
+| 7B | Importadores nativos | ? | ? | ? | ? | ? | Línea paralela; no computa en cierre 7A |
+| 8–20 | Fases siguientes | ? | ? | ? | ? | ? | Desglosar según plan al preparar cada fase |
+
+## Siguiente actuación
+
+Auditar código, pruebas y resultados GitHub Actions de `candidato-cierre-financiero` y de las ramas previas para cerrar pendientes internos 0–6. Registrar requisitos confirmados, fallos reproducibles y pruebas omitidas con motivo, SHA y enlace. A continuación cerrar 7A con fixtures y BC3/documentos de contraste. Mantener en paralelo 7B. No modificar main, publicar ni promover una versión sin cumplir el protocolo.
+
+## Métricas
+
+No calculadas todavía. Registrar por fase: requisitos principales totales, implementados, validados, integrados en candidato y documentados; cobertura externa independiente. Incorporar fecha y referencia a pruebas y commit. El porcentaje de cierre solo será verificable con un inventario completo y criterios de aceptación.
