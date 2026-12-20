@@ -1,0 +1,57 @@
+name: Originales Basque Culinary Center lotes 1 y 2
+on:
+  push:
+    branches: [diagnostico-descarga-obras-oficiales]
+    paths: ['.github/workflows/muestras-basque-culinary-lotes.yml']
+permissions:
+  contents: read
+jobs:
+  muestras:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Descargar precios originales y documentos de contraste
+        run: |
+          python - <<'PY'
+          import urllib.request,pathlib,zipfile,hashlib,collections,re,json,concurrent.futures
+          out=pathlib.Path('evidencia-bcc');out.mkdir()
+          base='https://www.bculinary.com/public_licitaciones/arquitectura/'
+          items=[
+            ('lote010/4_presupuesto/BCClote1CD.BC3.zip','lote1-bc3.zip'),
+            ('lote010/4_presupuesto/BCClote1CD.PRESTOOBRA.zip','lote1-prestoobra.zip'),
+            ('lote010/4_presupuesto/4_presupuesto.pdf','lote1.pdf'),
+            ('lote020/4_presupuesto/BCCLOTE_2.bc3.zip','lote2-bc3.zip'),
+            ('lote020/4_presupuesto/BCCLOTE_2.PrestoObra.zip','lote2-prestoobra.zip'),
+            ('lote020/4_presupuesto/BCCLOTE_2.pzh.zip','lote2-pzh.zip'),
+            ('lote020/4_presupuesto/4_presupuesto_lote2.pdf','lote2.pdf')
+          ]
+          def get(item):
+            suffix,name=item;url=base+suffix;r={'url':url,'name':name}
+            try:
+              with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0'}),timeout=60) as f:
+                b=f.read(80*1024*1024+1)
+              if len(b)>80*1024*1024:raise ValueError('Limit')
+              r.update(bytes=len(b),sha256=hashlib.sha256(b).hexdigest(),header=b[:32].hex())
+              p=out/name;p.write_bytes(b)
+              if zipfile.is_zipfile(p):
+                with zipfile.ZipFile(p) as z:
+                  r['members']=[]
+                  for i in z.infolist():
+                    if i.is_dir() or i.file_size>125*1024*1024:continue
+                    d=z.read(i);m={'name':i.filename,'bytes':len(d),'sha256':hashlib.sha256(d).hexdigest(),'header':d[:64].hex()}
+                    if i.filename.lower().endswith('.bc3'):
+                      s=d.decode('cp1252',errors='replace');m['bc3_v']=next((l for l in s.splitlines() if l.startswith('~V|')),'')[:500];m['records']=dict(collections.Counter(re.findall(r'(?m)^~([A-Z])\|',s)))
+                    r['members'].append(m)
+              elif not b.startswith(b'%PDF-'):r['invalid']='not ZIP/PDF';p.unlink()
+            except Exception as e:r['error']=str(e)
+            print(json.dumps(r,ensure_ascii=False),flush=True);return r
+          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:rows=list(ex.map(get,items))
+          (out/'inventario.json').write_text(json.dumps(rows,ensure_ascii=False,indent=2))
+          if not any(r.get('members') for r in rows):raise SystemExit('No ZIP recovered')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: basque-culinary-lotes-1-2
+          path: evidencia-bcc/
+          retention-days: 7
