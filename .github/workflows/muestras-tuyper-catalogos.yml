@@ -1,0 +1,59 @@
+name: Catálogos Tuyper Presto y BC3
+on:
+  push:
+    branches: [diagnostico-descarga-obras-oficiales]
+    paths: ['.github/workflows/muestras-tuyper-catalogos.yml']
+permissions:
+  contents: read
+jobs:
+  muestras:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Descargar originales y contrastar exportadores
+        run: |
+          python - <<'PY'
+          import urllib.request,urllib.parse,pathlib,hashlib,collections,re,json,concurrent.futures
+          out=pathlib.Path('evidencia-tuyper');out.mkdir()
+          base='https://www.tuyper.es/files/productos/'
+          pairs=[
+            ('pvc','PVC SANEAMIENTO COMPACTO COLOR TEJA','PVC SANEAMIENTO COMPACTO COLOR TEJA'),
+            ('pvc','PVC SANEAMIENTO ECOSAN SIN PRESION','PVC SANEAMIENTO ECOSAN SIN PRESION bc3'),
+            ('pvc','PVC PRESION CON JUNTA ELASTICA','PVC PRESION CON JUNTA ELASTICA'),
+            ('pvc','PVC PRESION ENCOLAR','PVC PRESION ENCOLAR'),
+            ('pvc','PVC BI-ORIENTADO PRESION','PVC BI-ORIENTADO PRESION bc3'),
+            ('pe','PE SANEAMIENTO CORRUGADO CONDUSAN','PE SANEAMIENTO CORRUGADO CONDUSAN'),
+            ('pe','PE 40 ABASTECIMIENTO Y RIEGO','PE 40 ABASTECIMIENTO Y RIEGO'),
+            ('pe','PE 100 ABASTECIMIENTO Y RIEGO','PE 100 ABASTECIMIENTO Y RIEGO'),
+            ('pe','PE 100 TUBERIA POLIETILENO GAS','PE 100 TUBERIA POLIETILENO GAS')
+          ]
+          items=[]
+          for i,(category,native,bc3) in enumerate(pairs,1):
+            items.extend([(i,category,native+'.Presto','Presto'),(i,category,bc3+'.bc3','bc3')])
+          def get(item):
+            i,category,name,kind=item;url=base+'tuberias-'+category+'/'+urllib.parse.quote(name);r={'pair':i,'name':name,'url':url}
+            try:
+              with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0'}),timeout=35) as f:
+                b=f.read(40*1024*1024+1);r['last_modified']=f.headers.get('Last-Modified')
+              if len(b)>40*1024*1024:raise ValueError('Limit')
+              r.update(bytes=len(b),sha256=hashlib.sha256(b).hexdigest(),header=b[:64].hex())
+              if kind=='bc3':
+                s=b.decode('cp1252',errors='replace')
+                r['bc3_v']=next((l for l in s.splitlines() if l.startswith('~V|')),'')[:500]
+                r['records']=dict(collections.Counter(re.findall(r'(?m)^~([A-Z])\|',s)))
+                if not r['bc3_v']:raise ValueError('No BC3 signature')
+              elif len(b)<32 or b.lstrip().lower().startswith((b'<!doctype',b'<html',b'<?xml',b'%pdf')):
+                raise ValueError('Not a binary native sample')
+              (out/(str(i).zfill(2)+'-'+name)).write_bytes(b);r['saved']=True
+            except Exception as e:r['error']=str(e)
+            print(json.dumps(r,ensure_ascii=False),flush=True);return r
+          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:rows=list(ex.map(get,items))
+          (out/'inventario.json').write_text(json.dumps(rows,ensure_ascii=False,indent=2))
+          if not any(r.get('saved') for r in rows):raise SystemExit('No samples recovered')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tuyper-presto-bc3
+          path: evidencia-tuyper/
+          retention-days: 7
