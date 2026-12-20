@@ -1,0 +1,118 @@
+name: Muestras de fuentes alternativas y diagnostico PZH
+on:
+  push:
+    branches: [diagnostico-descarga-obras-oficiales]
+    paths: ['.github/workflows/muestras-fuentes-alternativas.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fuentes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - name: Descargar originales y verificar binarios sin publicar en git
+        shell: bash
+        run: |
+          python - <<'PY'
+          import hashlib, io, json, pathlib, re, urllib.request, urllib.parse, zipfile
+          from concurrent.futures import ThreadPoolExecutor
+          from html.parser import HTMLParser
+          root=pathlib.Path("evidencia"); root.mkdir()
+          files=root/"originales"; files.mkdir()
+          sources=[["urroz-2025-resumen","https://hacienda.navarra.es/sicpportal/mtoGeneraDocumentoAclaracion.aspx?ADA=250604125207ABAD349B&ADL=0&ADLDOC=1","https://hacienda.navarra.es/sicpportal/mtoAclaraciones.aspx?id=250604125207ABAD349B","resumen.pdf","confirmed"],["urroz-2025-zip1","https://hacienda.navarra.es/sicpportal/mtoGeneraDocumentoAclaracion.aspx?ADA=250604125207ABAD349B&ADL=0&ADLDOC=2","https://hacienda.navarra.es/sicpportal/mtoAclaraciones.aspx?id=250604125207ABAD349B","travesia-1.zip","confirmed"],["urroz-2025-zip2","https://hacienda.navarra.es/sicpportal/mtoGeneraDocumentoAclaracion.aspx?ADA=250604125207ABAD349B&ADL=0&ADLDOC=3","https://hacienda.navarra.es/sicpportal/mtoAclaraciones.aspx?id=250604125207ABAD349B","travesia-2.zip","confirmed"],["kabiezes-2026","https://www.contratacion.euskadi.eus/contenidos/anuncio_contratacion/expjaso681712/es_doc/adjuntos/RL1375-P2-BG-PRESUPUESTO-D01-V03.zip","https://www.contratacion.euskadi.eus/ac70cPublicidadWar/trazabilidad/681712?R01HNoPortal=true&idioma=es","kabiezes.zip","candidate URL based on published filename"],["anoeta-2024","https://www.contratacion.euskadi.eus/contenidos/anuncio_contratacion/expjaso538286/es_doc/adjuntos/Aurrekontu%20berria%20%28Presto%2BBC3%29.zip","https://www.contratacion.euskadi.eus/contenidos/anuncio_contratacion/expjaso538286/es_doc/adjuntos/fichaExpediente.pdf","anoeta.zip","candidate URL based on published filename"],["fagor-2026-presto","https://www.acae.es/catalogos/fagor-mp/fagor-mp.zip","https://www.acae.es/catalogos/fagor-mp/index.htm","fagor-presto.zip","confirmed"],["fagor-2026-bc3","https://www.acae.es/catalogos/fagor-mp/fiebdc-fagor-mp.zip","https://www.acae.es/catalogos/fagor-mp/index.htm","fagor-bc3.zip","confirmed"],["belgicast-presto","https://www.acae.es/catalogos/belgicast/belgicast.zip","https://www.belgicast.eu/es-es/productos/presto","belgicast-presto.zip","confirmed"],["belgicast-bc3","https://www.acae.es/catalogos/belgicast/fiebdc-belgicast.zip","https://www.belgicast.eu/es-es/productos/presto","belgicast-bc3.zip","confirmed"],["trox-presto","https://www.acae.es/catalogos/trox/trox.zip","https://www.trox.es/herramientas-de-selecci%C3%B3n-y-prescripci%C3%B3n/presto-07413609da728fb1","trox-presto.zip","confirmed"],["trox-bc3","https://www.acae.es/catalogos/trox/fiebdc_trox.zip","https://www.trox.es/herramientas-de-selecci%C3%B3n-y-prescripci%C3%B3n/presto-07413609da728fb1","trox-bc3.zip","confirmed"]]
+          MAX=100*1024*1024
+          def fetch(url,referer=None,cap=MAX):
+              req=urllib.request.Request(url,headers={"User-Agent":"Mozilla/5.0","Referer":referer or url})
+              with urllib.request.urlopen(req,timeout=35) as f:
+                  b=f.read(cap+1); final=f.geturl(); mime=f.headers.get("Content-Type","")
+              if len(b)>cap: raise ValueError("size limit")
+              return b,final,mime
+          def desc(name,b):
+              row=dict(name=name,size=len(b),sha256=hashlib.sha256(b).hexdigest(),header=b[:64].hex(),extension=pathlib.PurePosixPath(name).suffix.lower())
+              if row["extension"]==".bc3":
+                  lines=b.decode("cp1252",errors="replace").splitlines()
+                  row["bc3_v"]=[x[:500] for x in lines if x.startswith("~V|")][:3]
+                  row["bc3_record_counts"]={k:sum(x.startswith("~"+k+"|") for x in lines) for k in ("C","D","M","V","T","K")}
+              if row["extension"] in (".presto",".prestoobra",".pzh",".pz8"):
+                  row["certification_string_counts"]={}
+                  for marker in ("CanCert","FecCert","Certificacion","FactorExp","Subtot","Fases"):
+                      row["certification_string_counts"][marker]=sum(b.lower().count(marker.lower().encode(enc)) for enc in ("ascii","utf-16le"))
+                  row["certification_status"]="unverified: raw string hits are not proof of registered certification"
+              return row
+          def one(item):
+              key,url,source,name,status=item
+              row={"id":key,"url":url,"source":source,"link_status":status}
+              try:
+                  b,final,mime=fetch(url,source)
+                  row.update(desc(name,b)); row.update(final_url=final,mime=mime)
+                  if not zipfile.is_zipfile(io.BytesIO(b)) and not b.startswith(b'%PDF-'):
+                      row["error"]="not a ZIP or PDF; possible HTML/error"; return row
+                  if zipfile.is_zipfile(io.BytesIO(b)):
+                      with zipfile.ZipFile(io.BytesIO(b)) as z:
+                          row["archive_members"]=[{"name":i.filename,"size":i.file_size} for i in z.infolist() if not i.is_dir()]
+                          row["technical_members"]=[]
+                          budget=MAX*2
+                          for i in z.infolist():
+                              ext=pathlib.PurePosixPath(i.filename).suffix.lower()
+                              if i.is_dir() or ext not in (".presto",".prestoobra",".pzh",".pz8",".bc3",".pdf",".dbd",".dat",".idx",".dbz",".cyp",".men",".mez",".zip"): continue
+                              if i.file_size>min(MAX,budget): continue
+                              chunk=z.read(i); budget-=len(chunk)
+                              entry=desc(i.filename,chunk)
+                              if ext==".zip" and zipfile.is_zipfile(io.BytesIO(chunk)):
+                                  with zipfile.ZipFile(io.BytesIO(chunk)) as inner:
+                                      entry["archive_members"]=[{"name":x.filename,"size":x.file_size} for x in inner.infolist() if not x.is_dir()]
+                              row["technical_members"].append(entry)
+                  (files/(key+"-"+name)).write_bytes(b)
+                  row["saved"]=True
+              except Exception as e: row["error"]=str(e)
+              print(key, row.get("size"), row.get("error","OK"),flush=True)
+              return row
+          with ThreadPoolExecutor(max_workers=4) as pool: rows=list(pool.map(one,sources))
+          (root/"inventario-presto.json").write_text(json.dumps(rows,ensure_ascii=False,indent=2))
+          print(json.dumps([{k:r.get(k) for k in ("id","size","sha256","saved","error","technical_members")} for r in rows],ensure_ascii=False,indent=2)[:50000])
+          PY
+      - name: Inventario de convertidores web (solo metadatos, no codigo de terceros)
+        if: always()
+        shell: bash
+        run: |
+          python - <<'PY'
+          import urllib.request, urllib.parse, hashlib, json, pathlib, re
+          from html.parser import HTMLParser
+          class P(HTMLParser):
+              def __init__(self): super().__init__(); self.s=[]
+              def handle_starttag(self,t,a):
+                  if t=="script":
+                      for k,v in a:
+                          if k=="src" and v: self.s.append(v)
+          def fetch(url):
+              with urllib.request.urlopen(urllib.request.Request(url,headers={"User-Agent":"Mozilla/5.0"}),timeout=15) as f:
+                  b=f.read(8*1024*1024+1)
+              if len(b)>8*1024*1024: raise ValueError("size limit")
+              return b
+          rows=[]
+          for url in ("https://bimelsa.com/conversor-de-presupuestos/","https://www.planhopper.com/conversor-pzh"):
+              row={"url":url,"license":"not established; do not copy code","scripts":[]}
+              try:
+                  b=fetch(url); row["html_sha256"]=hashlib.sha256(b).hexdigest()
+                  p=P(); p.feed(b.decode(errors="replace"))
+                  for src in p.s[:15]:
+                      full=urllib.parse.urljoin(url,src)
+                      if urllib.parse.urlsplit(full).netloc!=urllib.parse.urlsplit(url).netloc: continue
+                      item={"url":full}; row["scripts"].append(item)
+                      try:
+                          s=fetch(full)
+                          item.update(size=len(s),sha256=hashlib.sha256(s).hexdigest(),markers={m:s.lower().count(m.encode().lower()) for m in ("pzh","presto","bc3","arraybuffer","dataview","inflate","medicion","license")})
+                      except Exception as e: item["error"]=str(e)
+              except Exception as e: row["error"]=str(e)
+              rows.append(row)
+          pathlib.Path("evidencia").mkdir(exist_ok=True)
+          pathlib.Path("evidencia/conversores-metadatos.json").write_text(json.dumps(rows,ensure_ascii=False,indent=2))
+          print(json.dumps(rows,ensure_ascii=False,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fuentes-alternativas-presto
+          path: evidencia/
+          retention-days: 7
