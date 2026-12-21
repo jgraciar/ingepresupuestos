@@ -179,7 +179,7 @@ jobs:
                   if t=='a': self.links.extend(v for k,v in a if k=='href' and v)
           root=pathlib.Path('evidencia/bcc'); root.mkdir(parents=True,exist_ok=True)
           rows=[]
-          for lote in (2,4):
+          for lote in (1,2,4):
               url=f'https://www.bculinary.com/es/licitaciones/lote-{lote}'
               try:
                   with u.urlopen(u.Request(url,headers={'User-Agent':'Mozilla/5.0'}),timeout=30) as r: page=r.read().decode('utf-8','replace')
