@@ -167,13 +167,22 @@ def leer_planilla_historica(conn,partida):
     """Comprueba los bytes de procedencia, identidad, cálculo y materialización."""
     from core.bc3_importer import _parsear_bc3
     from core.bc3_precios_declarados import leer_fuente_declarada
-    r=conn.execute(f'''SELECT n.*,p.item,p.proyecto_id AS proyecto_real
-       FROM {TABLA} n JOIN partidas p ON p.id=n.partida_id WHERE n.partida_id=?''',(partida,)).fetchone()
-    if r is None or r['en_edicion'] or r['proyecto_id']!=r['proyecto_real'] or r['precision']!=2 or r['version']<0:
-        raise ValueError('Planilla histórica BC3 no disponible.')
-    o=json.loads(r['origen_json']);a=json.loads(r['actual_json'])
+    r=conn.execute(f'SELECT proyecto_id FROM {TABLA} WHERE partida_id=?',(partida,)).fetchone()
+    if r is None:raise ValueError('Planilla histórica BC3 no disponible.')
     raw=leer_fuente_declarada(conn,r['proyecto_id'])
     grupos=preparar_planillas_historicas(raw,_parsear_bc3(raw,'fuente.bc3'))
+    return _leer_planilla_historica(conn,partida,r['proyecto_id'],grupos)
+
+
+def _leer_planilla_historica(conn,partida,pid,grupos):
+    # Lector interno para una revisión de todo el presupuesto; las fuentes
+    # y los grupos ya se verificaron dentro de la misma transacción.
+    r=conn.execute(f'''SELECT n.*,p.item,p.proyecto_id AS proyecto_real
+       FROM {TABLA} n JOIN partidas p ON p.id=n.partida_id WHERE n.partida_id=?''',(partida,)).fetchone()
+    if (r is None or r['en_edicion'] or r['proyecto_id']!=pid or r['proyecto_real']!=pid
+        or r['precision']!=2 or r['version']<0):
+        raise ValueError('Planilla histórica BC3 no disponible.')
+    o=json.loads(r['origen_json']);a=json.loads(r['actual_json'])
     if (grupos.get((o['padre'],o['hijo']))!=o or _ruta(r['item'])!=o['posicion']
         or _recalcular(a['filas'])!=a
         or [(f['identificador'],f['indicador'],f['estado']) for f in o['filas']] !=

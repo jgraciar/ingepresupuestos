@@ -2,6 +2,7 @@
 """Importar y editar mediciones de la variante histórica BC3 contrastada."""
 import argparse
 from contextlib import closing
+import hashlib
 import json
 from pathlib import Path
 import sqlite3
@@ -9,6 +10,8 @@ import sqlite3
 from core import database as db
 from core.bc3_importer import Bc3Error, guardar_presupuesto_bc3
 from core.planilla_historica_bc3 import leer_planilla_historica, guardar_ediciones_planilla_historica
+from core.bc3_revision_historica import (generar_revision_bc3_historica,
+    exportar_revision_bc3_historica,aplicar_revision_bc3_historica)
 
 
 def main(argv=None):
@@ -22,9 +25,15 @@ def main(argv=None):
     e.add_argument('ediciones',type=Path,help='Archivo JSON con lista de cambios')
     e.add_argument('--version',type=int,required=True)
     e.add_argument('--confirmar',action='store_true')
+    h=sub.add_parser('huella');h.add_argument('proyecto',type=int)
+    o=sub.add_parser('exportar');o.add_argument('proyecto',type=int)
+    o.add_argument('salida',type=Path);o.add_argument('--confirmar',action='store_true')
+    r=sub.add_parser('aplicar');r.add_argument('proyecto',type=int)
+    r.add_argument('revision',type=Path);r.add_argument('--sha256-actual',required=True)
+    r.add_argument('--confirmar',action='store_true')
     a=p.parse_args(argv)
     if not a.bd.is_file():p.error('Base de datos inexistente.')
-    if a.accion!='leer' and not a.confirmar:p.error('La escritura requiere confirmación.')
+    if a.accion not in ('leer','huella') and not a.confirmar:p.error('La escritura requiere confirmación.')
     old=db.DB_PATH
     try:
         db.DB_PATH=str(a.bd.resolve())
@@ -37,9 +46,17 @@ def main(argv=None):
                 if a.accion=='leer':
                     c.execute('BEGIN')
                     result=leer_planilla_historica(c,a.partida)
-                else:
+                elif a.accion=='editar':
                     result=guardar_ediciones_planilla_historica(c,a.partida,
                             json.loads(a.ediciones.read_text(encoding='utf-8')),version=a.version)
+                elif a.accion=='huella':
+                    datos=generar_revision_bc3_historica(c,a.proyecto)
+                    result={'sha256':hashlib.sha256(datos).hexdigest(),'bytes':len(datos)}
+                elif a.accion=='exportar':
+                    result=exportar_revision_bc3_historica(c,a.proyecto,a.salida,confirmar=True)
+                else:
+                    result=aplicar_revision_bc3_historica(c,a.proyecto,a.revision.read_bytes(),
+                             sha256_actual=a.sha256_actual,confirmar=True)
         print(json.dumps(result,ensure_ascii=False,indent=2))
     except (Bc3Error,ValueError,OSError,sqlite3.Error) as exc:
         p.exit(1,f'Operación no realizada: {exc}\n')

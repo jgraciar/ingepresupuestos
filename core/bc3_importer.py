@@ -1428,6 +1428,8 @@ def guardar_presupuesto_bc3(ruta: str, *, politica_precios='recalculados', medic
                 from core.bc3_precios_declarados import _centimos
                 if _centimos(calcular_totales(pid,conn=conn)[1]['cd'])!=info['bc3_conciliacion_declarada']['pem_centimos']:
                     raise Bc3Error('PEM distinto tras activar las planillas históricas.')
+                from core.bc3_revision_historica import registrar_huella_revision_historica
+                registrar_huella_revision_historica(conn,pid,raw)
     n_part = sum(1 for p in partidas if not p['es_titulo'])
     partes = [f"{n_part} partidas", f"{len(acus)} ACUs",
               f"{len(recursos)} insumos"]

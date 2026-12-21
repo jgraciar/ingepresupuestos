@@ -106,7 +106,7 @@ def _modelo_presupuesto(conn, pid, *, permitir_mediciones_equivalentes=False):
         raise ErrorExportacionBC3('La exportación de planillas PZH con subtotales aún no está validada; conserve la base SQLite íntegra.')
     if (conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='planillas_historicas_bc3'").fetchone()
         and conn.execute('SELECT 1 FROM planillas_historicas_bc3 n JOIN partidas p ON p.id=n.partida_id WHERE p.proyecto_id=?',(pid,)).fetchone()):
-        raise ErrorExportacionBC3('Exportación de planillas históricas BC3 aún no validada; conserve la base SQLite íntegra.')
+        raise ErrorExportacionBC3('Seleccione la revisión explícita de mediciones BC3 históricas; la exportación ordinaria no conserva sus marcas.')
     prec_nativas=db.precisiones_metrado_nativas(conn)
     nativas={}
     for p in conn.execute('SELECT id,item,es_titulo,es_subanalisis FROM partidas WHERE proyecto_id=?',(pid,)):
@@ -326,7 +326,7 @@ def _modelo_presupuesto(conn, pid, *, permitir_mediciones_equivalentes=False):
 
 
 def exportar_presupuesto_bc3(pid,destino,usuario=None,*,permitir_mediciones_equivalentes=False,
-                            revision_mediciones_pzh=False):
+                            revision_mediciones_pzh=False,revision_mediciones_historicas=False):
     """Exporta el presupuesto, sin modificar la BD activa."""
     destino=Path(destino)
     activa=Path(db.DB_PATH)
@@ -339,6 +339,12 @@ def exportar_presupuesto_bc3(pid,destino,usuario=None,*,permitir_mediciones_equi
         if usuario is not None:
             from core import comparar_presupuestos as C
             C._autorizar_proyectos_archivo(conn,usuario,(pid,))
+        if revision_mediciones_pzh and revision_mediciones_historicas:
+            raise ErrorExportacionBC3('Seleccione una sola modalidad de revisión.')
+        if revision_mediciones_historicas is True:
+            from core.bc3_revision_historica import exportar_revision_bc3_historica
+            exportar_revision_bc3_historica(conn,pid,destino,confirmar=True)
+            return destino
         if revision_mediciones_pzh is True:
             from core.bc3_revision_pzh import exportar_revision_pzh_bc3
             exportar_revision_pzh_bc3(conn,pid,destino,confirmar=True)
