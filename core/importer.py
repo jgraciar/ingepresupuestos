@@ -1128,7 +1128,8 @@ def import_powercost_metrados(filepath):
 # ─── GUARDAR IMPORTACIÓN ──────────────────────────────────────────────────────
 
 def guardar_importacion(info: dict, partidas_data: list, acus_data: dict = None,
-                        recursos_data: list = None, metrados_data: dict = None) -> int:
+                        recursos_data: list = None, metrados_data: dict = None,
+                        *, conn=None, mapa_partidas=None) -> int:
     """Persiste el resultado de cualquier importador (PowerCost, Delphin, S10,
     IFC, PDF…) y retorna el ``id`` del proyecto creado.
 
@@ -1136,8 +1137,16 @@ def guardar_importacion(info: dict, partidas_data: list, acus_data: dict = None,
     precios al final asegura que un mismo recurso tenga el mismo precio en
     todo el proyecto.
     """
+    # Una conexión externa permite que la conciliación y las fuentes de
+    # origen se persistan en la misma transacción que el presupuesto.
+    # El llamador conserva la responsabilidad de confirmar o revertir.
+    if conn is None:
+        from contextlib import closing
+        with closing(get_db()) as propia, propia:
+            return guardar_importacion(info, partidas_data, acus_data,
+                recursos_data, metrados_data, conn=propia,
+                mapa_partidas=mapa_partidas)
     acus_data = acus_data or {}
-    conn = get_db()
     # Moneda y tasas del país configurado, como un proyecto nuevo (#9): sin
     # esto un presupuesto importado en Colombia quedaba en soles con IGV 18 %
     # (los valores por defecto de la tabla). Lo que traiga el archivo manda.
@@ -1430,6 +1439,6 @@ def guardar_importacion(info: dict, partidas_data: list, acus_data: dict = None,
 
     # Un capítulo de más de 99 partidas llega como «01.100»: mismo ancho.
     igualar_codigos_hermanos(conn, pid)
-    conn.commit()
-    conn.close()
+    if mapa_partidas is not None:
+        mapa_partidas.update(partida_map)
     return pid

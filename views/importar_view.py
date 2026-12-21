@@ -366,7 +366,7 @@ class _ImportWorker(QThread):
                  cods_s10: list[str] | None = None,
                  delphin_ids: tuple[str, str] | None = None,
                  bc3_destino: str | None = None,
-                 parent=None):
+                 parent=None, *, bc3_politica: str = "recalculados"):
         super().__init__(parent)
         self.formato = formato
         self.files = files
@@ -381,6 +381,7 @@ class _ImportWorker(QThread):
         # solo para bc3: 'proyecto' o 'biblioteca' (lo elige el usuario
         # tras la detección en `_elegir_destino_bc3`).
         self.bc3_destino = bc3_destino
+        self.bc3_politica = bc3_politica
 
     def run(self):
         # Caso especial: backup S10 nativo — delega al bridge de IngeConverter
@@ -528,7 +529,8 @@ class _ImportWorker(QThread):
                 self.finished_bib.emit(bc3_importer.resumen_biblioteca(r))
                 return
             self.progreso.emit("Leyendo el presupuesto BC3…")
-            pid, resumen, _info = bc3_importer.guardar_presupuesto_bc3(self.files["bc3"])
+            pid, resumen, _info = bc3_importer.guardar_presupuesto_bc3(
+                self.files["bc3"], politica_precios=self.bc3_politica)
             self.finished_ok.emit(pid, resumen)
         except Exception as e:
             import traceback
@@ -991,10 +993,15 @@ class ImportarView(QWidget):
         # BC3: un mismo .bc3 puede ser un presupuesto o una base de precios
         # (van a sitios distintos). Se detecta y el usuario confirma.
         bc3_destino = None
+        bc3_politica = "recalculados"
         if self._formato_id == "bc3":
             bc3_destino = self._elegir_destino_bc3()
             if bc3_destino is None:
                 return
+            if bc3_destino == "proyecto":
+                bc3_politica = self._elegir_politica_bc3()
+                if bc3_politica is None:
+                    return
 
         delphin_ids = None
         if self._formato_id == "delphin_sqlite":
@@ -1051,7 +1058,8 @@ class ImportarView(QWidget):
         self._worker = _ImportWorker(
             self._formato_id, dict(self._archivos),
             id_ppto=id_ppto, ids_ppto=ids_ppto,
-            delphin_ids=delphin_ids, bc3_destino=bc3_destino, parent=self
+            delphin_ids=delphin_ids, bc3_destino=bc3_destino, parent=self,
+            bc3_politica=bc3_politica
         )
         self._worker.progreso.connect(self.lbl_estado.setText)
         self._worker.finished_ok.connect(self._on_ok)
@@ -1139,6 +1147,34 @@ class ImportarView(QWidget):
             return "proyecto"
         if box.clickedButton() is b_bib:
             return "biblioteca"
+        return None
+
+    def _elegir_politica_bc3(self):
+        """La conservación del precio declarado requiere elección expresa."""
+        from utils.i18n import tr
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Question)
+        box.setWindowTitle(tr("Importar presupuesto BC3"))
+        box.setText(tr("¿Qué precios se deben conservar?"))
+        box.setInformativeText(tr(
+            "Recalcular: usa los descompuestos del BC3, aunque el importe "
+            "resulte distinto del declarado.\n\n"
+            "Conservar declarados: exige que todos los capítulos y el PEM "
+            "concilien. Los análisis incompatibles se archivan y las partidas "
+            "mantienen su precio directo, sin insumos activos. Sus recursos "
+            "no forman parte del cuadro de materiales hasta conciliarlos. "
+            "Se guarda también el BC3 original."))
+        recalcular = box.addButton(tr("Recalcular"), QMessageBox.AcceptRole)
+        declarados = box.addButton(tr("Conservar declarados"), QMessageBox.AcceptRole)
+        cancelar = box.addButton(tr("Cancelar"), QMessageBox.RejectRole)
+        for boton in (recalcular,declarados,cancelar):
+            boton.setMinimumWidth(boton.sizeHint().width())
+        box.setDefaultButton(recalcular)
+        box.exec()
+        if box.clickedButton() is recalcular:
+            return "recalculados"
+        if box.clickedButton() is declarados:
+            return "declarados"
         return None
 
     def _elegir_presupuesto_delphin(self):

@@ -213,6 +213,10 @@ def leer_bc3(ruta: str) -> dict:
     a la descomposición y ~N añade mediciones).
     """
     raw, nombre = _leer_bytes(ruta)
+    return _parsear_bc3(raw, nombre)
+
+
+def _parsear_bc3(raw: bytes, nombre: str) -> dict:
     txt, enc = _decodificar(raw)
     txt = txt.replace('\x1a', '')       # fin de archivo MS-DOS
     if '~C|' not in txt and not re.search(r'~C\s*\|', txt):
@@ -226,6 +230,10 @@ def leer_bc3(ruta: str) -> dict:
         'decimales_medicion': 2, 'decimales_linea_medicion': 2,
         'rendimientos_vacios_exportador': 0,
         'raiz': None, 'capitulos': set(), 'alias': {},
+        # Conserva la distinción entre precio ausente, inválido y cero
+        # explícito para las modalidades que exigen prueba documental.
+        'precios_declarados_texto': {}, 'raices_declaradas': set(),
+        'relaciones_numericas_invalidas': 0,
     }
     conceptos = bc3['conceptos']
     descomp = bc3['descomp']
@@ -291,6 +299,7 @@ def leer_bc3(ruta: str) -> dict:
                 tipo = int(tipo_txt) if tipo_txt else 0
             except ValueError:
                 tipo = 0
+            bc3['precios_declarados_texto'][cod] = precios[0] if precios else ''
             conceptos[cod] = {
                 'codigo': cod,
                 'unidad': f[1].strip() if len(f) > 1 else '',
@@ -301,6 +310,7 @@ def leer_bc3(ruta: str) -> dict:
                 'tipo_original': tipo_txt,
             }
             if cod_crudo.endswith('##'):
+                bc3['raices_declaradas'].add(cod)
                 bc3['raiz'] = cod
                 bc3['capitulos'].add(cod)
             elif cod_crudo.endswith('#'):
@@ -333,6 +343,19 @@ def leer_bc3(ruta: str) -> dict:
                         and bc3['version'].startswith('FIEBDC-3/2016')):
                     ren = 0.0
                     bc3['rendimientos_vacios_exportador'] += 1
+                # El lector histórico conserva su tolerancia, pero la
+                # conciliación documental no debe aceptar números inválidos
+                # que hayan sido sustituidos por el valor por defecto.
+                for indice,valor in ((i+1,fac),(i+2,ren)):
+                    texto = subs[indice] if indice<len(subs) else ''
+                    if texto:
+                        try:
+                            numero = float(texto)
+                            if (not math.isfinite(numero) or numero!=valor
+                                    or not re.fullmatch(r'[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?',texto)):
+                                raise ValueError
+                        except (ValueError,OverflowError):
+                            bc3['relaciones_numericas_invalidas'] += 1
                 pcts = []
                 if paso == 4 and i + 3 < len(subs) and subs[i + 3]:
                     pcts = [_cod(x) for x in subs[i + 3].split(';') if x.strip()]
@@ -828,9 +851,14 @@ def _fmt(v: float) -> str:
 
 # ── Presupuesto → proyecto ───────────────────────────────────────────────────
 
-def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
+def import_bc3_presupuesto(ruta: str, bc3: dict | None = None, *,
+                           politica_precios='recalculados'):
     """Devuelve ``(info, partidas, acus, recursos, metrados)`` como los demás
     importadores, listo para `importer.guardar_importacion`.
+
+    Por defecto recalcula los precios según el desglose. La política explícita
+    «declarados» requiere conciliación monetaria de toda la jerarquía y
+    archiva los análisis incompatibles en lugar de activarlos.
 
     Recorre el árbol desde la raíz (##) —o desde los capítulos que nadie
     contiene si no hay raíz—: capítulo → título, cualquier otro concepto →
@@ -845,7 +873,12 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
     (CENZANO trae así su «ESTUDIO COSTES INDIRECTOS»: sumarlo inflaría el
     presupuesto un 10 %). Se avisa en ``info['bc3_avisos']``.
     """
+    if politica_precios not in ('recalculados', 'declarados'):
+        raise Bc3Error('Política de precios BC3 desconocida.')
     bc3 = bc3 or leer_bc3(ruta)
+    if politica_precios == 'declarados':
+        from core.bc3_precios_declarados import validar_estructura
+        validar_estructura(bc3)
     calc = _Calculo(bc3)
     c, d, caps = bc3['conceptos'], bc3['descomp'], bc3['capitulos']
     raiz = bc3['raiz']
@@ -938,6 +971,7 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
                 'item': item, 'descripcion': con['resumen'], 'unidad': '',
                 'metrado': 0, 'precio_unitario': 0,
                 'nivel': min(nivel, _NIVEL_MAX), 'es_titulo': 1,
+                'codigo_bc3': cod,
             })
             if cod in pila:
                 return
@@ -1174,6 +1208,10 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None):
 
     }
     recursos = list(recursos_uniq.values())
+    if politica_precios == 'declarados':
+        from core.bc3_precios_declarados import conciliar_declarados
+        recursos = conciliar_declarados(bc3, info, partidas, acus, metrados)
+        auxiliares = info['bc3_auxiliares']
     _asignar_codigos(recursos, [it for a in [*acus.values(), *auxiliares.values()]
                                 for it in a['items']])
     return info, partidas, acus, recursos, (metrados or None)
@@ -1299,7 +1337,7 @@ def _guardar_auxiliares_bc3(conn, pid, info, acus):
     info['bc3_auxiliares_enlaces_no_resueltos'] = no_enlazados
 
 
-def guardar_presupuesto_bc3(ruta: str) -> tuple[int, str, dict]:
+def guardar_presupuesto_bc3(ruta: str, *, politica_precios='recalculados') -> tuple[int, str, dict]:
     """Importa un presupuesto BC3 como proyecto. Devuelve
     ``(pid, resumen, info)``.
 
@@ -1310,8 +1348,12 @@ def guardar_presupuesto_bc3(ruta: str) -> tuple[int, str, dict]:
     índice INEI vacío en los insumos nuevos (un insumo español no tiene
     índice unificado; `_resolve_recurso` le pondría los dos primeros
     dígitos del código, que aquí son el tipo)."""
+    from contextlib import closing
     from core.database import get_db, get_decimales_metrado, get_decimales_ppto
-    info, partidas, acus, recursos, metrados = import_bc3_presupuesto(ruta)
+    raw, nombre = _leer_bytes(ruta)
+    bc3 = _parsear_bc3(raw,nombre)
+    info, partidas, acus, recursos, metrados = import_bc3_presupuesto(
+        ruta, bc3, politica_precios=politica_precios)
     if info.get('bc3_mediciones_nativas_equivalentes'):
         necesaria = max(info['bc3_decimales_medicion'],info['bc3_decimales_linea_medicion'])
         if get_decimales_metrado()<necesaria:
@@ -1322,15 +1364,16 @@ def guardar_presupuesto_bc3(ruta: str) -> tuple[int, str, dict]:
     from core import importer
     if not [p for p in partidas if not p['es_titulo']]:
         raise Bc3Error("El BC3 no contiene partidas.")
-    conn = get_db()
-    max_rec = conn.execute("SELECT COALESCE(MAX(id),0) FROM recursos").fetchone()[0]
-    conn.close()
-    pid = importer.guardar_importacion(info, partidas, acus, recursos, metrados)
-    conn = get_db()
-    try:
+    # En ambos modos, el presupuesto, los auxiliares, la procedencia y
+    # las comprobaciones finales forman una sola transacción.
+    with closing(get_db()) as conn, conn:
+        max_rec = conn.execute("SELECT COALESCE(MAX(id),0) FROM recursos").fetchone()[0]
+        mapa = {}
+        pid = importer.guardar_importacion(info, partidas, acus, recursos, metrados,
+                                           conn=conn, mapa_partidas=mapa)
         conn.executemany(
-            "UPDATE partidas SET especificaciones=? WHERE proyecto_id=? AND item=?",
-            [(txt, pid, item) for item, txt in info['bc3_especificaciones'].items()])
+            "UPDATE partidas SET especificaciones=? WHERE id=? AND proyecto_id=?",
+            [(txt, mapa[item], pid) for item, txt in info['bc3_especificaciones'].items()])
         if info.get('moneda'):
             conn.execute("UPDATE proyectos SET moneda=? WHERE id=?",
                          (info['moneda'], pid))
@@ -1338,10 +1381,14 @@ def guardar_presupuesto_bc3(ruta: str) -> tuple[int, str, dict]:
         conn.executemany(
             "UPDATE recursos SET indice_inei='' WHERE id>? AND codigo=?",
             [(max_rec, cod) for cod in codigos])
-        _guardar_auxiliares_bc3(conn, pid, info, acus)
-        conn.commit()
-    finally:
-        conn.close()
+        # La normalización de anchos puede cambiar los números de ítem.
+        # Resolver los auxiliares por las filas realmente persistidas.
+        acus_persistidos = {conn.execute("SELECT item FROM partidas WHERE id=?",
+                          (mapa[item],)).fetchone()[0]: acu for item,acu in acus.items()}
+        _guardar_auxiliares_bc3(conn, pid, info, acus_persistidos)
+        if politica_precios == 'declarados':
+            from core.bc3_precios_declarados import persistir_y_verificar
+            persistir_y_verificar(conn,pid,mapa,info,acus,raw,nombre)
     n_part = sum(1 for p in partidas if not p['es_titulo'])
     partes = [f"{n_part} partidas", f"{len(acus)} ACUs",
               f"{len(recursos)} insumos"]
