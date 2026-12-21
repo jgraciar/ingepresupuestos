@@ -522,6 +522,7 @@ class _ImportWorker(QThread):
     def _run_bc3(self):
         """BC3: presupuesto → proyecto, o base de precios → Biblioteca CU."""
         from core import bc3_importer
+        from core.interfaz_planillas_nativas import opciones_importacion_bc3
         try:
             if self.bc3_destino == "biblioteca":
                 r = bc3_importer.import_biblioteca_bc3(
@@ -530,7 +531,7 @@ class _ImportWorker(QThread):
                 return
             self.progreso.emit("Leyendo el presupuesto BC3…")
             pid, resumen, _info = bc3_importer.guardar_presupuesto_bc3(
-                self.files["bc3"], politica_precios=self.bc3_politica)
+                self.files["bc3"], **opciones_importacion_bc3(self.bc3_politica))
             self.finished_ok.emit(pid, resumen)
         except Exception as e:
             import traceback
@@ -1163,11 +1164,14 @@ class ImportarView(QWidget):
             "concilien. Los análisis incompatibles se archivan y las partidas "
             "mantienen su precio directo, sin insumos activos. Sus recursos "
             "no forman parte del cuadro de materiales hasta conciliarlos. "
-            "Se guarda también el BC3 original."))
+            "Se guarda también el BC3 original.\n\n"
+            "Histórico editable: conserva mediciones, subtotales y ACU de la variante contrastada "
+            "Presto 8.8/2002. Si el archivo no concilia, la importación se cancela."))
         recalcular = box.addButton(tr("Recalcular"), QMessageBox.AcceptRole)
         declarados = box.addButton(tr("Conservar declarados"), QMessageBox.AcceptRole)
+        historicos = box.addButton(tr("Histórico editable"), QMessageBox.AcceptRole)
         cancelar = box.addButton(tr("Cancelar"), QMessageBox.RejectRole)
-        for boton in (recalcular,declarados,cancelar):
+        for boton in (recalcular,declarados,historicos,cancelar):
             boton.setMinimumWidth(boton.sizeHint().width())
         box.setDefaultButton(recalcular)
         box.exec()
@@ -1175,6 +1179,8 @@ class ImportarView(QWidget):
             return "recalculados"
         if box.clickedButton() is declarados:
             return "declarados"
+        if box.clickedButton() is historicos:
+            return "historicos"
         return None
 
     def _elegir_presupuesto_delphin(self):

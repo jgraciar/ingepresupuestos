@@ -1228,8 +1228,8 @@ class MetradosView(QWidget):
 
     # ── Insertar / eliminar filas ──────────────────────────────────────────
     def _abrir_nativa(self, pid):
-        from views.planilla_nativa_ole_dialog import abrir_planilla_nativa_ole
-        if abrir_planilla_nativa_ole(self,pid,self._editable):
+        from views.planilla_nativa_dialog import abrir_planilla_nativa
+        if abrir_planilla_nativa(self,pid,self._editable):
             self.cargar()
 
     def _on_context_menu(self, pos):

@@ -9310,9 +9310,9 @@ class ProyectoView(QWidget):
         pid=item.data(0,Qt.UserRole)
         if pid in getattr(self,'_precisiones_nativas',{}):
             # La tabla de mediciones conserva la expresión y la precisión.
-            from views.planilla_nativa_ole_dialog import abrir_planilla_nativa_ole
+            from views.planilla_nativa_dialog import abrir_planilla_nativa
             ed=self._ed_presupuesto and self._require_editable(N_('editar mediciones'))
-            if abrir_planilla_nativa_ole(self,pid,ed):
+            if abrir_planilla_nativa(self,pid,ed):
                 self.recargar_partidas()
                 self._cargar_metrados_auto(pid)
                 self.actualizar_total()
@@ -10590,9 +10590,9 @@ class ProyectoView(QWidget):
         pid=getattr(self,'_met_panel_pid',None)
         if pid is None or not getattr(self,'_met_nativa_actual',False):
             return
-        from views.planilla_nativa_ole_dialog import abrir_planilla_nativa_ole
+        from views.planilla_nativa_dialog import abrir_planilla_nativa
         ed=self._ed_presupuesto and self._require_editable(N_('editar mediciones'))
-        if abrir_planilla_nativa_ole(self,pid,ed):
+        if abrir_planilla_nativa(self,pid,ed):
             self.recargar_partidas()
             self.cargar_metrados(pid)
             self.actualizar_total()
@@ -11914,6 +11914,24 @@ class ProyectoView(QWidget):
         a_db.triggered.connect(self._archivo_exportar_db)
         menu.addAction(a_db)
 
+        a_rev = QAction(tr("Exportar revisión BC3") + "…", self)
+        a_rev.triggered.connect(self._archivo_exportar_revision_bc3)
+        menu.addAction(a_rev)
+
+        def mostrar_revision():
+            from core.interfaz_planillas_nativas import modalidad_revision
+            try:
+                conn = get_db()
+                try:
+                    a_rev.setVisible(modalidad_revision(conn, self.pid) is not None)
+                finally:
+                    conn.close()
+            except Exception:
+                # Si hay una procedencia incoherente, permitir mostrar el error
+                # explícito al abrir la acción, nunca derivar al exportador genérico.
+                a_rev.setVisible(True)
+
+        menu.aboutToShow.connect(mostrar_revision)
 
         a_imp = QAction(tr("Importar") + "…", self)
         a_imp.triggered.connect(self.ir_a_importar.emit)
@@ -12246,6 +12264,52 @@ class ProyectoView(QWidget):
         QApplication.restoreOverrideCursor()
         # Importar crea una copia nueva en el programa; abrirla en su pestaña.
         self.cambiar_a_proyecto.emit(pid)
+
+    def _archivo_exportar_revision_bc3(self):
+        """Genera un BC3 contrastado por la vía elegida según su procedencia."""
+        from PySide6.QtWidgets import QFileDialog, QMessageBox, QApplication
+        from core.interfaz_planillas_nativas import modalidad_revision
+        from core.bc3_presupuesto import exportar_presupuesto_bc3
+
+        try:
+            conn = get_db()
+            try:
+                modo = modalidad_revision(conn, self.pid)
+            finally:
+                conn.close()
+            if modo is None:
+                raise ValueError(tr("Este proyecto no tiene una revisión BC3 protegida."))
+        except Exception as e:
+            QMessageBox.warning(self, tr("Revisión BC3"), str(e))
+            return
+
+        alcance = (tr("mediciones, cantidades y precios de ACU compatibles")
+                   if modo == 'revision_acu_historicos' else tr("mediciones"))
+        if QMessageBox.question(self, tr("Exportar revisión BC3"),
+                tr("Se exportarán {alcance}, conservando el formato de origen. "
+                   "Los cambios incompatibles impedirán generar la revisión. "
+                   "El archivo original y los archivos existentes no se sobrescribirán. "
+                   "¿Continuar?").format(alcance=alcance),
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+            return
+
+        ruta, _ = QFileDialog.getSaveFileName(
+            self, tr("Guardar revisión BC3"), f"proyecto_{self.pid}_revision.bc3",
+            tr("Presupuesto FIEBDC (*.bc3)"), options=QFileDialog.DontConfirmOverwrite)
+        if not ruta:
+            return
+        if not ruta.lower().endswith('.bc3'):
+            ruta += '.bc3'
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            exportar_presupuesto_bc3(self.pid, ruta, self.usuario, **{modo: True})
+        except Exception as e:
+            QMessageBox.warning(self, tr("No se pudo exportar la revisión"), str(e))
+            return
+        finally:
+            QApplication.restoreOverrideCursor()
+        QMessageBox.information(self, tr("Revisión BC3"),
+                                tr("Revisión guardada:\n{ruta}").format(ruta=ruta))
 
     def _archivo_exportar_db(self):
         """Exporta el proyecto activo a un archivo SQLite (.db) independiente.
