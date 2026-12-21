@@ -138,7 +138,7 @@ def _acu_editable(k, grupos_nativos, filas_contrastadas, por_hijo, cs, contraste
     return tuple(ls),None
 
 
-def modelo_declarado(datos,bc3,*,habilitar_acu_documentados=False):
+def modelo_declarado(datos,bc3,*,habilitar_acu_documentados=False,habilitar_planillas_pzh=False):
     _precision()
     pie=auditar_pie_pzh(datos);raiz=pie.raiz
     _comprobar_intercambio(bc3,raiz)
@@ -242,7 +242,7 @@ def modelo_declarado(datos,bc3,*,habilitar_acu_documentados=False):
         if motivo:archivados.append((k,motivo))
         else:acus.append((k,ls))
     from core.partidas_ops import CAMPOS_PLANILLA, parcial_fila, total_planilla
-    editables=[];med_arch=[]
+    editables=[];med_arch=[];planillas_pzh=[]
     for k,ls in sorted(por_parte.items()):
         vals=[];motivo=None
         for a in ls:
@@ -260,11 +260,20 @@ def modelo_declarado(datos,bc3,*,habilitar_acu_documentados=False):
             if ([D(str(parcial_fila(x))) for x in planilla]!=[v[3] for v in vals]
                     or D(str(total_planilla(planilla)))!=partes[k].cantidad):
                 motivo='calculo_planilla_destino_no_equivalente'
+        if motivo and habilitar_planillas_pzh:
+            from core.planilla_nativa_pzh import preparar_planilla_pzh
+            try:
+                planilla=preparar_planilla_pzh(ls,partes[k].cantidad)
+            except ValueError:
+                pass # Mantener archivado cualquier grupo no representable.
+            else:
+                planillas_pzh.append((k,planilla));continue
         if motivo:med_arch.extend((a.medicion.identificador,motivo) for a in ls)
         else:editables.append((k,tuple(vals)))
     v=VistaPZHAmpliada(datos,bc3,raiz,pem,tuple(filas),tuple(acus),
        tuple(archivados),tuple(editables),tuple(med_arch),pie,0,
-       politica_precios='declarados',habilitar_acu_documentados=habilitar_acu_documentados)
+       politica_precios='declarados',habilitar_acu_documentados=habilitar_acu_documentados,
+       habilitar_planillas_pzh=habilitar_planillas_pzh,planillas_pzh=tuple(planillas_pzh))
     traza={'conceptos_pzh':_jsonable([asdict(c) for c in conceptos]),
         'relaciones_pzh':_jsonable([{'padre':r.padre,'hijo':r.hijo,
             'identificador':r.identificador,'orden':r.orden,'secundario':r.identificador_secundario,

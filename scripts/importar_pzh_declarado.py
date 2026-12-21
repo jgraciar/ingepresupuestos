@@ -29,13 +29,15 @@ def resumen(v):
         'aviso_clasificacion':('Tipo 0 BC3 en materiales como categoría provisional, identificada en la descripción.'
                                if v.habilitar_acu_documentados else None),
         'acus_archivados':dict(Counter(m for _,m in v.acus_archivados)),
-        'mediciones_editables':sum(len(ls) for _,ls in v.mediciones),
+        'mediciones_editables':sum(len(ls) for _,ls in v.mediciones)+sum(len(ls) for _,ls in v.planillas_pzh),
+        'mediciones_edicion_nativa':sum(len(ls) for _,ls in v.planillas_pzh),
+        'planillas_pzh_nativas':len(v.planillas_pzh),
         'mediciones_archivadas':dict(Counter(m for _,m in v.mediciones_archivadas)),
         'pie_aplicado':False,'certificaciones_activas':False,
         'precision_requerida':{'presupuesto':2,'medicion':2,'cantidad_acu':4}}
 
 
-def crear_bd(v, salida, *, aceptar_acu_documentados=False):
+def crear_bd(v, salida, *, aceptar_acu_documentados=False,aceptar_planillas_pzh=False):
     """Publicar exclusivamente una BD nueva, tras cerrar y reabrir el temporal."""
     salida = Path(salida)
     if os.path.lexists(salida):
@@ -50,7 +52,8 @@ def crear_bd(v, salida, *, aceptar_acu_documentados=False):
             try:
                 r=importar_proyecto_pzh_ampliado(c,v,confirmar=True,
                     aceptar_precios_declarados=True,aceptar_parciales=True,
-                    aceptar_acu_documentados=aceptar_acu_documentados)
+                    aceptar_acu_documentados=aceptar_acu_documentados,
+                    aceptar_planillas_pzh=aceptar_planillas_pzh)
                 c.commit()
             finally:
                 c.close()
@@ -60,6 +63,10 @@ def crear_bd(v, salida, *, aceptar_acu_documentados=False):
                     or _red(D(str(db.calcular_totales(r['proyecto_id'],conn=c)[1]['cd'])))!=v.pem
                     or c.execute('PRAGMA integrity_check').fetchone()[0]!='ok'):
                     raise ValueError('Validación de la base reabierta fallida.')
+                if v.planillas_pzh:
+                    from core.planilla_nativa_pzh import leer_planilla_pzh
+                    for row in c.execute('SELECT partida_id FROM planillas_nativas_pzh'):
+                        leer_planilla_pzh(c,row[0])
             finally:
                 c.close()
             # Mismo sistema de archivos. Enlace exclusivo: no sobrescribir
@@ -83,18 +90,26 @@ def main(argv=None):
                         help='Incluir conceptos BC3 tipo 0 y ceros contrastados en los ACU.')
     parser.add_argument('--aceptar-acu-documentados',action='store_true',
                         help='Aceptar la clasificación provisional de tipo 0 en materiales y los ceros documentados.')
+    parser.add_argument('--planillas-pzh',action='store_true',
+                        help='Activar las planillas especiales con subtotales y ausencias contrastadas.')
+    parser.add_argument('--aceptar-planillas-pzh',action='store_true',
+                        help='Aceptar la edición especializada sin traslado selectivo ni exportación BC3.')
     args=parser.parse_args(argv)
     if args.salida is not None and not (args.confirmar and args.aceptar_parciales):
         parser.error('La escritura requiere ambas confirmaciones.')
     if args.salida is not None and args.acu_documentados and not args.aceptar_acu_documentados:
         parser.error('La ampliación documental de ACU exige su confirmación específica.')
+    if args.salida is not None and args.planillas_pzh and not args.aceptar_planillas_pzh:
+        parser.error('Las planillas PZH nativas requieren su confirmación específica.')
     try:
         v=preparar_proyecto_pzh_ampliado(args.pzh.read_bytes(),args.bc3.read_bytes(),
                                         politica_precios='declarados',
-                                        habilitar_acu_documentados=args.acu_documentados)
+                                        habilitar_acu_documentados=args.acu_documentados,
+                                        habilitar_planillas_pzh=args.planillas_pzh)
         r=resumen(v)
         if args.salida is not None:
-            r['importacion']=crear_bd(v,args.salida,aceptar_acu_documentados=args.aceptar_acu_documentados)
+            r['importacion']=crear_bd(v,args.salida,aceptar_acu_documentados=args.aceptar_acu_documentados,
+                                    aceptar_planillas_pzh=args.aceptar_planillas_pzh)
         print(json.dumps(r,ensure_ascii=False,indent=2))
     except (ValueError,OSError) as exc:
         parser.exit(1,f'Importación no realizada: {exc}\n')

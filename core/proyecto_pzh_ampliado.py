@@ -76,6 +76,8 @@ class VistaPZHAmpliada:
     marcas_medicion_incluidas: tuple = ()
     politica_precios: str = "estrictos"
     habilitar_acu_documentados: bool = False
+    habilitar_planillas_pzh: bool = False
+    planillas_pzh: tuple = ()
 
 
 def _clase(c):
@@ -133,16 +135,17 @@ def _linea_medicion_simple(a, *, admitir_marca=False):
 
 
 def _modelo(datos, bc3, *, habilitar_redondeo_final=False, politica_precios="estrictos",
-            habilitar_acu_documentados=False):
+            habilitar_acu_documentados=False,habilitar_planillas_pzh=False):
     with localcontext() as ctx:
         ctx.prec = 64
         if politica_precios=="declarados":
             if habilitar_redondeo_final:
                 raise ValueError('La modalidad declarada no activa redondeo final.')
             from core.proyecto_pzh_declarado import modelo_declarado
-            return modelo_declarado(datos,bc3,habilitar_acu_documentados=habilitar_acu_documentados)
-        if habilitar_acu_documentados:
-            raise ValueError('La ampliación documental de ACU requiere precios declarados.')
+            return modelo_declarado(datos,bc3,habilitar_acu_documentados=habilitar_acu_documentados,
+                                    habilitar_planillas_pzh=habilitar_planillas_pzh)
+        if habilitar_acu_documentados or habilitar_planillas_pzh:
+            raise ValueError('Las ampliaciones documentales requieren precios declarados.')
         if politica_precios!="estrictos":
             raise ValueError('Política de precios PZH no válida.')
         return _modelo_preciso(datos, bc3, habilitar_redondeo_final=habilitar_redondeo_final)
@@ -321,19 +324,22 @@ def _modelo_preciso(datos, bc3, *, habilitar_redondeo_final=False):
 
 
 def preparar_proyecto_pzh_ampliado(datos,bc3,*,habilitar_redondeo_final=False,
-                                   politica_precios="estrictos",habilitar_acu_documentados=False):
+                                   politica_precios="estrictos",habilitar_acu_documentados=False,
+                                   habilitar_planillas_pzh=False):
     """Vista previa; el modo final es voluntario mientras la interfaz no
     permita seleccionar y editar expresamente esa política de cálculo."""
-    if type(habilitar_redondeo_final) is not bool or type(habilitar_acu_documentados) is not bool:
+    if any(type(x) is not bool for x in (habilitar_redondeo_final,habilitar_acu_documentados,habilitar_planillas_pzh)):
         raise ValueError('Opción de importación no válida.')
     return _modelo(datos,bc3,habilitar_redondeo_final=habilitar_redondeo_final,
                    politica_precios=politica_precios,
-                   habilitar_acu_documentados=habilitar_acu_documentados)[0]
+                   habilitar_acu_documentados=habilitar_acu_documentados,
+                   habilitar_planillas_pzh=habilitar_planillas_pzh)[0]
 
 
 def importar_proyecto_pzh_ampliado(conn,v,*,confirmar=False,
         aceptar_parciales=False,pie_documental=None,aceptar_redondeo_final=False,
-        aceptar_precios_declarados=False,aceptar_acu_documentados=False):
+        aceptar_precios_declarados=False,aceptar_acu_documentados=False,
+        aceptar_planillas_pzh=False):
     """Importa un proyecto nuevo. El pie requiere importes de contraste
     independientes (GG, BI, IVA y total); de otro modo queda archivado.
     """
@@ -344,9 +350,12 @@ def importar_proyecto_pzh_ampliado(conn,v,*,confirmar=False,
         raise ValueError('Confirme precios declarados, ausencias documentadas y anotaciones archivadas.')
     if v.habilitar_acu_documentados and aceptar_acu_documentados is not True:
         raise ValueError('Confirme tipo 0 BC3 en materiales como clasificación provisional y ausencias documentadas.')
+    if v.habilitar_planillas_pzh and aceptar_planillas_pzh is not True:
+        raise ValueError('Confirme la edición especializada de planillas nativas PZH.')
     nuevo,cs,traza=_modelo(v.original,v.bc3,habilitar_redondeo_final=v.habilitar_redondeo_final,
                            politica_precios=v.politica_precios,
-                           habilitar_acu_documentados=v.habilitar_acu_documentados)
+                           habilitar_acu_documentados=v.habilitar_acu_documentados,
+                           habilitar_planillas_pzh=v.habilitar_planillas_pzh)
     if nuevo!=v: raise ValueError('Vista previa alterada.')
     if v.redondeo_final and aceptar_redondeo_final is not True:
         raise ValueError('Confirme la modalidad experimental de redondeo al final.')
@@ -365,7 +374,7 @@ def importar_proyecto_pzh_ampliado(conn,v,*,confirmar=False,
         pid=conn.execute('INSERT INTO proyectos(nombre,moneda,gf_pct,utilidad_pct,igv_pct) VALUES (?,\'Euros\',0,0,0)',
           (_texto(cs[v.raiz].resumen) or _texto(v.raiz),)).lastrowid
         acus=dict(v.acus); meds=dict(v.mediciones); esperados={}; mapa=[]; acu_map={}; med_map={}
-        recursos={}
+        recursos={};nativas=dict(v.planillas_pzh);nativas_map={}
         for f in v.filas:
             c=cs[f.codigo]
             i=conn.execute('''INSERT INTO partidas
@@ -378,7 +387,13 @@ def importar_proyecto_pzh_ampliado(conn,v,*,confirmar=False,
             mapa.append({'id':i,'codigo':f.codigo.hex(),'padre':f.padre.hex(),
                          'ruta':f.ruta,'relacion':f.relacion})
             if f.titulo: continue
-            ls=meds.get((f.padre,f.codigo),())
+            clave=(f.padre,f.codigo)
+            if clave in nativas:
+                from core.planilla_nativa_pzh import _activar_planilla_pzh
+                pn=nativas[clave]
+                mids=_activar_planilla_pzh(conn,i,f.relacion,f.padre,f.codigo,pn,f.cantidad)
+                nativas_map[str(i)]=[{'id':mid,'origen':l.identificador} for mid,l in zip(mids,pn)]
+            ls=meds.get(clave,())
             if ls:
                 modo='final' if (f.padre,f.codigo) in v.redondeo_final else 'fila'
                 if modo=='final':
@@ -447,6 +462,7 @@ def importar_proyecto_pzh_ampliado(conn,v,*,confirmar=False,
            'certificaciones_activas_importadas':False,'partidas':mapa,
            'acus_editables':acu_map,'acus_archivados':_jsonable(v.acus_archivados),
            'mediciones_editables':med_map,'mediciones_archivadas':_jsonable(v.mediciones_archivadas),
+           'habilitar_planillas_pzh':v.habilitar_planillas_pzh,'planillas_pzh_nativas':nativas_map,
            'mediciones_redondeo_final':_jsonable(v.redondeo_final),
            'marcas_medicion_incluidas':_jsonable(v.marcas_medicion_incluidas),
            'sha256_bc3_contraste':sha(v.bc3)}
@@ -460,11 +476,16 @@ def importar_proyecto_pzh_ampliado(conn,v,*,confirmar=False,
                 or json.loads(origen[2])!=json.loads(json.dumps(modelo))
                 or tuple(contraste)!=(v.bc3,sha(v.bc3))):
             raise ValueError('Procedencia de destino diferente.')
+        if nativas_map:
+            from core.planilla_nativa_pzh import leer_planilla_pzh
+            for i in nativas_map:leer_planilla_pzh(conn,int(i))
         conn.execute('RELEASE importar_pzh_ampliado')
         return {'proyecto_id':pid,'pem':str(v.pem),'capitulos':sum(f.titulo for f in v.filas),
                 'partidas':sum(not f.titulo for f in v.filas),
                 'acu_ocurrencias_editables':len(acu_map),
-                'mediciones_editables':sum(map(len,med_map.values())),
+                'mediciones_editables':sum(map(len,med_map.values()))+sum(map(len,nativas_map.values())),
+                'mediciones_edicion_nativa':sum(map(len,nativas_map.values())),
+                'planillas_pzh_nativas':len(nativas_map),
                 'pie_aplicado':pie_documental is not None,
                 'planillas_redondeo_final':len(v.redondeo_final),
                 'mediciones_marcadas_incluidas':len(v.marcas_medicion_incluidas),
