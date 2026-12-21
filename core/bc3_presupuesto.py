@@ -326,7 +326,7 @@ def _modelo_presupuesto(conn, pid, *, permitir_mediciones_equivalentes=False):
 
 
 def exportar_presupuesto_bc3(pid,destino,usuario=None,*,permitir_mediciones_equivalentes=False,
-                            revision_mediciones_pzh=False,revision_mediciones_historicas=False):
+                            revision_mediciones_pzh=False,revision_mediciones_historicas=False,revision_acu_historicos=False):
     """Exporta el presupuesto, sin modificar la BD activa."""
     destino=Path(destino)
     activa=Path(db.DB_PATH)
@@ -339,8 +339,12 @@ def exportar_presupuesto_bc3(pid,destino,usuario=None,*,permitir_mediciones_equi
         if usuario is not None:
             from core import comparar_presupuestos as C
             C._autorizar_proyectos_archivo(conn,usuario,(pid,))
-        if revision_mediciones_pzh and revision_mediciones_historicas:
+        if sum(bool(x) for x in (revision_mediciones_pzh,revision_mediciones_historicas,revision_acu_historicos))>1:
             raise ErrorExportacionBC3('Seleccione una sola modalidad de revisión.')
+        if revision_acu_historicos is True:
+            from core.bc3_revision_acu_historica import exportar_revision_acu_bc3_historica
+            exportar_revision_acu_bc3_historica(conn,pid,destino,confirmar=True)
+            return destino
         if revision_mediciones_historicas is True:
             from core.bc3_revision_historica import exportar_revision_bc3_historica
             exportar_revision_bc3_historica(conn,pid,destino,confirmar=True)

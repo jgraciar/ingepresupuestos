@@ -29,12 +29,18 @@ def main(argv=None):
     h=sub.add_parser('huella');h.add_argument('proyecto',type=int)
     o=sub.add_parser('exportar');o.add_argument('proyecto',type=int)
     o.add_argument('salida',type=Path);o.add_argument('--confirmar',action='store_true')
+    oa=sub.add_parser('exportar-acu');oa.add_argument('proyecto',type=int)
+    oa.add_argument('salida',type=Path);oa.add_argument('--confirmar',action='store_true')
+    ha=sub.add_parser('huella-acu');ha.add_argument('proyecto',type=int)
     r=sub.add_parser('aplicar');r.add_argument('proyecto',type=int)
     r.add_argument('revision',type=Path);r.add_argument('--sha256-actual',required=True)
     r.add_argument('--confirmar',action='store_true')
+    ra=sub.add_parser('aplicar-acu');ra.add_argument('proyecto',type=int)
+    ra.add_argument('revision',type=Path);ra.add_argument('--sha256-actual',required=True)
+    ra.add_argument('--confirmar',action='store_true')
     a=p.parse_args(argv)
     if not a.bd.is_file():p.error('Base de datos inexistente.')
-    if a.accion not in ('leer','huella') and not a.confirmar:p.error('La escritura requiere confirmación.')
+    if a.accion not in ('leer','huella','huella-acu') and not a.confirmar:p.error('La escritura requiere confirmación.')
     old=db.DB_PATH
     try:
         db.DB_PATH=str(a.bd.resolve())
@@ -55,6 +61,17 @@ def main(argv=None):
                     result={'sha256':hashlib.sha256(datos).hexdigest(),'bytes':len(datos)}
                 elif a.accion=='exportar':
                     result=exportar_revision_bc3_historica(c,a.proyecto,a.salida,confirmar=True)
+                elif a.accion=='exportar-acu':
+                    from core.bc3_revision_acu_historica import exportar_revision_acu_bc3_historica
+                    result=exportar_revision_acu_bc3_historica(c,a.proyecto,a.salida,confirmar=True)
+                elif a.accion=='huella-acu':
+                    from core.bc3_revision_acu_historica import generar_revision_acu_bc3_historica
+                    datos=generar_revision_acu_bc3_historica(c,a.proyecto)
+                    result={'sha256':hashlib.sha256(datos).hexdigest(),'bytes':len(datos)}
+                elif a.accion=='aplicar-acu':
+                    from core.bc3_revision_acu_historica import aplicar_revision_acu_bc3_historica
+                    result=aplicar_revision_acu_bc3_historica(c,a.proyecto,a.revision.read_bytes(),
+                             sha256_actual=a.sha256_actual,confirmar=True)
                 else:
                     result=aplicar_revision_bc3_historica(c,a.proyecto,a.revision.read_bytes(),
                              sha256_actual=a.sha256_actual,confirmar=True)

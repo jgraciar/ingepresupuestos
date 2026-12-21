@@ -40,7 +40,7 @@ def _filas(conn,sql,pid):
     return [dict(r) for r in conn.execute(sql,(pid,))]
 
 
-def _huella_estado(conn,pid):
+def _huella_estado(conn,pid,*,normalizar_acu=None):
     """Estado económico y de presupuesto, excepto medidas protegidas.
 
     Se incluyen análisis auxiliares, insumos y su naturaleza, archivos de
@@ -72,6 +72,17 @@ def _huella_estado(conn,pid):
     if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='bc3_acu_historicos'").fetchone():
         traza=_filas(conn,'SELECT * FROM bc3_acu_historicos WHERE proyecto_id=? ORDER BY partida_id',pid)
         if traza:estado['traza_acu_historicos']=traza
+    if normalizar_acu is not None:
+        # Solo restaura los tres valores modificables a los originales
+        # archivados. Todos los demás campos e identidades siguen entrando
+        # en la huella registrada al importar.
+        for p in estado['partidas']:
+            if p['id'] in normalizar_acu['precios_partida']:
+                p['precio_unitario']=normalizar_acu['precios_partida'][p['id']]
+        for a in estado['acu_items']:
+            if a['id'] in normalizar_acu['filas']:
+                original=normalizar_acu['filas'][a['id']]
+                a['cantidad']=original['cantidad'];a['precio']=original['precio']
     return _sha(json.dumps(estado,ensure_ascii=True,sort_keys=True,separators=(',',':'),allow_nan=False).encode('ascii'))
 
 
@@ -133,7 +144,7 @@ def _modelo_historico(raw,b,grupos):
     return SimpleNamespace(raiz=raiz,filas=tuple(filas))
 
 
-def _leer_proyecto(conn,pid):
+def _leer_proyecto(conn,pid,*,normalizar_acu=None,precios_actuales=None):
     if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(TABLA,)).fetchone():
         _error('Falta el estado de importación; reimporte el BC3 original en un proyecto nuevo.')
     h=conn.execute(f'SELECT sha256_fuente,huella_estado,version FROM {TABLA} WHERE proyecto_id=?',(pid,)).fetchone()
@@ -143,7 +154,7 @@ def _leer_proyecto(conn,pid):
         _error('La revisión requiere importes de dos decimales.')
     try:
         raw=leer_fuente_declarada(conn,pid)
-        if _sha(raw)!=h[0] or _huella_estado(conn,pid)!=h[1]:
+        if _sha(raw)!=h[0] or _huella_estado(conn,pid,normalizar_acu=normalizar_acu)!=h[1]:
             _error('Cambios fuera de las mediciones (precios, ACU, estructura o pie); no se exportarán.')
         b=_parsear_bc3(raw,'fuente.bc3')
         grupos=preparar_planillas_historicas(raw,b)
@@ -159,6 +170,8 @@ def _leer_proyecto(conn,pid):
                 _error('Tipo de partida o subpresupuesto distinto de la fuente.')
             por_id[i]=f
             if f.titulo:continue
+            if precios_actuales is not None and f.codigo in precios_actuales:
+                f.precio=precios_actuales[f.codigo]
             if D(str(p['precio_unitario']))!=f.precio:
                 _error('Precio declarado distinto de la fuente.')
             g=_leer_planilla_historica(conn,i,pid,grupos)
