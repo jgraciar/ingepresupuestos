@@ -1,0 +1,1175 @@
+{
+  "version": 1,
+  "codigo_base": "c57ba6535d61141249689e0c8dff32bcef73b6ca",
+  "codigo_indices": "8a4b5681b34d23b45adfc832b8076dbb887a03d3",
+  "alcance": "33 archivos de presupuesto, catálogo y una copia de seguridad; auditoría de nativos, persistencia de BC3 en SQLite temporal, sin importación nativa completa",
+  "artefactos_origen": [
+    17394525552,
+    17393638722,
+    17393268166
+  ],
+  "documentacion_contraste_pdf": {
+    "OB-1": 2139239.46,
+    "OB-2": 4744415.45
+  },
+  "muestras": [
+    {
+      "muestra": "M-2010",
+      "extension": ".prestoobra",
+      "sha256": "0479382423f1381e15271afb44db2f7f35252ca37226cfca1ac19466fed2e694",
+      "bytes": 26454270,
+      "familia10": {
+        "familia": 10,
+        "revision": 2,
+        "conceptos": 28784,
+        "pie": {
+          "gg": "13",
+          "bi": "6",
+          "iva_ejecucion": "16",
+          "iva_general": null
+        },
+        "campos_leidos": 28784,
+        "errores_campos": {}
+      }
+    },
+    {
+      "muestra": "M-2011",
+      "extension": ".bak",
+      "sha256": "4f976b1a83e19064d632a30a4768e911cd66835a8596dd6125c9afbffe4b997a",
+      "bytes": 19977882,
+      "pzh_tras_ampliacion": {
+        "identidades": 28901,
+        "codigos_distintos": 28901,
+        "conceptos_economicos_leidos": 28901,
+        "errores": {},
+        "precios": {
+          "precio_conciliado": 25246,
+          "ausente_frente_a_cero": 3655
+        },
+        "relaciones": "FormatoCYPInvalido: Directorio de relaciones incoherente.",
+        "contraste_estricto": {
+          "conciliado": 25244,
+          "ausente_frente_a_cero": 3655,
+          "identidad_no_conciliada": 2
+        },
+        "relaciones_auditoria_final": 100159,
+        "pie_leido": true
+      },
+      "registros_certificacion_lector_actual": {
+        "estado": "leido",
+        "datos": {
+          "por_fase": {},
+          "numericos_por_fase": {}
+        }
+      }
+    },
+    {
+      "muestra": "M-2011",
+      "extension": ".bc3",
+      "sha256": "400ab0bc828147dc556af5fe0b8d260bfc051dab666fb868a1affe29daa88056",
+      "bytes": 7634589,
+      "lectura_bc3": {
+        "conceptos": 28901,
+        "capitulos": 3655,
+        "relaciones": 100159,
+        "mediciones": 0,
+        "pem": 0.0,
+        "tipo": "",
+        "decimales_medicion": 2,
+        "decimales_linea": 2,
+        "pie": {
+          "ci": 0.0,
+          "gg": 0.0,
+          "bi": 0.0,
+          "baja": 0.0,
+          "iva": 0.0
+        }
+      },
+      "biblioteca": {
+        "n_conceptos": 28901,
+        "n_simples": 12542,
+        "n_acs_origen": 12664,
+        "n_creados": 12664,
+        "n_actualizados": 0,
+        "n_ignorados": 0,
+        "n_items": 71401,
+        "n_recursos_creados": 12653,
+        "n_cuadran": 12340,
+        "cu_persistidos": 12664,
+        "recursos_persistidos": 12653
+      }
+    },
+    {
+      "muestra": "M-2011",
+      "extension": ".pzh",
+      "sha256": "c03d5b43979e848a73a29f4809709628e3b8352b6524a58a3700854f7caf91b2",
+      "bytes": 19978237,
+      "pzh_tras_ampliacion": {
+        "identidades": 28901,
+        "codigos_distintos": 28901,
+        "conceptos_economicos_leidos": 28901,
+        "errores": {},
+        "precios": {
+          "precio_conciliado": 25246,
+          "ausente_frente_a_cero": 3655
+        },
+        "relaciones": "FormatoCYPInvalido: Directorio de relaciones incoherente.",
+        "contraste_estricto": {
+          "conciliado": 25246,
+          "ausente_frente_a_cero": 3655
+        },
+        "relaciones_auditoria_final": 100159,
+        "pie_leido": true
+      },
+      "registros_certificacion_lector_actual": {
+        "estado": "leido",
+        "datos": {
+          "por_fase": {},
+          "numericos_por_fase": {}
+        }
+      }
+    },
+    {
+      "muestra": "M-2016",
+      "extension": ".bc3",
+      "sha256": "1be54da570ab9b486b5eabba697ed4da65d2d665f3a9c93a7d60a3cbc1cba898",
+      "bytes": 8137865,
+      "lectura_bc3": {
+        "conceptos": 30822,
+        "capitulos": 3792,
+        "relaciones": 106299,
+        "mediciones": 0,
+        "pem": 0.0,
+        "tipo": "",
+        "decimales_medicion": 2,
+        "decimales_linea": 2,
+        "pie": {
+          "ci": 0.0,
+          "gg": 0.0,
+          "bi": 0.0,
+          "baja": 0.0,
+          "iva": 0.0
+        }
+      },
+      "biblioteca": {
+        "n_conceptos": 30822,
+        "n_simples": 13503,
+        "n_acs_origen": 13444,
+        "n_creados": 13444,
+        "n_actualizados": 0,
+        "n_ignorados": 0,
+        "n_items": 75672,
+        "n_recursos_creados": 13350,
+        "n_cuadran": 13170,
+        "cu_persistidos": 13444,
+        "recursos_persistidos": 13350
+      }
+    },
+    {
+      "muestra": "M-2016",
+      "extension": ".prestoobra",
+      "sha256": "5d26d12401510a5a6e2b75e1f4b0f82be35d9e7dc2acc732d9296acc33b6b63c",
+      "bytes": 28293576,
+      "familia10": {
+        "familia": 10,
+        "revision": 2,
+        "conceptos": 30823,
+        "pie": {
+          "gg": null,
+          "bi": null,
+          "iva_ejecucion": null,
+          "iva_general": null
+        },
+        "campos_leidos": 30823,
+        "errores_campos": {},
+        "contraste": {
+          "sin_bc3": 1,
+          "codigo": 30822,
+          "precio_0_ausente": 3827,
+          "precio_1_ausente": 17312,
+          "precio_0_igual": 26995,
+          "precio_1_igual": 13509,
+          "precio_1_diferente": 1
+        },
+        "precios_raiz_bc3": 0.0
+      }
+    },
+    {
+      "muestra": "M-A",
+      "extension": ".bc3",
+      "sha256": "48a40f87b65aa004d6ed57929bf9d25500b32ad6922384527178563cec9f95f6",
+      "bytes": 6997629,
+      "lectura_bc3": {
+        "conceptos": 27336,
+        "capitulos": 3585,
+        "relaciones": 81576,
+        "mediciones": 0,
+        "pem": 0.0,
+        "tipo": "",
+        "decimales_medicion": 2,
+        "decimales_linea": 2,
+        "pie": {
+          "ci": 3.0,
+          "gg": 0.0,
+          "bi": 0.0,
+          "baja": 0.0,
+          "iva": 0.0
+        }
+      },
+      "biblioteca": {
+        "n_conceptos": 27336,
+        "n_simples": 11783,
+        "n_acs_origen": 11931,
+        "n_creados": 11931,
+        "n_actualizados": 0,
+        "n_ignorados": 0,
+        "n_items": 54341,
+        "n_recursos_creados": 11904,
+        "n_cuadran": 11926,
+        "cu_persistidos": 11931,
+        "recursos_persistidos": 11904
+      }
+    },
+    {
+      "muestra": "M-A",
+      "extension": ".pzh",
+      "sha256": "413e41ca3a29053cc08b7c47d58047df42bc3520efc929c0577414c732650683",
+      "bytes": 16955109,
+      "pzh_tras_ampliacion": {
+        "identidades": 27336,
+        "codigos_distintos": 27336,
+        "conceptos_economicos_leidos": 27336,
+        "errores": {},
+        "precios": {
+          "precio_conciliado": 23751,
+          "ausente_frente_a_cero": 3585
+        },
+        "relaciones": "FormatoCYPInvalido: Directorio de relaciones incoherente.",
+        "contraste_estricto": {
+          "conciliado": 23751,
+          "ausente_frente_a_cero": 3585
+        },
+        "relaciones_auditoria_final": 81576,
+        "pie_leido": true
+      },
+      "registros_certificacion_lector_actual": {
+        "estado": "leido",
+        "datos": {
+          "por_fase": {},
+          "numericos_por_fase": {}
+        }
+      }
+    },
+    {
+      "muestra": "OB-1",
+      "extension": ".bc3",
+      "sha256": "3f5fb0a6312e5b66e50e4082100d746329e07489ff4d1318e39e2e84a81367ab",
+      "bytes": 105523,
+      "lectura_bc3": {
+        "conceptos": 369,
+        "capitulos": 50,
+        "relaciones": 480,
+        "mediciones": 197,
+        "pem": 2139239.46,
+        "tipo": "",
+        "decimales_medicion": 2,
+        "decimales_linea": 2,
+        "pie": {
+          "ci": 0.0,
+          "gg": 0.0,
+          "bi": 0.0,
+          "baja": 0.0,
+          "iva": 0.0
+        }
+      },
+      "vista_previa": {
+        "partidas": 174,
+        "capitulos": 38,
+        "acus": 174,
+        "recursos": 200,
+        "mediciones_conciliadas": 21,
+        "avisos": 24
+      },
+      "importacion_sqlite": {
+        "partidas_y_capitulos_persistidos": 212,
+        "pem_persistido": 2138231.86,
+        "diferencia_pem": -1007.6,
+        "avisos": 24
+      }
+    },
+    {
+      "muestra": "OB-1",
+      "extension": ".prestoobra",
+      "sha256": "c3732b7d9328c811300979b4b6151bea5ad93fa1baf77b59a6e0771d12a3888c",
+      "bytes": 314099,
+      "familia10": {
+        "familia": 10,
+        "revision": 0,
+        "conceptos": 419,
+        "pie": {
+          "gg": "13",
+          "bi": "6",
+          "iva_ejecucion": "16",
+          "iva_general": null
+        },
+        "campos_leidos": 418,
+        "errores_campos": {
+          "Índice de precio no contrastado.": 1
+        },
+        "contraste": {
+          "sin_bc3": 59,
+          "codigo": 359,
+          "precio_0_igual": 147,
+          "precio_1_ausente": 243,
+          "precio_0_diferente": 164,
+          "precio_1_diferente": 57,
+          "precio_1_igual": 59,
+          "precio_0_ausente": 48
+        },
+        "precios_raiz_bc3": 2139239.46
+      }
+    },
+    {
+      "muestra": "OB-2",
+      "extension": ".bc3",
+      "sha256": "7d9e698baa7c601db4e0c3a121df435e8f71bbf2a0b59e941dee84e9e28095fc",
+      "bytes": 140888,
+      "lectura_bc3": {
+        "conceptos": 424,
+        "capitulos": 45,
+        "relaciones": 562,
+        "mediciones": 282,
+        "pem": 4744415.45,
+        "tipo": "",
+        "decimales_medicion": 2,
+        "decimales_linea": 2,
+        "pie": {
+          "ci": 0.0,
+          "gg": 0.0,
+          "bi": 0.0,
+          "baja": 0.0,
+          "iva": 0.0
+        }
+      },
+      "vista_previa": {
+        "partidas": 202,
+        "capitulos": 33,
+        "acus": 202,
+        "recursos": 211,
+        "mediciones_conciliadas": 7,
+        "avisos": 31
+      },
+      "importacion_sqlite": {
+        "partidas_y_capitulos_persistidos": 235,
+        "pem_persistido": 4738080.81,
+        "diferencia_pem": -6334.64,
+        "avisos": 31
+      }
+    },
+    {
+      "muestra": "OB-2",
+      "extension": ".prestoobra",
+      "sha256": "fe449fd0154e59e0654a086269558f32ec12852a915d01116e503d176a2c2c3e",
+      "bytes": 369276,
+      "familia10": {
+        "familia": 10,
+        "revision": 0,
+        "conceptos": 431,
+        "pie": {
+          "gg": "13",
+          "bi": "6",
+          "iva_ejecucion": "16",
+          "iva_general": null
+        },
+        "campos_leidos": 431,
+        "errores_campos": {},
+        "contraste": {
+          "sin_bc3": 7,
+          "codigo": 424,
+          "precio_0_igual": 327,
+          "precio_1_ausente": 274,
+          "precio_1_diferente": 111,
+          "precio_1_igual": 39,
+          "precio_0_ausente": 97
+        },
+        "precios_raiz_bc3": 4744415.45
+      }
+    },
+    {
+      "muestra": "OB-2",
+      "extension": ".pzh",
+      "sha256": "dd5f413fe0952db717f2d8f0e233e1704f1a62164216e3aae8a15a938762d8af",
+      "bytes": 1025392,
+      "pzh_tras_ampliacion": {
+        "identidades": 424,
+        "codigos_distintos": 381,
+        "conceptos_economicos_leidos": 424,
+        "errores": {},
+        "precios": {
+          "precio_conciliado": 319,
+          "ausente_frente_a_cero": 45,
+          "ambiguo": 52,
+          "sin_bc3": 8
+        },
+        "relaciones": 562,
+        "contraste_estricto": {
+          "conciliado": 327,
+          "ausente_frente_a_cero": 97
+        },
+        "relaciones_auditoria_final": 562,
+        "pie_leido": false
+      },
+      "registros_certificacion_lector_actual": {
+        "estado": "leido",
+        "datos": {
+          "por_fase": {},
+          "numericos_por_fase": {}
+        }
+      }
+    },
+    {
+      "muestra": "OB-3",
+      "extension": ".bc3",
+      "sha256": "0de42491c7f143fde598959ca185c50876b0f4c3d96060fcc7f14f486d944d6b",
+      "bytes": 394382,
+      "lectura_bc3": {
+        "conceptos": 1102,
+        "capitulos": 35,
+        "relaciones": 1975,
+        "mediciones": 350,
+        "pem": 842818.85,
+        "tipo": "",
+        "decimales_medicion": 2,
+        "decimales_linea": 2,
+        "pie": {
+          "ci": 0.0,
+          "gg": 0.0,
+          "bi": 0.0,
+          "baja": 0.0,
+          "iva": 0.0
+        }
+      },
+      "vista_previa": {
+        "partidas": 350,
+        "capitulos": 34,
+        "acus": 350,
+        "recursos": 413,
+        "mediciones_conciliadas": 332,
+        "avisos": 2
+      },
+      "importacion_sqlite": {
+        "partidas_y_capitulos_persistidos": 384,
+        "pem_persistido": 842390.84,
+        "diferencia_pem": -428.01,
+        "avisos": 2
+      }
+    },
+    {
+      "muestra": "OB-3",
+      "extension": ".pzh",
+      "sha256": "6c8140e4e941954c62229c7b1ca46d1c35fcd15d69c9562b3a2919822fd3125e",
+      "bytes": 1130894,
+      "pzh_tras_ampliacion": {
+        "identidades": 1102,
+        "codigos_distintos": 1102,
+        "conceptos_economicos_leidos": 1102,
+        "errores": {},
+        "precios": {
+          "precio_conciliado": 1077,
+          "ausente_frente_a_cero": 4,
+          "precio_diferente": 21
+        },
+        "relaciones": "FormatoCYPInvalido: Directorio de relaciones incoherente.",
+        "contraste_estricto": {
+          "conciliado": 1077,
+          "ausente_frente_a_cero": 4,
+          "discrepancia": 21
+        },
+        "relaciones_auditoria_final": "Campo de relación no interpretado o truncado.",
+        "pie_leido": true
+      },
+      "registros_certificacion_lector_actual": {
+        "estado": "leido",
+        "datos": {
+          "por_fase": {},
+          "numericos_por_fase": {}
+        }
+      }
+    },
+    {
+      "muestra": "T-01",
+      "extension": ".bc3",
+      "sha256": "69c6674849e128b53c68827ef3f34fe1fce1299c2416ae867e951b0168d4ca52",
+      "bytes": 17156,
+      "lectura_bc3": {
+        "conceptos": 48,
+        "capitulos": 6,
+        "relaciones": 47,
+        "mediciones": 42,
+        "pem": 2765.68,
+        "tipo": "2",
+        "decimales_medicion": 2,
+        "decimales_linea": 2,
+        "pie": {
+          "ci": 0.0,
+          "gg": 0.0,
+          "bi": 0.0,
+          "baja": 0.0,
+          "iva": 10.0
+        }
+      },
+      "vista_previa": {
+        "partidas": 42,
+        "capitulos": 5,
+        "acus": 42,
+        "recursos": 42,
+        "mediciones_conciliadas": 0,
+        "avisos": 0
+      },
+      "importacion_sqlite": {
+        "partidas_y_capitulos_persistidos": 47,
+        "pem_persistido": 2765.68,
+        "diferencia_pem": 0.0,
+        "avisos": 0
+      }
+    },
+    {
+      "muestra": "T-01",
+      "extension": ".presto",
+      "sha256": "e5a9913582f6408f9175268c72a3efc9e65f1e01281f09993c4de82482146cbf",
+      "bytes": 250699,
+      "componentes": {
+        "indice": {
+          "estado": "leido",
+          "datos": {
+            "familia": 12,
+            "revision": 9,
+            "conceptos": 60
+          }
+        }
+      },
+      "componentes_leidos": [
+        "indice",
+        "pie",
+        "fases"
+      ],
+      "contraste": {
+        "registros": 60,
+        "identidades": {
+          "sin_bc3": 12,
+          "codigo_y_textos": 48
+        },
+        "fechas": {
+          "coincide": 48
+        },
+        "fechas_codigo_y_textos": {
+          "coincide": 48
+        }
+      }
+    },
+    {
+      "muestra": "T-02",
+      "extension": ".bc3",
+      "sha256": "cffd80d8cca04927b21abee9293f2b4532f37299067b671a3cf9a5e25c87d77b",
+      "bytes": 10309,
+      "lectura_bc3": {
+        "conceptos": 24,
+        "capitulos": 4,
+        "relaciones": 23,
+        "mediciones": 20,
+        "pem": 924.0,
+        "tipo": "2",
+        "decimales_medicion": 2,
+        "decimales_linea": 2,
+        "pie": {
+          "ci": 0.0,
+          "gg": 0.0,
+          "bi": 0.0,
+          "baja": 0.0,
+          "iva": 10.0
+        }
+      },
+      "vista_previa": {
+        "partidas": 20,
+        "capitulos": 3,
+        "acus": 20,
+        "recursos": 20,
+        "mediciones_conciliadas": 0,
+        "avisos": 0
+      },
+      "importacion_sqlite": {
+        "partidas_y_capitulos_persistidos": 23,
+        "pem_persistido": 924.0,
+        "diferencia_pem": 0.0,
+        "avisos": 0
+      }
+    },
+    {
+      "muestra": "T-02",
+      "extension": ".presto",
+      "sha256": "1e52b38860108899603339d0d76bc0d24c7bc5a98f89701890e85d54f1966253",
+      "bytes": 236565,
+      "componentes": {
+        "indice": {
+          "estado": "leido",
+          "datos": {
+            "familia": 12,
+            "revision": 9,
+            "conceptos": 36
+          }
+        }
+      },
+      "componentes_leidos": [
+        "indice",
+        "pie",
+        "fases"
+      ],
+      "contraste": {
+        "registros": 36,
+        "identidades": {
+          "sin_bc3": 12,
+          "codigo_y_textos": 24
+        },
+        "fechas": {
+          "coincide": 24
+        },
+        "fechas_codigo_y_textos": {
+          "coincide": 24
+        }
+      }
+    },
+    {
+      "muestra": "T-03",
+      "extension": ".bc3",
+      "sha256": "03a79bf286c0da478bedae0779251251ec8283b1b6a265900808f99e1b237f1f",
+      "bytes": 13453,
+      "lectura_bc3": {
+        "conceptos": 40,
+        "capitulos": 2,
+        "relaciones": 39,
+        "mediciones": 38,
+        "pem": 1053.14,
+        "tipo": "2",
+        "decimales_medicion": 2,
+        "decimales_linea": 2,
+        "pie": {
+          "ci": 0.0,
+          "gg": 0.0,
+          "bi": 0.0,
+          "baja": 0.0,
+          "iva": 10.0
+        }
+      },
+      "vista_previa": {
+        "partidas": 38,
+        "capitulos": 1,
+        "acus": 38,
+        "recursos": 38,
+        "mediciones_conciliadas": 0,
+        "avisos": 0
+      },
+      "importacion_sqlite": {
+        "partidas_y_capitulos_persistidos": 39,
+        "pem_persistido": 1053.14,
+        "diferencia_pem": 0.0,
+        "avisos": 0
+      }
+    },
+    {
+      "muestra": "T-03",
+      "extension": ".presto",
+      "sha256": "738a934158fbd1fd38ddbbb66b985c60a7b5937db48c541ffb1ea7bbc483f07b",
+      "bytes": 246381,
+      "componentes": {
+        "indice": {
+          "estado": "leido",
+          "datos": {
+            "familia": 12,
+            "revision": 9,
+            "conceptos": 52
+          }
+        },
+        "pie": {
+          "estado": "no_contrastado",
+          "error": "Directorio incoherente."
+        },
+        "fases": {
+          "estado": "no_contrastado",
+          "error": "Directorio incoherente."
+        }
+      },
+      "componentes_leidos": [
+        "indice"
+      ],
+      "contraste": {
+        "registros": 52,
+        "identidades": {
+          "sin_bc3": 12,
+          "codigo_y_textos": 40
+        },
+        "fechas": {
+          "coincide": 40
+        },
+        "fechas_codigo_y_textos": {
+          "coincide": 40
+        }
+      }
+    },
+    {
+      "muestra": "T-04",
+      "extension": ".bc3",
+      "sha256": "0c1c4e1f22804fe3844282e139b5f92cb06be432637326fca64c83b34b18f8e3",
+      "bytes": 14311,
+      "lectura_bc3": {
+        "conceptos": 47,
+        "capitulos": 2,
+        "relaciones": 46,
+        "mediciones": 45,
+        "pem": 789.31,
+        "tipo": "2",
+        "decimales_medicion": 2,
+        "decimales_linea": 2,
+        "pie": {
+          "ci": 0.0,
+          "gg": 0.0,
+          "bi": 0.0,
+          "baja": 0.0,
+          "iva": 10.0
+        }
+      },
+      "vista_previa": {
+        "partidas": 45,
+        "capitulos": 1,
+        "acus": 45,
+        "recursos": 44,
+        "mediciones_conciliadas": 0,
+        "avisos": 0
+      },
+      "importacion_sqlite": {
+        "partidas_y_capitulos_persistidos": 46,
+        "pem_persistido": 789.31,
+        "diferencia_pem": 0.0,
+        "avisos": 0
+      }
+    },
+    {
+      "muestra": "T-04",
+      "extension": ".presto",
+      "sha256": "3fcdaba72c049f96c05b00feda290ba928ed31df6ac984625ce8cb3e364d607f",
+      "bytes": 249681,
+      "componentes": {
+        "indice": {
+          "estado": "leido",
+          "datos": {
+            "familia": 12,
+            "revision": 9,
+            "conceptos": 59
+          }
+        },
+        "pie": {
+          "estado": "no_contrastado",
+          "error": "Directorio incoherente."
+        },
+        "fases": {
+          "estado": "no_contrastado",
+          "error": "Directorio incoherente."
+        }
+      },
+      "componentes_leidos": [
+        "indice"
+      ],
+      "contraste": {
+        "registros": 59,
+        "identidades": {
+          "sin_bc3": 12,
+          "codigo_y_textos": 47
+        },
+        "fechas": {
+          "coincide": 47
+        },
+        "fechas_codigo_y_textos": {
+          "coincide": 47
+        }
+      }
+    },
+    {
+      "muestra": "T-05",
+      "extension": ".bc3",
+      "sha256": "0752c2a15ec0d5bb7032e74237ae074775c0f622c078895b2d09378440cf7401",
+      "bytes": 13928,
+      "lectura_bc3": {
+        "conceptos": 36,
+        "capitulos": 2,
+        "relaciones": 35,
+        "mediciones": 34,
+        "pem": 931.45,
+        "tipo": "2",
+        "decimales_medicion": 2,
+        "decimales_linea": 2,
+        "pie": {
+          "ci": 0.0,
+          "gg": 0.0,
+          "bi": 0.0,
+          "baja": 0.0,
+          "iva": 10.0
+        }
+      },
+      "vista_previa": {
+        "partidas": 34,
+        "capitulos": 1,
+        "acus": 34,
+        "recursos": 34,
+        "mediciones_conciliadas": 0,
+        "avisos": 0
+      },
+      "importacion_sqlite": {
+        "partidas_y_capitulos_persistidos": 35,
+        "pem_persistido": 931.45,
+        "diferencia_pem": 0.0,
+        "avisos": 0
+      }
+    },
+    {
+      "muestra": "T-05",
+      "extension": ".presto",
+      "sha256": "ba21a144249f8f116de04e8b48785eef0a277b3f3082478127b49cfb03eac294",
+      "bytes": 244950,
+      "componentes": {
+        "indice": {
+          "estado": "leido",
+          "datos": {
+            "familia": 12,
+            "revision": 9,
+            "conceptos": 48
+          }
+        }
+      },
+      "componentes_leidos": [
+        "indice",
+        "pie",
+        "fases"
+      ],
+      "contraste": {
+        "registros": 48,
+        "identidades": {
+          "sin_bc3": 12,
+          "codigo_y_textos": 36
+        },
+        "fechas": {
+          "coincide": 36
+        },
+        "fechas_codigo_y_textos": {
+          "coincide": 36
+        }
+      }
+    },
+    {
+      "muestra": "T-06",
+      "extension": ".bc3",
+      "sha256": "45937ef3813b6019af4f60ebe3c94a9e873b02ab10ba6d1862acd32425a319fc",
+      "bytes": 9791,
+      "lectura_bc3": {
+        "conceptos": 30,
+        "capitulos": 4,
+        "relaciones": 29,
+        "mediciones": 26,
+        "pem": 917.35,
+        "tipo": "2",
+        "decimales_medicion": 2,
+        "decimales_linea": 2,
+        "pie": {
+          "ci": 0.0,
+          "gg": 0.0,
+          "bi": 0.0,
+          "baja": 0.0,
+          "iva": 10.0
+        }
+      },
+      "vista_previa": {
+        "partidas": 26,
+        "capitulos": 3,
+        "acus": 26,
+        "recursos": 26,
+        "mediciones_conciliadas": 0,
+        "avisos": 0
+      },
+      "importacion_sqlite": {
+        "partidas_y_capitulos_persistidos": 29,
+        "pem_persistido": 917.35,
+        "diferencia_pem": 0.0,
+        "avisos": 0
+      }
+    },
+    {
+      "muestra": "T-06",
+      "extension": ".presto",
+      "sha256": "4c39a58b912cc105815d3074128a467ac095cc2d3dc38b91eb5479d895ae4022",
+      "bytes": 239212,
+      "componentes": {
+        "indice": {
+          "estado": "leido",
+          "datos": {
+            "familia": 12,
+            "revision": 9,
+            "conceptos": 42
+          }
+        },
+        "pie": {
+          "estado": "no_contrastado",
+          "error": "Directorio incoherente."
+        },
+        "fases": {
+          "estado": "no_contrastado",
+          "error": "Directorio incoherente."
+        }
+      },
+      "componentes_leidos": [
+        "indice"
+      ],
+      "contraste": {
+        "registros": 42,
+        "identidades": {
+          "sin_bc3": 12,
+          "codigo_y_textos": 30
+        },
+        "fechas": {
+          "coincide": 30
+        },
+        "fechas_codigo_y_textos": {
+          "coincide": 30
+        }
+      }
+    },
+    {
+      "muestra": "T-07",
+      "extension": ".bc3",
+      "sha256": "0cf6e0ed0197c2bc045944d2325592f95471b43b0f92626c785b7a6ae1a51c61",
+      "bytes": 7579,
+      "lectura_bc3": {
+        "conceptos": 24,
+        "capitulos": 2,
+        "relaciones": 23,
+        "mediciones": 22,
+        "pem": 88.94,
+        "tipo": "2",
+        "decimales_medicion": 2,
+        "decimales_linea": 2,
+        "pie": {
+          "ci": 0.0,
+          "gg": 0.0,
+          "bi": 0.0,
+          "baja": 0.0,
+          "iva": 10.0
+        }
+      },
+      "vista_previa": {
+        "partidas": 22,
+        "capitulos": 1,
+        "acus": 22,
+        "recursos": 22,
+        "mediciones_conciliadas": 0,
+        "avisos": 0
+      },
+      "importacion_sqlite": {
+        "partidas_y_capitulos_persistidos": 23,
+        "pem_persistido": 88.94,
+        "diferencia_pem": 0.0,
+        "avisos": 0
+      }
+    },
+    {
+      "muestra": "T-07",
+      "extension": ".presto",
+      "sha256": "2f60adc2fe178bbaf17aa88bbbd96ce6ae96a4001f63129882fb442a3f754515",
+      "bytes": 235662,
+      "componentes": {
+        "indice": {
+          "estado": "leido",
+          "datos": {
+            "familia": 12,
+            "revision": 9,
+            "conceptos": 36
+          }
+        },
+        "pie": {
+          "estado": "no_contrastado",
+          "error": "Directorio incoherente."
+        },
+        "fases": {
+          "estado": "no_contrastado",
+          "error": "Directorio incoherente."
+        }
+      },
+      "componentes_leidos": [
+        "indice"
+      ],
+      "contraste": {
+        "registros": 36,
+        "identidades": {
+          "sin_bc3": 12,
+          "codigo_y_textos": 24
+        },
+        "fechas": {
+          "coincide": 24
+        },
+        "fechas_codigo_y_textos": {
+          "coincide": 24
+        }
+      }
+    },
+    {
+      "muestra": "T-08",
+      "extension": ".bc3",
+      "sha256": "ced2f3874402527a46698bca28b8d681931458b7a846173a7d96a09098421fb8",
+      "bytes": 25007,
+      "lectura_bc3": {
+        "conceptos": 70,
+        "capitulos": 2,
+        "relaciones": 69,
+        "mediciones": 68,
+        "pem": 1075.03,
+        "tipo": "2",
+        "decimales_medicion": 2,
+        "decimales_linea": 2,
+        "pie": {
+          "ci": 0.0,
+          "gg": 0.0,
+          "bi": 0.0,
+          "baja": 0.0,
+          "iva": 10.0
+        }
+      },
+      "vista_previa": {
+        "partidas": 68,
+        "capitulos": 1,
+        "acus": 68,
+        "recursos": 68,
+        "mediciones_conciliadas": 0,
+        "avisos": 0
+      },
+      "importacion_sqlite": {
+        "partidas_y_capitulos_persistidos": 69,
+        "pem_persistido": 1075.03,
+        "diferencia_pem": 0.0,
+        "avisos": 0
+      }
+    },
+    {
+      "muestra": "T-08",
+      "extension": ".presto",
+      "sha256": "ff8d7f5f245b7de9ef83e712eb2f248648c6756be9cdb510b2ee7d29ddb1efbf",
+      "bytes": 265921,
+      "componentes": {
+        "indice": {
+          "estado": "leido",
+          "datos": {
+            "familia": 12,
+            "revision": 9,
+            "conceptos": 82
+          }
+        },
+        "pie": {
+          "estado": "no_contrastado",
+          "error": "Directorio incoherente."
+        },
+        "fases": {
+          "estado": "no_contrastado",
+          "error": "Directorio incoherente."
+        }
+      },
+      "componentes_leidos": [
+        "indice"
+      ],
+      "contraste": {
+        "registros": 82,
+        "identidades": {
+          "sin_bc3": 12,
+          "codigo_y_textos": 70
+        },
+        "fechas": {
+          "coincide": 70
+        },
+        "fechas_codigo_y_textos": {
+          "coincide": 70
+        }
+      }
+    },
+    {
+      "muestra": "T-09",
+      "extension": ".bc3",
+      "sha256": "3cc059d7a483127803c6f882d39d670b6b3262453a5323d92da11074079c5125",
+      "bytes": 3089,
+      "lectura_bc3": {
+        "conceptos": 10,
+        "capitulos": 2,
+        "relaciones": 9,
+        "mediciones": 8,
+        "pem": 192.38,
+        "tipo": "2",
+        "decimales_medicion": 2,
+        "decimales_linea": 2,
+        "pie": {
+          "ci": 0.0,
+          "gg": 0.0,
+          "bi": 0.0,
+          "baja": 0.0,
+          "iva": 10.0
+        }
+      },
+      "vista_previa": {
+        "partidas": 8,
+        "capitulos": 1,
+        "acus": 8,
+        "recursos": 8,
+        "mediciones_conciliadas": 0,
+        "avisos": 0
+      },
+      "importacion_sqlite": {
+        "partidas_y_capitulos_persistidos": 9,
+        "pem_persistido": 192.38,
+        "diferencia_pem": 0.0,
+        "avisos": 0
+      }
+    },
+    {
+      "muestra": "T-09",
+      "extension": ".presto",
+      "sha256": "c9a353277edad036756df57994bee9cdc2b74125789d36579148443c5626d999",
+      "bytes": 226775,
+      "componentes": {
+        "indice": {
+          "estado": "leido",
+          "datos": {
+            "familia": 12,
+            "revision": 9,
+            "conceptos": 22
+          }
+        },
+        "pie": {
+          "estado": "no_contrastado",
+          "error": "Directorio incoherente."
+        },
+        "fases": {
+          "estado": "no_contrastado",
+          "error": "Directorio incoherente."
+        }
+      },
+      "componentes_leidos": [
+        "indice"
+      ],
+      "contraste": {
+        "registros": 22,
+        "identidades": {
+          "sin_bc3": 12,
+          "codigo_y_textos": 10
+        },
+        "fechas": {
+          "coincide": 10
+        },
+        "fechas_codigo_y_textos": {
+          "coincide": 10
+        }
+      }
+    }
+  ]
+}
