@@ -27,22 +27,30 @@ def decimal_texto(valor, separador='.'):
 
 def datos_planilla(conn, partida_id):
     """Verifica el estado persistido antes de producir cualquier informe."""
+    g=None
+    historica=False
     if (conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='planillas_nativas_pzh'").fetchone()
         and conn.execute("SELECT 1 FROM planillas_nativas_pzh WHERE partida_id=?",(partida_id,)).fetchone()):
         from core.planilla_nativa_pzh import leer_planilla_pzh
         g=leer_planilla_pzh(conn,partida_id)
+    elif (conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='planillas_historicas_bc3'").fetchone()
+        and conn.execute("SELECT 1 FROM planillas_historicas_bc3 WHERE partida_id=?",(partida_id,)).fetchone()):
+        from core.planilla_historica_bc3 import leer_planilla_historica
+        g=leer_planilla_historica(conn,partida_id)
+        historica=True
+    if g is not None:
         filas=[]
         for o,f in zip(g['origen']['filas'],g['actual']['filas']):
             nota=('Subtotal de bloque (informativo): '+decimal_texto(f['subtotal'])
                   if f['indicador']==2 else '')
             if f['indicador']==2 and o['subtotal_origen'] is None:
-                nota+=' (sin valor guardado en origen)'
+                nota+=' (calculado a partir del BC3)' if historica else ' (sin valor guardado en origen)'
             if f['dimensiones'][0] is None and any(x is not None for x in f['dimensiones'][1:]):
                 nota+=(' · ' if nota else '')+'Sin unidades: aporta 0'
             filas.append((str(f['identificador'])+(' / subtotal' if f['indicador']==2 else ''),
                 bytes.fromhex(f['comentario_hex']).decode('cp1252'),nota,
                 *f['dimensiones'],f['parcial']))
-        return {'filas':filas,'total':g['actual']['total'],'precision':g['precision'],'version':g['version'],'tipo_planilla':'PZH'}
+        return {'filas':filas,'total':g['actual']['total'],'precision':g['precision'],'version':g['version'],'tipo_planilla':'BC3 histórico' if historica else 'PZH'}
     g = leer_planilla_ole(conn, partida_id)
     filas = []
     for f in g['actual']['filas']:
@@ -113,8 +121,8 @@ def hoja_nativa(wb, proyecto, partidas, subnombres=None):
         banda(f"{p['item'] or ''}   {p['descripcion'] or ''}")
         banda(f"Unidad: {p['unidad'] or '—'} · Precisión de parciales: "
               f"{g['precision']} decimales · Versión: {g['version']}", 9, True)
-        cabeceras=CABECERAS_PZH if g.get('tipo_planilla')=='PZH' else CABECERAS
-        if g.get('tipo_planilla')=='PZH':banda(NOTA_PZH,9,True)
+        cabeceras=CABECERAS_PZH if g.get('tipo_planilla') in ('PZH','BC3 histórico') else CABECERAS
+        if g.get('tipo_planilla') in ('PZH','BC3 histórico'):banda(NOTA_PZH,9,True)
         for i, h in enumerate(cabeceras, 1):
             c = ws.cell(r, i, h)
             c.font = Font(name='Inter', size=10, bold=True, color='FFFFFF')
@@ -147,7 +155,7 @@ def hoja_nativa(wb, proyecto, partidas, subnombres=None):
 def tabla_html(g, unidad='', separador='.'):
     """Tabla para el informe HTML; no reevalúa ni redondea por filas."""
     widths = (9, 20, 20, 10, 10, 10, 10, 11)
-    pzh=g.get('tipo_planilla')=='PZH'
+    pzh=g.get('tipo_planilla') in ('PZH','BC3 histórico')
     cabeceras=CABECERAS_PZH if pzh else CABECERAS
     encabezado = ''.join(f'<th width="{w}%">{h}</th>'
                          for w, h in zip(widths, cabeceras))

@@ -84,6 +84,9 @@ def copiar_mediciones_nativas(src, dst, pid_origen, map_partida, *,
     if (src.execute(f"SELECT 1 FROM {esquema}.sqlite_master WHERE type='table' AND name='planillas_nativas_pzh'").fetchone()
         and src.execute(f'SELECT 1 FROM {esquema}.planillas_nativas_pzh n JOIN {esquema}.partidas p ON p.id=n.partida_id WHERE p.proyecto_id=?',(pid_origen,)).fetchone()):
         raise ValueError('Traslado selectivo PZH no implementado; conserve la base SQLite íntegra.')
+    if (src.execute(f"SELECT 1 FROM {esquema}.sqlite_master WHERE type='table' AND name='planillas_historicas_bc3'").fetchone()
+        and src.execute(f'SELECT 1 FROM {esquema}.planillas_historicas_bc3 n JOIN {esquema}.partidas p ON p.id=n.partida_id WHERE p.proyecto_id=?',(pid_origen,)).fetchone()):
+        raise ValueError('Traslado selectivo BC3 histórico no implementado; conserve la base SQLite íntegra.')
     if not src.execute(f'''SELECT 1 FROM {esquema}.sqlite_master
         WHERE type='table' AND name='planillas_nativas_ole' ''').fetchone():
         return 0

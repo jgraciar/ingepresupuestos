@@ -95,6 +95,19 @@ class RevisionReal(unittest.TestCase):
         info,partidas,acus,rec,met=import_bc3_presupuesto(str(ruta),a,politica_precios='declarados')
         self.assertEqual(info['bc3_conciliacion_declarada']['pem_centimos'],84285483)
         self.assertEqual(len(partidas),384)
+        # Importación autónoma de la revisión: no necesita abrir el PZH ni
+        # enlazar sus datos nativos. Marcas, ausencias y valores sobreviven.
+        from core.bc3_importer import guardar_presupuesto_bc3
+        from core.planilla_historica_bc3 import leer_planilla_historica
+        pid3,_,info3=guardar_presupuesto_bc3(str(ruta),politica_precios='declarados',
+                                              mediciones_historicas=True)
+        self.assertEqual(info3['bc3_conciliacion_declarada']['pem_centimos'],84285483)
+        regs=c.execute('SELECT partida_id,actual_json FROM planillas_historicas_bc3 WHERE proyecto_id=? ORDER BY partida_id',(pid3,)).fetchall()
+        import json
+        self.assertEqual(len(regs),350)
+        self.assertEqual(sum(len(json.loads(x['actual_json'])['filas']) for x in regs),1255)
+        self.assertEqual(sum(f['indicador']==2 for x in regs for f in json.loads(x['actual_json'])['filas']),47)
+        self.assertEqual(D(leer_planilla_historica(c,regs[0]['partida_id'])['actual']['total']),D(36))
         # Reimportar al PZH completo: conserva incluso los IDs nativos.
         pid2=self.nuevo()
         _,_,m2=recuperar_fuentes_pzh_declarado(c,pid2)

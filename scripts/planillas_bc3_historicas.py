@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Importar y editar mediciones de la variante histórica BC3 contrastada."""
+import argparse
+from contextlib import closing
+import json
+from pathlib import Path
+import sqlite3
+
+from core import database as db
+from core.bc3_importer import Bc3Error, guardar_presupuesto_bc3
+from core.planilla_historica_bc3 import leer_planilla_historica, guardar_ediciones_planilla_historica
+
+
+def main(argv=None):
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('bd',type=Path,help='Base existente e inicializada')
+    sub=p.add_subparsers(dest='accion',required=True)
+    i=sub.add_parser('importar')
+    i.add_argument('bc3',type=Path);i.add_argument('--confirmar',action='store_true')
+    l=sub.add_parser('leer');l.add_argument('partida',type=int)
+    e=sub.add_parser('editar');e.add_argument('partida',type=int)
+    e.add_argument('ediciones',type=Path,help='Archivo JSON con lista de cambios')
+    e.add_argument('--version',type=int,required=True)
+    e.add_argument('--confirmar',action='store_true')
+    a=p.parse_args(argv)
+    if not a.bd.is_file():p.error('Base de datos inexistente.')
+    if a.accion!='leer' and not a.confirmar:p.error('La escritura requiere confirmación.')
+    old=db.DB_PATH
+    try:
+        db.DB_PATH=str(a.bd.resolve())
+        if a.accion=='importar':
+            pid,res,info=guardar_presupuesto_bc3(str(a.bc3),politica_precios='declarados',mediciones_historicas=True)
+            result={'proyecto_id':pid,'resumen':res,'pem_centimos':info['bc3_conciliacion_declarada']['pem_centimos'],
+                    'planillas':len(info['bc3_planillas_historicas'])}
+        else:
+            with closing(db.get_db()) as c, c:
+                if a.accion=='leer':
+                    c.execute('BEGIN')
+                    result=leer_planilla_historica(c,a.partida)
+                else:
+                    result=guardar_ediciones_planilla_historica(c,a.partida,
+                            json.loads(a.ediciones.read_text(encoding='utf-8')),version=a.version)
+        print(json.dumps(result,ensure_ascii=False,indent=2))
+    except (Bc3Error,ValueError,OSError,sqlite3.Error) as exc:
+        p.exit(1,f'Operación no realizada: {exc}\n')
+    finally:
+        db.DB_PATH=old
+
+
+if __name__=='__main__':main()

@@ -852,7 +852,7 @@ def _fmt(v: float) -> str:
 # ── Presupuesto → proyecto ───────────────────────────────────────────────────
 
 def import_bc3_presupuesto(ruta: str, bc3: dict | None = None, *,
-                           politica_precios='recalculados'):
+                           politica_precios='recalculados', _planillas_historicas=None):
     """Devuelve ``(info, partidas, acus, recursos, metrados)`` como los demás
     importadores, listo para `importer.guardar_importacion`.
 
@@ -876,6 +876,10 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None, *,
     if politica_precios not in ('recalculados', 'declarados'):
         raise Bc3Error('Política de precios BC3 desconocida.')
     bc3 = bc3 or leer_bc3(ruta)
+    if _planillas_historicas is not None and politica_precios!='declarados':
+        raise Bc3Error('Las planillas históricas requieren precios declarados.')
+    historicas = {}
+    parejas_historicas = set()
     if politica_precios == 'declarados':
         from core.bc3_precios_declarados import validar_estructura
         validar_estructura(bc3)
@@ -1051,6 +1055,18 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None, *,
                           "todos los rendimientos del desglose son cero.")
         for it in items:
             recursos_uniq.setdefault(_clave_recurso(it), it)
+        if _planillas_historicas is not None:
+            from decimal import Decimal as D
+            from core.planilla_nativa_pzh import _recalcular
+            par=(padre,cod)
+            g=_planillas_historicas.get(par)
+            if (g is None or par in parejas_historicas or list(ruta_pos)!=g['posicion']
+                or D(str(metrado))!=D(_recalcular(g['filas'])['total'])):
+                raise Bc3Error(f'{item}: relación de medición histórica no conciliada.')
+            parejas_historicas.add(par)
+            historicas[item]=g
+            n_med_ok += 1
+            return
         m = medicion(padre, cod, ruta_pos)
         if m and m['lineas']:
             filas = filas_medicion(m['lineas'], decimales=dsp)
@@ -1133,6 +1149,10 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None, *,
         k += 1
         emitir(h, raiz or '', fa, re_, '', k, 1, (j,), frozenset())
 
+    if _planillas_historicas is not None:
+        if parejas_historicas!=set(_planillas_historicas):
+            raise Bc3Error('Mediciones históricas fuera de la jerarquía importada.')
+        avisos.append(f'{len(historicas)} planillas históricas conciliadas; edición protegida.')
     if n_med_desc:
         avisos.append(f"{n_med_desc} mediciones cuyo desglose no suma el "
                       "metrado del capítulo: se importó el metrado sin desglose.")
@@ -1202,6 +1222,7 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None, *,
         'bc3_decimales_medicion': dm,
         'bc3_decimales_linea_medicion': dsp,
         'bc3_mediciones_nativas_equivalentes': equivalentes_nativas,
+        'bc3_planillas_historicas': historicas,
         'bc3_precios_sin_desglose_utilizable': [
             p['item'] for p in partidas if not p['es_titulo']
             and calc.descomposicion_sin_rendimientos(p['codigo_bc3'])],
@@ -1337,9 +1358,14 @@ def _guardar_auxiliares_bc3(conn, pid, info, acus):
     info['bc3_auxiliares_enlaces_no_resueltos'] = no_enlazados
 
 
-def guardar_presupuesto_bc3(ruta: str, *, politica_precios='recalculados') -> tuple[int, str, dict]:
+def guardar_presupuesto_bc3(ruta: str, *, politica_precios='recalculados', mediciones_historicas=False) -> tuple[int, str, dict]:
     """Importa un presupuesto BC3 como proyecto. Devuelve
     ``(pid, resumen, info)``.
+
+    Con `politica_precios='declarados', mediciones_historicas=True` se
+    activa únicamente la variante Presto 8.8/2002 contrastada en toda la
+    jerarquía. Conserva todas las filas y marcas mediante planillas
+    protegidas y su fuente BC3; no requiere el archivo PZH.
 
     Guarda por `guardar_importacion` (numeración, sub-presupuestos,
     normalización de precios y enriquecimiento de la biblioteca, igual que
@@ -1352,8 +1378,14 @@ def guardar_presupuesto_bc3(ruta: str, *, politica_precios='recalculados') -> tu
     from core.database import get_db, get_decimales_metrado, get_decimales_ppto
     raw, nombre = _leer_bytes(ruta)
     bc3 = _parsear_bc3(raw,nombre)
+    planillas=None
+    if mediciones_historicas:
+        if politica_precios!='declarados':
+            raise Bc3Error('Las mediciones históricas requieren la política declarada.')
+        from core.planilla_historica_bc3 import preparar_planillas_historicas
+        planillas=preparar_planillas_historicas(raw,bc3)
     info, partidas, acus, recursos, metrados = import_bc3_presupuesto(
-        ruta, bc3, politica_precios=politica_precios)
+        ruta, bc3, politica_precios=politica_precios, _planillas_historicas=planillas)
     if info.get('bc3_mediciones_nativas_equivalentes'):
         necesaria = max(info['bc3_decimales_medicion'],info['bc3_decimales_linea_medicion'])
         if get_decimales_metrado()<necesaria:
@@ -1389,11 +1421,18 @@ def guardar_presupuesto_bc3(ruta: str, *, politica_precios='recalculados') -> tu
         if politica_precios == 'declarados':
             from core.bc3_precios_declarados import persistir_y_verificar
             persistir_y_verificar(conn,pid,mapa,info,acus,raw,nombre)
+            if planillas is not None:
+                from core.planilla_historica_bc3 import activar_planillas_historicas
+                activar_planillas_historicas(conn,pid,mapa,info['bc3_planillas_historicas'])
+                from core.database import calcular_totales
+                from core.bc3_precios_declarados import _centimos
+                if _centimos(calcular_totales(pid,conn=conn)[1]['cd'])!=info['bc3_conciliacion_declarada']['pem_centimos']:
+                    raise Bc3Error('PEM distinto tras activar las planillas históricas.')
     n_part = sum(1 for p in partidas if not p['es_titulo'])
     partes = [f"{n_part} partidas", f"{len(acus)} ACUs",
               f"{len(recursos)} insumos"]
-    if metrados:
-        partes.append(f"{len(metrados)} partidas con mediciones")
+    if metrados or planillas is not None:
+        partes.append(f"{info['bc3_metrados_desglosados']} partidas con mediciones")
     if info.get('bc3_auxiliares_guardados'):
         partes.append(f"{info['bc3_auxiliares_guardados']} auxiliares")
     resumen = "  ·  ".join(partes)

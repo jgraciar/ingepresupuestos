@@ -45,7 +45,7 @@ def precisiones_metrado_nativas(conn) -> dict[int, int]:
     Las partidas ordinarias siguen usando exclusivamente el ajuste global.
     """
     resultado={}
-    for tabla in ('planillas_nativas_ole','planillas_nativas_pzh'):
+    for tabla in ('planillas_nativas_ole','planillas_nativas_pzh','planillas_historicas_bc3'):
         if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(tabla,)).fetchone():
             for r in conn.execute(f'SELECT partida_id,precision FROM {tabla}'):
                 if r[0] in resultado:

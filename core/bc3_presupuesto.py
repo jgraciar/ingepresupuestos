@@ -104,6 +104,9 @@ def _modelo_presupuesto(conn, pid, *, permitir_mediciones_equivalentes=False):
     if (conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='planillas_nativas_pzh'").fetchone()
         and conn.execute('SELECT 1 FROM planillas_nativas_pzh n JOIN partidas p ON p.id=n.partida_id WHERE p.proyecto_id=?',(pid,)).fetchone()):
         raise ErrorExportacionBC3('La exportación de planillas PZH con subtotales aún no está validada; conserve la base SQLite íntegra.')
+    if (conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='planillas_historicas_bc3'").fetchone()
+        and conn.execute('SELECT 1 FROM planillas_historicas_bc3 n JOIN partidas p ON p.id=n.partida_id WHERE p.proyecto_id=?',(pid,)).fetchone()):
+        raise ErrorExportacionBC3('Exportación de planillas históricas BC3 aún no validada; conserve la base SQLite íntegra.')
     prec_nativas=db.precisiones_metrado_nativas(conn)
     nativas={}
     for p in conn.execute('SELECT id,item,es_titulo,es_subanalisis FROM partidas WHERE proyecto_id=?',(pid,)):
