@@ -1,0 +1,96 @@
+{
+  "sha256_pzh": "6c8140e4e941954c62229c7b1ca46d1c35fcd15d69c9562b3a2919822fd3125e",
+  "sha256_bc3": "0de42491c7f143fde598959ca185c50876b0f4c3d96060fcc7f14f486d944d6b",
+  "grupos_pzh": 350,
+  "grupos_bc3": 350,
+  "conteos": {
+    "detalle_exacto": 350,
+    "lineas_exactas": 1255,
+    "filas_sin_unidades_con_dimensiones": 1,
+    "total_producto_neutro_conciliado": 349,
+    "total_hipotesis_conciliado": 350,
+    "cantidad_relacion_conciliada": 348,
+    "fase_presupuesto_corroborada": 348,
+    "marca_subtotal_corroborada_bc3": 47,
+    "subtotal_conciliado": 45,
+    "cantidad_ausente_frente_a_cero_sin_dimensiones": 2,
+    "fase_sin_cantidad_corroborada": 2,
+    "subtotal_ausente": 2,
+    "hipotesis_unidades_ausentes_necesaria": 1,
+    "grupos_solo_bc3": 0
+  },
+  "importacion_autorizada": false,
+  "fases": {
+    "1": 350,
+    "97": 154
+  },
+  "lineas_certificadas": 0,
+  "relaciones_contraste": {
+    "conciliado": 1383,
+    "porcentaje_base_precedente_conciliada": 373,
+    "porcentaje_no_conciliado": 30,
+    "cantidad_redondeada_bc3": 1,
+    "discrepancia": 188
+  },
+  "fases97_contraste": {
+    "relacion_unica": 154,
+    "campo7_igual_relacion14": 149
+  },
+  "muestras_releidas": [
+    {
+      "sha256": "413e41ca3a29053cc08b7c47d58047df42bc3520efc929c0577414c732650683",
+      "muestra": "M-A",
+      "auditar_relaciones_pzh": 81576,
+      "auditar_mediciones_pzh": 0,
+      "leer_certificaciones_pzh": 0,
+      "auditar_tabla_fases_pzh": "Límites de tabla de fases incoherentes."
+    },
+    {
+      "sha256": "4f976b1a83e19064d632a30a4768e911cd66835a8596dd6125c9afbffe4b997a",
+      "muestra": "M-2011-copia",
+      "auditar_relaciones_pzh": 100159,
+      "auditar_mediciones_pzh": 0,
+      "leer_certificaciones_pzh": 0,
+      "auditar_tabla_fases_pzh": "Límites de tabla de fases incoherentes."
+    },
+    {
+      "sha256": "c03d5b43979e848a73a29f4809709628e3b8352b6524a58a3700854f7caf91b2",
+      "muestra": "M-2011",
+      "auditar_relaciones_pzh": 100159,
+      "auditar_mediciones_pzh": 0,
+      "leer_certificaciones_pzh": 0,
+      "auditar_tabla_fases_pzh": "Límites de tabla de fases incoherentes."
+    },
+    {
+      "sha256": "dd5f413fe0952db717f2d8f0e233e1704f1a62164216e3aae8a15a938762d8af",
+      "muestra": "OB-2",
+      "auditar_relaciones_pzh": 562,
+      "auditar_mediciones_pzh": 8,
+      "leer_certificaciones_pzh": 0,
+      "auditar_tabla_fases_pzh": "Límites de tabla de fases incoherentes."
+    },
+    {
+      "sha256": "6c8140e4e941954c62229c7b1ca46d1c35fcd15d69c9562b3a2919822fd3125e",
+      "muestra": "OB-3",
+      "auditar_relaciones_pzh": 1975,
+      "auditar_mediciones_pzh": 1255,
+      "leer_certificaciones_pzh": 0,
+      "auditar_tabla_fases_pzh": 504
+    }
+  ],
+  "corrupciones_rechazadas": [
+    "rel_aux_1",
+    "rel_aux_2",
+    "rel_anotacion",
+    "med_aux_1",
+    "med_aux_2",
+    "fase_indice"
+  ],
+  "codigo": "9d937685c8dec36f137ab274df9a2fa03ef53cb9",
+  "pruebas": {
+    "nuevas_aprobadas": 12,
+    "total_aprobadas": 81,
+    "omitidas": 8,
+    "gui_ejecutada": false
+  }
+}
