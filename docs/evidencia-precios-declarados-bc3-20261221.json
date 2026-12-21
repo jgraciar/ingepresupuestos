@@ -1,0 +1,187 @@
+{
+  "version": 1,
+  "resultados": [
+    {
+      "muestra": "OB-1",
+      "sha256": "3f5fb0a6312e5b66e50e4082100d746329e07489ff4d1318e39e2e84a81367ab",
+      "pem": 2139239.46,
+      "diferencia": 0,
+      "archivados": 20,
+      "analisis_activos": 154,
+      "capitulos": 38,
+      "fuente_identica": true,
+      "auxiliares": 3,
+      "motivos": {
+        "desglose_no_utilizable": 19,
+        "precio_no_conciliado": 1
+      }
+    },
+    {
+      "muestra": "OB-2",
+      "sha256": "7d9e698baa7c601db4e0c3a121df435e8f71bbf2a0b59e941dee84e9e28095fc",
+      "pem": 4744415.45,
+      "diferencia": 0,
+      "archivados": 33,
+      "analisis_activos": 169,
+      "capitulos": 33,
+      "fuente_identica": true,
+      "auxiliares": 1,
+      "motivos": {
+        "desglose_no_utilizable": 26,
+        "precio_no_conciliado": 7
+      }
+    },
+    {
+      "muestra": "T-01",
+      "sha256": "69c6674849e128b53c68827ef3f34fe1fce1299c2416ae867e951b0168d4ca52",
+      "pem": 2765.68,
+      "diferencia": 0,
+      "archivados": 0,
+      "analisis_activos": 42,
+      "capitulos": 5,
+      "fuente_identica": true,
+      "auxiliares": 0,
+      "motivos": {}
+    },
+    {
+      "muestra": "T-02",
+      "sha256": "cffd80d8cca04927b21abee9293f2b4532f37299067b671a3cf9a5e25c87d77b",
+      "pem": 924,
+      "diferencia": 0,
+      "archivados": 0,
+      "analisis_activos": 20,
+      "capitulos": 3,
+      "fuente_identica": true,
+      "auxiliares": 0,
+      "motivos": {}
+    },
+    {
+      "muestra": "T-03",
+      "sha256": "03a79bf286c0da478bedae0779251251ec8283b1b6a265900808f99e1b237f1f",
+      "pem": 1053.14,
+      "diferencia": 0,
+      "archivados": 0,
+      "analisis_activos": 38,
+      "capitulos": 1,
+      "fuente_identica": true,
+      "auxiliares": 0,
+      "motivos": {}
+    },
+    {
+      "muestra": "T-04",
+      "sha256": "0c1c4e1f22804fe3844282e139b5f92cb06be432637326fca64c83b34b18f8e3",
+      "pem": 789.31,
+      "diferencia": 0,
+      "archivados": 0,
+      "analisis_activos": 45,
+      "capitulos": 1,
+      "fuente_identica": true,
+      "auxiliares": 0,
+      "motivos": {}
+    },
+    {
+      "muestra": "T-05",
+      "sha256": "0752c2a15ec0d5bb7032e74237ae074775c0f622c078895b2d09378440cf7401",
+      "pem": 931.45,
+      "diferencia": 0,
+      "archivados": 0,
+      "analisis_activos": 34,
+      "capitulos": 1,
+      "fuente_identica": true,
+      "auxiliares": 0,
+      "motivos": {}
+    },
+    {
+      "muestra": "T-06",
+      "sha256": "45937ef3813b6019af4f60ebe3c94a9e873b02ab10ba6d1862acd32425a319fc",
+      "pem": 917.35,
+      "diferencia": 0,
+      "archivados": 0,
+      "analisis_activos": 26,
+      "capitulos": 3,
+      "fuente_identica": true,
+      "auxiliares": 0,
+      "motivos": {}
+    },
+    {
+      "muestra": "T-07",
+      "sha256": "0cf6e0ed0197c2bc045944d2325592f95471b43b0f92626c785b7a6ae1a51c61",
+      "pem": 88.94,
+      "diferencia": 0,
+      "archivados": 0,
+      "analisis_activos": 22,
+      "capitulos": 1,
+      "fuente_identica": true,
+      "auxiliares": 0,
+      "motivos": {}
+    },
+    {
+      "muestra": "T-08",
+      "sha256": "ced2f3874402527a46698bca28b8d681931458b7a846173a7d96a09098421fb8",
+      "pem": 1075.03,
+      "diferencia": 0,
+      "archivados": 0,
+      "analisis_activos": 68,
+      "capitulos": 1,
+      "fuente_identica": true,
+      "auxiliares": 0,
+      "motivos": {}
+    },
+    {
+      "muestra": "T-09",
+      "sha256": "3cc059d7a483127803c6f882d39d670b6b3262453a5323d92da11074079c5125",
+      "pem": 192.38,
+      "diferencia": 0,
+      "archivados": 0,
+      "analisis_activos": 8,
+      "capitulos": 1,
+      "fuente_identica": true,
+      "auxiliares": 0,
+      "motivos": {}
+    },
+    {
+      "muestra": "OB-3",
+      "sha256": "0de42491c7f143fde598959ca185c50876b0f4c3d96060fcc7f14f486d944d6b",
+      "pem": 842818.85,
+      "diferencia": 0,
+      "archivados": 41,
+      "analisis_activos": 309,
+      "capitulos": 34,
+      "fuente_identica": true,
+      "auxiliares": 0,
+      "motivos": {
+        "precio_no_conciliado": 41
+      }
+    },
+    {
+      "muestra": "M-A",
+      "sha256": "48a40f87b65aa004d6ed57929bf9d25500b32ad6922384527178563cec9f95f6",
+      "modo": "biblioteca",
+      "conceptos": 27336,
+      "cu_persistidos": 11931
+    },
+    {
+      "muestra": "M-2011",
+      "sha256": "400ab0bc828147dc556af5fe0b8d260bfc051dab666fb868a1affe29daa88056",
+      "modo": "biblioteca",
+      "conceptos": 28901,
+      "cu_persistidos": 12664
+    },
+    {
+      "muestra": "M-2016",
+      "sha256": "1be54da570ab9b486b5eabba697ed4da65d2d665f3a9c93a7d60a3cbc1cba898",
+      "modo": "biblioteca",
+      "conceptos": 30822,
+      "cu_persistidos": 13444
+    }
+  ],
+  "codigo": "b47c84081a2be3334756150d82039d48cdbe13b2",
+  "pruebas": {
+    "nuevas_aprobadas": 11,
+    "previas_bc3_aprobadas": 17,
+    "nativas_bc3_aprobadas": 4,
+    "omitidas": 1,
+    "planillas_originales": 336,
+    "gui_ejecutada": false
+  }
+}
