@@ -25,7 +25,7 @@ def leer_identidades_pzh(datos):
     n, inicio, fin, _ = struct.unpack_from("<4I", datos, 34)
     siguiente = struct.unpack_from("<I", datos, 126)[0]
     if not (n <= 1_000_000 and 570 <= inicio <= fin <= siguiente <= len(datos)
-            and siguiente == fin + 17*n):
+            and fin + 17*n <= siguiente):
         raise FormatoCYPInvalido("Directorio de conceptos incoherente.")
     registros = {}
     ids = set()
@@ -52,6 +52,22 @@ def leer_identidades_pzh(datos):
         if ptr in vistos or ptr not in registros or registros[ptr].codigo != e[:13].rstrip(b" "):
             raise FormatoCYPInvalido("Índice de conceptos incoherente.")
         vistos.add(ptr)
+    # Algunas revisiones añaden un índice disperso tras el índice completo.
+    # Sus punteros son identificadores de registro, no offsets físicos.
+    # Se admite exclusivamente el patrón corroborado en originales: una
+    # entrada cada floor(n/256) identificadores, con código e ID exactos.
+    # El índice principal sigue sujeto a una biyección completa.
+    final_principal = fin + 17*n
+    if siguiente != final_principal:
+        paso = n//256
+        if not paso or siguiente-final_principal != 17*((n-1)//paso):
+            raise FormatoCYPInvalido("Longitud de índice auxiliar incoherente.")
+        por_id = {c.identificador:c.codigo for c in registros.values()}
+        for p, ident in zip(range(final_principal,siguiente,17),range(paso,n,paso)):
+            e = datos[p:p+17]
+            if (struct.unpack_from("<I",e,13)[0] != ident
+                    or e[:13].rstrip(b" ") != por_id[ident]):
+                raise FormatoCYPInvalido("Índice auxiliar de conceptos incoherente.")
     return tuple(registros.values())
 
 

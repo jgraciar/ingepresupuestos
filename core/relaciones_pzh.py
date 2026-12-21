@@ -48,11 +48,32 @@ def _leer_relaciones_pzh(datos,*,auditoria=False):
     validar_cabecera_pzh(datos)
     n, inicio, fin, segundo, tercero = struct.unpack_from("<5I", datos, 122)
     if not (n <= 1_000_000 and 570 <= inicio <= fin <= segundo <= tercero <= len(datos)
-            and segundo == fin + 17*n and tercero == segundo + 17*n):
+            and fin + 17*n <= segundo and segundo + 17*n <= tercero):
         raise FormatoCYPInvalido("Directorio de relaciones incoherente.")
     final = tercero + 32*n
     a, b, cantidad = struct.unpack_from("<3I", datos, 170)
-    if (a,b) not in ((0,0),(1,1)) or cantidad > n or ((a,b)==(0,0) and cantidad):
+    dispersos = segundo != fin + 17*n or tercero != segundo + 17*n
+    if dispersos:
+        # Variante de auditoría: el descriptor cuenta los dos índices
+        # dispersos. Cada entrada referencia una posición del índice
+        # principal correspondiente, no un registro físico.
+        if (not auditoria or not 0<a<=n or not 0<b<=n or
+                segundo != fin+17*(n+a) or tercero != segundo+17*(n+b)):
+            raise FormatoCYPInvalido("Directorio auxiliar de relaciones incoherente.")
+        for base, cuantos in ((fin,a),(segundo,b)):
+            anterior = 0
+            for j in range(cuantos):
+                p = base+17*(n+j)
+                e = datos[p:p+17]
+                orden = struct.unpack_from("<I",e,13)[0]
+                if (not anterior < orden < n or
+                        e[:13] != datos[base+17*orden:base+17*orden+13] or
+                        e[:13] == datos[base+17*(orden-1):base+17*(orden-1)+13]):
+                    raise FormatoCYPInvalido("Índice auxiliar de relaciones incoherente.")
+                anterior = orden
+    elif (a,b) not in ((0,0),(1,1)):
+        raise FormatoCYPInvalido("Selección de relaciones no contrastada.")
+    if cantidad > n or ((a,b)==(0,0) and cantidad):
         raise FormatoCYPInvalido("Selección de relaciones no contrastada.")
     limite = final + 32*cantidad
     siguientes = [struct.unpack_from("<I", datos, off+4)[0]
