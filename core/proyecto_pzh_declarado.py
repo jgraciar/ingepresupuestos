@@ -42,31 +42,85 @@ def _comprobar_intercambio(bc3,raiz):
         raise ValueError('Raíz BC3 distinta o no unívoca.')
 
 
-def _acu_editable(k, grupos_nativos, filas_contrastadas, por_hijo, cs, contraste):
-    """Proyección conservadora de los recursos simples; no aplana auxiliares."""
-    if contraste.estado!='conciliada':
+def _tipos_bc3(bc3):
+    """Campo de naturaleza explícito; no inferirlo del código o texto."""
+    tipos={}
+    for l in bc3.splitlines():
+        if not l.startswith(b'~C|'):
+            continue
+        p=l.split(b'|')
+        if len(p)<8 or p[6] not in (b'0',b'1',b'2',b'3'):
+            raise ValueError('Naturaleza BC3 no contrastada.')
+        tipos[p[1].rstrip(b'#')]=p[6]
+    return tipos
+
+
+_CONDICIONES_CERO={
+    'cantidad_porcentual_ausente_base_cero',
+    'cantidad_nativa_ausente_bc3_cero',
+    'precio_nativo_ausente_bc3_cero',
+}
+
+
+def _acu_editable(k, grupos_nativos, filas_contrastadas, por_hijo, cs, contraste,
+                  *, tipos_bc3=None):
+    """Proyección conservadora. La ampliación documental es voluntaria."""
+    ampliado=tipos_bc3 is not None
+    if (contraste.estado!='conciliada' and not
+        (ampliado and contraste.estado=='conciliada_condicionada'
+         and set(contraste.condiciones)<=_CONDICIONES_CERO
+         and cs[k].precio is not None)):
         return (),contraste.estado
     tipos={b'\x06':'MO',b'\x07':'EQ',b'\x08':'MAT'}
+    naturalezas={b'\x06':b'1',b'\x07':b'2',b'\x08':b'3'}
     ls=[]
     for x in filas_contrastadas:
         r=por_hijo[x.hijo];c=cs[x.hijo]
+        proyeccion=[]
         if x.condiciones or x.precio_nativo is None or x.cantidad_nativa is None:
-            return (),'datos_nativos_ausentes'
+            if not ampliado or set(x.condiciones)-_CONDICIONES_CERO:
+                return (),'datos_nativos_ausentes'
+            if (x.precio_nativo is None and (x.precio_bc3!=0 or
+                'precio_nativo_ausente_bc3_cero' not in x.condiciones)):
+                return (),'precio_ausente_no_contrastado'
+            if x.cantidad_nativa is None:
+                if x.mascara is None:
+                    if x.cantidad_bc3!=0 or x.estado!='cantidad_ausente_bc3_cero':
+                        return (),'cantidad_ausente_no_contrastada'
+                elif x.base!=0 or x.estado!='porcentaje_base_cero_cantidad_ausente':
+                    return (),'base_ausente_no_contrastada'
+            proyeccion.extend(x.condiciones)
         if x.hijo in grupos_nativos:
             return (),'auxiliar_anidado'
         if x.mascara is not None:
-            if x.mascara not in (b'',b'D') or x.precio_nativo!=_red(x.precio_nativo):
+            if (x.mascara not in (b'',b'D') or x.precio_nativo is None
+                or x.precio_nativo!=_red(x.precio_nativo)
+                or (ampliado and tipos_bc3.get(x.hijo)!=b'0')):
                 return (),'mascara_o_tasa_no_representable'
             unidad=('%prev3:D' if x.mascara==b'D' else
                     '%ci_prev3' if x.hijo==b'%CI' else '%prev3')
             tipo='SC';cantidad=_red(x.precio_nativo)
         else:
-            tipo=tipos.get(_clase(c));unidad=_texto(c.unidad)
+            clase=_clase(c);tipo=tipos.get(clase);unidad=_texto(c.unidad)
+            if ampliado:
+                if tipo and tipos_bc3.get(x.hijo)!=naturalezas[clase]:
+                    return (),'naturaleza_bc3_discrepante'
+                if tipo is None and clase in (b'\x05',b'\x09') and tipos_bc3.get(x.hijo)==b'0':
+                    # Mismo destino que una hoja BC3 de tipo 0: MAT como
+                    # categoría provisional, jamás inferencia de naturaleza.
+                    tipo='MAT'
+                    proyeccion.append('tipo0_hoja_material_convencion_bc3')
+                if unidad.startswith('%') and tipo and b'%' not in x.hijo:
+                    # Unidad ordinaria de un recurso con precio propio.
+                    # Evitar que el motor la interprete como porcentaje.
+                    unidad=f'ud ({unidad})'
+                    proyeccion.append('unidad_porcentual_ordinaria_bc3')
             if tipo is None or unidad.startswith('%'):
                 return (),'recurso_no_representable'
             cantidad=_red(x.cantidad_hipotesis,3)
+        precio=_red(x.precio_nativo) if x.precio_nativo is not None else D('0.00')
         ls.append(InsumoPZH(r.identificador,x.hijo,tipo,unidad,cantidad,
-                            _red(x.precio_nativo),x.parcial_hipotesis))
+                            precio,x.parcial_hipotesis,tuple(proyeccion)))
     # Ejecutar la misma aritmética que al guardar, con el código nativo.
     # No basta con copiar parciales de la evidencia.
     from core import database as db
@@ -84,13 +138,14 @@ def _acu_editable(k, grupos_nativos, filas_contrastadas, por_hijo, cs, contraste
     return tuple(ls),None
 
 
-def modelo_declarado(datos,bc3):
+def modelo_declarado(datos,bc3,*,habilitar_acu_documentados=False):
     _precision()
     pie=auditar_pie_pzh(datos);raiz=pie.raiz
     _comprobar_intercambio(bc3,raiz)
     conceptos=auditar_conceptos_economicos_pzh(datos)
     cs={c.codigo:c for c in conceptos}
     ref=_conceptos_bc3(bc3)
+    tipos_bc3=_tipos_bc3(bc3) if habilitar_acu_documentados else None
     if len(cs)!=len(conceptos) or set(cs)!=set(ref) or raiz not in cs or _clase(cs[raiz])!=b'\x04':
         raise ValueError('Identidad PZH/BC3 no unívoca.')
     for k,c in cs.items():
@@ -183,7 +238,7 @@ def modelo_declarado(datos,bc3):
     acus=[];archivados=[]
     for k in sorted({f.codigo for f in partes.values()}):
         if k not in grupos:continue
-        ls,motivo=_acu_editable(k,grupos,calc_por_padre[k],{r.hijo:r for r in grupos[k]},cs,cg[k])
+        ls,motivo=_acu_editable(k,grupos,calc_por_padre[k],{r.hijo:r for r in grupos[k]},cs,cg[k],tipos_bc3=tipos_bc3)
         if motivo:archivados.append((k,motivo))
         else:acus.append((k,ls))
     from core.partidas_ops import CAMPOS_PLANILLA, parcial_fila, total_planilla
@@ -209,7 +264,7 @@ def modelo_declarado(datos,bc3):
         else:editables.append((k,tuple(vals)))
     v=VistaPZHAmpliada(datos,bc3,raiz,pem,tuple(filas),tuple(acus),
        tuple(archivados),tuple(editables),tuple(med_arch),pie,0,
-       politica_precios='declarados')
+       politica_precios='declarados',habilitar_acu_documentados=habilitar_acu_documentados)
     traza={'conceptos_pzh':_jsonable([asdict(c) for c in conceptos]),
         'relaciones_pzh':_jsonable([{'padre':r.padre,'hijo':r.hijo,
             'identificador':r.identificador,'orden':r.orden,'secundario':r.identificador_secundario,
@@ -222,7 +277,8 @@ def modelo_declarado(datos,bc3):
         'contraste_bases':_jsonable([asdict(x) for x in calculo['relaciones']]),
         'contraste_grupos':_jsonable([asdict(g) for g in calculo['grupos']]),
         'contraste_mediciones':_jsonable(detalle),
-        'anotaciones_no_activadas':True}
+        'anotaciones_no_activadas':True,
+        'tipos_bc3_documentados':_jsonable([{'codigo':k,'tipo':tipo} for k,tipo in sorted(tipos_bc3.items())]) if tipos_bc3 is not None else []}
     return v,cs,traza
 
 def recuperar_fuentes_pzh_declarado(conn, proyecto):

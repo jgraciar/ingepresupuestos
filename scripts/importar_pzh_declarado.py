@@ -24,6 +24,10 @@ def resumen(v):
         'capitulos':sum(f.titulo for f in v.filas),
         'partidas':sum(not f.titulo for f in v.filas),
         'acus_editables':len(v.acus),
+        'ampliacion_documental_acu':v.habilitar_acu_documentados,
+        'proyecciones_acu':dict(Counter(m for _,ls in v.acus for x in ls for m in x.proyeccion)),
+        'aviso_clasificacion':('Tipo 0 BC3 en materiales como categoría provisional, identificada en la descripción.'
+                               if v.habilitar_acu_documentados else None),
         'acus_archivados':dict(Counter(m for _,m in v.acus_archivados)),
         'mediciones_editables':sum(len(ls) for _,ls in v.mediciones),
         'mediciones_archivadas':dict(Counter(m for _,m in v.mediciones_archivadas)),
@@ -31,7 +35,7 @@ def resumen(v):
         'precision_requerida':{'presupuesto':2,'medicion':2,'cantidad_acu':4}}
 
 
-def crear_bd(v, salida):
+def crear_bd(v, salida, *, aceptar_acu_documentados=False):
     """Publicar exclusivamente una BD nueva, tras cerrar y reabrir el temporal."""
     salida = Path(salida)
     if os.path.lexists(salida):
@@ -45,7 +49,8 @@ def crear_bd(v, salida):
             c=db.get_db()
             try:
                 r=importar_proyecto_pzh_ampliado(c,v,confirmar=True,
-                    aceptar_precios_declarados=True,aceptar_parciales=True)
+                    aceptar_precios_declarados=True,aceptar_parciales=True,
+                    aceptar_acu_documentados=aceptar_acu_documentados)
                 c.commit()
             finally:
                 c.close()
@@ -74,15 +79,22 @@ def main(argv=None):
                         help='Aceptar precios declarados y ausencias documentadas.')
     parser.add_argument('--aceptar-parciales',action='store_true',
                         help='Aceptar archivos y grupos no editables, pie sin aplicar y ausencia de certificaciones activas.')
+    parser.add_argument('--acu-documentados',action='store_true',
+                        help='Incluir conceptos BC3 tipo 0 y ceros contrastados en los ACU.')
+    parser.add_argument('--aceptar-acu-documentados',action='store_true',
+                        help='Aceptar la clasificación provisional de tipo 0 en materiales y los ceros documentados.')
     args=parser.parse_args(argv)
     if args.salida is not None and not (args.confirmar and args.aceptar_parciales):
         parser.error('La escritura requiere ambas confirmaciones.')
+    if args.salida is not None and args.acu_documentados and not args.aceptar_acu_documentados:
+        parser.error('La ampliación documental de ACU exige su confirmación específica.')
     try:
         v=preparar_proyecto_pzh_ampliado(args.pzh.read_bytes(),args.bc3.read_bytes(),
-                                        politica_precios='declarados')
+                                        politica_precios='declarados',
+                                        habilitar_acu_documentados=args.acu_documentados)
         r=resumen(v)
         if args.salida is not None:
-            r['importacion']=crear_bd(v,args.salida)
+            r['importacion']=crear_bd(v,args.salida,aceptar_acu_documentados=args.aceptar_acu_documentados)
         print(json.dumps(r,ensure_ascii=False,indent=2))
     except (ValueError,OSError) as exc:
         parser.exit(1,f'Importación no realizada: {exc}\n')

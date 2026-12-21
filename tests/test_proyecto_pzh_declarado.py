@@ -83,6 +83,103 @@ class OriginalDeclarado(unittest.TestCase):
         with sqlite3.connect(destino) as conn:
             self.assertEqual(recuperar_fuentes_pzh_declarado(conn,1)[:2],(self.p,self.b))
 
+    def test_ampliacion_documental_importacion_y_edicion(self):
+        v=preparar_proyecto_pzh_ampliado(self.p,self.b,politica_precios='declarados',
+                                        habilitar_acu_documentados=True)
+        self.assertEqual(v.pem,self.v.pem)
+        self.assertEqual(v.filas,self.v.filas)
+        self.assertEqual(v.mediciones,self.v.mediciones)
+        self.assertEqual(len(v.acus),346)
+        self.assertEqual(Counter(m for _,m in v.acus_archivados),
+            {'recurso_no_representable':2,'precio_padre_distinto_de_suma':1})
+        causas=Counter(m for _,ls in v.acus for x in ls for m in x.proyeccion)
+        self.assertEqual(causas,{'tipo0_hoja_material_convencion_bc3':114,
+            'cantidad_porcentual_ausente_base_cero':64,
+            'precio_nativo_ausente_bc3_cero':16,
+            'cantidad_nativa_ausente_bc3_cero':4,'unidad_porcentual_ordinaria_bc3':1})
+        with self.assertRaises(ValueError):
+            importar_proyecto_pzh_ampliado(self.conn,v,confirmar=True,
+                aceptar_parciales=True,aceptar_precios_declarados=True)
+        self.assertEqual(self.conn.execute('SELECT COUNT(*) FROM proyectos').fetchone()[0],0)
+        r=importar_proyecto_pzh_ampliado(self.conn,v,confirmar=True,
+                aceptar_parciales=True,aceptar_precios_declarados=True,aceptar_acu_documentados=True)
+        self.assertEqual(r['acu_relaciones_proyectadas'],186)
+        pid=r['proyecto_id'];self.conn.commit();self.conn.close();self.conn=db.get_db()
+        c=self.conn;p,b,m=recuperar_fuentes_pzh_declarado(c,pid)
+        self.assertEqual((p,b),(self.p,self.b))
+        self.assertTrue(m['habilitar_acu_documentados'])
+        filas,tot=db.calcular_totales(pid,conn=c)
+        self.assertEqual(D(str(tot['cd'])),v.pem)
+        self.assertEqual({row['partida']['id']:D(str(row['total'])).quantize(D('.01')) for row in filas},
+             {row['id']:f.importe for row,f in zip(m['partidas'],v.filas)})
+        self.assertEqual(c.execute("SELECT COUNT(*) FROM recursos WHERE descripcion LIKE '%[BC3 tipo 0 sin clasificar]'").fetchone()[0],62)
+        # Comprobar todas las filas, incluido el caso de unidad % ordinaria.
+        origen={}
+        for k,ls in v.acus:
+            origen[k.hex()]={x.relacion:x for x in ls}
+        esperado=0
+        elegido=None
+        for row in m['partidas']:
+            i=row['id'];ls=m['acus_editables'].get(str(i),[])
+            items,_=db.get_acu_items(c,i)
+            por_id={x['id']:x for x in items}
+            for linea in ls:
+                x=origen[row['codigo']][linea['relacion']]
+                real=por_id[linea['id']]
+                self.assertEqual(D(str(real['parcial'])),x.parcial)
+                self.assertEqual(real['unidad'],x.unidad)
+                self.assertEqual(real['tipo'],x.tipo)
+                self.assertEqual(linea.get('proyeccion',[]),list(x.proyeccion))
+                esperado+=bool(x.proyeccion)
+                if (x.cantidad==0 and 'cantidad_nativa_ausente_bc3_cero' in x.proyeccion
+                    and not x.unidad.startswith('%') and x.codigo.startswith(b'D')):
+                    for y in items:
+                        if y['id']>real['id'] and y['unidad']=='%prev3:D':
+                            elegido=(i,real,y);break
+        self.assertEqual(esperado,186)
+        self.assertIsNotNone(elegido)
+        i,rec,pct=elegido
+        c.execute('UPDATE acu_items SET cantidad=1 WHERE id=?',(rec['id'],))
+        db._recalcular_pu(c,i)
+        nuevos,_=db.get_acu_items(c,i)
+        actual=next(x for x in nuevos if x['id']==pct['id'])
+        base=sum(x['parcial'] for x in nuevos if x['id']<pct['id'] and x['codigo_recurso'].startswith('D'))
+        self.assertGreater(actual['parcial'],pct['parcial'])
+        self.assertEqual(actual['parcial'],db._rn(db._rn(base/100,3)*actual['cantidad'],2))
+        self.assertEqual(recuperar_fuentes_pzh_declarado(c,pid)[:2],(self.p,self.b))
+        self.assertEqual(c.execute('PRAGMA integrity_check').fetchone()[0],'ok')
+
+    def test_naturaleza_no_conciliada_y_cli_documental(self):
+        v=preparar_proyecto_pzh_ampliado(self.p,self.b,politica_precios='declarados',
+                                        habilitar_acu_documentados=True)
+        k,x=next((k,x) for k,ls in v.acus for x in ls
+             if 'tipo0_hoja_material_convencion_bc3' in x.proyeccion)
+        # Alterar exclusivamente el tipo de la referencia para que deje de
+        # acreditar la convención documental de la hoja sin clasificar.
+        ls=self.b.splitlines(keepends=True)
+        for i,l in enumerate(ls):
+            p=l.split(b'|')
+            if p[0]==b'~C' and p[1]==x.codigo:
+                self.assertEqual(p[6],b'0');p[6]=b'3';ls[i]=b'|'.join(p);break
+        else:self.fail('No se encontró el concepto de contraste.')
+        v_mal=preparar_proyecto_pzh_ampliado(self.p,b''.join(ls),politica_precios='declarados',
+                                            habilitar_acu_documentados=True)
+        self.assertIn(k,dict(v_mal.acus_archivados))
+        from scripts.importar_pzh_declarado import main
+        from contextlib import redirect_stderr, redirect_stdout
+        from io import StringIO
+        destino=Path(self.tmp.name)/'documental.db'
+        args=[os.environ['PZH_DECLARADO_ORIGINAL'],os.environ['BC3_DECLARADO_ORIGINAL'],
+            '--salida',str(destino),'--confirmar','--aceptar-parciales','--acu-documentados']
+        with redirect_stderr(StringIO()),self.assertRaises(SystemExit):
+            main(args)
+        self.assertFalse(destino.exists())
+        with redirect_stdout(StringIO()):
+            main(args+['--aceptar-acu-documentados'])
+        import sqlite3
+        with sqlite3.connect(destino) as conn:
+            self.assertTrue(recuperar_fuentes_pzh_declarado(conn,1)[2]['habilitar_acu_documentados'])
+
     def test_confirmaciones_y_rollback(self):
         with self.assertRaises(ValueError):
             preparar_proyecto_pzh_ampliado(self.p,self.b)
