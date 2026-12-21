@@ -73,6 +73,7 @@ class VistaPZHAmpliada:
     habilitar_redondeo_final: bool = False
     redondeo_final: tuple = ()
     marcas_medicion_incluidas: tuple = ()
+    politica_precios: str = "estrictos"
 
 
 def _clase(c):
@@ -129,9 +130,16 @@ def _linea_medicion_simple(a, *, admitir_marca=False):
     return (m.identificador,comentario,dims,parcial),None
 
 
-def _modelo(datos, bc3, *, habilitar_redondeo_final=False):
+def _modelo(datos, bc3, *, habilitar_redondeo_final=False, politica_precios="estrictos"):
     with localcontext() as ctx:
         ctx.prec = 64
+        if politica_precios=="declarados":
+            if habilitar_redondeo_final:
+                raise ValueError('La modalidad declarada no activa redondeo final.')
+            from core.proyecto_pzh_declarado import modelo_declarado
+            return modelo_declarado(datos,bc3)
+        if politica_precios!="estrictos":
+            raise ValueError('Política de precios PZH no válida.')
         return _modelo_preciso(datos, bc3, habilitar_redondeo_final=habilitar_redondeo_final)
 
 
@@ -307,23 +315,29 @@ def _modelo_preciso(datos, bc3, *, habilitar_redondeo_final=False):
     return vista,cs,traza
 
 
-def preparar_proyecto_pzh_ampliado(datos,bc3,*,habilitar_redondeo_final=False):
+def preparar_proyecto_pzh_ampliado(datos,bc3,*,habilitar_redondeo_final=False,
+                                   politica_precios="estrictos"):
     """Vista previa; el modo final es voluntario mientras la interfaz no
     permita seleccionar y editar expresamente esa política de cálculo."""
     if type(habilitar_redondeo_final) is not bool:
         raise ValueError('Opción de redondeo no válida.')
-    return _modelo(datos,bc3,habilitar_redondeo_final=habilitar_redondeo_final)[0]
+    return _modelo(datos,bc3,habilitar_redondeo_final=habilitar_redondeo_final,
+                   politica_precios=politica_precios)[0]
 
 
 def importar_proyecto_pzh_ampliado(conn,v,*,confirmar=False,
-        aceptar_parciales=False,pie_documental=None,aceptar_redondeo_final=False):
+        aceptar_parciales=False,pie_documental=None,aceptar_redondeo_final=False,
+        aceptar_precios_declarados=False):
     """Importa un proyecto nuevo. El pie requiere importes de contraste
     independientes (GG, BI, IVA y total); de otro modo queda archivado.
     """
     from core import database as db
     from core.pie_nativo_moderno import PieNativo, calcular_pie_nativo, configurar_pie_nativo
     if confirmar is not True: raise ValueError('Confirme la importación.')
-    nuevo,cs,traza=_modelo(v.original,v.bc3,habilitar_redondeo_final=v.habilitar_redondeo_final)
+    if v.politica_precios=="declarados" and aceptar_precios_declarados is not True:
+        raise ValueError('Confirme precios declarados, ausencias documentadas y anotaciones archivadas.')
+    nuevo,cs,traza=_modelo(v.original,v.bc3,habilitar_redondeo_final=v.habilitar_redondeo_final,
+                           politica_precios=v.politica_precios)
     if nuevo!=v: raise ValueError('Vista previa alterada.')
     if v.redondeo_final and aceptar_redondeo_final is not True:
         raise ValueError('Confirme la modalidad experimental de redondeo al final.')
@@ -410,7 +424,9 @@ def importar_proyecto_pzh_ampliado(conn,v,*,confirmar=False,
             conn.execute(f'CREATE TABLE IF NOT EXISTS {tabla} (proyecto_id INTEGER PRIMARY KEY REFERENCES proyectos(id) ON DELETE CASCADE,{campos})')
         sha=lambda b:hashlib.sha256(b).hexdigest()
         modelo={**traza,'version':2,'formato_origen':'PZH','raiz':v.raiz.hex(),
-           'alcance':'pzh_ampliado_presupuesto_acu_mediciones_parciales',
+           'alcance':('pzh_declarado_presupuesto_acu_mediciones_parciales'
+                      if v.politica_precios=='declarados' else 'pzh_ampliado_presupuesto_acu_mediciones_parciales'),
+           'politica_precios':v.politica_precios,
            'pie_nativo_importado':pie_documental is not None,
            'pie_origen':_jsonable(asdict(pie)) if pie_documental is not None else None,
            'pie_pzh_auditado':_jsonable(asdict(v.pie)),
@@ -437,7 +453,10 @@ def importar_proyecto_pzh_ampliado(conn,v,*,confirmar=False,
                 'mediciones_editables':sum(map(len,med_map.values())),
                 'pie_aplicado':pie_documental is not None,
                 'planillas_redondeo_final':len(v.redondeo_final),
-                'mediciones_marcadas_incluidas':len(v.marcas_medicion_incluidas)}
+                'mediciones_marcadas_incluidas':len(v.marcas_medicion_incluidas),
+                'politica_precios':v.politica_precios,
+                'acus_archivados':len(v.acus_archivados),
+                'mediciones_archivadas':len(v.mediciones_archivadas)}
     except BaseException:
         conn.execute('ROLLBACK TO importar_pzh_ampliado')
         conn.execute('RELEASE importar_pzh_ampliado')

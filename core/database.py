@@ -1584,13 +1584,13 @@ _BASES_OVERHEAD = (
 def mascara_prev3(unidad):
     """Máscara de código para modalidades de subtotal anterior contrastadas.
 
-    None: modalidad histórica; cadena vacía: todos los anteriores; F/U:
+    None: modalidad histórica; cadena vacía: todos los anteriores; F/U/D:
     únicamente códigos que comienzan exactamente por la letra indicada.
     """
     u=(unidad or '').strip()
     if u.lower() in ('%prev3','%ci_prev3'):
         return ''
-    if u in ('%prev3:F','%prev3:U'):
+    if u in ('%prev3:F','%prev3:U','%prev3:D'):
         return u[-1]
     return None
 
