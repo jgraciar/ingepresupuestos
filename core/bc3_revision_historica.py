@@ -69,6 +69,9 @@ def _huella_estado(conn,pid):
         (SELECT 1 FROM acu_items a JOIN partidas p ON p.id=a.partida_id WHERE p.proyecto_id=? AND a.recurso_id=r.id)
         ORDER BY r.id''',pid)
     estado['archivos_acu']=_filas(conn,'''SELECT * FROM bc3_analisis_archivados WHERE proyecto_id=? ORDER BY partida_id''',pid)
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='bc3_acu_historicos'").fetchone():
+        traza=_filas(conn,'SELECT * FROM bc3_acu_historicos WHERE proyecto_id=? ORDER BY partida_id',pid)
+        if traza:estado['traza_acu_historicos']=traza
     return _sha(json.dumps(estado,ensure_ascii=True,sort_keys=True,separators=(',',':'),allow_nan=False).encode('ascii'))
 
 

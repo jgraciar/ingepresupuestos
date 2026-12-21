@@ -71,7 +71,7 @@ def validar_estructura(bc3):
     return raiz
 
 
-def conciliar_declarados(bc3,info,partidas,acus,metrados):
+def conciliar_declarados(bc3,info,partidas,acus,metrados,*,proyecciones_historicas=None):
     """Modifica únicamente la proyección en memoria, sin guardar cambios."""
     from core.bc3_importer import _clave_recurso
     dm=bc3['decimales_medicion']
@@ -81,7 +81,7 @@ def conciliar_declarados(bc3,info,partidas,acus,metrados):
     raiz=bc3['raiz']
     if info.get('bc3_ci_implicito'):
         _error('El CI implícito requiere la modalidad de precios recalculados.')
-    esperados={}; subtotales=defaultdict(int); archivados={}
+    esperados={}; subtotales=defaultdict(int); archivados={}; directos={}
     fuente=bc3['descomp']
     for p in partidas:
         item=p['item'];cod=p['codigo_bc3']
@@ -106,14 +106,27 @@ def conciliar_declarados(bc3,info,partidas,acus,metrados):
         lineas=acus[item]['items']
         calculado=db._pu_desde_items(lineas)
         motivos=[]
-        if _centimos(calculado)!=_centimos_precio(pu):
-            motivos.append('precio_no_conciliado')
-        if any(it.get('precio_declarado') for it in lineas):
-            motivos.append('desglose_no_utilizable')
         p['precio_unitario']=float(pu)
+        if proyecciones_historicas is not None:
+            proy=proyecciones_historicas[item]
+            if proy['codigo']!=cod or Decimal(proy['precio_declarado'])!=pu:
+                _error(f'{item}: proyección histórica incoherente.')
+            if proy['estado']=='directo':
+                directos[item]=cod
+                continue
+            if proy['estado']=='archivado':
+                motivos.append(proy['motivo'])
+                calculado=proy['total_hipotesis']
+            elif proy['estado']!='editable' or _centimos(calculado)!=_centimos_precio(pu):
+                _error(f'{item}: análisis histórico no conciliado.')
+        else:
+            if _centimos(calculado)!=_centimos_precio(pu):
+                motivos.append('precio_no_conciliado')
+            if any(it.get('precio_declarado') for it in lineas):
+                motivos.append('desglose_no_utilizable')
         if motivos:
             archivados[item]={'codigo':cod,'precio_original':texto,
-                'precio_declarado':str(pu),'precio_calculado':str(calculado),
+                'precio_declarado':str(pu),'precio_calculado':None if calculado is None else str(calculado),
                 'motivos':motivos,'descomposicion':fuente.get(cod,[])}
     # La sumatoria exacta por capítulos se valida antes de descartar ACUs.
     for item,e in esperados.items():
@@ -128,6 +141,9 @@ def conciliar_declarados(bc3,info,partidas,acus,metrados):
         info['bc3_especificaciones'][item]+=("\n\nBC3: precio directo declarado; análisis original archivado. "
             f"PU declarado: {a['precio_declarado']}; PU recalculado: {a['precio_calculado']}. "
             "No se incluyen sus insumos como análisis activo.")
+    for item in directos:
+        del acus[item]
+        info['bc3_especificaciones'][item]+="\n\nBC3: precio directo; el archivo original no contiene descomposición."
     # Mantener solo los auxiliares alcanzables desde análisis activos.
     # No activar auxiliares cuyo desglose no es utilizable.
     candidatos=info['bc3_auxiliares'];auxiliares={}
@@ -147,9 +163,12 @@ def conciliar_declarados(bc3,info,partidas,acus,metrados):
     info['bc3_auxiliares']=auxiliares
     info['bc3_politica_precios']='declarados'
     info['bc3_conciliacion_declarada']={'pem_centimos':total,
-        'partidas':esperados,'archivados':archivados}
+        'partidas':esperados,'archivados':archivados,'directos':directos}
     info['bc3_avisos'].insert(0,f'Precios declarados conciliados por capítulo. '
         f'{len(archivados)} análisis archivados, sin insumos activos.')
+    if proyecciones_historicas is not None:
+        info['bc3_avisos'].insert(1,f'{len(acus)} análisis históricos editables; '
+            f'{len(directos)} partidas de precio directo sin descomposición de origen.')
     recursos={}
     for a in [*acus.values(),*auxiliares.values()]:
         for it in a['items']:
@@ -177,7 +196,7 @@ def persistir_y_verificar(conn,pid,mapa,info,acus,raw,nombre):
            COALESCE(ai.precio,r.precio,0) precio,r.unidad,r.tipo,r.codigo codigo_recurso
            FROM acu_items ai JOIN recursos r ON r.id=ai.recurso_id
            WHERE ai.partida_id=? ORDER BY ai.orden,ai.id""",(p['id'],)).fetchall()
-        if item in plan['archivados']:
+        if item in plan['archivados'] or item in plan.get('directos',{}):
             if insumos:
                 _error(f'{item}: se activó un análisis archivado.')
         elif (item not in acus or not insumos or _centimos(db._pu_desde_items(insumos))!=e['precio']):

@@ -20,6 +20,7 @@ def main(argv=None):
     sub=p.add_subparsers(dest='accion',required=True)
     i=sub.add_parser('importar')
     i.add_argument('bc3',type=Path);i.add_argument('--confirmar',action='store_true')
+    i.add_argument('--acu-historicos',action='store_true',help='Activar ACU con redondeo histórico contrastado')
     l=sub.add_parser('leer');l.add_argument('partida',type=int)
     e=sub.add_parser('editar');e.add_argument('partida',type=int)
     e.add_argument('ediciones',type=Path,help='Archivo JSON con lista de cambios')
@@ -38,7 +39,7 @@ def main(argv=None):
     try:
         db.DB_PATH=str(a.bd.resolve())
         if a.accion=='importar':
-            pid,res,info=guardar_presupuesto_bc3(str(a.bc3),politica_precios='declarados',mediciones_historicas=True)
+            pid,res,info=guardar_presupuesto_bc3(str(a.bc3),politica_precios='declarados',mediciones_historicas=True,acu_historicos=a.acu_historicos)
             result={'proyecto_id':pid,'resumen':res,'pem_centimos':info['bc3_conciliacion_declarada']['pem_centimos'],
                     'planillas':len(info['bc3_planillas_historicas'])}
         else:

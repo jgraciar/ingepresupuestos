@@ -852,7 +852,7 @@ def _fmt(v: float) -> str:
 # ── Presupuesto → proyecto ───────────────────────────────────────────────────
 
 def import_bc3_presupuesto(ruta: str, bc3: dict | None = None, *,
-                           politica_precios='recalculados', _planillas_historicas=None):
+                           politica_precios='recalculados', _planillas_historicas=None, _acus_historicos=None):
     """Devuelve ``(info, partidas, acus, recursos, metrados)`` como los demás
     importadores, listo para `importer.guardar_importacion`.
 
@@ -878,6 +878,9 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None, *,
     bc3 = bc3 or leer_bc3(ruta)
     if _planillas_historicas is not None and politica_precios!='declarados':
         raise Bc3Error('Las planillas históricas requieren precios declarados.')
+    if _acus_historicos is not None and _planillas_historicas is None:
+        raise Bc3Error('Los análisis históricos requieren planillas históricas.')
+    proyecciones_acu = {}
     historicas = {}
     parejas_historicas = set()
     if politica_precios == 'declarados':
@@ -1009,7 +1012,12 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None, *,
             return
 
         metrado = fac * ren
-        if calc.es_descompuesto(cod):
+        if _acus_historicos is not None:
+            desde=_acus_historicos[cod]
+            proyecciones_acu[item]={**desde,'codigo':cod}
+            items=[dict(it) for it in desde['items']]
+            pu=float(desde['precio_declarado'])
+        elif calc.es_descompuesto(cod):
             items = calc.items_acu(cod)
             pu = calc.precio_calculado(cod)
         else:
@@ -1044,7 +1052,7 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None, *,
         })
         acus[item] = {'rendimiento': 0.0, 'items': items}
         specs[item] = _texto_specs(bc3, cod)
-        if calc.descomposicion_sin_rendimientos(cod):
+        if _acus_historicos is None and calc.descomposicion_sin_rendimientos(cod):
             specs[item] += ("\n\nBC3: precio declarado sin descomposición utilizable. "
                             "Todos los rendimientos originales son cero. "
                             "La línea de precio declarado debe sustituirse si se "
@@ -1184,9 +1192,10 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None, *,
                     'items': calc.items_acu(h),
                 }
                 recoger_aux(h, pila | {cod})
-    for p in partidas:
-        if not p['es_titulo']:
-            recoger_aux(p['codigo_bc3'], set())
+    if _acus_historicos is None:
+        for p in partidas:
+            if not p['es_titulo']:
+                recoger_aux(p['codigo_bc3'], set())
     for a in auxiliares.values():
         for it in a['items']:
             recursos_uniq.setdefault(_clave_recurso(it), it)
@@ -1223,6 +1232,7 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None, *,
         'bc3_decimales_linea_medicion': dsp,
         'bc3_mediciones_nativas_equivalentes': equivalentes_nativas,
         'bc3_planillas_historicas': historicas,
+        'bc3_proyecciones_acu_historicos': proyecciones_acu,
         'bc3_precios_sin_desglose_utilizable': [
             p['item'] for p in partidas if not p['es_titulo']
             and calc.descomposicion_sin_rendimientos(p['codigo_bc3'])],
@@ -1231,10 +1241,15 @@ def import_bc3_presupuesto(ruta: str, bc3: dict | None = None, *,
     recursos = list(recursos_uniq.values())
     if politica_precios == 'declarados':
         from core.bc3_precios_declarados import conciliar_declarados
-        recursos = conciliar_declarados(bc3, info, partidas, acus, metrados)
+        recursos = conciliar_declarados(bc3, info, partidas, acus, metrados, proyecciones_historicas=proyecciones_acu if _acus_historicos is not None else None)
         auxiliares = info['bc3_auxiliares']
-    _asignar_codigos(recursos, [it for a in [*acus.values(), *auxiliares.values()]
-                                for it in a['items']])
+    if _acus_historicos is None:
+        _asignar_codigos(recursos, [it for a in [*acus.values(), *auxiliares.values()]
+                                    for it in a['items']])
+    else:
+        # El código original es parte de la base de los porcentajes.
+        # No fusionar por descripción ni sustituirlo por un código numérico.
+        recursos=list({it['codigo_bc3']:it for a in acus.values() for it in a['items']}.values())
     return info, partidas, acus, recursos, (metrados or None)
 
 
@@ -1358,7 +1373,7 @@ def _guardar_auxiliares_bc3(conn, pid, info, acus):
     info['bc3_auxiliares_enlaces_no_resueltos'] = no_enlazados
 
 
-def guardar_presupuesto_bc3(ruta: str, *, politica_precios='recalculados', mediciones_historicas=False) -> tuple[int, str, dict]:
+def guardar_presupuesto_bc3(ruta: str, *, politica_precios='recalculados', mediciones_historicas=False, acu_historicos=False) -> tuple[int, str, dict]:
     """Importa un presupuesto BC3 como proyecto. Devuelve
     ``(pid, resumen, info)``.
 
@@ -1366,6 +1381,10 @@ def guardar_presupuesto_bc3(ruta: str, *, politica_precios='recalculados', medic
     activa únicamente la variante Presto 8.8/2002 contrastada en toda la
     jerarquía. Conserva todas las filas y marcas mediante planillas
     protegidas y su fuente BC3; no requiere el archivo PZH.
+    Con `acu_historicos=True` además se activa la aritmética de ACU
+    histórica contrastada. Los códigos de origen se conservan (sufijo de
+    colisión cuando sea necesario); no se fusionan por descripción ni se
+    normalizan precios de las líneas o añaden ACU a la biblioteca general.
 
     Guarda por `guardar_importacion` (numeración, sub-presupuestos,
     normalización de precios y enriquecimiento de la biblioteca, igual que
@@ -1378,14 +1397,19 @@ def guardar_presupuesto_bc3(ruta: str, *, politica_precios='recalculados', medic
     from core.database import get_db, get_decimales_metrado, get_decimales_ppto
     raw, nombre = _leer_bytes(ruta)
     bc3 = _parsear_bc3(raw,nombre)
-    planillas=None
+    planillas=None;proy_acu=None
+    if acu_historicos and not mediciones_historicas:
+        raise Bc3Error('Los análisis históricos requieren mediciones históricas.')
     if mediciones_historicas:
         if politica_precios!='declarados':
             raise Bc3Error('Las mediciones históricas requieren la política declarada.')
         from core.planilla_historica_bc3 import preparar_planillas_historicas
         planillas=preparar_planillas_historicas(raw,bc3)
+        if acu_historicos:
+            from core.acu_historico_bc3 import preparar_acus_historicos
+            proy_acu=preparar_acus_historicos(raw,bc3,planillas)
     info, partidas, acus, recursos, metrados = import_bc3_presupuesto(
-        ruta, bc3, politica_precios=politica_precios, _planillas_historicas=planillas)
+        ruta, bc3, politica_precios=politica_precios, _planillas_historicas=planillas, _acus_historicos=proy_acu)
     if info.get('bc3_mediciones_nativas_equivalentes'):
         necesaria = max(info['bc3_decimales_medicion'],info['bc3_decimales_linea_medicion'])
         if get_decimales_metrado()<necesaria:
@@ -1401,8 +1425,14 @@ def guardar_presupuesto_bc3(ruta: str, *, politica_precios='recalculados', medic
     with closing(get_db()) as conn, conn:
         max_rec = conn.execute("SELECT COALESCE(MAX(id),0) FROM recursos").fetchone()[0]
         mapa = {}
-        pid = importer.guardar_importacion(info, partidas, acus, recursos, metrados,
+        pid = importer.guardar_importacion(info, partidas,
+                                           acus if proy_acu is None else {},
+                                           recursos if proy_acu is None else [], metrados,
                                            conn=conn, mapa_partidas=mapa)
+        traza_acu=None
+        if proy_acu is not None:
+            from core.acu_historico_bc3 import persistir_acus_historicos
+            traza_acu=persistir_acus_historicos(conn,pid,mapa,acus,info['bc3_proyecciones_acu_historicos'])
         conn.executemany(
             "UPDATE partidas SET especificaciones=? WHERE id=? AND proyecto_id=?",
             [(txt, mapa[item], pid) for item, txt in info['bc3_especificaciones'].items()])
@@ -1417,10 +1447,14 @@ def guardar_presupuesto_bc3(ruta: str, *, politica_precios='recalculados', medic
         # Resolver los auxiliares por las filas realmente persistidas.
         acus_persistidos = {conn.execute("SELECT item FROM partidas WHERE id=?",
                           (mapa[item],)).fetchone()[0]: acu for item,acu in acus.items()}
-        _guardar_auxiliares_bc3(conn, pid, info, acus_persistidos)
+        if proy_acu is None:
+            _guardar_auxiliares_bc3(conn, pid, info, acus_persistidos)
         if politica_precios == 'declarados':
             from core.bc3_precios_declarados import persistir_y_verificar
             persistir_y_verificar(conn,pid,mapa,info,acus,raw,nombre)
+            if traza_acu is not None:
+                from core.acu_historico_bc3 import guardar_traza_acus_historicos
+                guardar_traza_acus_historicos(conn,pid,traza_acu)
             if planillas is not None:
                 from core.planilla_historica_bc3 import activar_planillas_historicas
                 activar_planillas_historicas(conn,pid,mapa,info['bc3_planillas_historicas'])
