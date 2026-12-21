@@ -1,0 +1,219 @@
+{
+  "codigo": "720944551d3b545fd1d2331678354a613744e104",
+  "pruebas": {
+    "nuevas_aprobadas": 10,
+    "total_aprobadas": 91,
+    "omitidas": 8,
+    "gui_ejecutada": false
+  },
+  "muestras": [
+    {
+      "sha256_pzh": "6c8140e4e941954c62229c7b1ca46d1c35fcd15d69c9562b3a2919822fd3125e",
+      "sha256_bc3": "0de42491c7f143fde598959ca185c50876b0f4c3d96060fcc7f14f486d944d6b",
+      "decimales_cantidad": 3,
+      "estados_relaciones": {
+        "cantidad_conciliada": 1379,
+        "porcentaje_base_conciliada": 559,
+        "cantidad_redondeada_conciliada": 1,
+        "cantidad_ausente_bc3_cero": 4,
+        "porcentaje_base_cero_cantidad_ausente": 32
+      },
+      "estados_grupos": {
+        "conciliada": 343,
+        "conciliada_condicionada": 40,
+        "precio_padre_distinto_de_suma": 1
+      },
+      "grupos_nativos": 384,
+      "grupos_bc3": 384,
+      "grupos_orden_distinto": 347,
+      "importacion_autorizada": false,
+      "muestra": "OB-3",
+      "grupos_no_univocos": 0,
+      "grupos_solo_bc3": 0,
+      "porcentajes": {
+        "('porcentaje_base_conciliada', False, False)": 409,
+        "('porcentaje_base_conciliada', True, False)": 4,
+        "('porcentaje_base_conciliada', False, True)": 112,
+        "('porcentaje_base_conciliada', True, True)": 34,
+        "('porcentaje_base_cero_cantidad_ausente', True, True)": 32
+      },
+      "diferencias_grupos": [
+        {
+          "precio_nativo": "277.0",
+          "total_hipotesis": "133.01",
+          "estado": "precio_padre_distinto_de_suma"
+        }
+      ],
+      "comparativa_precision": {
+        "2": {
+          "relaciones": {
+            "cantidad_conciliada": 1282,
+            "porcentaje_base_conciliada": 368,
+            "cantidad_no_conciliada": 98,
+            "base_incompleta": 90,
+            "porcentaje_base_no_conciliada": 101,
+            "cantidad_ausente_bc3_cero": 4,
+            "porcentaje_base_cero_cantidad_ausente": 32
+          },
+          "grupos": {
+            "precio_padre_distinto_de_suma": 100,
+            "descomposicion_incompleta": 162,
+            "conciliada": 90,
+            "conciliada_condicionada": 32
+          }
+        },
+        "4": {
+          "relaciones": {
+            "cantidad_conciliada": 1379,
+            "porcentaje_base_conciliada": 542,
+            "porcentaje_base_no_conciliada": 15,
+            "cantidad_no_conciliada": 1,
+            "base_incompleta": 2,
+            "cantidad_ausente_bc3_cero": 4,
+            "porcentaje_base_cero_cantidad_ausente": 32
+          },
+          "grupos": {
+            "precio_padre_distinto_de_suma": 27,
+            "conciliada": 301,
+            "descomposicion_incompleta": 16,
+            "conciliada_condicionada": 40
+          }
+        },
+        "5": {
+          "relaciones": {
+            "cantidad_conciliada": 1379,
+            "porcentaje_base_conciliada": 542,
+            "porcentaje_base_no_conciliada": 15,
+            "cantidad_no_conciliada": 1,
+            "base_incompleta": 2,
+            "cantidad_ausente_bc3_cero": 4,
+            "porcentaje_base_cero_cantidad_ausente": 32
+          },
+          "grupos": {
+            "precio_padre_distinto_de_suma": 27,
+            "conciliada": 301,
+            "descomposicion_incompleta": 16,
+            "conciliada_condicionada": 40
+          }
+        }
+      }
+    },
+    {
+      "sha256_pzh": "dd5f413fe0952db717f2d8f0e233e1704f1a62164216e3aae8a15a938762d8af",
+      "sha256_bc3": "7d9e698baa7c601db4e0c3a121df435e8f71bbf2a0b59e941dee84e9e28095fc",
+      "decimales_cantidad": 3,
+      "estados_relaciones": {
+        "cantidad_conciliada": 386,
+        "grupo_no_univoco": 78,
+        "cantidad_ausente_bc3_cero": 97,
+        "porcentaje_base_cero_cantidad_ausente": 1
+      },
+      "estados_grupos": {
+        "conciliada": 66,
+        "grupo_no_univoco": 14,
+        "precio_padre_distinto_de_suma": 19,
+        "conciliada_condicionada": 10
+      },
+      "grupos_nativos": 109,
+      "grupos_bc3": 109,
+      "grupos_orden_distinto": 23,
+      "importacion_autorizada": false,
+      "muestra": "OB-2",
+      "grupos_no_univocos": 14,
+      "grupos_solo_bc3": 0,
+      "porcentajes": {
+        "('porcentaje_base_cero_cantidad_ausente', True, False)": 1
+      }
+    },
+    {
+      "sha256_pzh": "413e41ca3a29053cc08b7c47d58047df42bc3520efc929c0577414c732650683",
+      "sha256_bc3": "48a40f87b65aa004d6ed57929bf9d25500b32ad6922384527178563cec9f95f6",
+      "decimales_cantidad": 3,
+      "estados_relaciones": {
+        "cantidad_conciliada": 57611,
+        "cantidad_ausente_bc3_cero": 23651,
+        "porcentaje_base_conciliada": 314
+      },
+      "estados_grupos": {
+        "conciliada_condicionada": 3585,
+        "conciliada": 11931
+      },
+      "grupos_nativos": 15516,
+      "grupos_bc3": 15516,
+      "grupos_orden_distinto": 6974,
+      "importacion_autorizada": false,
+      "muestra": "M-A",
+      "grupos_no_univocos": 0,
+      "grupos_solo_bc3": 0,
+      "porcentajes": {
+        "('porcentaje_base_conciliada', False, False)": 314
+      }
+    },
+    {
+      "sha256_pzh": "c03d5b43979e848a73a29f4809709628e3b8352b6524a58a3700854f7caf91b2",
+      "sha256_bc3": "400ab0bc828147dc556af5fe0b8d260bfc051dab666fb868a1affe29daa88056",
+      "decimales_cantidad": 3,
+      "estados_relaciones": {
+        "cantidad_conciliada": 62106,
+        "cantidad_ausente_bc3_cero": 25104,
+        "porcentaje_base_conciliada": 12949
+      },
+      "estados_grupos": {
+        "conciliada_condicionada": 3655,
+        "conciliada": 12664
+      },
+      "grupos_nativos": 16319,
+      "grupos_bc3": 16319,
+      "grupos_orden_distinto": 12926,
+      "importacion_autorizada": false,
+      "muestra": "M-2011",
+      "grupos_no_univocos": 0,
+      "grupos_solo_bc3": 0,
+      "porcentajes": {
+        "('porcentaje_base_conciliada', False, False)": 12949
+      }
+    },
+    {
+      "sha256_pzh": "4f976b1a83e19064d632a30a4768e911cd66835a8596dd6125c9afbffe4b997a",
+      "sha256_bc3": "400ab0bc828147dc556af5fe0b8d260bfc051dab666fb868a1affe29daa88056",
+      "decimales_cantidad": 3,
+      "estados_relaciones": {
+        "cantidad_conciliada": 62098,
+        "cantidad_ausente_bc3_cero": 25044,
+        "porcentaje_base_conciliada": 12947,
+        "grupo_no_univoco": 70
+      },
+      "estados_grupos": {
+        "conciliada_condicionada": 3654,
+        "conciliada": 12662,
+        "grupo_no_univoco": 3
+      },
+      "grupos_nativos": 16319,
+      "grupos_bc3": 16319,
+      "grupos_orden_distinto": 12924,
+      "importacion_autorizada": false,
+      "muestra": "M-2011-copia",
+      "grupos_no_univocos": 3,
+      "grupos_solo_bc3": 0,
+      "porcentajes": {
+        "('porcentaje_base_conciliada', False, False)": 12947
+      }
+    }
+  ],
+  "obra_3": {
+    "precios_al_centimo": 1098,
+    "precios_ausentes_bc3_cero": 4,
+    "porcentajes_presentes_exactos": 346,
+    "porcentajes_presentes_ieee": 213,
+    "capitulos_y_raiz": {
+      "sin_condiciones": 33,
+      "condicionados": 2,
+      "pem": "842818.85"
+    },
+    "grupos_clase5": {
+      "sin_condiciones": 310,
+      "condicionados": 38,
+      "diferencia": 1
+    }
+  }
+}
