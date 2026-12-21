@@ -116,6 +116,22 @@ def _leer_relaciones_pzh(datos,*,auditoria=False):
                 opaco=r[q-1:]
                 q=len(r)
                 continue
+            if auditoria and tag==29 and len(r)-q>2 and r[q+2]==31:
+                # Variante con dos bytes opacos antes de una anotación.
+                # No se interpreta el valor como cantidad ni medición.
+                extension[tag]=r[q:q+2]
+                q+=2
+                continue
+            if auditoria and tag==31:
+                # Anotaciones terminales contrastadas en una obra real.
+                # Preservar el texto y su terminador; significado económico
+                # y posible estado de revisión todavía no corroborados.
+                valor=r[q:]
+                if valor not in (b"ok\x00",b"ins\x00",b"MOD\x00",b"NUEVA\x00"):
+                    raise FormatoCYPInvalido("Anotación de relación no contrastada.")
+                extension[tag]=valor
+                q=len(r)
+                continue
             if auditoria and tag in (8,21):
                 # Marcas observadas en Curtidores: se conservan opacas.
                 esperado = b"\x01\x00" if tag == 8 else b"\x04"

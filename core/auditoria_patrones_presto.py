@@ -140,7 +140,16 @@ class RegistroFasePZH:
     seleccionado: bool
 
 
+def auditar_tabla_fases_pzh(datos):
+    """Admite la fase de presupuesto sin cantidades observada en auditoría."""
+    return _leer_tabla_fases_pzh(datos,auditoria=True)
+
+
 def leer_tabla_fases_pzh(datos):
+    return _leer_tabla_fases_pzh(datos)
+
+
+def _leer_tabla_fases_pzh(datos,*,auditoria=False):
     """Directorio 1618: valida todos los registros e índices recíprocos.
 
     Las claves de selección contienen identificadores secundarios y no offsets.
@@ -180,7 +189,7 @@ def leer_tabla_fases_pzh(datos):
                     raise ValueError('Cantidad de fase no finita.')
                 x=Decimal(str(x))
             campos[t]=x; anterior=t
-        if 7 not in campos:
+        if 7 not in campos and not (auditoria and fase==1 and campos=={1:1}):
             raise ValueError('Campo 7 ausente.')
         registros[p]=(k,padre,hijo,fase,a,b,tuple(campos.items()))
         ids[b]=p;primarios.add(a);claves.add(k);p=hasta

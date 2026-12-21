@@ -141,6 +141,11 @@ def _modelo_preciso(datos, bc3, *, habilitar_redondeo_final=False):
     conceptos = auditar_conceptos_economicos_pzh(datos)
     cs = {c.codigo:c for c in conceptos}
     auditadas = auditar_relaciones_pzh(datos)
+    # Las anotaciones terminales de revisión se han contrastado como
+    # bytes, pero aún no se conoce su posible efecto en la activación
+    # de partidas. No habilitar esa variante por un cierre monetario.
+    if any(tag in (29,31) for a in auditadas for tag,_ in a.campos_opacos):
+        raise ValueError('Anotaciones de relación pendientes de contraste económico.')
     rs = [a.relacion for a in auditadas]
     ref = _conceptos_bc3(bc3)
     if len(cs)!=len(conceptos) or _clase(cs[raiz])!=b'\x04' or set(cs)!=set(ref):

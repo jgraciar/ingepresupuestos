@@ -111,12 +111,32 @@ def _leer_tabla(datos,directorio,certificacion,*,auditoria=False):
         return ()
     if n > _MAX_LINEAS or not 570 <= inicio <= fin <= segundo <= len(datos):
         _error("Límites de la tabla de mediciones incoherentes.")
-    if segundo != fin + 32*n or segundo+33*n > len(datos):
-        _error("Longitudes de los índices incoherentes.")
     # El directorio siguiente confirma el final del segundo índice.
     siguiente = struct.unpack_from("<I", datos, directorio+92)[0]
-    fin_indice=segundo+33*n
     seleccion, cantidad_seleccion = struct.unpack_from("<II",datos,directorio+48)
+    fin_indice=segundo+33*n
+    dispersos=segundo!=fin+32*n
+    if dispersos:
+        # Variante de mediciones (no certificaciones) con dos índices
+        # dispersos. Sus punteros son posiciones en los índices completos.
+        a,b,extra=struct.unpack_from("<3I",datos,directorio+48)
+        if (not auditoria or certificacion or extra or not 0<a<=n or not 0<b<=n
+                or segundo!=fin+32*(n+a) or segundo+33*(n+b)>len(datos)):
+            _error("Directorio auxiliar de mediciones incoherente.")
+        for base,ancho,cuantos in ((fin,32,a),(segundo,33,b)):
+            anterior=0
+            for j in range(cuantos):
+                e=datos[base+ancho*(n+j):base+ancho*(n+j+1)]
+                orden=struct.unpack_from("<I",e,ancho-4)[0]
+                if (not anterior<orden<n
+                        or e[:-4]!=datos[base+ancho*orden:base+ancho*(orden+1)-4]
+                        or e[:-4]==datos[base+ancho*(orden-1):base+ancho*orden-4]):
+                    _error("Índice auxiliar de mediciones incoherente.")
+                anterior=orden
+        fin_indice=segundo+33*(n+b)
+        seleccion=cantidad_seleccion=0
+    elif fin_indice>len(datos):
+        _error("Longitudes de los índices incoherentes.")
     if siguiente==0 and not certificacion and not seleccion and not cantidad_seleccion:
         # Variante con tabla de líneas certificadas ausente y un directorio
         # extendido: el descriptor 1618 apunta a la siguiente tabla física.
