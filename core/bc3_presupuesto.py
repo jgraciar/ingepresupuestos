@@ -322,7 +322,8 @@ def _modelo_presupuesto(conn, pid, *, permitir_mediciones_equivalentes=False):
         permitir_formulas_legacy=not bool(nativas))
 
 
-def exportar_presupuesto_bc3(pid,destino,usuario=None,*,permitir_mediciones_equivalentes=False):
+def exportar_presupuesto_bc3(pid,destino,usuario=None,*,permitir_mediciones_equivalentes=False,
+                            revision_mediciones_pzh=False):
     """Exporta el presupuesto, sin modificar la BD activa."""
     destino=Path(destino)
     activa=Path(db.DB_PATH)
@@ -335,6 +336,10 @@ def exportar_presupuesto_bc3(pid,destino,usuario=None,*,permitir_mediciones_equi
         if usuario is not None:
             from core import comparar_presupuestos as C
             C._autorizar_proyectos_archivo(conn,usuario,(pid,))
+        if revision_mediciones_pzh is True:
+            from core.bc3_revision_pzh import exportar_revision_pzh_bc3
+            exportar_revision_pzh_bc3(conn,pid,destino,confirmar=True)
+            return destino
         args,opciones=modelo_presupuesto(conn,pid,permitir_mediciones_equivalentes=permitir_mediciones_equivalentes)
         return guardar_bc3(destino,*args,**opciones)
     finally:
